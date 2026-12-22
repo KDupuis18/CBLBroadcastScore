@@ -6,6 +6,7 @@ venv/
 config.json
 career_history.json
 team_library/
+headshots/
 saved_games/
 build/
 dist/

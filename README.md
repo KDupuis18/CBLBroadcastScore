@@ -11,7 +11,7 @@ python baseball_scoreboard.py
 
 Open `http://<this PC's IP>:5000`. The first run asks for your team name. After that, every new game opens on **Game setup**.
 
-Settings, team files and saved games stay on this PC (`config.json`, `career_history.json`, `team_library/`, `saved_games/`) and are not committed to git.
+Settings, team files and saved games stay on this PC (`config.json`, `career_history.json`, `team_library/`, `saved_games/`, `headshots/`) and are not committed to git.
 
 ## Game day
 
@@ -38,6 +38,12 @@ Any number of devices can be open at once. They all show the same game and updat
 
 Logos, backgrounds, headshots and videos are uploaded on the **Teams** tab and come back whenever that team is picked.
 
+## Headshots
+
+Backgrounds are removed on this PC, free, with no account. The first time, it downloads two models (220 MB) in the background. After that each photo takes a few seconds, starting when Game setup is saved, and is kept in `headshots/`. Until a photo is done, the file gives the original.
+
+Photos come from the Teams tab first, then the CBL. To replace a poor cut-out, upload a photo on the Teams tab with the player's name as its label. One that already has a clear background is left alone.
+
 ## Stats for the commentators
 
 Open `http://<this PC's IP>:5000/stats` on their laptop, tablet or monitor. It updates every second and has no buttons, so nothing on it can change the game.
@@ -55,7 +61,7 @@ Each is available as `.xml` or `.csv` at `http://<PC>:5000/api/...`
 | --- | --- |
 | `currentbatter` | Whoever is at bat, either team. Replaces `homebatter` and `awaybatter`. |
 | `gameinfo` | Teams, colours, logo/background/video paths, umpires, broadcasters, `first_pitch`, and the weather for the game: `hour1_`, `hour2_` and `hour3_` with `time`, `temp`, `wind` and `icon`, then `weather_credit` |
-| `startinglineups` | XML only. Page 1 is the home team, page 2 the away team: ten `player` rows (the batting order, then the starting pitcher) with `player_name`, `player_number` and `player_position`. Add `?page=1` or `?page=2` for a single page. Keeps the starters after substitutions. |
+| `startinglineups` | XML only. Page 1 is the home team, page 2 the away team: ten `player` rows (the batting order, then the starting pitcher) with `player_name`, `player_number`, `player_position` and `player_headshot`. Add `?page=1` or `?page=2` for a single page. Keeps the starters after substitutions. |
 | `dueup` | The next three batters, starting with whoever is up. Switches to the other team at the third out. Fields are `team`, colours and `logo`, then `batter1_`, `batter2_` and `batter3_` with `name`, `first_name`, `last_name`, `number`, `position`, `order`, `today`, `avg`, `hr`, `rbi` and `headshot`. |
 | `startingpitchers` | XML only. Two rows, home then away; `?page=1` or `?page=2` for one. Replaces `homepitcher` and `awaypitcher`, which still work. Columns: `pitcher_name`, `first_name`, `last_name`, `pitcher_number`, `headshot`, `team`, `team_abbr`, `team_colour`, `team_colour_2`, `team_logo`; `season_` with `record`, `era`, `whip`, `ip`, `strikeouts`, `walks`, `games`, `starts`; `career_` with `record`, `era`, `ip`, `strikeouts`; `today_` with `ip`, `pitches`, `strikeouts`, `walks`, `hits`, `runs`. Season and career are coming into today. |
 | `weather` | Chatham, Ontario, from Environment Canada. `now_`, `hour1_`, `hour2_` and `hour3_` with `temp`, `feels_like`, `condition`, `wind` and `icon`; `now_humidity`; the hours also have `time` and `rain_chance`. The hours are the one first pitch falls in (7 PM for 7:05) and the two after it; with no first pitch time in Game setup, the next three. Forecasts reach 24 hours ahead. Icons are the pictures in `weather_icons/`; swap in your own under the same file names. Then `forecast_line`, `alert` (blank if there is none), `updated` and `credit`. Checked every 10 minutes; the last forecast is kept if the internet drops. Show the credit with it. |

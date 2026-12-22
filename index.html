@@ -1072,6 +1072,10 @@
     <div class="card" style="padding:16px;margin-bottom:14px;"><h2 style="margin-bottom:10px;">vMix data sources</h2>
         <div class="src" id="data-sources"></div>
     </div>
+    <div class="card" style="padding:16px;margin-bottom:14px;"><h2 style="margin-bottom:6px;">Headshots</h2>
+        <p class="note">Backgrounds are removed on this PC. To replace one, upload your own on the Teams tab.</p>
+        <p class="note" id="headshot-status" style="margin-top:6px;"></p>
+    </div>
 
     <button onclick="saveSettings()" style="width:100%;padding:13px;border-radius:9px;border:none;background:var(--raised);color:var(--link);font-size:15px;font-weight:700;cursor:pointer;">Save Settings</button>
     <div id="settings-saved" style="text-align:center;color:var(--good);font-size:13px;font-weight:700;margin-top:10px;display:none;">Saved!</div>
@@ -2018,6 +2022,8 @@
             byId('cfg-anthropic-note').textContent = cfg.photo_reader_ready
                 ? 'A key is saved. Type a new one to replace it.'
                 : 'Needed only to read lineups from photos. Create one at platform.claude.com. It is kept in config.json on this PC.';
+            const hs = await api('/api/headshots');
+            byId('headshot-status').textContent = `${hs.finished} ready` + (hs.working ? `, ${hs.working} still to do` : '') + (hs.message ? `. ${hs.message}` : '');
             byId('data-sources').innerHTML = [['Current batter','currentbatter.xml'],['Scoreboard','scoreboard.xml'],['Game info','gameinfo.xml'],['Starting lineups','startinglineups.xml'],['  Page 1, home','startinglineups.xml?page=1'],['  Page 2, away','startinglineups.xml?page=2'],['Starting pitchers','startingpitchers.xml'],
                 ['  Page 1, home','startingpitchers.xml?page=1'],['  Page 2, away','startingpitchers.xml?page=2'],['Due up','dueup.xml'],['Weather','weather.xml'],['Home run','homerun.xml'],['Milestone','milestone.xml'],['Linescore','linescore.xml']]
                 .map(([n, u]) => `<span>${n}</span><code>${location.origin}/api/${u}</code>`).join('') + '<span></span><span class="note">Use .csv in place of .xml for the CSV version, except for starting lineups and starting pitchers.</span>';

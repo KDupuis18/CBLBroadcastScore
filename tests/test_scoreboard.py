@@ -458,7 +458,7 @@ def test_full_day_list_adds_games_missing_from_live(monkeypatch):
 # ── Starting lineups ─────────────────────────────────────────────────────────
 def page(c, n):
     root = ET.fromstring(c.get(f'/api/startinglineups.xml?page={n}').data)
-    return [tuple(x.text or '' for x in row) for row in root.findall('player')]
+    return [tuple(x.text or '' for x in row[:3]) for row in root.findall('player')]
 
 
 def test_starting_lineups_two_pages(client):
@@ -468,7 +468,7 @@ def test_starting_lineups_two_pages(client):
         ('1', 'home', 'Barnstormers'), ('2', 'away', 'London Majors')]
     for p in root:
         assert len(p) == 10
-        assert all([x.tag for x in row] == ['player_name', 'player_number', 'player_position'] for row in p)
+        assert all([x.tag for x in row] == ['player_name', 'player_number', 'player_position', 'player_headshot'] for row in p)
     assert page(client, 1)[0] == ('Home Hitter1', '1', '1B') and page(client, 2)[8] == ('Away Player9', '9', 'CF')
     assert page(client, 1)[9] == ('Bo Bullpen', '31', 'P') and page(client, 2)[9] == ('Al Arm', '30', 'P')
     assert client.get('/api/startinglineups.xml?page=3').status_code == 400
@@ -1205,3 +1205,48 @@ def test_every_weather_code_has_an_icon():
     for code in used:
         assert os.path.isfile(weather._icon({'iconCode': {'value': code}}))
     assert weather._icon({'iconCode': {'value': 29, 'url': 'https://x/29.gif'}}) == 'https://x/29.gif'
+
+
+# ── Headshots ────────────────────────────────────────────────────────────────
+def picture(path, corner):
+    from PIL import Image
+    im = Image.new('RGBA', (80, 100), (200, 30, 30, 255))
+    im.paste(corner, (0, 0, 80, 40))
+    im.save(path)
+    return str(path)
+
+
+def test_headshot_background_is_removed_once(tmp_path, monkeypatch):
+    from headshots import Headshots
+    from PIL import Image
+    shots, cuts = Headshots(str(tmp_path / 'out')), []
+    monkeypatch.setattr(shots, '_person', lambda photo: cuts.append(1) or Image.new('L', photo.size, 90))
+    source = picture(tmp_path / 'a.png', (255, 255, 255, 255))
+    assert shots.ready(source, "Al O'Arm") == source                 # the original until it is done
+    wait_for(lambda: shots.ready(source, "Al O'Arm") != source)
+    done = shots.ready(source, "Al O'Arm")
+    assert os.path.basename(done).startswith('al-o-arm-') and Image.open(done).getpixel((5, 5))[3] == 90
+    clear = picture(tmp_path / 'b.png', (0, 0, 0, 0))                # already cut out: left alone
+    shots.ready(clear, 'Bo')
+    wait_for(lambda: shots.ready(clear, 'Bo') != clear)
+    assert Image.open(shots.ready(clear, 'Bo')).getpixel((5, 90)) == (200, 30, 30, 255)
+    assert cuts == [1] and shots.status() == {'finished': 2, 'working': 0, 'message': ''}
+
+
+def test_headshot_falls_back_to_the_original(tmp_path, monkeypatch):
+    from headshots import Headshots
+    shots = Headshots(str(tmp_path / 'out'))
+    url = 'https://x.test/p.jpg'
+    assert shots.ready('', 'Nobody') == '' and shots.ready(url, 'Al') == url
+    wait_for(lambda: shots.status()['message'])                      # offline
+    assert shots.ready(url, 'Al') == url and shots.status()['working'] == 0
+
+
+def test_lineups_and_pitchers_carry_headshots(client, monkeypatch):
+    monkeypatch.setattr(sb.headshots, 'ready', lambda source, name='': source)
+    setup_game(client)
+    monkeypatch.setitem(sb._batting_cache_full, 'home hitter1', {'headshotUrl': 'https://x.test/h1.jpg'})
+    monkeypatch.setitem(sb._pitching_season_cache_full, 'bo bullpen', {'headshotUrl': 'https://x.test/bo.jpg'})
+    rows = ET.fromstring(client.get('/api/startinglineups.xml?page=1').data)
+    assert [r.find('player_headshot').text for r in (rows[0], rows[1], rows[9])] == ['https://x.test/h1.jpg', None, 'https://x.test/bo.jpg']
+    assert ET.fromstring(client.get('/api/startingpitchers.xml?page=1').data)[0].find('headshot').text == 'https://x.test/bo.jpg'

@@ -20,6 +20,7 @@ from flask_cors import CORS
 import requests as http_requests
 
 import weather
+from headshots import Headshots
 from live_stats import AB_RESULTS, NON_AB_RESULTS, find_line, merge_batter, merge_pitcher, plain, rebuild_log
 import cbl_feed
 from lineup_photo import LineupPhotoError, read_lineup
@@ -901,6 +902,7 @@ def check_pitcher_franchise_records(pitcher):
 
 # Saved teams + uploaded assets live next to config.json
 team_library = TeamLibrary(os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'team_library'))
+headshots = Headshots(os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'headshots'))
 
 # ── Game Line Mode: 'full' includes RBI/Runs, 'simple' is hits only ───────────
 game_line_mode = 'full'
@@ -3922,10 +3924,15 @@ def batter_stat_title(p, source, line):
     return f'This Season{suffix}'
 
 def headshot_path(team, name):
-    """An uploaded headshot if there is one, otherwise the CBL's."""
+    """An uploaded headshot if there is one, otherwise the CBL's, with the background removed."""
+    if not name:
+        return ''
     saved = team_library.find(team['name'])
     shot = team_library.headshot(saved['id'], name) if saved else None
-    return shot['path'] if shot else (_batting_cache_full.get(name.lower()) or {}).get('headshotUrl', '')
+    source = shot['path'] if shot else next(
+        (e['headshotUrl'] for e in (_batting_cache_full.get(name.lower()), _pitching_season_cache_full.get(name.lower()))
+         if e and e.get('headshotUrl')), '')
+    return headshots.ready(source, name)
 
 def vmix_logo(team_name):
     """The team's logo as something vMix can load: the uploaded file on disk, or the CBL's web address."""
@@ -3953,7 +3960,7 @@ def due_up_fields():
                   'position': p.get('position', ''), 'order': spot + 1,
                   'today': f"{p.get('hits', 0)}-{p.get('at_bats', 0)}" if up_yet else '',
                   'avg': season['AVG'], 'hr': season['HR'], 'rbi': season['RBI'],
-                  'headshot': headshot_path(team, name) if name else ''}
+                  'headshot': headshot_path(team, name)}
         fields.update({f'batter{i + 1}_{k}': v if name or k == 'order' else '' for k, v in batter.items()})
     return fields
 
@@ -4396,6 +4403,9 @@ def save_game_setup():
     def _hydrate():
         for p in batters:  hydrate_player(p)
         for p in pitchers: hydrate_pitcher(p)
+        for side in ('away', 'home'):        # so they are ready before vMix asks
+            for p in game_state[side]['lineup'] + game_state[side]['pitchers']:
+                headshot_path(game_state[side], p.get('name') or '')
         last_season_stats('')      # start loading last season before it is needed
     threading.Thread(target=_hydrate, daemon=True).start()
     return jsonify({'success': True})
@@ -4486,7 +4496,7 @@ def starting_pitcher_row(side):
 @app.route('/api/startinglineups.xml')
 def starting_lineups_xml():
     """Both starting lineups: page 1 is the home team, page 2 the away team. Always
-    ten rows of three columns: the batting order, then the starting pitcher. ?page=1 or ?page=2 returns just that page."""
+    ten rows of four columns: the batting order, then the starting pitcher. ?page=1 or ?page=2 returns just that page."""
     page = request.args.get('page', '')
     if page not in ('', '1', '2'):
         return Response('page must be 1 (home) or 2 (away)', status=400, mimetype='text/plain')
@@ -4500,6 +4510,7 @@ def starting_lineups_xml():
             row = ET.SubElement(parent, 'player')
             for column in ('name', 'number', 'position'):
                 ET.SubElement(row, f'player_{column}').text = p[column]
+            ET.SubElement(row, 'player_headshot').text = headshot_path(game_state[side], p['name'])
     ET.indent(root)
     return Response(ET.tostring(root, encoding='utf-8', xml_declaration=True, short_empty_elements=False),
                     mimetype='application/xml')
@@ -4512,8 +4523,7 @@ def starting_pitcher_columns(number, side):
     row = {'page': number, 'side': side, 'team': team['name'], 'team_abbr': team['abbr'],
            'team_colour': brand['primary'], 'team_colour_2': brand['secondary'], 'team_logo': vmix_logo(team['name']),
            'pitcher_name': name, 'first_name': first, 'last_name': last, 'pitcher_number': p.get('number') or '',
-           'headshot': (headshot_path(team, name) or (_pitching_season_cache_full.get(name.lower()) or {}).get('headshotUrl', ''))
-                       if name else ''}
+           'headshot': headshot_path(team, name)}
     blank = NO_STAT if name else ''
     # Season and career are both coming into today
     has_season, has_career = 'season_era' in p, bool(p.get('career_ip'))
@@ -4547,6 +4557,10 @@ def starting_pitchers_xml():
     ET.indent(root)
     return Response(ET.tostring(root, encoding='utf-8', xml_declaration=True, short_empty_elements=False),
                     mimetype='application/xml')
+
+@app.route('/api/headshots')
+def headshot_status():
+    return jsonify(headshots.status())
 
 @app.route('/api/weather.<fmt>')
 def weather_output(fmt):
