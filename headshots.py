@@ -1,4 +1,4 @@
-"""Headshots with the background removed, made on this PC so there is no account, cost or limit.
+"""Headshots with the background removed, all 1000x1000 and filled by the player, made on this PC so there is no account, cost or limit.
 
 Two free models vote on each photo (from the rembg project, downloaded once): one finds the main subject,
 the other finds people. Together they keep white jerseys that either one alone can lose on a pale background.
@@ -19,7 +19,9 @@ MODELS = {
     'u2net_human_seg.onnx': '01eb6a29a5c4d8edb30b56adad9bb3a2a0535338e480724a213e0acfd2d1c73c',
 }
 SIZE = 320                  # what both models take
-MAX_SIDE = 1200
+MAX_SIDE = 2400
+BOX = 1000                  # finished pictures are this many pixels each way
+HEADROOM = 0.03             # space above the hat
 THREADS = 2                 # leave the rest of the PC to vMix
 RETRY_SECONDS = 300
 IDLE_SECONDS = 60           # then free the memory the models use
@@ -46,7 +48,7 @@ class Headshots:
             return source
         label = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-') or 'player'
         digest = hashlib.sha1((source + version).encode()).hexdigest()[:10]
-        done = os.path.join(self.root, f'{label}-{digest}.png')
+        done = os.path.join(self.root, f'{label}-{digest}-{BOX}.png')
         if os.path.isfile(done):
             return done
         with self._lock:
@@ -60,7 +62,7 @@ class Headshots:
 
     def status(self):
         try:
-            finished = sum(f.endswith('.png') for f in os.listdir(self.root))
+            finished = sum(f.endswith(f'-{BOX}.png') for f in os.listdir(self.root))
         except OSError:
             finished = 0
         with self._lock:
@@ -101,6 +103,7 @@ class Headshots:
         if not self._already_clear(photo):
             photo = photo.convert('RGB')
             photo.putalpha(self._person(photo))
+        photo = self._fill_box(photo)
         os.makedirs(self.root, exist_ok=True)
         part = done + '.part'
         photo.save(part, 'PNG')
@@ -110,6 +113,30 @@ class Headshots:
     def _already_clear(photo):
         see_through = sum(photo.getchannel('A').histogram()[:20])
         return see_through > 0.05 * photo.width * photo.height
+
+    @staticmethod
+    def _fill_box(photo):
+        """The largest square that fits on the player, from just above the hat and centred on the head.
+        A wide photo loses some shoulder and a tall one some jersey."""
+        import numpy as np
+        from PIL import Image
+        solid = np.asarray(photo.getchannel('A')) > 128
+        # Ignore specks: a row or column counts once 1% of it is the player
+        rows = np.flatnonzero(solid.mean(axis=1) > 0.01)
+        columns = np.flatnonzero(solid.mean(axis=0) > 0.01)
+        if not len(rows) or not len(columns):
+            raise ValueError('no player found in the photo')
+        top, bottom, left, right = rows[0], rows[-1] + 1, columns[0], columns[-1] + 1
+        side = min((bottom - top) / (1 - HEADROOM), right - left)
+        head = solid[top:top + max(1, int(side * 0.4))].sum(axis=0)
+        centre = (head * np.arange(len(head))).sum() / head.sum()
+        x = min(max(centre - side / 2, left), right - side)
+        y = top - side * HEADROOM
+        # Blank space for the headroom when the hat touches the top of the photo
+        pad = int(side * HEADROOM) + 2
+        roomy = Image.new('RGBA', (photo.width, photo.height + pad))
+        roomy.paste(photo, (0, pad))
+        return roomy.resize((BOX, BOX), Image.LANCZOS, box=(x, max(y + pad, 0), x + side, min(y + pad + side, roomy.height)))
 
     def _person(self, photo):
         import numpy as np

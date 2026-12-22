@@ -40,7 +40,7 @@ Logos, backgrounds, headshots and videos are uploaded on the **Teams** tab and c
 
 ## Headshots
 
-Backgrounds are removed on this PC, free, with no account. The first time, it downloads two models (220 MB) in the background. After that each photo takes a few seconds, starting when Game setup is saved, and is kept in `headshots/`. Until a photo is done, the file gives the original.
+Backgrounds are removed on this PC, free, with no account. The first time, it downloads two models (220 MB) in the background. After that each photo takes a few seconds, starting when Game setup is saved, and is kept in `headshots/`. Every finished photo is 1000x1000 pixels, filled by the player from just above the hat, so some shoulder or jersey may be cut off. Until a photo is done, the file gives the original.
 
 Photos come from the Teams tab first, then the CBL. To replace a poor cut-out, upload a photo on the Teams tab with the player's name as its label. One that already has a clear background is left alone.
 

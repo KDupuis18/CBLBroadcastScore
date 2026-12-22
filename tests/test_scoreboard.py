@@ -1220,16 +1220,17 @@ def test_headshot_background_is_removed_once(tmp_path, monkeypatch):
     from headshots import Headshots
     from PIL import Image
     shots, cuts = Headshots(str(tmp_path / 'out')), []
-    monkeypatch.setattr(shots, '_person', lambda photo: cuts.append(1) or Image.new('L', photo.size, 90))
+    monkeypatch.setattr(shots, '_person', lambda photo: cuts.append(1) or Image.new('L', photo.size, 200))
     source = picture(tmp_path / 'a.png', (255, 255, 255, 255))
     assert shots.ready(source, "Al O'Arm") == source                 # the original until it is done
     wait_for(lambda: shots.ready(source, "Al O'Arm") != source)
     done = shots.ready(source, "Al O'Arm")
-    assert os.path.basename(done).startswith('al-o-arm-') and Image.open(done).getpixel((5, 5))[3] == 90
+    assert os.path.basename(done).startswith('al-o-arm-') and Image.open(done).size == (1000, 1000)
+    assert Image.open(done).getpixel((500, 500))[3] == 200
     clear = picture(tmp_path / 'b.png', (0, 0, 0, 0))                # already cut out: left alone
     shots.ready(clear, 'Bo')
     wait_for(lambda: shots.ready(clear, 'Bo') != clear)
-    assert Image.open(shots.ready(clear, 'Bo')).getpixel((5, 90)) == (200, 30, 30, 255)
+    assert Image.open(shots.ready(clear, 'Bo')).getpixel((5, 900)) == (200, 30, 30, 255)
     assert cuts == [1] and shots.status() == {'finished': 2, 'working': 0, 'message': ''}
 
 
@@ -1250,3 +1251,21 @@ def test_lineups_and_pitchers_carry_headshots(client, monkeypatch):
     rows = ET.fromstring(client.get('/api/startinglineups.xml?page=1').data)
     assert [r.find('player_headshot').text for r in (rows[0], rows[1], rows[9])] == ['https://x.test/h1.jpg', None, 'https://x.test/bo.jpg']
     assert ET.fromstring(client.get('/api/startingpitchers.xml?page=1').data)[0].find('headshot').text == 'https://x.test/bo.jpg'
+
+
+def test_headshots_fill_a_square_around_the_head():
+    from headshots import Headshots
+    from PIL import Image
+    def person(size, head, body):
+        im = Image.new('RGBA', size)
+        im.paste((255, 0, 0, 255), head)
+        im.paste((0, 0, 255, 255), body)
+        return Headshots._fill_box(im)
+    wide = person((1200, 800), (350, 100, 550, 400), (0, 400, 1200, 800))        # head left of centre
+    tall = person((600, 1500), (200, 0, 400, 300), (50, 300, 550, 1500))         # hat touches the top
+    for im, colours in ((wide, [(10, 990), (990, 990)]), (tall, [(10, 990), (990, 990)])):
+        assert im.size == (1000, 1000)
+        assert all(im.getpixel(at) == (0, 0, 255, 255) for at in colours)        # filled to both bottom corners
+        assert im.getpixel((500, 5))[3] == 0 and im.getpixel((500, 60)) == (255, 0, 0, 255)
+    with pytest.raises(ValueError):
+        Headshots._fill_box(Image.new('RGBA', (50, 50)))
