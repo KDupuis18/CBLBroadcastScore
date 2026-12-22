@@ -676,7 +676,7 @@ def test_undo_next_batter_and_inning(client):
     client.post('/api/undo')
     assert fields(client)['name'] == 'Away Player1'
     play(client, 'hit', type='single')
-    play(client, 'next-batter', auto=True)                 # one undo takes back the hit and the advance
+    play(client, 'next-batter')                 # one undo takes back the hit and the advance
     client.post('/api/undo')
     assert fields(client)['name'] == 'Away Player1' and sb.game_state['bases']['first'] is None
 
@@ -706,7 +706,7 @@ def test_same_last_name_scores_the_right_player(client, names, labels):
 def test_pinch_runner_and_name_fix(client):
     setup_game(client, away=lineup('Joe Smith', 'Al Jones', 'Bo Brown'))
     play(client, 'hit', type='triple')
-    play(client, 'next-batter', auto=True)
+    play(client, 'next-batter')
     play(client, 'update-player', team='away', index=0, field='name', value='Joe Smyth')
     assert sb.game_state['bases']['third'] == 'Smyth'
     setup_game(client, away=lineup('Fast Legs', 'Al Jones', 'Bo Brown'))
@@ -725,7 +725,7 @@ def test_due_up(client):
     assert due() == ('LDN', 'Away Player8', 9, 'Away Player1')
     sb.game_state['outs'] = 3                              # third out: the other side is due up
     assert due() == ('CKB', 'Home Hitter1', 2, 'Home Hitter3')
-    play(client, 'change-inning', auto=True)
+    play(client, 'change-inning')
     assert due() == ('CKB', 'Home Hitter1', 2, 'Home Hitter3')
     play(client, 'hit', type='single')
     assert client.get('/api/dueup.json').get_json()['batter1_today'] == '1-1'
@@ -873,7 +873,7 @@ def test_rbi_goes_to_the_batter_who_made_the_out(client, advanced):
     on_base(third='Player9')
     play(client, 'ground-out')
     if advanced:
-        play(client, 'next-batter', auto=True)
+        play(client, 'next-batter')
     play(client, 'move-runner', **{'from': 'third', 'to': 'scores'})
     assert [away(i)['rbi'] for i in range(3)] == [0, 1, 0]
 
@@ -920,3 +920,74 @@ def test_intentional_walk_adds_no_pitch(client):
     play(client, 'walk', intentional=True)
     p = sb.game_state['home']['pitchers'][0]
     assert (p['pitch_count'], p['walks'], sb.game_state['bases']['first']) == (0, 1, 'Player1')
+
+
+# ── The automatic next batter and change of sides ────────────────────────────
+def wait_for(check, seconds=3):
+    import time
+    end = time.time() + seconds
+    while not check() and time.time() < end:
+        time.sleep(.01)
+    return check()
+
+
+def test_next_batter_comes_up_once_with_no_device_open(client, monkeypatch):
+    monkeypatch.setattr(sb, 'NEXT_BATTER_DELAY', .1)
+    setup_game(client)
+    play(client, 'hit', type='single')
+    assert wait_for(lambda: fields(client)['name'] == 'Away Player2')
+    monkeypatch.setattr(sb, 'NEXT_BATTER_DELAY', .3)
+    play(client, 'hit', type='single')
+    play(client, 'next-batter')                    # pressed on another device before the wait is over
+    import time
+    time.sleep(.6)
+    assert fields(client)['name'] == 'Away Player3'
+    play(client, 'ground-out')
+    client.post('/api/undo')                       # undo also stops the waiting change
+    time.sleep(.6)
+    assert fields(client)['name'] == 'Away Player3' and sb.game_state['outs'] == 0
+
+
+def test_sides_change_by_themselves(client, monkeypatch):
+    monkeypatch.setattr(sb, 'INNING_DELAY', .1)
+    setup_game(client)
+    sb.game_state['outs'] = 2
+    play(client, 'fly-out')
+    assert wait_for(lambda: not sb.game_state['top_inning'])
+    assert sb.game_state['away']['current_batter_index'] == 1 and sb.game_state['outs'] == 0
+
+
+def test_batter_leads_off_again_when_a_runner_ends_the_inning(client):
+    setup_game(client)
+    play(client, 'hit', type='single')
+    play(client, 'next-batter')
+    sb.game_state['outs'] = 2
+    play(client, 'ball')
+    play(client, 'runner-out', base='first')
+    play(client, 'change-inning')
+    assert sb.game_state['away']['current_batter_index'] == 1
+    play(client, 'change-inning')
+    play(client, 'hit', type='single')
+    sb.game_state['outs'] = 2
+    play(client, 'runner-out', base='first')       # out on the same play, so this batter is done
+    play(client, 'change-inning')
+    assert sb.game_state['away']['current_batter_index'] == 2
+
+
+def test_resume_brings_up_the_batter_that_was_waiting(client, saves, monkeypatch):
+    setup_game(client)
+    play(client, 'hit', type='single')
+    crash(client)
+    monkeypatch.setattr(sb, 'NEXT_BATTER_DELAY', .1)
+    play(client, 'resume', resume=True)
+    assert wait_for(lambda: fields(client)['name'] == 'Away Player2')
+
+
+def test_next_batter_after_three_outs_changes_sides_once(client):
+    setup_game(client)
+    sb.game_state['outs'] = 2
+    play(client, 'ground-out')
+    play(client, 'next-batter')
+    g = sb.game_state
+    assert (g['top_inning'], g['outs'], g['away']['current_batter_index']) == (False, 0, 1)
+    assert sb._advance is None

@@ -30,7 +30,11 @@ A few scoring rules:
 
 **Undo** covers the last 30 steps. A result and the automatic move to the next batter count as one step.
 
-The light beside the score shows whether vMix is answering. Red means vMix is closed, its Web Controller is off, or the address in Settings is wrong. "Not saving" means the game can't be written to disk.
+The light beside the score shows whether vMix is answering. Red means vMix is closed, its Web Controller is off, or the address in Settings is wrong. A red bar across the top means this iPad has lost its connection to the broadcast PC.
+
+Any number of devices can be open at once. They all show the same game and update every second.
+
+"Not saving" means the game can't be written to disk.
 
 Logos, backgrounds, headshots and videos are uploaded on the **Teams** tab and come back whenever that team is picked.
 

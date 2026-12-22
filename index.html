@@ -105,13 +105,19 @@
         .btn-foul.btn-ibb { margin-top:14px; font-size:14px; }
         .btn-foul { background:var(--raised); border:1px solid var(--line); width:100%; padding:12px; }
 
+        .runner-row { display:flex; gap:5px; margin-bottom:6px; }
+        .runner-row button { flex:1; min-height:44px; padding:4px 2px; border:none; border-radius:6px; background:var(--raised); color:var(--link); font-size:13px; font-weight:700; cursor:pointer; }
+        .runner-row .home { background:var(--good-bg); color:var(--good); }
+        .runner-row .dim { color:var(--muted); }
+        .offline { position:sticky; top:49px; z-index:49; margin:-12px -12px 12px; padding:10px 14px; background:var(--bad-bg); color:var(--bad); font-weight:700; text-align:center; }
+
         /* Segments + chips */
         .seg { display:flex; border:1px solid var(--line); border-radius:6px; overflow:hidden; background:var(--well); }
         .seg button { flex:1; padding:11px 6px; border:none; border-right:1px solid var(--line); background:none; color:var(--muted); font-size:14px; font-weight:600; cursor:pointer; white-space:nowrap; }
         .seg button:last-child { border-right:none; }
         .seg button.on, .chip.on { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
         .chips { display:grid; grid-template-columns:repeat(auto-fill,minmax(52px,1fr)); gap:5px; }
-        .chip { padding:8px 0; border:1px solid var(--line); border-radius:5px; background:var(--well); color:var(--muted); font-family:var(--num); font-size:16px; font-weight:600; cursor:pointer; }
+        .chip { min-height:42px; padding:8px 0; border:1px solid var(--line); border-radius:5px; background:var(--well); color:var(--muted); font-family:var(--num); font-size:16px; font-weight:600; cursor:pointer; }
         .bg-row { display:grid; grid-template-columns:minmax(0,1.9fr) minmax(0,1fr); gap:8px; margin-bottom:8px; }
         .bg-preview { margin-top:8px; padding:8px 10px; background:var(--well); border-radius:5px; font-family:var(--num); font-size:18px; font-weight:600; display:flex; flex-wrap:wrap; gap:2px 14px; min-height:38px; }
         .bg-preview .t { color:var(--accent); }
@@ -212,11 +218,38 @@
         .src { display:grid; grid-template-columns:130px minmax(0,1fr); gap:4px 10px; font-size:14px; }
         .src code { color:var(--accent); overflow-wrap:anywhere; -webkit-user-select:all; user-select:all; }
 
-        @media (max-width:1100px) { .bg-row { grid-template-columns:minmax(0,1fr); } .seg button { padding:9px 4px; } }
+        @media (max-width:1100px) { .bg-row { grid-template-columns:minmax(0,1fr); } .seg button { padding:12px 4px; } }
         @media (max-width:900px) {
             .game-layout, .setup-teams, .setup-more, .lineup-grid, .stats-grid, .teams-layout, .controls-grid { grid-template-columns:minmax(0,1fr) !important; }
             .bug .bug-dim { display:none; }
             .vmix-link { font-size:0; gap:0; }
+        }
+        /* 9.7-inch iPad: every scoring button on one screen */
+        @media (min-width:701px) and (max-width:1100px) {
+            .count-section { display:none; }      /* the numbers below show the same thing */
+            .player-divider { margin:8px 0; }
+            .scoreboard-table td { padding:1px 4px; }
+            .inning-display { margin-top:2px; }
+            .quick-runs { margin-top:5px; }
+            .run-btn { padding:5px 6px; min-height:46px; }
+            .scoreboard-table td { font-size:30px; }
+            .runner-row { margin-bottom:4px; }
+            .foul-row .btn-ibb { margin-top:8px; }
+            .col-mid > .card:first-child { flex:none !important; }
+            .result-grid { flex:none; }
+            .result-btn { min-height:74px; }
+        }
+        /* iPad held upright: results across the top, then the score beside the count */
+        @media (min-width:701px) and (max-width:900px) {
+            .game-layout { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+            .col-mid { display:contents; }
+            .col-mid > .card { grid-column:1 / -1; order:1; }
+            .col-mid > .card:first-child { order:-1; }
+            .result-btn, .out-btn-full { min-height:52px; }
+            .batter-stats { display:none; }
+            .foul-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+            .btn-foul.btn-ibb { margin-top:0; }
+            .tab { padding-left:9px !important; padding-right:9px !important; }
         }
         @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
 
@@ -261,6 +294,7 @@
     <button class="vmix-link" id="vmix-link" onclick="openTab('settings')"></button>
     <div class="bug" id="bug" aria-label="Score"></div>
 </header>
+<div class="offline" id="offline" role="alert" hidden>No connection to the scoreboard. What you see may be out of date, and taps are not being recorded.</div>
 
 <!-- ══ GAME SETUP TAB ════════════════════════════════════════════════════ -->
 <div id="setup-tab" class="tab-content">
@@ -429,21 +463,23 @@
                     <button class="count-btn btn-ball-c" onclick="addBall()">BALL</button>
                     <button class="count-btn btn-strike-c" onclick="addStrike()">STRIKE</button>
                 </div>
-                <button class="btn-foul" onclick="addFoul()">FOUL BALL</button>
-                <button class="btn-foul btn-ibb" onclick="recordIntentionalWalk()">Intentional walk</button>
+                <div class="foul-row">
+                    <button class="btn-foul" onclick="addFoul()">FOUL BALL</button>
+                    <button class="btn-foul btn-ibb" onclick="recordIntentionalWalk()">Intentional walk</button>
+                </div>
 
                 <!-- Base Diamond -->
                 <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line);">
                     <div style="font-size:12px;color:var(--muted);margin-bottom:8px;font-weight:700;">Bases</div>
-                    <div style="position:relative;width:130px;height:130px;margin:0 auto;">
+                    <div style="position:relative;width:142px;height:142px;margin:0 auto;">
                         <!-- Second base (top) -->
-                        <button id="base-second" onclick="toggleBase('second')" style="position:absolute;top:0;left:50%;transform:translateX(-50%) rotate(45deg);width:34px;height:34px;border:3px solid var(--faint);background:var(--panel);cursor:pointer;border-radius:4px;transition:background 0.15s,border-color 0.15s;"></button>
+                        <button id="base-second" onclick="toggleBase('second')" style="position:absolute;top:0;left:50%;transform:translateX(-50%) rotate(45deg);width:42px;height:42px;border:3px solid var(--faint);background:var(--panel);cursor:pointer;border-radius:4px;transition:background 0.15s,border-color 0.15s;"></button>
                         <div id="base-label-second" style="position:absolute;top:2px;left:50%;transform:translateX(-50%);font-size:11px;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;font-weight:700;white-space:nowrap;text-align:center;pointer-events:none;"></div>
                         <!-- Third base (left) -->
-                        <button id="base-third" onclick="toggleBase('third')" style="position:absolute;top:50%;left:0;transform:translateY(-50%) rotate(45deg);width:34px;height:34px;border:3px solid var(--faint);background:var(--panel);cursor:pointer;border-radius:4px;transition:background 0.15s,border-color 0.15s;"></button>
+                        <button id="base-third" onclick="toggleBase('third')" style="position:absolute;top:50%;left:0;transform:translateY(-50%) rotate(45deg);width:42px;height:42px;border:3px solid var(--faint);background:var(--panel);cursor:pointer;border-radius:4px;transition:background 0.15s,border-color 0.15s;"></button>
                         <div id="base-label-third" style="position:absolute;top:50%;left:2px;transform:translateY(-50%);font-size:11px;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;font-weight:700;white-space:nowrap;pointer-events:none;"></div>
                         <!-- First base (right) -->
-                        <button id="base-first" onclick="toggleBase('first')" style="position:absolute;top:50%;right:0;transform:translateY(-50%) rotate(45deg);width:34px;height:34px;border:3px solid var(--faint);background:var(--panel);cursor:pointer;border-radius:4px;transition:background 0.15s,border-color 0.15s;"></button>
+                        <button id="base-first" onclick="toggleBase('first')" style="position:absolute;top:50%;right:0;transform:translateY(-50%) rotate(45deg);width:42px;height:42px;border:3px solid var(--faint);background:var(--panel);cursor:pointer;border-radius:4px;transition:background 0.15s,border-color 0.15s;"></button>
                         <div id="base-label-first" style="position:absolute;top:50%;right:2px;transform:translateY(-50%);font-size:11px;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;font-weight:700;white-space:nowrap;text-align:right;pointer-events:none;"></div>
                         <!-- Home plate (bottom) -->
                         <div style="position:absolute;bottom:0;left:50%;transform:translateX(-50%) rotate(45deg);width:28px;height:28px;border:3px solid var(--faint);background:var(--raised);border-radius:4px;"></div>
@@ -460,23 +496,18 @@
                         <span style="font-size:12px;color:var(--muted);">2B</span>
                         <span style="font-size:12px;color:var(--muted);">1B</span>
                     </div>
-                    <button onclick="clearBases()" style="width:100%;margin-top:8px;padding:8px;border-radius:6px;border:none;background:var(--raised);color:var(--muted);font-size:12px;font-weight:600;cursor:pointer;">Clear Bases</button>
-
                     <!-- Baserunner Controls -->
                     <div style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px;">
-                        <div style="font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:700;">Move Runner</div>
-                        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;margin-bottom:6px;">
-                            <button onclick="moveRunner('first','second')" style="padding:7px 2px;border-radius:6px;border:none;background:var(--raised);color:var(--link);font-size:12px;font-weight:700;cursor:pointer;">1st→2nd</button>
-                            <button onclick="moveRunner('second','third')" style="padding:7px 2px;border-radius:6px;border:none;background:var(--raised);color:var(--link);font-size:12px;font-weight:700;cursor:pointer;">2nd→3rd</button>
-                            <button onclick="moveRunner('third','scores')" style="padding:7px 2px;border-radius:6px;border:none;background:var(--good-bg);color:var(--good);font-size:12px;font-weight:700;cursor:pointer;">3rd→Home</button>
+                        <div style="font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:700;">Move runner</div>
+                        <div class="runner-row">
+                            <button onclick="moveRunner('first','second')">1st→2nd</button>
+                            <button onclick="moveRunner('second','third')">2nd→3rd</button>
+                            <button class="home" onclick="moveRunner('third','scores')">3rd→Home</button>
                         </div>
-                        <div style="font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:700;">Remove Runner</div>
-                        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;margin-bottom:6px;">
-                            <button onclick="removeRunner('first')" style="padding:7px 2px;border-radius:6px;border:none;background:var(--bad-bg);color:var(--bad);font-size:12px;font-weight:700;cursor:pointer;">Off 1st</button>
-                            <button onclick="removeRunner('second')" style="padding:7px 2px;border-radius:6px;border:none;background:var(--bad-bg);color:var(--bad);font-size:12px;font-weight:700;cursor:pointer;">Off 2nd</button>
-                            <button onclick="removeRunner('third')" style="padding:7px 2px;border-radius:6px;border:none;background:var(--bad-bg);color:var(--bad);font-size:12px;font-weight:700;cursor:pointer;">Off 3rd</button>
+                        <div class="runner-row">
+                            <button onclick="advanceAllRunners()">WP / PB / Balk</button>
+                            <button class="dim" onclick="clearBases()">Clear bases</button>
                         </div>
-                        <button onclick="advanceAllRunners()" style="width:100%;padding:8px;border-radius:6px;border:none;background:var(--raised);color:#fff;font-size:12px;font-weight:700;cursor:pointer;">Wild Pitch / Balk / PB</button>
                     </div>
                 </div>
             </div>
@@ -1084,8 +1115,6 @@
 <!-- ══ JAVASCRIPT ════════════════════════════════════════════════════════ -->
 <script>
     let gameState = {};
-    let nextBatterTimeout   = null;
-    let inningChangeTimeout = null;
 
     /* Tab switching */
     function openTab(tab) {
@@ -1113,11 +1142,15 @@
     }
 
     /* Main display poll */
+    let lastHeard = Date.now();
     async function updateDisplay() {
         try {
-            const res = await fetch('/api/state');
+            const stop = new AbortController(), limit = setTimeout(() => stop.abort(), 4000);
+            const res = await fetch('/api/state', {signal: stop.signal});
+            clearTimeout(limit);
             if (!res.ok) return;
             gameState = await res.json();
+            lastHeard = Date.now();
 
             document.getElementById('undo-btn').disabled = !gameState.undo_available;
 
@@ -2076,23 +2109,11 @@
         }
     }
 
-    /* Scheduling */
-    function scheduleNextBatter(delay) {
-        clearTimeout(nextBatterTimeout);
-        nextBatterTimeout = setTimeout(async () => { nextBatterTimeout = null; await api('/api/next-batter', {auto: true}); updateDisplay(); }, delay * 1000);
-    }
-    function scheduleInningChange(delay) {
-        clearTimeout(inningChangeTimeout);
-        inningChangeTimeout = setTimeout(async () => { inningChangeTimeout = null; await api('/api/change-inning', {auto: true}); updateDisplay(); }, delay * 1000);
-    }
-
-    /* Send a play, then bring up the next batter or change sides after a pause */
+    /* Send a play. The scoreboard brings up the next batter or changes sides by itself */
     async function play(name, details = {}) {
         const d = await api('/api/' + name, details);
         updateDisplay();
         if (d.success === false && d.error) showToast(d.error, 'var(--bad-bg)');
-        if (d.action === 'next_batter')   scheduleNextBatter(d.delay);
-        if (d.action === 'inning_change') scheduleInningChange(d.delay);
         return d;
     }
     const addBall         = () => play('ball');
@@ -2163,8 +2184,6 @@
         if (options.length === 0) {
             const d = await api('/api/fielders-choice', {});
             updateDisplay();
-            if (d.action === 'next_batter')   scheduleNextBatter(d.delay);
-            if (d.action === 'inning_change') scheduleInningChange(d.delay);
             return;
         }
 
@@ -2187,15 +2206,10 @@
         if (modal) modal.remove();
         const d = await api('/api/fielders-choice', {from_base: fromBase, batter_out: batterOut || false});
         updateDisplay();
-        if (d.action === 'next_batter')   scheduleNextBatter(d.delay);
-        if (d.action === 'inning_change') scheduleInningChange(d.delay);
     }
 
     /* Undo */
     async function undoAction() {
-        clearTimeout(nextBatterTimeout);
-        clearTimeout(inningChangeTimeout);
-        nextBatterTimeout = inningChangeTimeout = null;
         const d = await api('/api/undo', {});
         if (d.success) {
             // Force an immediate fresh fetch so game line updates right away
@@ -2271,8 +2285,8 @@
     async function resetOuts()   { await api('/api/reset-outs', {}); updateDisplay(); }
     async function manualOut() {
         if (gameState.outs >= 3) return;
-        const d = await api('/api/manual-out', {});
-        updateDisplay(); if (d.inning_change_delay) scheduleInningChange(d.inning_change_delay);
+        await api('/api/manual-out', {});
+        updateDisplay();
     }
     async function manualInning() {
         const inning = prompt('Enter inning number:', gameState.inning);
@@ -2335,6 +2349,9 @@
                 <button onclick="runnerAction('${base}','cs')" style="width:100%;padding:12px;border-radius:7px;border:none;background:var(--bad-bg);color:var(--bad);font-size:14px;font-weight:700;cursor:pointer;margin-bottom:8px;">
                     Caught Stealing
                 </button>
+                <button onclick="closeRunnerActionMenu(); removeRunner('${base}')" style="width:100%;padding:12px;border-radius:7px;border:none;background:var(--raised);color:var(--text);font-size:14px;font-weight:700;cursor:pointer;margin-bottom:8px;">
+                    Take Off Base, No Out
+                </button>
                 <button onclick="closeRunnerActionMenu()" style="width:100%;padding:10px;border-radius:7px;border:none;background:var(--raised);color:var(--muted);font-size:13px;font-weight:600;cursor:pointer;">
                     Cancel
                 </button>
@@ -2357,7 +2374,6 @@
         } else {
             // Picked off or caught stealing — remove runner and add out
             const d = await api('/api/runner-out', {base});
-            if (d.action === 'inning_change') scheduleInningChange(d.delay);
         }
         updateDisplay();
     }
@@ -2806,16 +2822,10 @@
     }
 
     async function nextBatterNow() {
-        // If a result has already queued the next batter, this only brings it forward
-        const auto = !!nextBatterTimeout;
-        clearTimeout(nextBatterTimeout); nextBatterTimeout = null;
-        await api('/api/next-batter', {auto}); updateDisplay();
+        await api('/api/next-batter', {}); updateDisplay();
     }
     async function nextHalfInning() {
-        const auto = !!inningChangeTimeout;
-        clearTimeout(nextBatterTimeout); clearTimeout(inningChangeTimeout);
-        nextBatterTimeout = inningChangeTimeout = null;
-        await api('/api/change-inning', {auto}); updateDisplay();
+        await api('/api/change-inning', {}); updateDisplay();
     }
 
     /* ── Batter graphic ──────────────────────────────────────────────────── */
@@ -3196,6 +3206,8 @@
 
     /* Boot */
     setInterval(updateDisplay, 1000);
+    setInterval(() => byId('offline').hidden = Date.now() - lastHeard < 4000, 1000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) updateDisplay(); });
     setInterval(() => { if (document.getElementById('stats-tab').style.display !== 'none') updateStatsDisplay(); }, 1000);
     setInterval(() => { const p = document.getElementById('linescore-panel'); if (p && p.style.display !== 'none') updateLinescorePreview(); }, 3000);
     openTab('game');

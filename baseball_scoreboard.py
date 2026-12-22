@@ -1049,6 +1049,8 @@ game_state = {
         'umpires': {'home': '', 'first': '', 'second': '', 'third': ''},
         'broadcasters': [{'name': '', 'role': 'Play-by-Play'}, {'name': '', 'role': 'Colour Commentary'}],
     },
+    'batter_done': False,        # the batter has a result and the next one is not up yet
+    'batter_leads_off': False,   # a runner made the third out with this batter still up
     'last_play': None,           # {'batter': lineup index, 'result': 'GO'}: who gets the RBI if a runner then scores
     'linescore_visible': False,  # index of batter who hit most recently — for RBI credit on delayed scores
     'last_milestone': {
@@ -1235,6 +1237,7 @@ def restore_game(state):
         del game_state[key]
     undo_history.clear()
     trigger_vmix_bases()
+    resume_advance()
 
 @app.route('/api/resume', methods=['POST'])
 def resume_game():
@@ -1766,6 +1769,7 @@ def undo_action():
             del game_state[key]
         # Sync VMix bases to the restored state
         trigger_vmix_bases()
+        resume_advance()
         return jsonify({'success': True, 'undo_available': len(undo_history) > 0})
     return jsonify({'success': False, 'message': 'No actions to undo'})
 
@@ -2745,13 +2749,59 @@ def add_out():
 def clear_count():
     game_state['balls'] = game_state['strikes'] = 0
 
+# After a result the next batter comes up by itself, and after three outs the sides change.
+# The wait runs here and not on the iPad, so it still happens if the iPad sleeps, and
+# happens once however many devices are open.
+NEXT_BATTER_DELAY, INNING_DELAY = 5, 15
+_advance = None         # {'action', 'timer'} while a change is waiting
+_advance_lock = threading.Lock()
+
+def cancel_advance():
+    """Drop the waiting change. Returns what it was going to do, or None."""
+    global _advance
+    with _advance_lock:
+        waiting, _advance = _advance, None
+    if not waiting:
+        return None
+    waiting['timer'].cancel()
+    return waiting['action']
+
+def schedule_advance(action, delay):
+    global _advance
+    cancel_advance()
+    waiting = {'action': action}
+    def _run():
+        global _advance
+        with _advance_lock:
+            if _advance is not waiting:
+                return                 # undone, or already done by hand
+            _advance = None
+        next_batter() if action == 'next_batter' else end_half_inning()
+        autosave()
+    waiting['timer'] = threading.Timer(delay, _run)
+    waiting['timer'].daemon = True
+    with _advance_lock:
+        _advance = waiting
+    waiting['timer'].start()
+
+def resume_advance():
+    """After an undo or a restart, wait again if the state on screen was waiting."""
+    cancel_advance()
+    if game_state.get('game_final'):
+        return
+    if game_state['outs'] >= 3:
+        schedule_advance('inning_change', INNING_DELAY)
+    elif game_state.get('batter_done'):
+        schedule_advance('next_batter', NEXT_BATTER_DELAY)
+
 def next_batter_reply():
-    """Tells the page to bring up the next batter after a pause."""
-    return jsonify({'success': True, 'action': 'next_batter', 'delay': 5})
+    schedule_advance('next_batter', NEXT_BATTER_DELAY)
+    return jsonify({'success': True, 'action': 'next_batter', 'delay': NEXT_BATTER_DELAY})
 
 def out_reply():
     if game_state['outs'] >= 3:
-        return jsonify({'success': True, 'action': 'inning_change', 'delay': 15})
+        schedule_advance('inning_change', INNING_DELAY)
+        return jsonify({'success': True, 'action': 'inning_change', 'delay': INNING_DELAY})
     return next_batter_reply()
 
 def inning_over():
@@ -3007,6 +3057,7 @@ def runner_out():
     add_out()
     trigger_vmix_bases()
     if game_state['outs'] >= 3:
+        game_state['batter_leads_off'] = not game_state.get('batter_done')
         return out_reply()
     return jsonify({'success': True})
 
@@ -3088,7 +3139,9 @@ def manual_inning():
 @app.route('/api/reset', methods=['POST'])
 def reset_game():
     global undo_history
+    cancel_advance()
     keep_unfinished()
+    game_state['batter_done'] = game_state['batter_leads_off'] = False
     game_state['inning'] = 1
     game_state['top_inning'] = True
     game_state['outs'] = 0
@@ -3214,7 +3267,9 @@ def manual_out():
         return jsonify({'success': False, 'error': 'Inning already over — 3 outs recorded'})
     save_state_to_history()
     add_out()
-    return jsonify({'success': True, **({'inning_change_delay': 15} if game_state['outs'] >= 3 else {})})
+    if game_state['outs'] >= 3:
+        return out_reply()
+    return jsonify({'success': True})
 
 @app.route('/api/set-batter', methods=['POST'])
 def set_batter():
@@ -3224,6 +3279,8 @@ def set_batter():
     team_key = 'away' if game_state['top_inning'] else 'home'
     idx = data.get('index', 0)
     if 0 <= idx < len(game_state[team_key]['lineup']):
+        game_state['batter_done'] = False
+        resume_advance()                # nothing to wait for now, unless the inning is over
         game_state[team_key]['current_batter_index'] = idx
         game_state['last_play'] = None
         game_state['balls'] = 0
@@ -3433,37 +3490,45 @@ def add_pitcher():
 @app.route('/api/next-batter', methods=['POST'])
 def api_next_batter():
     """Advance to next batter"""
-    if not (request.get_json(silent=True) or {}).get('auto'):
-        save_state_to_history()         # the automatic advance is undone with the play before it
-    next_batter()
+    # If a result already has the next batter waiting, this only brings that forward,
+    # and it is undone together with the result
+    if cancel_advance() is None:
+        save_state_to_history()
+    if game_state['outs'] >= 3:
+        end_half_inning()               # the next batter is on the other team
+    else:
+        next_batter()
     return jsonify({'success': True})
 
 @app.route('/api/change-inning', methods=['POST'])
 def api_change_inning():
-    """Change to next inning — skips bottom half if home team leads in 9th+."""
-    if not (request.get_json(silent=True) or {}).get('auto'):
+    if cancel_advance() != 'inning_change':
         save_state_to_history()
-    away_runs = game_state['away']['score']['R']
-    home_runs = game_state['home']['score']['R']
+    end_half_inning()
+    return jsonify({'success': True, 'game_final': game_state.get('game_final', False)})
 
-    # If we just finished the top of the 9th (or later) and home team leads,
-    # skip the bottom half — game is over
-    if game_state['top_inning'] and game_state['inning'] >= 9 and home_runs > away_runs:
+def end_half_inning():
+    """Change sides, or end the game when the home team leads after the top of the 9th or later."""
+    if (game_state['top_inning'] and game_state['inning'] >= 9
+            and game_state['home']['score']['R'] > game_state['away']['score']['R']):
         game_state['game_final'] = True
-        # Still advance the away batter index and clear the field
-        away = game_state['away']
-        away['current_batter_index'] = (away['current_batter_index'] + 1) % 9
+        finish_batter()
         game_state['outs'] = 0
-        game_state['balls'] = 0
-        game_state['strikes'] = 0
+        clear_count()
         game_state['bases'] = empty_bases()
         trigger_vmix_bases()
         threading.Thread(target=auto_save_final, daemon=True).start()
-        print(f"[Game Final] Home leads after top of {game_state['inning']} — no bottom half needed")
-        return jsonify({'success': True, 'game_final': True})
+        print(f"[Game Final] Home leads after top of {game_state['inning']}, no bottom half needed")
+    else:
+        change_inning()
 
-    change_inning()
-    return jsonify({'success': True, 'game_final': game_state.get('game_final', False)})
+def finish_batter():
+    """At the end of a half, move on to who leads off next time. A batter whose turn was cut
+    short by a runner making the third out leads off again."""
+    team = batting_team()
+    if not game_state.get('batter_leads_off'):
+        team['current_batter_index'] = (team['current_batter_index'] + 1) % 9
+    game_state['batter_done'] = game_state['batter_leads_off'] = False
 
 def record_at_bat(result, is_out=False, is_hit=False):
     """Give the current batter a result, and the pitcher the pitch that ended it."""
@@ -3474,6 +3539,7 @@ def record_at_bat(result, is_out=False, is_hit=False):
 
     team = batting_team()
     batter = team['lineup'][team['current_batter_index']]
+    game_state['batter_done'] = True
     game_state['last_play'] = {'batter': team['current_batter_index'], 'result': result}
     is_ab = result not in NON_AB_STATS
     batter['plate_appearances'] = batter.get('plate_appearances', 0) + 1
@@ -3601,6 +3667,7 @@ def advance_bases_hit(bases):
 
 def next_batter():
     team = batting_team()
+    game_state['batter_done'] = False
     if team['lineup']:
         team['current_batter_index'] = (team['current_batter_index'] + 1) % 9
     game_state['balls'] = 0
@@ -3696,8 +3763,7 @@ def change_inning():
     ended, was_bottom = game_state['inning'], not game_state['top_inning']
 
     # The team that just hit starts with its next batter when it comes back up
-    team = batting_team()
-    team['current_batter_index'] = (team['current_batter_index'] + 1) % 9
+    finish_batter()
 
     game_state['outs'] = 0
     game_state['last_play'] = None
