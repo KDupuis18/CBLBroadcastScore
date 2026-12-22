@@ -38,6 +38,15 @@ Any number of devices can be open at once. They all show the same game and updat
 
 Logos, backgrounds, headshots and videos are uploaded on the **Teams** tab and come back whenever that team is picked.
 
+## Stats for the commentators
+
+Open `http://<this PC's IP>:5000/stats` on their laptop, tablet or monitor. It updates every second and has no buttons, so nothing on it can change the game.
+
+- Solid green is the batter at the plate. Pale green is on deck and in the hole. After the third out, the first three batters for the other team are pale green.
+- Batters' season numbers include today. Pitchers' season numbers are coming into today.
+
+`stats.html` has to sit beside `index.html`.
+
 ## vMix data sources
 
 Each is available as `.xml` or `.csv` at `http://<PC>:5000/api/...`

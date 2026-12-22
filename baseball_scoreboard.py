@@ -1273,22 +1273,29 @@ def index():
     cfg = load_config()
     if not config_complete(cfg):
         return redirect('/setup')
-    # Look for index.html next to the exe/script first (the documented way
-    # teams ship it), then fall back to the PyInstaller bundle dir if the
-    # file was packed inside the exe instead.
-    candidates = ['index.html']
+    return html_page('index.html')
+
+@app.route('/stats')
+def stats_page():
+    """The commentators' stats screen. It only shows things; it can't change the game."""
+    return html_page('stats.html')
+
+def html_page(name):
+    # Look next to the exe/script first (the documented way teams ship it),
+    # then in the PyInstaller bundle in case the page was packed inside the exe.
+    candidates = [name]
     if getattr(sys, 'frozen', False):
-        candidates.append(os.path.join(getattr(sys, '_MEIPASS', ''), 'index.html'))
-    candidates.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'index.html'))
+        candidates.append(os.path.join(getattr(sys, '_MEIPASS', ''), name))
+    candidates.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), name))
     for path in candidates:
         try:
             with open(path, 'r', encoding='utf-8') as f:
                 return f.read()
-        except (FileNotFoundError, OSError):
+        except OSError:
             continue
-    return """
+    return f"""
         <h1>Setup Required</h1>
-        <p>Please place index.html in the same directory as baseball_scoreboard.py</p>
+        <p>Please place {name} in the same directory as baseball_scoreboard.py</p>
 """
 
 @app.route('/setup')
@@ -3493,6 +3500,8 @@ def update_pitcher():
         for key in [k for k in pitcher if k.startswith(('season_', 'career_'))]:
             del pitcher[key]
         pitcher.update(season_k=0, career_k=0, career_k_loaded=False)
+        for key in ('season_w', 'season_l', 'season_era', 'season_whip', 'season_saves'):
+            pitcher.pop(key, None)
         def _load():
             hydrate_pitcher(pitcher)
             check_pitcher_franchise_records(pitcher)
@@ -3956,6 +3965,100 @@ def due_up_output(fmt):
     if fmt == 'xml':  return field_xml('dueup', fields)
     return jsonify({'error': 'Use .csv, .xml or .json'}), 404
 
+def commentary_batter(team, p, tag='', status='', base=''):
+    today, season = batter_stat_line(p, 'today'), batter_stat_line(p, 'season')
+    return {'name': p.get('name', ''), 'number': p.get('number', ''), 'position': p.get('position', ''),
+            'tag': tag, 'status': status, 'base': base,
+            'today': [today[k] for k in ('AB', 'R', 'H', 'RBI', 'BB')] + [p.get('game_stats', {}).get('K', 0) or 0, today['SB']],
+            'season': [season[k] for k in ('AVG', 'OPS', 'HR', 'RBI', 'SB')]}
+
+def pitcher_season(p):
+    """Record, ERA, WHIP and strikeouts coming into today."""
+    if 'season_era' not in p:
+        return [NO_STAT] * 4
+    return [f"{p.get('season_w') or 0}-{p.get('season_l') or 0}", f"{p.get('season_era') or 0:.2f}",
+            f"{p.get('season_whip') or 0:.2f}", p.get('season_k') or 0]
+
+def commentary_team(side, up_side):
+    team = game_state[side]
+    lineup, final = team['lineup'], game_state.get('game_final')
+    at_bat = up_side == side and game_state['outs'] < 3 and not final
+    marks = {}
+    if up_side == side and not final:
+        tags = ('AT BAT', 'ON DECK', 'IN HOLE') if at_bat else ('1ST UP', '2ND UP', '3RD UP')
+        for i, tag in enumerate(tags):
+            marks[(team['current_batter_index'] + i) % 9] = (tag, 'up' if at_bat and i == 0 else 'due')
+    on_base = {}
+    if at_bat:
+        for base, label in (('first', '1B'), ('second', '2B'), ('third', '3B')):
+            runner = find_runner(team, game_state['bases'][base])
+            if runner:
+                on_base[id(runner)] = 'ON ' + label
+    subs = team.get('substituted_players') or []
+    batters = []
+    for i, p in enumerate(lineup):
+        if p.get('name'):
+            batters.append(commentary_batter(team, p, *marks.get(i, ('', '')), on_base.get(id(p), '')))
+        batters += [commentary_batter(team, s, 'SUBBED', 'out') for s in subs if s.get('batting_order_slot') == i + 1]
+    batters += [commentary_batter(team, s, 'SUBBED', 'out') for s in subs if not s.get('batting_order_slot')]
+
+    # Between halves this is already whoever is due to pitch next
+    pitching = None
+    if up_side != side and not final and team['pitchers']:
+        pitching = team['pitchers'][team['current_pitcher_index']]
+    pitchers = []
+    for p in team['pitchers']:
+        if p.get('name'):
+            record, era, _, _ = pitcher_season(p)
+            pitchers.append({'name': p['name'], 'number': p.get('number', ''), 'status': 'arm' if p is pitching else '',
+                             'today': [format_ip(p.get('outs_recorded', 0) or 0)] + [p.get(k, 0) or 0 for k in (
+                                 'hits_allowed', 'runs_allowed', 'walks', 'strikeouts', 'pitch_count', 'strikes')],
+                             'season': [era, record]})
+
+    focus = None
+    if up_side == side and not final:
+        p = lineup[team['current_batter_index']]
+        if p.get('name'):
+            season, career = batter_stat_line(p, 'season'), batter_stat_line(p, 'career')
+            focus = {'kind': 'bat', 'role': 'At bat' if at_bat else 'Leading off next', 'name': p['name'],
+                     'number': p.get('number', ''), 'position': p.get('position', ''),
+                     'today': build_game_line(p) if p.get('plate_appearances') else 'First time up today',
+                     'season': [season[k] for k in ('AVG', 'HR', 'RBI', 'OPS')],
+                     'career': [career[k] for k in ('AVG', 'HR', 'RBI')] + [''] if career['AVG'] != NO_STAT else None}
+    elif pitching and pitching.get('name'):
+        focus = {'kind': 'pitch', 'role': 'Pitching' if game_state['outs'] < 3 else 'Pitching next', 'name': pitching['name'], 'number': pitching.get('number', ''),
+                 'today': f"{format_ip(pitching.get('outs_recorded', 0) or 0)} IP, {pitching.get('pitch_count', 0) or 0} pitches, "
+                          f"{pitching.get('strikeouts', 0) or 0} K, {pitching.get('walks', 0) or 0} BB",
+                 'season': pitcher_season(pitching)}
+    brand = get_team_assets(team['name'])
+    return {'name': team['name'], 'abbr': team['abbr'], 'colour': brand['primary'], 'logo': brand['logo'],
+            'r': team['score']['R'], 'h': team['score']['H'], 'e': team['score']['E'],
+            'batters': batters, 'pitchers': pitchers, 'focus': focus}
+
+@app.route('/api/commentary')
+def commentary():
+    """Everything on the commentators' screen (/stats)."""
+    g, top = game_state, game_state['top_inning']
+    line, outs = build_linescore(), g['outs']
+    # Once the third out is in, the other team is due up
+    up_side = 'away' if top == (outs < 3) else 'home'
+    if g.get('game_final'):
+        period, count = 'FINAL', ''
+    elif outs >= 3:
+        period, count = f"{'MIDDLE' if top else 'END'} {ordinal(g['inning']).upper()}", ''
+    else:
+        period = f"{'TOP' if top else 'BOTTOM'} {ordinal(g['inning']).upper()}"
+        count = f"{g['balls']}-{g['strikes']}, {outs} out"
+    live = live_public_status()
+    note = ''
+    if live['enabled']:
+        note = ('Player lines come from the CBL box score and can run a few minutes behind.' if not live['error'] else
+                f"CBL box score: {live['error']}. Player lines may be behind.")
+    return jsonify({'away': commentary_team('away', up_side), 'home': commentary_team('home', up_side),
+                    'period': period, 'count': count, 'inning': g['inning'], 'top': top,
+                    'final': bool(g.get('game_final')), 'bases': g['bases'] if outs < 3 else empty_bases(), 'note': note,
+                    'line': {'innings': line['innings'], 'away': line['away_line'], 'home': line['home_line']}})
+
 def current_batter_fields():
     """Field/value pairs behind /api/currentbatter.*"""
     side, p = current_batter()
@@ -4186,7 +4289,7 @@ def hydrate_pitcher(p):
     p.update(find_career('pitching', name) or {})
     p['career_k_loaded'] = 'pitching' in _career
     st = fetch_pitcher_season_stats(name) or {}
-    p.update({k: st[k] for k in ('season_w', 'season_k', 'season_saves') if k in st})
+    p.update({k: st[k] for k in ('season_w', 'season_l', 'season_k', 'season_era', 'season_whip', 'season_saves') if k in st})
 
 def set_lineup(side, batters):
     """Set the batting order. Anyone already in the lineup keeps today's stats."""
@@ -4599,6 +4702,8 @@ if __name__ == '__main__':
         print("=" * 50)
         print("Server starting on http://0.0.0.0:5000")
         print("Access from iPad: http://[YOUR_PC_IP]:5000")
+        print("")
+        print("Stats for the commentators: http://[YOUR_PC_IP]:5000/stats")
         print("")
         print("VMix JSON Endpoints:")
         print("  Scoreboard:   http://[YOUR_PC_IP]:5000/api/scoreboard.json")

@@ -1,4 +1,5 @@
 import io
+import json
 import os
 import shutil
 import sys
@@ -13,7 +14,7 @@ sys.path.insert(0, ROOT)
 _work = tempfile.mkdtemp()
 # config.json is looked for next to the script, so run from a copy
 for f in os.listdir(ROOT):
-    if f.endswith('.py') or f == 'index.html':
+    if f.endswith(('.py', '.html')):
         shutil.copy(os.path.join(ROOT, f), _work)
 sys.path.insert(0, _work)
 os.chdir(_work)
@@ -1047,3 +1048,37 @@ def test_batter_file_carries_the_batting_teams_colours_and_logo(client):
     assert [c for c, _ in seen] == ['#111111', '#222222'] and seen[0][1] != seen[1][1]
     for i in ids:
         client.delete(f'/api/teams/{i}')
+
+
+# ── Commentary screen ────────────────────────────────────────────────────────
+def test_commentary_screen_marks_who_is_up_due_and_on_base(client):
+    setup_game(client)
+    get = lambda: client.get('/api/commentary').get_json()
+    marks = lambda t: [(b['name'][-7:], b['tag'], b['status']) for b in t['batters'] if b['tag']]
+    before = json.dumps(sb.game_state, sort_keys=True, default=str)
+    d = get()
+    assert json.dumps(sb.game_state, sort_keys=True, default=str) == before
+    assert marks(d['away']) == [('Player1', 'AT BAT', 'up'), ('Player2', 'ON DECK', 'due'), ('Player3', 'IN HOLE', 'due')]
+    assert marks(d['home']) == [] and d['home']['focus']['name'] == 'Bo Bullpen'
+    assert (d['period'], d['count']) == ('TOP 1ST', '0-0, 0 out')
+    play(client, 'hit', type='single')
+    play(client, 'next-batter')
+    d = get()
+    assert d['away']['batters'][0]['base'] == 'ON 1B' and d['away']['batters'][0]['today'][:3] == [1, 0, 1]
+    assert d['away']['focus']['name'] == 'Away Player2'
+    sb.game_state['outs'] = 2
+    play(client, 'ground-out')
+    d = get()
+    assert d['period'] == 'MIDDLE 1ST' and marks(d['away']) == []
+    assert (d['away']['focus']['name'], d['away']['focus']['role']) == ('Al Arm', 'Pitching next')
+    assert not any(d['bases'].values()) and not any(b['base'] for b in d['away']['batters'])
+    assert [m[1:] for m in marks(d['home'])] == [('1ST UP', 'due'), ('2ND UP', 'due'), ('3RD UP', 'due')]
+    sb.game_state['game_final'] = True
+    d = get()
+    assert d['period'] == 'FINAL' and marks(d['home']) == marks(d['away']) == []
+    assert b'/api/commentary' in client.get('/stats').data
+
+
+def test_commentary_screen_before_any_setup(client):
+    d = client.get('/api/commentary').get_json()
+    assert d['away']['batters'] == [] and d['away']['focus'] is None

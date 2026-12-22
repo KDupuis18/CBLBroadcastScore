@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Commentary stats</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+    /* A stats monitor, read from a desk: dense, dark, and green means "up now" */
+    :root {
+        --bg:#070a0c; --plate:#1c272d; --plate-2:#131b20; --line:#2a373e;
+        --text:#f2f5f6; --muted:#9fb0b8; --up:#2e8b3d; --due:#14301b; --due-line:#3f7a4a; --gold:#f7c948;
+        color-scheme:dark;
+    }
+    /* Everything scales with the screen, so a laptop and a wall monitor show the same layout */
+    html { font-size:clamp(13px, min(1vw, 1.85vh), 26px); }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { background:var(--bg); color:var(--text); padding:.6rem; font:500 1.15rem/1.2 'Barlow Condensed','Arial Narrow',Arial,sans-serif; font-variant-numeric:tabular-nums; }
+    [hidden] { display:none !important; }
+    .offline { padding:.5rem; margin-bottom:.6rem; background:#6b1f16; font-weight:700; text-align:center; }
+
+    /* Score */
+    .score { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:.5rem; }
+    .plate { display:flex; align-items:center; gap:.8rem; height:3.6rem; padding:0 .4rem 0 .9rem; background:var(--team); color:var(--on-team); border:1px solid var(--line); min-width:0; }
+    .plate img { height:2.8rem; width:2.8rem; object-fit:contain; }
+    .plate b { flex:1; min-width:0; font-size:1.8rem; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .plate .runs { width:3.6rem; height:2.9rem; display:grid; place-items:center; background:var(--bg); color:var(--text); font-size:2.6rem; font-weight:700; }
+    .plate.home { flex-direction:row-reverse; padding:0 .9rem 0 .4rem; }
+    .plate.home b { text-align:right; }
+    .clock { min-width:12rem; padding:0 1rem; background:var(--plate); border:1px solid var(--line); display:flex; flex-direction:column; justify-content:center; text-align:center; }
+    .clock b { font-size:1.6rem; line-height:1.1; }
+    .clock span { color:var(--gold); font-weight:600; font-size:1.25rem; }
+
+    .strip { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.5rem; margin-top:.5rem; }
+    .runners { display:flex; align-items:center; gap:.9rem; padding:.35rem .9rem; background:var(--plate-2); border:1px solid var(--line); min-width:0; }
+    .runners svg { width:3.4rem; height:2.6rem; flex:none; }
+    .runners rect { fill:var(--plate); stroke:#60727b; stroke-width:2; }
+    .runners rect.on { fill:var(--gold); stroke:var(--gold); }
+    .runners p { font-size:1.25rem; }
+    .runners i { font-style:normal; color:var(--gold); font-weight:700; }
+    .line { border-collapse:collapse; background:var(--plate-2); border:1px solid var(--line); }
+    .line th, .line td { min-width:1.9rem; padding:.1rem .35rem; text-align:center; }
+    .line thead th { color:var(--muted); font-size:1rem; font-weight:600; }
+    .line tbody th { padding:0 .8rem; text-align:left; }
+    .line .now { color:var(--gold); font-weight:700; }
+    .line .rhe { font-weight:700; background:var(--plate); }
+
+    /* Teams */
+    .teams { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.6rem; margin-top:.6rem; }
+    .focus { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.1rem 1rem; align-items:center; min-height:5.6rem; padding:.45rem .9rem; margin-bottom:.5rem; background:var(--plate); border:1px solid var(--line); border-left:.4rem solid #60727b; }
+    .focus.bat { border-left-color:var(--up); }
+    .focus h2 { font-size:1.7rem; font-weight:700; line-height:1.15; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .focus h2 small { font-size:1.15rem; font-weight:600; color:var(--muted); }
+    .focus .role { color:var(--muted); font-size:1.05rem; font-weight:600; }
+    .focus .today { color:var(--gold); font-weight:600; font-size:1.25rem; }
+    .focus table { border-collapse:collapse; }
+    .focus th { color:var(--muted); font-size:1rem; font-weight:600; padding:0 .4rem; text-align:right; }
+    .focus td { padding:0 .4rem; text-align:right; font-size:1.25rem; font-weight:600; }
+
+    .grid { width:100%; border-collapse:collapse; }
+    .grid th { color:var(--muted); font-size:1rem; font-weight:600; padding:.1rem .3rem; text-align:right; }
+    .grid .over th { text-align:center; padding-top:0; }
+    .grid .over th[colspan]:not(.blank) { border-bottom:1px solid var(--line); }
+    .grid td { padding:.24rem .3rem; text-align:right; font-size:1.3rem; line-height:1.25; border-bottom:1px solid #1a2429; white-space:nowrap; }
+    .grid .l { text-align:left; }
+    .grid .name { width:99%; max-width:0; overflow:hidden; text-overflow:ellipsis; font-weight:600; }
+    .grid .s { border-left:1px solid var(--line); }
+    .grid .dim { color:var(--muted); }
+    .grid .zero { color:#6d7d85; }
+    .grid .tag { width:4.2rem; min-width:4.2rem; font-size:1rem; font-weight:700; text-align:left; }
+    .grid tr.up td { background:var(--up); color:#fff; font-weight:700; border-color:var(--up); }
+    .grid tr.due td { background:var(--due); border-color:#214a2a; }
+    .grid tr.due .tag { color:#8fd19b; }
+    .grid tr.out td { color:#84949c; }
+    .grid tr.out .name { padding-left:1.2rem; font-weight:500; }
+    .grid .base { color:var(--gold); }
+    .grid tr.arm td { background:var(--plate); }
+    .grid.arms { margin-top:.5rem; }
+    .foot { margin-top:.5rem; color:var(--muted); font-size:1rem; }
+
+    @media (max-width:1150px) { .wide { display:none; } }
+    @media (max-width:760px) {
+        html { font-size:13px; }
+        .score { grid-template-columns:repeat(2,minmax(0,1fr)); }
+        .clock { grid-column:1 / -1; grid-row:2; padding:.4rem; }
+        .plate img { display:none; }
+        .plate b { font-size:1.4rem; }
+        .strip, .teams { grid-template-columns:minmax(0,1fr); }
+        .line { width:100%; }
+        .pos, .desk, .over { display:none; }
+        .grid .tag { width:3.6rem; min-width:3.6rem; font-size:.85rem; }
+        .grid td, .grid th { padding-left:.2rem; padding-right:.2rem; }
+        .grid td { font-size:1.15rem; }
+        .grid tr.out .name { padding-left:.2rem; }
+    }
+</style>
+</head>
+<body>
+<div class="offline" id="offline" role="alert" hidden>No connection to the scoreboard. These numbers may be out of date.</div>
+<header class="score" id="score"></header>
+<div class="strip" id="strip"></div>
+<main class="teams" id="teams"></main>
+<p class="foot" id="foot"></p>
+
+<script>
+    const byId = id => document.getElementById(id);
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const num = (v, cls = '') => `<td class="${cls}${v === 0 ? ' zero' : ''}">${esc(v)}</td>`;
+    const heads = (names, first = 's') => names.map((n, i) => `<th class="${i ? '' : first}">${n}</th>`).join('');
+
+    /* Black or white, whichever reads better on the team's colour */
+    function onColour(hex) {
+        const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
+        if (!m) return '#fff';
+        const [r, g, b] = m.slice(1).map(h => { const c = parseInt(h, 16) / 255; return c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; });
+        return .2126 * r + .7152 * g + .0722 * b > .3 ? '#000' : '#fff';
+    }
+
+    const plate = (t, side) => `<div class="plate ${side}" style="--team:${esc(t.colour)};--on-team:${onColour(t.colour)}">
+        ${t.logo ? `<img src="${esc(t.logo)}" alt="" onerror="this.remove()">` : ''}<b>${esc(t.name)}</b><span class="runs">${t.r}</span></div>`;
+
+    function strip(d) {
+        const base = (n, x, y) => `<rect class="${d.bases[n] ? 'on' : ''}" x="${x}" y="${y}" width="15" height="15" transform="rotate(45 ${x + 7.5} ${y + 7.5})"/>`;
+        const on = [['first', '1st'], ['second', '2nd'], ['third', '3rd']].filter(([b]) => d.bases[b]).map(([b, l]) => `<i>${l}</i> ${esc(d.bases[b])}`);
+        const row = side => `<tr><th>${esc(d[side].abbr)}</th>${d.line[side].map((r, i) => `<td class="${i + 1 === d.inning && (side === 'away') === d.top && !d.final ? 'now' : ''}">${esc(r)}</td>`).join('')}
+            <td class="rhe">${d[side].r}</td><td class="rhe">${d[side].h}</td><td class="rhe">${d[side].e}</td></tr>`;
+        return `<div class="runners"><svg viewBox="0 0 68 52" aria-hidden="true">${base('second', 26, 5)}${base('third', 7, 25)}${base('first', 45, 25)}</svg>
+            <p>${on.length ? on.join(' &nbsp; ') : d.count ? 'Bases empty' : ''}</p></div>
+            <table class="line"><thead><tr><th></th>${d.line.innings.map(i => `<th>${i}</th>`).join('')}<th>R</th><th>H</th><th>E</th></tr></thead><tbody>${row('away')}${row('home')}</tbody></table>`;
+    }
+
+    const small = (labels, rows) => `<table><tr><th></th>${labels.map(l => `<th>${l}</th>`).join('')}</tr>${rows.map(([n, v]) => `<tr><th>${n}</th>${v.map(x => `<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</table>`;
+
+    function focus(t) {
+        const f = t.focus;
+        if (!f) return '<section class="focus"></section>';
+        const who = `<h2>${esc(f.name)} <small>${f.number ? '#' + esc(f.number) : ''} ${esc(f.position || '')}</small></h2>`;
+        if (f.kind === 'bat') return `<section class="focus bat"><div><div class="role">${esc(f.role)}</div>${who}<div class="today">${esc(f.today)}</div></div>
+            ${small(['AVG', 'HR', 'RBI', 'OPS'], [['Season', f.season], ...(f.career ? [['Career', f.career]] : [])])}</section>`;
+        return `<section class="focus"><div><div class="role">${esc(f.role)}</div>${who}<div class="today">${esc(f.today)}</div></div>
+            ${small(['W-L', 'ERA', 'WHIP', 'K'], [['Season', f.season]])}</section>`;
+    }
+
+    function batter(p) {
+        const tag = p.tag || p.base;
+        return `<tr class="${p.status}"><td class="tag ${p.tag ? '' : 'base'}">${esc(tag)}</td><td class="l">${esc(p.number)}</td><td class="l dim pos">${esc(p.position)}</td><td class="l name">${esc(p.name)}</td>
+            ${p.today.map((v, i) => num(v, i ? '' : 's')).join('')}${p.season.map((v, i) => num(v, (i ? '' : 's') + (i === 1 || i === 4 ? ' wide' : i ? ' desk' : ''))).join('')}</tr>`;
+    }
+    const pitcher = p => `<tr class="${p.status}"><td class="tag">${p.status === 'arm' ? 'PITCHING' : ''}</td><td class="l">${esc(p.number)}</td><td class="l name">${esc(p.name)}</td>
+        ${p.today.map((v, i) => num(v, i ? '' : 's')).join('')}${p.season.map((v, i) => num(v, (i ? '' : 's') + (i === 1 ? ' wide' : ''))).join('')}</tr>`;
+
+    const team = t => `<section>${focus(t)}
+        <table class="grid"><thead><tr class="over"><th colspan="4" class="blank"></th><th colspan="7">Today</th><th colspan="5">Season</th></tr>
+        <tr><th></th><th class="l">#</th><th class="l pos">Pos</th><th class="l">${esc(t.name)}</th>${heads(['AB', 'R', 'H', 'RBI', 'BB', 'K', 'SB'])}<th class="s">AVG</th><th class="wide">OPS</th><th class="desk">HR</th><th class="desk">RBI</th><th class="wide">SB</th></tr></thead>
+        <tbody>${t.batters.map(batter).join('')}</tbody></table>
+        <table class="grid arms"><thead><tr><th></th><th class="l">#</th><th class="l">Pitchers</th>${heads(['IP', 'H', 'R', 'BB', 'K', 'Pit', 'Str'])}<th class="s">ERA</th><th class="wide">W-L</th></tr></thead>
+        <tbody>${t.pitchers.map(pitcher).join('') || '<tr><td></td><td></td><td class="l dim">No pitcher entered</td><td colspan="9"></td></tr>'}</tbody></table></section>`;
+
+    const shown = {};
+    function put(id, html) { if (shown[id] !== html) byId(id).innerHTML = shown[id] = html; }
+
+    let heard = Date.now();
+    async function refresh() {
+        const stop = new AbortController(), limit = setTimeout(() => stop.abort(), 4000);
+        try {
+            const res = await fetch('/api/commentary', {signal: stop.signal});
+            if (!res.ok) return;
+            const d = await res.json();
+            heard = Date.now();
+            put('score', plate(d.away, 'away') + `<div class="clock"><b>${esc(d.period)}</b><span>${esc(d.count)}</span></div>` + plate(d.home, 'home'));
+            put('strip', strip(d));
+            put('teams', team(d.away) + team(d.home));
+            put('foot', esc(d.note));
+        } catch (e) { /* the bar below says so if it lasts */ }
+        finally { clearTimeout(limit); }
+    }
+    refresh();
+    setInterval(refresh, 1000);
+    setInterval(() => byId('offline').hidden = Date.now() - heard < 4000, 1000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+</script>
+</body>
+</html>

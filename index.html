@@ -32,6 +32,7 @@
         .topbar { display:flex; align-items:stretch; gap:16px; margin:0 -12px 12px; padding:0 12px; background:var(--well); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:50; }
         .tabs { display:flex; flex:1; overflow-x:auto; scrollbar-width:none; }
         .tab { padding:15px 14px 12px; background:none; border:none; border-bottom:3px solid transparent; color:var(--muted); font-size:15px; font-weight:600; cursor:pointer; white-space:nowrap; }
+        a.tab { text-decoration:none; }
         .tab.active { color:var(--text); border-bottom-color:var(--accent); }
         .tab-content { display:none; }
         .bug { display:flex; align-items:center; gap:14px; font-family:var(--num); font-size:20px; font-weight:600; white-space:nowrap; font-variant-numeric:tabular-nums; }
@@ -164,7 +165,7 @@
         .emerg-input { padding:7px; border-radius:5px; border:1px solid var(--line); background:var(--well); color:var(--text); font-size:14px; width:100%; }
         .emerg-save { width:100%; padding:10px; border-radius:6px; border:none; background:var(--warn); color:var(--on-accent); font-weight:700; font-size:14px; cursor:pointer; }
 
-        .lineup-grid, .stats-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+        .lineup-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
         .team-header { display:flex; gap:8px; margin-bottom:12px; }
         .lineup-slots, .pitcher-list { display:grid; gap:6px; }
         .lineup-slot { display:grid; grid-template-columns:30px minmax(0,1fr) 52px 52px 56px 30px 90px; gap:5px; align-items:center; }
@@ -174,13 +175,6 @@
         .pitcher-stats { text-align:center; font-size:13px; font-weight:600; color:var(--muted); }
         .add-btn { margin-top:8px; width:100%; padding:11px; border-radius:6px; border:1px dashed var(--faint); background:transparent; color:var(--muted); font-size:14px; font-weight:600; cursor:pointer; }
 
-        .stats-grid .team-section { overflow-x:auto; }
-        .stats-table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
-        .stats-table th { color:var(--muted); font-size:12px; font-weight:600; padding:5px 3px; text-align:center; border-bottom:1px solid var(--line); }
-        .stats-table td { padding:6px 3px; text-align:center; font-size:13px; border-bottom:1px solid var(--line); }
-        .stats-table td:nth-child(2) { text-align:left; }
-        .stat-highlight { color:var(--accent); font-weight:700; }
-        .sub-row td { opacity:.6; font-style:italic; }
 
         /* Game setup */
         .setup-wrap { max-width:1240px; margin:0 auto; padding-bottom:84px; }
@@ -224,7 +218,7 @@
 
         @media (max-width:1100px) { .bg-row { grid-template-columns:minmax(0,1fr); } .seg button { padding:12px 4px; } }
         @media (max-width:900px) {
-            .game-layout, .setup-teams, .setup-more, .lineup-grid, .stats-grid, .teams-layout, .controls-grid { grid-template-columns:minmax(0,1fr) !important; }
+            .game-layout, .setup-teams, .setup-more, .lineup-grid, .teams-layout, .controls-grid { grid-template-columns:minmax(0,1fr) !important; }
             .bug .bug-dim { display:none; }
             .vmix-link { font-size:0; gap:0; }
         }
@@ -291,7 +285,7 @@
         <button class="tab" data-tab="controls" onclick="openTab('controls')">Controls</button>
         <button class="tab" data-tab="preshow" onclick="openTab('preshow')">Preshow</button>
         <button class="tab" data-tab="lineup" onclick="openTab('lineup')">Lineup</button>
-        <button class="tab" data-tab="stats" onclick="openTab('stats')">Stats</button>
+        <a class="tab" href="/stats" target="_blank" rel="noopener">Stats ↗</a>
         <button class="tab" data-tab="teams" onclick="openTab('teams')">Teams</button>
         <button class="tab" data-tab="settings" onclick="openTab('settings')">Settings</button>
     </nav>
@@ -1011,37 +1005,6 @@
 </div><!-- /lineup-tab -->
 
 <!-- ══ STATS TAB ═════════════════════════════════════════════════════════ -->
-<div id="stats-tab" class="tab-content">
-    <div class="stats-grid">
-
-        <div class="team-section">
-            <h2 style="margin-bottom:8px;color:var(--away);font-size:14px;">Away – Batting</h2>
-            <table class="stats-table">
-                <thead><tr><th>#</th><th>Player</th><th>AB</th><th>H</th><th>AVG</th><th>R</th><th>RBI</th><th>2B</th><th>3B</th><th>HR</th><th>BB</th><th>K</th><th>GO</th><th>FO</th><th>GDP</th><th>SB</th></tr></thead>
-                <tbody id="away-batting-stats"></tbody>
-            </table>
-            <h3 style="margin-top:10px;margin-bottom:6px;color:var(--muted);font-size:12px;">Pitching</h3>
-            <table class="stats-table">
-                <thead><tr><th>Pitcher</th><th>IP</th><th>PC</th><th>K</th><th>BB</th><th>H</th><th>R</th><th>Str</th><th>Bal</th></tr></thead>
-                <tbody id="away-pitching-stats"></tbody>
-            </table>
-        </div>
-
-        <div class="team-section">
-            <h2 style="margin-bottom:8px;color:var(--home);font-size:14px;">Home – Batting</h2>
-            <table class="stats-table">
-                <thead><tr><th>#</th><th>Player</th><th>AB</th><th>H</th><th>AVG</th><th>R</th><th>RBI</th><th>2B</th><th>3B</th><th>HR</th><th>BB</th><th>K</th><th>GO</th><th>FO</th><th>GDP</th><th>SB</th></tr></thead>
-                <tbody id="home-batting-stats"></tbody>
-            </table>
-            <h3 style="margin-top:10px;margin-bottom:6px;color:var(--muted);font-size:12px;">Pitching</h3>
-            <table class="stats-table">
-                <thead><tr><th>Pitcher</th><th>IP</th><th>PC</th><th>K</th><th>BB</th><th>H</th><th>R</th><th>Str</th><th>Bal</th></tr></thead>
-                <tbody id="home-pitching-stats"></tbody>
-            </table>
-        </div>
-
-    </div>
-</div><!-- /stats-tab -->
 
 <!-- ══ SETTINGS TAB ══════════════════════════════════════════════════════ -->
 <div id="settings-tab" class="tab-content" style="padding:16px;max-width:640px;margin:0 auto;">
@@ -1143,7 +1106,6 @@
         const lp = document.getElementById('linescore-panel');
         if (lp) lp.style.display = (tab === 'controls') ? 'block' : 'none';
         if (tab === 'settings') { loadSettings(); loadCareer(); }
-        if (tab === 'stats')    updateStatsDisplay();
         if (tab === 'lineup')   { updateLineupDisplay(); }
         if (tab === 'preshow')  loadHlBatters();
         if (tab === 'controls') { updateControlsDisplay(); loadVmixConfig(); loadGameLineMode(); loadPitcherEditFields(); loadWuPitchers(); updateLinescorePreview(); }
@@ -2656,75 +2618,8 @@
     }
 
     /* IP formatter - baseball notation (3 outs = 1.0, 1 out = 0.1, 2 outs = 0.2) */
-    function formatIP(outs) {
-        const full = Math.floor(outs / 3);
-        const rem  = outs % 3;
-        return full + '.' + rem;
-    }
 
     /* Stats tab */
-    async function updateStatsDisplay() {
-        const state = await (await fetch('/api/state')).json();
-        ['away','home'].forEach(team => {
-
-            function calcAvg(p) {
-                const totalAB = (p.season_ab || 0) + (p.at_bats || 0);
-                const totalH  = (p.season_h  || 0) + (p.hits    || 0);
-                if (totalAB === 0) return '.000';
-                const avg = totalH / totalAB;
-                if (avg >= 1) return '1.000';
-                return '.' + String(Math.round(avg * 1000)).padStart(3, '0');
-            }
-
-            function playerRow(p, label, cls) {
-                const gs = p.game_stats || {};
-                const avg = calcAvg(p);
-                return `<tr class="${cls}">
-                    <td style="color:var(--muted);font-size:12px;">${label}</td>
-                    <td><strong>${esc(p.name || '?')}</strong></td>
-                    <td>${p.at_bats || 0}</td>
-                    <td class="stat-highlight">${p.hits || 0}</td>
-                    <td>${avg}</td>
-                    <td>${p.runs || 0}</td>
-                    <td>${p.rbi || 0}</td>
-                    <td>${gs['2B']  || 0}</td>
-                    <td>${gs['3B']  || 0}</td>
-                    <td>${gs['HR']  || 0}</td>
-                    <td>${gs['BB']  || 0}</td>
-                    <td>${gs['K']   || 0}</td>
-                    <td>${gs['GO']  || 0}</td>
-                    <td>${gs['FO']  || 0}</td>
-                    <td>${gs['GIDP']|| 0}</td>
-                    <td>${(p.season_sb || 0) + (p.sb || 0)}</td>
-                </tr>`;
-            }
-
-            const subs = state[team].substituted_players || [];
-            let rows = '';
-            state[team].lineup.forEach((p, i) => {
-                rows += playerRow(p, i + 1, '');
-                subs.filter(s => s.batting_order_slot === i + 1).forEach(s => {
-                    rows += playerRow(s, '↳', 'sub-row');
-                });
-            });
-            subs.filter(s => !s.batting_order_slot).forEach(s => {
-                rows += playerRow(s, 'SUB', 'sub-row');
-            });
-
-            document.getElementById(team + '-batting-stats').innerHTML = rows;
-
-            document.getElementById(team + '-pitching-stats').innerHTML = state[team].pitchers.length > 0
-                ? state[team].pitchers.map(p =>
-                    `<tr><td><strong>${esc(p.name || 'Pitcher')}</strong></td>
-                    <td>${formatIP(p.outs_recorded)}</td>
-                    <td class="stat-highlight">${p.pitch_count}</td>
-                    <td>${p.strikeouts}</td><td>${p.walks}</td>
-                    <td>${p.hits_allowed}</td><td>${p.runs_allowed}</td>
-                    <td>${p.strikes || 0}</td><td>${p.balls || 0}</td></tr>`
-                ).join('')
-                : '<tr><td colspan="9" style="text-align:center;color:var(--muted);">No pitchers added</td></tr>';
-        });
-    }
 
 
     /* ── Helpers ─────────────────────────────────────────────────────────── */
@@ -3217,7 +3112,6 @@
     setInterval(updateDisplay, 1000);
     setInterval(() => byId('offline').hidden = Date.now() - lastHeard < 4000, 1000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) updateDisplay(); });
-    setInterval(() => { if (document.getElementById('stats-tab').style.display !== 'none') updateStatsDisplay(); }, 1000);
     setInterval(() => { const p = document.getElementById('linescore-panel'); if (p && p.style.display !== 'none') updateLinescorePreview(); }, 3000);
     openTab('game');
     // Before the game is set up, everyone who connects lands on Game Setup
