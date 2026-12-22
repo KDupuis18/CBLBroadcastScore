@@ -293,6 +293,29 @@ def test_photo_result_uses_roster_names():
         lineup_photo.read_lineup(b'x', 'image/jpeg', client=fake_claude('refusal'))
 
 
+def test_photo_numeric_positions_and_conflicts():
+    pytest.importorskip('anthropic')
+    # Modelled on a corrected CBL card: position numbers, and a surname written over a crossed-out player
+    card = [('Canice Ejoh', '7', '8'), ('Noel McGarry Doyle', '95', 'DH'), ('Francisco Hernandez', '0', '6'),
+            ('Barker', '32', '4'), ('Clayton Keyes', '23', '7')]
+    roster = ['Canice Ejoh', 'Noel McGarry Doyle', 'Francisco Hernandez', 'Brandon Hernandez', 'Carson Barker',
+              'Clayton Keyes', 'Frank Garces']
+
+    def read(rows):
+        def parse(output_format, **kw):
+            return types.SimpleNamespace(stop_reason='end_turn', parsed_output=output_format(
+                batters=[dict(zip(('name', 'number', 'position'), r)) for r in rows],
+                starting_pitcher={'name': 'Frank Garces', 'number': '97'}, unsure=[]))
+        client = types.SimpleNamespace(beta=types.SimpleNamespace(messages=types.SimpleNamespace(parse=parse)))
+        return lineup_photo.read_lineup(b'x', 'image/jpeg', roster=roster, client=client)
+
+    d = read(card)
+    assert [b['position'] for b in d['batters'][:5]] == ['CF', 'DH', 'SS', '2B', 'LF']
+    assert d['batters'][3]['name'] == 'Carson Barker' and all(b['matched'] for b in d['batters'][:5])
+    assert d['unsure'] == []
+    assert read(card + [('Someone Else', '7', '4')])['unsure'] == ['#7 worn by two players', '2B played by two players']
+
+
 # ── Existing screens still answer ────────────────────────────────────────────
 def test_existing_outputs(client):
     setup_game(client)

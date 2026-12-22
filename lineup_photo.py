@@ -10,6 +10,9 @@ from typing import List
 MODEL = 'claude-opus-5-6'
 MEDIA_TYPES = {'image/jpeg', 'image/png', 'image/webp', 'image/gif'}
 
+# CBL cards give positions as scorekeeping numbers
+POSITION_NUMBERS = dict(zip('123456789', ('P', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF')))
+
 
 class LineupPhotoError(Exception):
     """Message is written for the operator."""
@@ -26,7 +29,16 @@ def _prompt(team_name, opponent, roster):
     text += (
         "\nReturn the nine starters in batting order, not substitutes or bench players. "
         "Use position abbreviations (P, C, 1B, 2B, 3B, SS, LF, CF, RF, DH). "
-        "Return the starting pitcher separately, even if they do not bat. "
+        "Positions written as numbers mean 1=P, 2=C, 3=1B, 4=2B, 5=3B, 6=SS, 7=LF, 8=CF, 9=RF. "
+        "Return the starting pitcher separately, even if they do not bat.\n"
+        "Cards are often corrected by hand. Ignore any name, number or position that is crossed "
+        "out or scribbled over, and use what replaced it, which may be squeezed above, below or "
+        "beside it, sometimes in different ink. Each batting slot has exactly one current player "
+        "and one current position. When a player was written in as a replacement, the number left "
+        "in that slot may belong to the player who was crossed out: if the replacement is also "
+        "listed under 'Also Eligible', use the number from there. "
+        "Each fielding position should appear only once, so use that to settle an unclear "
+        "correction, and say so in 'unsure'. Mention every slot that had a correction in 'unsure'.\n"
         "Use an empty string for anything you cannot read; do not guess. "
         "List anything uncertain in 'unsure' in a few words each."
     )
@@ -99,10 +111,25 @@ def read_lineup(image_bytes, media_type, team_name='', opponent='', roster=(), a
         raise LineupPhotoError('No names could be read. Try a closer, brighter photo.')
 
     batters = [_match(b.model_dump(), roster) for b in result.batters[:9]]
+    for b in batters:
+        position = b['position'].strip().upper()
+        b['position'] = POSITION_NUMBERS.get(position, position)
     batters += [{'name': '', 'number': '', 'position': '', 'matched': False}] * (9 - len(batters))
     return {'batters': batters,
             'pitcher': _match(result.starting_pitcher.model_dump(), roster),
-            'unsure': result.unsure}
+            'unsure': result.unsure + _conflicts(batters)}
+
+
+def _conflicts(batters):
+    """Things that cannot be right on a real card, usually a misread correction."""
+    found = []
+    for field, what in (('name', 'listed twice'), ('number', 'worn by two players'),
+                        ('position', 'played by two players')):
+        values = [b[field] for b in batters if b[field]]
+        for v in dict.fromkeys(values):
+            if values.count(v) > 1:
+                found.append(f"{'#' if field == 'number' else ''}{v} {what}")
+    return found
 
 
 def _match(player, roster):
