@@ -1027,3 +1027,23 @@ def test_four_picked_stats_have_a_headline_and_a_number(client):
     assert [(f[f'stat_headline_{i}'], f[f'stat_{i}']) for i in (1, 2, 3, 4)] == [
         ('AVG', '.267'), ('HR', 2), ('RBI', 9), ('SB', 3)]
     assert pick('AVG', 'HR', 'RBI', 'SB', 'H').status_code == 400
+
+
+def test_batter_file_carries_the_batting_teams_colours_and_logo(client):
+    setup_game(client)
+    ids = []
+    for name, colour in (('London Majors', '#111111'), ('Barnstormers', '#222222')):
+        t = client.post('/api/teams', json={'name': name, 'primary': colour, 'secondary': '#333333'}).get_json()['team']
+        ids.append(t['id'])
+        client.post(f"/api/teams/{t['id']}/assets", content_type='multipart/form-data',
+                    data={'kind': 'logo', 'file': (io.BytesIO(b'img'), 'logo.png')})
+    seen = []
+    for _ in range(2):
+        f = fields(client)
+        assert os.path.isfile(f['team_logo']) and f['team_colour_2'] == '#333333'
+        assert client.get('/api/dueup.json').get_json()['logo'] == f['team_logo']
+        seen.append((f['team_colour'], f['team_logo']))
+        play(client, 'change-inning')
+    assert [c for c, _ in seen] == ['#111111', '#222222'] and seen[0][1] != seen[1][1]
+    for i in ids:
+        client.delete(f'/api/teams/{i}')

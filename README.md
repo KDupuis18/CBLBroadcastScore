@@ -57,6 +57,7 @@ These follow the choices on the Game tab (This season, Last season, Career, Toda
 - `stat_title`: for example `This Season (12 Games)`
 - `stat_headline_1` / `stat_1` through `stat_headline_4` / `stat_4`: the stat's name (`AVG`) and its number (`.267`), in the order you tapped them. Rows 5 and 6 are always blank.
 - `single_line`: the same stats as one line of text
+- `team_colour`, `team_colour_2`, `team_logo`: for whichever team is batting, from the **Teams** tab. Colours are written like `#c8102e`; the logo is a file on the broadcast PC, or the CBL's web address if you haven't uploaded one.
 - `lt_bar`, `layout` (`full` or `single`), `stat_source`
 
 `season_avg` and the other `season_*` fields always show this season, whatever is picked.

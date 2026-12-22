@@ -3918,6 +3918,11 @@ def headshot_path(team, name):
     shot = team_library.headshot(saved['id'], name) if saved else None
     return shot['path'] if shot else (_batting_cache_full.get(name.lower()) or {}).get('headshotUrl', '')
 
+def vmix_logo(team_name):
+    """The team's logo as something vMix can load: the uploaded file on disk, or the CBL's web address."""
+    asset = first_asset(team_library.find(team_name), 'logo')
+    return asset['path'] if asset else get_team_assets(team_name)['logo']
+
 def due_up_fields():
     """The next three to bat, starting with whoever is up. Once the third out is in,
     that is the other team."""
@@ -3927,7 +3932,7 @@ def due_up_fields():
     team = game_state[side]
     brand = get_team_assets(team['name'])
     fields = {'team': team['name'], 'team_abbr': team['abbr'], 'side': side,
-              'primary': brand['primary'], 'secondary': brand['secondary'], 'logo': brand['logo']}
+              'primary': brand['primary'], 'secondary': brand['secondary'], 'logo': vmix_logo(team['name'])}
     for i in range(3):
         spot = (team['current_batter_index'] + i) % 9
         p = team['lineup'][spot] if spot < len(team['lineup']) else init_player()
@@ -4002,6 +4007,10 @@ def current_batter_fields():
         'hbp': gs.get('HBP', 0), 'sacrifices': gs.get('SAC', 0),
         **{k: gs.get(k, 0) for k in ('1B', '2B', '3B', 'HR', 'BB', 'K')},
     })
+    # One title serves both teams, so it needs the look of whoever is batting
+    brand = get_team_assets(team['name'])
+    fields.update({'team_colour': brand['primary'], 'team_colour_2': brand['secondary'],
+                   'team_logo': vmix_logo(team['name'])})
     return fields
 
 @app.route('/api/currentbatter.<fmt>')
