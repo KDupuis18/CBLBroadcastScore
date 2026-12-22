@@ -1351,6 +1351,8 @@ def test_next_games_pages(client, monkeypatch):
     assert [(r['home_away'], r['game_date'], r['first_pitch']) for r in rows] == [
         ('vs', 'THU. August 12th', '7:35pm'), ('@', 'SAT. August 14th', '7:05pm'), ('vs', 'SAT. August 21st', 'TBA'), ('', '', ''), ('', '', '')]
     home, = [{x.tag: x.text or '' for x in r} for r in ET.fromstring(client.get('/api/extrastats.xml?page=4').data)]
+    assert [r['game_colour'] for r in rows] == [sb.HOME_COLOUR, sb.AWAY_COLOUR, sb.HOME_COLOUR, '', '']
+    assert home['game_colour'] == sb.HOME_COLOUR
     assert home['headline'].endswith(' vs. Barrie Baycats') and home['theme'] == 'Fireworks, and more'
     assert home['date_time'] == 'Thursday, August 12th - 7:35pm first pitch'
     # Sharing turned off later: say so, and keep the games already read

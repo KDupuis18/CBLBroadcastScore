@@ -4604,6 +4604,7 @@ def standings_rows():
     return rows
 
 NEXT_GAMES = 5
+HOME_COLOUR, AWAY_COLOUR = '#d43329', '#d1af72'      # red and gold from the team's schedule poster
 
 def schedule_link():
     return str(load_config().get('schedule_sheet') or '').strip()
@@ -4621,7 +4622,8 @@ def next_games_rows():
     for g in (next_games() + [{}] * NEXT_GAMES)[:NEXT_GAMES]:
         rows.append({**opponent_columns(g), 'home_away': ('vs' if g['home'] else '@') if g else '',
                      'game_date': schedule_sheet.date_text(g['day'], short=True) if g else '',
-                     'first_pitch': schedule_sheet.time_text(g['time']) if g else '', 'theme': g.get('theme', '')})
+                     'first_pitch': schedule_sheet.time_text(g['time']) if g else '', 'theme': g.get('theme', ''),
+                     'game_colour': (HOME_COLOUR if g['home'] else AWAY_COLOUR) if g else ''})
     return rows
 
 def next_home_game_rows():
@@ -4633,7 +4635,7 @@ def next_home_game_rows():
     return [{'headline': f"{us} vs. {opponent['opponent']}" if g else '',
              'date_time': f'{day} - ' + (f'{first_pitch} first pitch' if g['time'] else 'first pitch TBA') if g else '',
              'theme': g.get('theme', ''), **opponent, 'team_logo': vmix_logo(us) if g else '',
-             'game_date': day, 'first_pitch': first_pitch}]
+             'game_date': day, 'first_pitch': first_pitch, 'game_colour': HOME_COLOUR if g else ''}]
 
 @app.route('/api/schedule')
 def schedule_status():

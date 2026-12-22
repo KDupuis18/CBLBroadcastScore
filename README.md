@@ -52,8 +52,8 @@ Paste a Google Sheets link under **Settings > Schedule sheet**. The sheet must b
 | --- | --- | --- | --- | --- |
 | 2027-05-15 | 7:35 PM | Barrie Baycats | Home | Opening Night |
 
-- Page 3 has five rows: `opponent`, `opponent_abbr`, `opponent_colour`, `opponent_logo`, `home_away` (`vs` or `@`), `game_date` (SUN. August 15th), `first_pitch` and `theme`.
-- Page 4 has one row: `headline`, `date_time`, `theme`, the same opponent columns, `team_logo`, `game_date` (Sunday, August 15th) and `first_pitch`.
+- Page 3 has five rows: `opponent`, `opponent_abbr`, `opponent_colour`, `opponent_logo`, `home_away` (`vs` or `@`), `game_date` (SUN. August 15th), `first_pitch`, `theme` and `game_colour` (red at home, gold away).
+- Page 4 has one row: `headline`, `date_time`, `theme`, the same opponent columns, `team_logo`, `game_date` (Sunday, August 15th), `first_pitch` and `game_colour`.
 - Today's game is not counted as a next game. The sheet is read every 5 minutes, and Settings lists any row that can't be read.
 
 ## Stats for the commentators
