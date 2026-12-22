@@ -308,6 +308,8 @@
     </div>
     <div class="setup-more">
       <section class="card">
+        <label class="pair" style="margin-bottom:0;">First pitch <input class="f" type="time" id="first-pitch"></label>
+        <p class="note" style="margin:4px 0 16px;">Sets the weather in Game info: that hour and the two after it.</p>
         <h2 style="margin-bottom:10px;">Umpires</h2>
         <label class="pair">Home plate <input class="f" id="ump-home"></label>
         <label class="pair">First base <input class="f" id="ump-first"></label>
@@ -2837,6 +2839,7 @@
         if (!d.setup) return;
         photoReady = d.photo_reader_ready;
         ['away','home'].forEach(s => buildSide(s, d[s]));
+        byId('first-pitch').value = d.setup.first_pitch;
         UMPS.forEach(u => byId('ump-' + u).value = d.setup.umpires[u]);
         d.setup.broadcasters.slice(0, 2).forEach((b, i) => { byId('crew-name-' + i).value = b.name; byId('crew-role-' + i).value = b.role; });
         byId('setup-save').textContent = d.setup.complete ? 'Save changes' : 'Start game';
@@ -2923,6 +2926,7 @@
         const btn = byId('setup-save'), msg = byId('setup-msg');
         btn.disabled = true;
         const d = await api('/api/game-setup', {away: side('away'), home: side('home'),
+            first_pitch: byId('first-pitch').value,
             umpires: Object.fromEntries(UMPS.map(u => [u, byId('ump-' + u).value])),
             broadcasters: [0, 1].map(i => ({name: byId('crew-name-' + i).value, role: byId('crew-role-' + i).value}))});
         btn.disabled = false;
@@ -2934,6 +2938,12 @@
 
     /* ── Fill from CBL ───────────────────────────────────────────────────── */
     const cblSay = (text, bad) => { byId('cbl-msg').innerHTML = `<span class="note${bad ? ' bad' : ''}">${esc(text)}</span>`; };
+    const startTimes = {};
+    /* '7:05 PM' as the '19:05' a time box wants */
+    function to24h(text) {
+        const m = /^(\d{1,2}):(\d\d)\s*([ap])m$/i.exec((text || '').trim());
+        return m ? String(m[1] % 12 + (m[3].toLowerCase() === 'p' ? 12 : 0)).padStart(2, '0') + ':' + m[2] : '';
+    }
     async function fillFromCbl(gameId) {
         const btn = byId('cbl-fill');
         btn.disabled = true;
@@ -2943,6 +2953,7 @@
                 const d = await api('/api/live/games');
                 if (!d.success) return cblSay(d.error, true);
                 if (!d.games.length) return cblSay('The CBL scorekeeper has not opened a game today yet. Try again closer to first pitch, or type the lineups below.');
+                d.games.forEach(g => startTimes[g.id] = to24h(g.start));
                 // Prefer the game with a team already entered here, then this PC's own team
                 const has = name => d.games.filter(g => name && [g.away, g.home].includes(name));
                 const mine = [byId('home-pick').value, byId('away-pick').value, d.my_team].map(has).find(m => m.length) || d.games;
@@ -2971,6 +2982,7 @@
                 gameRoster[s] = {team: t.name, players: t.roster};
                 if (!t.lineup.length) waiting.push(t.name);
             }
+            if (startTimes[gameId]) byId('first-pitch').value = startTimes[gameId];
             UMPS.forEach(u => { if (d.umpires[u]) byId('ump-' + u).value = d.umpires[u]; });
             setupDirty = true;
             renderSetupLive(true);

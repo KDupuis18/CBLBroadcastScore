@@ -1,10 +1,13 @@
-"""Weather for Chatham, Ontario from Environment Canada: conditions now, the next three hours and any alerts.
+"""Weather for Chatham, Ontario from Environment Canada: conditions now, any alerts, and three hours of
+forecast: the hour of first pitch and the two after it, or the next three if there is no first pitch time.
 
 Free, with no key. Their licence asks for a credit wherever it is shown (the 'credit' field).
 """
+import os
+import sys
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import requests
 
@@ -15,9 +18,24 @@ REFRESH_SECONDS = 600
 RETRY_SECONDS = 60
 NOW_GOOD_FOR = 2 * 3600        # an older reading isn't "now" any more
 
+# Our own icons by Environment Canada's code (dd.weather.gc.ca/today/citypage_weather/docs)
+ICONS = {
+    'sunny': (0, 1), 'partly-cloudy': (2, 3, 4, 5, 22), 'showers': (6,), 'cloudy': (10,),
+    'clear-night': (30, 31), 'partly-cloudy-night': (32, 33, 34, 35), 'showers-night': (36,),
+    'rain': (11, 12, 13, 28), 'thunderstorm': (9, 19, 39, 41, 42, 46, 47, 48),
+    'snow': (8, 16, 17, 18, 25, 26, 38, 40), 'mix': (7, 14, 15, 27, 37),
+    'fog': (20, 21, 24), 'haze': (23, 44, 45), 'windy': (43,),
+}
+ICON_NAMES = {code: name for name, codes in ICONS.items() for code in codes}
+ICON_FOLDERS = [os.path.join(os.path.dirname(os.path.abspath(__file__)), 'weather_icons')]
+if getattr(sys, 'frozen', False):
+    ICON_FOLDERS.insert(0, os.path.join(os.path.dirname(sys.executable), 'weather_icons'))
+
 _lock = threading.Lock()
 _latest = {}                   # last good reply; kept if the service goes down
 _next_try = 0
+_hours = {}                    # hour -> forecast. Environment Canada drops an hour once it has passed
+GAME_LENGTH = timedelta(hours=6)
 
 
 def _en(node, *path):
@@ -55,6 +73,16 @@ def _wind(wind):
     return f'{text}, gusts {gust}' if gust else text
 
 
+def _icon(node):
+    """A picture file on this PC, or Environment Canada's own icon if ours is missing."""
+    name = ICON_NAMES.get(_en(node, 'iconCode', 'value'))
+    for folder in ICON_FOLDERS if name else ():
+        path = os.path.join(folder, f'{name}.png')
+        if os.path.isfile(path):
+            return path
+    return _en(node, 'iconCode', 'url') or ''
+
+
 def _reading(node):
     temp = _en(node, 'temperature', 'value')
     feels = _en(node, 'humidex', 'value')
@@ -62,10 +90,35 @@ def _reading(node):
         feels = _en(node, 'windChill', 'value')
     return {'temp': _degrees(temp), 'feels_like': _degrees(temp if feels is None else feels),
             'condition': _en(node, 'condition') or '', 'wind': _wind(node.get('wind')),
-            'icon': _en(node, 'iconCode', 'url') or ''}
+            'icon': _icon(node)}
 
 
-def parse(properties, now):
+def first_pitch_time(text, now=None):
+    """'19:05' as a full date and time: today's, or last night's while a late game could still be on."""
+    try:
+        hour, minute = (int(x) for x in text.split(':')[:2])
+        now = (now or datetime.now()).replace(tzinfo=None)
+        pitch = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    except (AttributeError, ValueError):
+        return None
+    if now < pitch - timedelta(days=1) + GAME_LENGTH:
+        pitch -= timedelta(days=1)
+    return pitch.astimezone()
+
+
+def clock(when):
+    return _clock(when) if when else ''
+
+
+def _remember(properties, now):
+    for h in (properties.get('hourlyForecastGroup') or {}).get('hourlyForecasts') or []:
+        if h.get('timestamp'):
+            _hours[_time(h['timestamp'])] = h
+    for old in [t for t in _hours if t < now - timedelta(hours=12)]:
+        del _hours[old]
+
+
+def parse(properties, now, start=None, hours=None):
     """Field/value pairs. Every field is always there, blank if unknown, so rows never move."""
     fields = {'location': 'Chatham, ON'}
 
@@ -78,9 +131,14 @@ def parse(properties, now):
     fields.update({f'now_{k}': v for k, v in reading.items()})
     fields['now_humidity'] = '' if humidity is None else f'{humidity}%'
 
-    hourly = (properties.get('hourlyForecastGroup') or {}).get('hourlyForecasts') or []
-    coming = sorted((h for h in hourly if h.get('timestamp') and _time(h['timestamp']) > now),
-                    key=lambda h: h['timestamp'])[:HOURS]
+    if hours is None:
+        hours = {_time(h['timestamp']): h for h in (properties.get('hourlyForecastGroup') or {}).get('hourlyForecasts') or []
+                 if h.get('timestamp')}
+    if start:
+        first = start.replace(minute=0, second=0, microsecond=0)
+        coming = [hours.get(first + timedelta(hours=i)) or {} for i in range(HOURS)]
+    else:
+        coming = [hours[t] for t in sorted(hours) if t > now][:HOURS]
     line = []
     for i in range(HOURS):
         hour = coming[i] if i < len(coming) else {}
@@ -110,7 +168,9 @@ def _fetch():
         reply = requests.get(URL, timeout=15)
         reply.raise_for_status()
         properties = reply.json()['properties']
-        parse(properties, datetime.now(timezone.utc))      # don't replace a good forecast with an unreadable one
+        now = datetime.now(timezone.utc)
+        parse(properties, now)      # don't replace a good forecast with an unreadable one
+        _remember(properties, now)
         _latest = properties
         return True
     except Exception as e:
@@ -133,6 +193,6 @@ def refresh():
     threading.Thread(target=run, daemon=True).start()
 
 
-def fields():
+def fields(first_pitch=''):
     refresh()
-    return parse(_latest, datetime.now(timezone.utc))
+    return parse(_latest, datetime.now(timezone.utc), first_pitch_time(first_pitch), dict(_hours))

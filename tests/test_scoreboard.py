@@ -16,6 +16,7 @@ _work = tempfile.mkdtemp()
 for f in os.listdir(ROOT):
     if f.endswith(('.py', '.html')):
         shutil.copy(os.path.join(ROOT, f), _work)
+shutil.copytree(os.path.join(ROOT, 'weather_icons'), os.path.join(_work, 'weather_icons'))
 sys.path.insert(0, _work)
 os.chdir(_work)
 
@@ -1165,3 +1166,42 @@ def test_weather_file_works_with_the_service_down(client):
     root = ET.fromstring(client.get('/api/weather.xml').data)
     values = {r.find('Field').text: r.find('Value').text for r in root}
     assert values['location'] == 'Chatham, ON' and values['hour1_temp'] is None
+
+
+def test_weather_follows_first_pitch(client, monkeypatch):
+    import weather
+    from datetime import datetime, timedelta, timezone
+    at = weather.first_pitch_time
+    assert at('19:05', datetime(2026, 7, 4, 10)).replace(tzinfo=None) == datetime(2026, 7, 4, 19, 5)
+    assert at('19:05', datetime(2026, 7, 5, 0, 30)).replace(tzinfo=None) == datetime(2026, 7, 4, 19, 5)   # extra innings
+    assert at('13:05', datetime(2026, 7, 5, 0, 30)).replace(tzinfo=None) == datetime(2026, 7, 5, 13, 5)
+    assert at('') is at('soon') is at('25:00') is None
+
+    pitch = at('19:05')
+    seven = pitch.replace(minute=0)
+    stamp = lambda i: (seven + timedelta(hours=i)).astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    issue = lambda first: {'hourlyForecastGroup': {'hourlyForecasts': [
+        {**forecast_hour(0, 20 + i), 'timestamp': stamp(i)} for i in range(first, first + 5)]}}
+    monkeypatch.setattr(weather, '_hours', {})
+    monkeypatch.setattr(weather, 'refresh', lambda: None)
+    weather._remember(issue(-1), seven.astimezone(timezone.utc))
+    weather._remember(issue(1), seven.astimezone(timezone.utc))             # 7 PM has passed and is no longer sent
+    setup_game(client, first_pitch='19:05')
+    info = client.get('/api/gameinfo.json').get_json()
+    assert info['first_pitch'] == '7:05 PM'
+    assert [(info[f'hour{i}_time'], info[f'hour{i}_temp']) for i in (1, 2, 3)] == [('7 PM', '20°'), ('8 PM', '21°'), ('9 PM', '22°')]
+    setup_game(client)                                                      # saved without the field: kept
+    assert client.get('/api/game-setup').get_json()['setup']['first_pitch'] == '19:05'
+    client.post('/api/reset')
+    assert client.get('/api/gameinfo.json').get_json()['first_pitch'] == ''
+
+
+def test_every_weather_code_has_an_icon():
+    import weather
+    used = [c for codes in weather.ICONS.values() for c in codes]
+    assert len(used) == len(set(used))
+    # Every code Environment Canada lists, apart from 29, "Not available"
+    assert set(used) == {*range(0, 29), *range(30, 49)}
+    for code in used:
+        assert os.path.isfile(weather._icon({'iconCode': {'value': code}}))
+    assert weather._icon({'iconCode': {'value': 29, 'url': 'https://x/29.gif'}}) == 'https://x/29.gif'

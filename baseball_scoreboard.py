@@ -3211,7 +3211,7 @@ def reset_game():
 
     # Next person to open the scoreboard lands on Game Setup; the live feed is
     # disconnected so yesterday's box score can't fill today's stats.
-    game_state.setdefault('setup', {})['complete'] = False
+    setup_state().update(complete=False, first_pitch='')
     live_disconnect()
 
     # Clear undo history
@@ -4334,6 +4334,7 @@ def setup_state():
     """Setup block, filled out for games saved before Game Setup existed."""
     setup = game_state.setdefault('setup', {})
     setup.setdefault('complete', True)
+    setup.setdefault('first_pitch', '')          # '19:05'
     umps = setup.setdefault('umpires', {})
     for spot in UMPIRE_SPOTS:
         umps.setdefault(spot, '')
@@ -4382,6 +4383,9 @@ def save_game_setup():
             set_lineup(side, entry.get('lineup', []))
         set_starting_pitcher(side, entry.get('pitcher') or {})
     setup['umpires'] = {s: str((data.get('umpires') or {}).get(s) or '').strip() for s in UMPIRE_SPOTS}
+    if 'first_pitch' in data:
+        pitch = str(data['first_pitch'] or '').strip()
+        setup['first_pitch'] = pitch if weather.first_pitch_time(pitch) else ''
     crew = (data.get('broadcasters') or [])[:2] + [{}, {}]
     setup['broadcasters'] = [{'name': str(c.get('name') or '').strip(), 'role': str(c.get('role') or '').strip()}
                              for c in crew[:2]]
@@ -4546,7 +4550,7 @@ def starting_pitchers_xml():
 
 @app.route('/api/weather.<fmt>')
 def weather_output(fmt):
-    fields = weather.fields()
+    fields = weather.fields(setup_state()['first_pitch'])
     if fmt == 'json': return jsonify(fields)
     if fmt == 'csv':  return field_csv(fields)
     if fmt == 'xml':  return field_xml('weather', fields)
@@ -4600,6 +4604,12 @@ def game_info_output(fmt):
         fields[f'broadcaster{i}_role'] = c['role']
     fields['broadcasters_line'] = ' & '.join(c['name'] for c in setup['broadcasters'][:2] if c['name'])
     fields['game_date'] = game_state['game_date']
+    fields['first_pitch'] = weather.clock(weather.first_pitch_time(setup['first_pitch']))
+    forecast = weather.fields(setup['first_pitch'])
+    for i in range(1, weather.HOURS + 1):
+        for k in ('time', 'temp', 'wind', 'icon'):
+            fields[f'hour{i}_{k}'] = forecast[f'hour{i}_{k}']
+    fields['weather_credit'] = forecast['credit']
     if fmt == 'json': return jsonify(fields)
     if fmt == 'csv':  return field_csv(fields)
     if fmt == 'xml':  return field_xml('gameinfo', fields)
