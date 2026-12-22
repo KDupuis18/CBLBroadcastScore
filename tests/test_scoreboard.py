@@ -1349,7 +1349,7 @@ def test_next_games_pages(client, monkeypatch):
     assert (status['games'], status['upcoming'], status['problems']) == (4, 3, ['Row 7: can\'t read the date "Agust 20"'])
     rows = [{x.tag: x.text or '' for x in r} for r in ET.fromstring(client.get('/api/extrastats.xml?page=3').data)]
     assert [(r['home_away'], r['game_date'], r['first_pitch']) for r in rows] == [
-        ('vs', 'Thursday, August 12th', '7:35pm'), ('@', 'Saturday, August 14th', '7:05pm'), ('vs', 'Saturday, August 21st', 'TBA'), ('', '', ''), ('', '', '')]
+        ('vs', 'THU. August 12th', '7:35pm'), ('@', 'SAT. August 14th', '7:05pm'), ('vs', 'SAT. August 21st', 'TBA'), ('', '', ''), ('', '', '')]
     home, = [{x.tag: x.text or '' for x in r} for r in ET.fromstring(client.get('/api/extrastats.xml?page=4').data)]
     assert home['headline'].endswith(' vs. Barrie Baycats') and home['theme'] == 'Fireworks, and more'
     assert home['date_time'] == 'Thursday, August 12th - 7:35pm first pitch'

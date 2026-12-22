@@ -174,10 +174,11 @@ def status(link):
     return {'games': len(_state['games']), 'message': _state['message'], 'problems': _state['problems'][:8]}
 
 
-def date_text(day):
-    """Sunday, August 12th"""
+def date_text(day, short=False):
+    """Sunday, August 12th, or SUN. August 12th"""
     suffix = 'th' if 10 <= day.day <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(day.day % 10, 'th')
-    return f'{day:%A, %B} {day.day}{suffix}'
+    weekday = f'{day:%a}.'.upper() if short else f'{day:%A},'
+    return f'{weekday} {day:%B} {day.day}{suffix}'
 
 
 def time_text(at):

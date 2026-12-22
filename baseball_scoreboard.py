@@ -4620,7 +4620,7 @@ def next_games_rows():
     rows = []
     for g in (next_games() + [{}] * NEXT_GAMES)[:NEXT_GAMES]:
         rows.append({**opponent_columns(g), 'home_away': ('vs' if g['home'] else '@') if g else '',
-                     'game_date': schedule_sheet.date_text(g['day']) if g else '',
+                     'game_date': schedule_sheet.date_text(g['day'], short=True) if g else '',
                      'first_pitch': schedule_sheet.time_text(g['time']) if g else '', 'theme': g.get('theme', '')})
     return rows
 
