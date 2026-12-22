@@ -846,3 +846,77 @@ def test_no_google_sheets(client):
     for f in ('baseball_scoreboard.py', 'index.html'):
         text = open(os.path.join(ROOT, f), encoding='utf-8').read().lower()
         assert 'docs.google' not in text and 'google sheet' not in text
+
+
+# ── Less common plays ────────────────────────────────────────────────────────
+def on_base(**bases):
+    sb.game_state['bases'] = {**sb.empty_bases(), **bases}
+
+
+def away(i):
+    return sb.game_state['away']['lineup'][i]
+
+
+def test_double_play_removes_the_runner_and_gives_no_rbi(client):
+    setup_game(client)
+    on_base(first='Player8', third='Player9')
+    play(client, 'gidp')
+    assert sb.game_state['outs'] == 2 and sb.game_state['bases'] == {'first': None, 'second': None, 'third': 'Player9'}
+    play(client, 'move-runner', **{'from': 'third', 'to': 'scores'})
+    assert sb.game_state['away']['score']['R'] == 1 and [away(i)['rbi'] for i in range(9)] == [0] * 9
+
+
+@pytest.mark.parametrize('advanced', [False, True])
+def test_rbi_goes_to_the_batter_who_made_the_out(client, advanced):
+    setup_game(client)
+    play(client, 'next-batter')
+    on_base(third='Player9')
+    play(client, 'ground-out')
+    if advanced:
+        play(client, 'next-batter', auto=True)
+    play(client, 'move-runner', **{'from': 'third', 'to': 'scores'})
+    assert [away(i)['rbi'] for i in range(3)] == [0, 1, 0]
+
+
+def test_sac_fly(client):
+    setup_game(client)
+    assert play(client, 'sac-fly')['success'] is False and sb.game_state['outs'] == 0
+    on_base(first='Player8', third='Player9')
+    assert play(client, 'sac-fly')['action'] == 'next_batter'
+    b = away(0)
+    assert (b['rbi'], b['at_bats'], b['plate_appearances'], away(8)['runs']) == (1, 0, 1, 1)
+    g = sb.game_state
+    assert (g['outs'], g['away']['score']['R'], g['bases']['first'], g['bases']['third']) == (1, 1, 'Player8', None)
+    assert g['home']['pitchers'][0]['runs_allowed'] == 1
+    on_base(third='Player9')
+    g['outs'] = 2
+    assert play(client, 'sac-fly')['success'] is False
+
+
+def test_strikeout_reached_first(client):
+    setup_game(client)
+    play(client, 'strikeout', reached=True)
+    p = sb.game_state['home']['pitchers'][0]
+    assert (sb.game_state['outs'], p['strikeouts'], p['outs_recorded'], away(0)['at_bats']) == (0, 1, 0, 1)
+    assert sb.game_state['bases']['first'] == 'Player1'
+    assert play(client, 'strikeout', reached=True)['success'] is False      # first is occupied
+    sb.game_state['outs'] = 2
+    on_base(first='Player7', second='Player8', third='Player9')
+    play(client, 'strikeout', reached=True)
+    assert sb.game_state['outs'] == 2 and sb.game_state['away']['score']['R'] == 1 and away(0)['rbi'] == 0
+
+
+def test_steal_of_home_and_run_without_rbi(client):
+    setup_game(client)
+    for extra, steals in (({'is_steal': True}, 1), ({'rbi': False}, 1)):
+        on_base(third='Player9')
+        play(client, 'move-runner', **{'from': 'third', 'to': 'scores', **extra})
+        assert away(8)['sb'] == steals
+    assert away(8)['runs'] == 2 and sum(away(i)['rbi'] for i in range(9)) == 0
+
+
+def test_intentional_walk_adds_no_pitch(client):
+    setup_game(client)
+    play(client, 'walk', intentional=True)
+    p = sb.game_state['home']['pitchers'][0]
+    assert (p['pitch_count'], p['walks'], sb.game_state['bases']['first']) == (0, 1, 'Player1')

@@ -21,6 +21,13 @@ Settings, team files and saved games stay on this PC (`config.json`, `career_his
 3. Score on the **Game** tab. Every change is saved as you go. If the app or PC stops mid-game, start it again and choose **Resume**.
 4. **Controls > New Game** clears the score and today's stats and reopens Game setup. An unfinished game is kept under **Load Game**.
 
+A few scoring rules:
+
+- **SF** scores the runner from third with an RBI and no at-bat. **SAC** is for bunts; move the runners yourself.
+- **K+1B** is a strikeout where the batter reached first on a dropped third strike.
+- **GIDP** takes off the runner from first. No RBI is given if a run then scores.
+- **3rd→Home** gives the RBI to the batter in the last play. For a steal of home or a run with no RBI, tap the runner on third.
+
 **Undo** covers the last 30 steps. A result and the automatic move to the next batter count as one step.
 
 The light beside the score shows whether vMix is answering. Red means vMix is closed, its Web Controller is off, or the address in Settings is wrong. "Not saving" means the game can't be written to disk.

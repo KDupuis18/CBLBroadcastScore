@@ -79,7 +79,6 @@
         .quick-runs { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px; }
         .run-btn { padding:10px 6px; border:1px solid var(--line); border-radius:6px; background:var(--raised); font-size:15px; font-weight:700; cursor:pointer; color:var(--text); }
         .run-away { border-bottom:4px solid var(--away); } .run-home { border-bottom:4px solid var(--home); }
-        .run-out { grid-column:span 2; }
 
         .result-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; flex:1; }
         .result-btn, .out-btn-full { border:none; border-radius:6px; cursor:pointer; color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:66px; background:var(--reach); }
@@ -103,6 +102,7 @@
         .count-btns { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px; }
         .count-btn, .btn-foul { padding:16px 8px; border-radius:6px; border:none; font-size:17px; font-weight:700; cursor:pointer; color:#fff; }
         .btn-ball-c { background:var(--hit); } .btn-strike-c { background:var(--outc); }
+        .btn-foul.btn-ibb { margin-top:14px; font-size:14px; }
         .btn-foul { background:var(--raised); border:1px solid var(--line); width:100%; padding:12px; }
 
         /* Segments + chips */
@@ -335,7 +335,8 @@
                 <div class="quick-runs">
                     <button class="run-btn run-away" onclick="teamScore('away','R',1)">+1 run<br><span id="away-team-label">AWAY</span></button>
                     <button class="run-btn run-home" onclick="teamScore('home','R',1)">+1 run<br><span id="home-team-label">HOME</span></button>
-                    <button class="run-btn run-out" onclick="manualOut()">+1 out</button>
+                    <button class="run-btn" onclick="manualOut()">+1 out</button>
+                    <button class="run-btn" onclick="fieldingError()">+1 error<br><span id="error-team-label"></span></button>
                 </div>
             </div>
             <div class="card" id="live-panel"></div>
@@ -357,8 +358,10 @@
                     <button class="result-btn btn-k" onclick="recordStrikeout()"><span class="main-text">K</span><span class="sub-text">Strikeout</span></button>
                     <button class="result-btn btn-hbp" onclick="recordHBP()"><span class="main-text">HBP</span><span class="sub-text">Hit by pitch</span></button>
                     <button class="result-btn btn-roe" onclick="recordROE()"><span class="main-text">ROE</span><span class="sub-text">Reached on error</span></button>
-                    <button class="result-btn btn-sac" onclick="recordSacrifice()"><span class="main-text">SAC</span><span class="sub-text">Sacrifice</span></button>
+                    <button class="result-btn btn-sac" onclick="recordSacrifice()"><span class="main-text">SAC</span><span class="sub-text">Sac bunt</span></button>
+                    <button class="result-btn btn-sac" onclick="recordSacFly()"><span class="main-text">SF</span><span class="sub-text">Sac fly, run in</span></button>
                     <button class="result-btn btn-fc" onclick="recordFC()"><span class="main-text">FC</span><span class="sub-text">Fielder's choice</span></button>
+                    <button class="result-btn btn-roe" onclick="recordStrikeoutReached()"><span class="main-text">K+1B</span><span class="sub-text">K, reached first</span></button>
                 </div>
                 <div class="out-row">
                     <button class="out-btn-full" onclick="recordGroundOut()"><span class="main-text">GO</span><span class="sub-text">Ground out</span></button>
@@ -427,6 +430,7 @@
                     <button class="count-btn btn-strike-c" onclick="addStrike()">STRIKE</button>
                 </div>
                 <button class="btn-foul" onclick="addFoul()">FOUL BALL</button>
+                <button class="btn-foul btn-ibb" onclick="recordIntentionalWalk()">Intentional walk</button>
 
                 <!-- Base Diamond -->
                 <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line);">
@@ -1126,6 +1130,7 @@
             document.getElementById('home-h').textContent = gameState.home.score.H;
             document.getElementById('home-e').textContent = gameState.home.score.E;
             document.getElementById('away-team-label').textContent = gameState.away.abbr || 'AWAY';
+            document.getElementById('error-team-label').textContent = (gameState.top_inning ? gameState.home.abbr : gameState.away.abbr) || '';
             document.getElementById('home-team-label').textContent = gameState.home.abbr || 'HOME';
 
             // Keep manual score controls in sync on every tick regardless of active tab
@@ -2085,6 +2090,7 @@
     async function play(name, details = {}) {
         const d = await api('/api/' + name, details);
         updateDisplay();
+        if (d.success === false && d.error) showToast(d.error, 'var(--bad-bg)');
         if (d.action === 'next_batter')   scheduleNextBatter(d.delay);
         if (d.action === 'inning_change') scheduleInningChange(d.delay);
         return d;
@@ -2098,6 +2104,10 @@
     const recordGIDP      = () => play('gidp');
     const recordStrikeout = () => play('strikeout');
     const recordWalk      = () => play('walk');
+    const recordStrikeoutReached = () => play('strikeout', {reached: true});
+    const recordIntentionalWalk  = () => play('walk', {intentional: true});
+    const recordSacFly    = () => play('sac-fly');
+    const fieldingError   = () => teamScore(gameState.top_inning ? 'home' : 'away', 'E', 1);
     const recordHBP       = () => play('hbp');
     const recordROE       = () => play('roe');
     const recordSacrifice = () => play('sacrifice');
@@ -2312,7 +2322,8 @@
             ? `<button onclick="runnerAction('${base}','sb')" style="width:100%;padding:12px;border-radius:7px;border:none;background:var(--raised);color:var(--link);font-size:14px;font-weight:700;cursor:pointer;margin-bottom:8px;">
                 Stolen Base → ${nextBase[base]}
                </button>`
-            : '';
+            : `<button onclick="runnerAction('third','sb')" style="width:100%;padding:12px;border-radius:7px;border:none;background:var(--raised);color:var(--link);font-size:14px;font-weight:700;cursor:pointer;margin-bottom:8px;">Stole Home</button>
+               <button onclick="runnerAction('third','norbi')" style="width:100%;padding:12px;border-radius:7px;border:none;background:var(--raised);color:var(--link);font-size:14px;font-weight:700;cursor:pointer;margin-bottom:8px;">Scored, no RBI</button>`;
 
         modal.innerHTML = `
             <div style="background:var(--panel);border-radius:12px;padding:20px;min-width:280px;border:2px solid var(--raised);">
@@ -2339,8 +2350,10 @@
     async function runnerAction(base, action) {
         closeRunnerActionMenu();
         if (action === 'sb') {
-            const to = {'first': 'second', 'second': 'third'}[base];
+            const to = {'first': 'second', 'second': 'third', 'third': 'scores'}[base];
             await api('/api/move-runner', {from: base, to, is_steal: true});
+        } else if (action === 'norbi') {
+            await api('/api/move-runner', {from: base, to: 'scores', rbi: false});
         } else {
             // Picked off or caught stealing — remove runner and add out
             const d = await api('/api/runner-out', {base});

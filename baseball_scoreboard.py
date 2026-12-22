@@ -1049,7 +1049,7 @@ game_state = {
         'umpires': {'home': '', 'first': '', 'second': '', 'third': ''},
         'broadcasters': [{'name': '', 'role': 'Play-by-Play'}, {'name': '', 'role': 'Colour Commentary'}],
     },
-    'last_hit_batter_idx': None,
+    'last_play': None,           # {'batter': lineup index, 'result': 'GO'}: who gets the RBI if a runner then scores
     'linescore_visible': False,  # index of batter who hit most recently — for RBI credit on delayed scores
     'last_milestone': {
         'player_name': '',
@@ -2785,14 +2785,18 @@ def add_strike():
     count_pitch()
     return strikeout()
 
-def strikeout():
+def strikeout(reached=False):
+    """A strikeout. If the third strike got away and the batter reached first, there is no out."""
     pitcher = active_pitcher()
     if pitcher:
         pitcher['strikeouts'] += 1
         check_pitcher_milestones(pitcher, delta_k=1)
-    record_at_bat('K', is_out=True)
+    record_at_bat('K', is_out=not reached)
     clear_count()
     trigger_vmix_strikeout()
+    if reached:
+        force_runners(rbi=False)
+        return next_batter_reply()
     return out_reply()
 
 @app.route('/api/foul', methods=['POST'])
@@ -2809,8 +2813,6 @@ def record_hit():
     save_state_to_history()
     bases = {'single': 1, 'double': 2, 'triple': 3, 'hr': 4}.get(request.json['type'], 1)
     team = batting_team()
-    # Kept so a run that scores later (Move Runner) is still this batter's RBI
-    game_state['last_hit_batter_idx'] = team['current_batter_index']
     count_pitch(hits_allowed=1)
     record_at_bat({1: '1B', 2: '2B', 3: '3B', 4: 'HR'}[bases], is_hit=True)
     if bases == 4:
@@ -2856,6 +2858,12 @@ def _field_out(result):
     record_at_bat(result, is_out=True)
     if result == 'GIDP':
         add_out()
+        # The other out is the runner forced from first, or the only one there is to put out
+        bases = game_state['bases']
+        out_from = next((b for b in ('first', 'second', 'third') if bases[b]), None)
+        if out_from:
+            bases[out_from] = None
+            trigger_vmix_bases()
     clear_count()
     return out_reply()
 
@@ -2875,14 +2883,18 @@ def record_gidp():
 def record_strikeout():
     if game_state['outs'] >= 3:
         return inning_over()
+    reached = bool((request.get_json(silent=True) or {}).get('reached'))
+    if reached and game_state['bases']['first'] and game_state['outs'] < 2:
+        return jsonify({'success': False, 'error': 'With first base occupied and fewer than two out, the batter is out. Use K'})
     save_state_to_history()
     count_pitch()
-    return strikeout()
+    return strikeout(reached)
 
 @app.route('/api/walk', methods=['POST'])
 def record_walk():
     save_state_to_history()
-    count_pitch()
+    if not (request.get_json(silent=True) or {}).get('intentional'):
+        count_pitch()                   # an intentional walk is signalled, with no pitches thrown
     return walk()
 
 @app.route('/api/hbp', methods=['POST'])
@@ -2910,6 +2922,24 @@ def record_sacrifice():
     clear_count()
     return out_reply()
 
+@app.route('/api/sac-fly', methods=['POST'])
+def record_sac_fly():
+    """Batter out, runner scores from third, one RBI, no at-bat. Other runners stay."""
+    if game_state['outs'] >= 2:
+        return jsonify({'success': False, 'error': 'No run can score on a fly out with two out. Use FO'})
+    team, runner = batting_team(), game_state['bases']['third']
+    if not runner:
+        return jsonify({'success': False, 'error': 'There is no runner on third. Use FO'})
+    save_state_to_history()
+    count_pitch()
+    batter = team['lineup'][team['current_batter_index']]
+    record_at_bat('SAC', is_out=True)
+    game_state['bases']['third'] = None
+    score_runner(team, runner, batter)
+    clear_count()
+    trigger_vmix_bases()
+    return out_reply()
+
 @app.route('/api/fielders-choice', methods=['POST'])
 def record_fielders_choice():
     save_state_to_history()
@@ -2931,9 +2961,19 @@ def record_fielders_choice():
     trigger_vmix_bases()
     return out_reply()
 
+def score_runner(team, runner, batter):
+    """One run in, with the RBI going to batter if there is one."""
+    team['score']['R'] += 1
+    charge_runs(1)
+    credit_run_to_runner(team, runner)
+    if batter:
+        credit_rbi(1, batter)
+        check_milestones_for_player(batter, delta_rbi=1)
+
 @app.route('/api/move-runner', methods=['POST'])
 def move_runner():
-    """Move a runner from one base to the next, or score them from third."""
+    """Move a runner from one base to the next, or score them from third. A steal of home
+    (is_steal) or rbi: false scores the run without an RBI."""
     save_state_to_history()
     data = request.json
     from_base = data.get('from')   # 'first', 'second', 'third'
@@ -2944,20 +2984,17 @@ def move_runner():
     game_state['bases'][from_base] = None
     team = batting_team()
 
-    if to_base == 'scores':
-        team['score']['R'] += 1
-        charge_runs(1)
-        credit_run_to_runner(team, runner)
-        batter = rbi_batter(team)
-        credit_rbi(1, batter)
-        check_milestones_for_player(batter, delta_rbi=1)
-    else:
-        game_state['bases'][to_base] = runner
-        player = find_runner(team, runner) if data.get('is_steal') else None
+    steal = data.get('is_steal')
+    if steal:
+        player = find_runner(team, runner)
         if player:
             player['sb'] = player.get('sb', 0) + 1
             player['game_stats']['SB'] = player['game_stats'].get('SB', 0) + 1
             check_milestones_for_player(player, delta_sb=1)
+    if to_base == 'scores':
+        score_runner(team, runner, None if steal or data.get('rbi') is False else rbi_batter(team))
+    else:
+        game_state['bases'][to_base] = runner
 
     trigger_vmix_bases()
     return jsonify({'success': True, 'bases': game_state['bases']})
@@ -3092,7 +3129,7 @@ def reset_game():
             pitcher['hits_allowed'] = 0
             pitcher['runs_allowed'] = 0
     
-    game_state['last_hit_batter_idx'] = None
+    game_state['last_play'] = None
 
     # Next person to open the scoreboard lands on Game Setup; the live feed is
     # disconnected so yesterday's box score can't fill today's stats.
@@ -3188,6 +3225,7 @@ def set_batter():
     idx = data.get('index', 0)
     if 0 <= idx < len(game_state[team_key]['lineup']):
         game_state[team_key]['current_batter_index'] = idx
+        game_state['last_play'] = None
         game_state['balls'] = 0
         game_state['strikes'] = 0
     return jsonify({'success': True})
@@ -3436,6 +3474,7 @@ def record_at_bat(result, is_out=False, is_hit=False):
 
     team = batting_team()
     batter = team['lineup'][team['current_batter_index']]
+    game_state['last_play'] = {'batter': team['current_batter_index'], 'result': result}
     is_ab = result not in NON_AB_STATS
     batter['plate_appearances'] = batter.get('plate_appearances', 0) + 1
     if is_ab:
@@ -3490,7 +3529,7 @@ def keep_runners(team):
         bases[base] = runner_label(team, player)
 
 
-def force_runners():
+def force_runners(rbi=True):
     """Batter takes first; only runners who are forced move up."""
     team = batting_team()
     bases = game_state['bases']
@@ -3498,7 +3537,8 @@ def force_runners():
         team['score']['R'] += 1
         credit_run_to_runner(team, bases['third'])
         charge_runs(1)
-        credit_rbi(1, team['lineup'][team['current_batter_index']])
+        if rbi:
+            credit_rbi(1, team['lineup'][team['current_batter_index']])
     if bases['first']:
         if bases['second']:
             bases['third'] = bases['second']
@@ -3521,12 +3561,14 @@ def credit_run_to_runner(team, runner_name):
         check_milestones_for_player(player, delta_r=1)
 
 def rbi_batter(team):
-    """Who gets the RBI when a runner is moved home by hand: whoever hit last, or
-    if there was no hit, the previous batter at 0-0 and the current one mid-count."""
-    hitter, current = game_state.get('last_hit_batter_idx'), team['current_batter_index']
+    """Who gets the RBI when a runner is moved home by hand: the batter in the last play, or
+    the one at the plate if there is a count on them. None after a double play."""
     if game_state['balls'] or game_state['strikes']:
-        return team['lineup'][current]
-    return team['lineup'][(current - 1) % 9 if hitter is None else hitter]
+        return team['lineup'][team['current_batter_index']]
+    play = game_state.get('last_play')
+    if not play:
+        return team['lineup'][(team['current_batter_index'] - 1) % 9]
+    return None if play['result'] == 'GIDP' else team['lineup'][play['batter']]
 
 def credit_rbi(count, batter):
     batter['rbi'] = batter.get('rbi', 0) + count
@@ -3563,7 +3605,6 @@ def next_batter():
         team['current_batter_index'] = (team['current_batter_index'] + 1) % 9
     game_state['balls'] = 0
     game_state['strikes'] = 0
-    game_state['last_hit_batter_idx'] = None  # clear so next runner-scoring credits correctly
 
 def auto_save_final():
     """Save the game to disk when it goes final."""
@@ -3659,6 +3700,7 @@ def change_inning():
     team['current_batter_index'] = (team['current_batter_index'] + 1) % 9
 
     game_state['outs'] = 0
+    game_state['last_play'] = None
     clear_count()
     game_state['bases'] = empty_bases()
     trigger_vmix_bases()
