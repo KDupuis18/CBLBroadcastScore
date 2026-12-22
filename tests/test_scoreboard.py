@@ -1082,3 +1082,47 @@ def test_commentary_screen_marks_who_is_up_due_and_on_base(client):
 def test_commentary_screen_before_any_setup(client):
     d = client.get('/api/commentary').get_json()
     assert d['away']['batters'] == [] and d['away']['focus'] is None
+
+
+# ── Starting pitchers ────────────────────────────────────────────────────────
+def starters(c, query=''):
+    root = ET.fromstring(c.get('/api/startingpitchers.xml' + query).data)
+    return [{x.tag: x.text or '' for x in row} for row in root]
+
+
+def test_starting_pitchers_two_rows_with_stats(client):
+    setup_game(client)
+    sb.game_state['home']['pitchers'][0].update(
+        season_w=4, season_l=2, season_era=3.1, season_whip=1.214, season_ip='45.2', season_k=52, season_games=8,
+        career_ip='120.1', career_era='3.40', career_w=11, career_l=6, career_k=130)
+    home, away_row = starters(client)
+    assert (home['page'], home['team'], home['pitcher_name'], home['last_name'], home['pitcher_number']) == (
+        '1', 'Barnstormers', 'Bo Bullpen', 'Bullpen', '31')
+    assert [home['season_' + k] for k in ('record', 'era', 'whip', 'ip', 'strikeouts')] == ['4-2', '3.10', '1.21', '45.2', '52']
+    assert [home['career_' + k] for k in ('record', 'era', 'ip', 'strikeouts')] == ['11-6', '3.40', '120.1', '130']
+    assert (away_row['pitcher_name'], away_row['season_era'], away_row['career_era']) == ('Al Arm', '-', '-')
+    assert home['team_colour'].startswith('#') and list(home) == list(away_row)
+    assert starters(client, '?page=2') == [away_row]
+    assert client.get('/api/startingpitchers.xml?page=3').status_code == 400
+
+
+def test_starting_pitchers_stay_after_a_pitching_change(client):
+    setup_game(client)
+    play(client, 'strikeout')
+    play(client, 'add-player-entry', team='home', role='pitcher', name='Rel Iever', number='50')
+    play(client, 'strikeout')
+    home = starters(client, '?page=1')[0]
+    assert (home['pitcher_name'], home['today_strikeouts'], home['today_ip'], home['today_pitches']) == ('Bo Bullpen', '1', '0.1', '1')
+
+
+def test_starting_pitchers_before_setup_are_blank(client):
+    home, _ = starters(client)
+    assert home['pitcher_name'] == home['season_era'] == home['today_ip'] == ''
+
+
+def test_pitcher_season_lookup_never_takes_another_player_with_the_same_surname(monkeypatch):
+    jake = {'fullName': 'Jake Smith', 'season_era': 2.0, 'season_k': 9}
+    monkeypatch.setattr(sb, '_pitching_season_cache_loaded', True)
+    monkeypatch.setattr(sb, '_pitching_season_cache_full', {'jake smith': jake})
+    assert sb.fetch_pitcher_season_stats('J. Smith') is jake
+    assert sb.fetch_pitcher_season_stats('Carl Smith') is None

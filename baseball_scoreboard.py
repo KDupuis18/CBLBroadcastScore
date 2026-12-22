@@ -261,7 +261,6 @@ def refresh_team_assets():
     _load_team_assets()
 
 # In-memory season pitching cache
-_pitching_season_cache = {}      # last_name_lower -> stats dict
 _pitching_season_cache_full = {} # full_name_lower -> stats dict
 _pitching_rosters = {}           # teamId_upper -> [stats dict, ...] sorted by IP desc
 _pitching_season_cache_loaded = False
@@ -269,7 +268,7 @@ _pitching_season_cache_loaded = False
 
 def _load_pitching_season_stats():
     """Fetch current season pitching stats from CBL API and cache by name and by team."""
-    global _pitching_season_cache, _pitching_season_cache_full, _pitching_season_cache_loaded
+    global _pitching_season_cache_full, _pitching_season_cache_loaded
     global _pitching_rosters
     try:
         season = SUPABASE_SEASON
@@ -280,7 +279,6 @@ def _load_pitching_season_stats():
             return
         data = resp.json()
         stats_list = data.get('stats', [])
-        new_cache = {}
         new_cache_full = {}
         new_rosters = {}
         listed = {(p.get('fullName') or '').strip().lower() for p in stats_list}
@@ -316,9 +314,6 @@ def _load_pitching_season_stats():
             if p.get('roster_only'):
                 new_rosters.setdefault(team_id, []).append(entry)
                 continue
-            last = name.lower().split()[-1]
-            # Team+name key handles traded players who appear once per team
-            new_cache[f"{last}_{team_id.lower()}"] = entry
             # Plain-name keys: keep whichever stint has more innings
             def _ip_of(e):
                 try: return float(e.get('season_ip') or 0)
@@ -326,7 +321,6 @@ def _load_pitching_season_stats():
             prev_full = new_cache_full.get(name.lower())
             if prev_full is None or _ip_of(entry) > _ip_of(prev_full):
                 new_cache_full[name.lower()] = entry
-                new_cache[last] = entry
             if team_id:
                 new_rosters.setdefault(team_id, []).append(entry)
         # Sort each roster: most innings first (starters/workhorses at top)
@@ -335,7 +329,6 @@ def _load_pitching_season_stats():
                 try: return float(e.get('season_ip') or 0)
                 except: return 0.0
             roster.sort(key=_ip, reverse=True)
-        _pitching_season_cache = new_cache
         _pitching_season_cache_full = new_cache_full
         _pitching_rosters = new_rosters
         _pitching_season_cache_loaded = True
@@ -352,7 +345,12 @@ def fetch_pitcher_season_stats(full_name):
         _load_pitching_season_stats()
     search = full_name.strip().lower()
     search_last = search.split()[-1]
-    stats = _pitching_season_cache_full.get(search) or _pitching_season_cache.get(search_last)
+    stats = _pitching_season_cache_full.get(search)
+    if not stats:
+        # "J. Smith" for "Jake Smith", but never a different Smith
+        fits = [st for name, st in _pitching_season_cache_full.items()
+                if name.split()[-1] == search_last and name[0] == search[0]]
+        stats = fits[0] if len(fits) == 1 else None
     if stats:
         print(f'[Pitching-API] Found "{stats["fullName"]}": ERA={stats["season_era"]} K={stats["season_k"]}')
         return stats
@@ -1884,6 +1882,7 @@ def scoreboard_xml():
                                            'inning_indicator_image', 'game_final'))
 
 def starting_pitcher_fields(side):
+    """Last year's one-team files, kept for titles that still use them. See startingpitchers.xml."""
     p = (game_state[side]['pitchers'] or [init_pitcher()])[0]
     ks = p.get('strikeouts', 0)
     return {
@@ -3499,9 +3498,9 @@ def update_pitcher():
     if renamed:
         for key in [k for k in pitcher if k.startswith(('season_', 'career_'))]:
             del pitcher[key]
+        for key in [k for k in pitcher if k.startswith(('season_', 'career_'))]:
+            del pitcher[key]
         pitcher.update(season_k=0, career_k=0, career_k_loaded=False)
-        for key in ('season_w', 'season_l', 'season_era', 'season_whip', 'season_saves'):
-            pitcher.pop(key, None)
         def _load():
             hydrate_pitcher(pitcher)
             check_pitcher_franchise_records(pitcher)
@@ -4282,14 +4281,19 @@ def hydrate_player(p):
         p.update(find_career('batting', name) or {})
         p['career_loaded'] = 'batting' in _career      # try again later if the CBL was down
 
+PITCHER_SEASON_KEYS = ('season_w', 'season_l', 'season_era', 'season_whip', 'season_ip', 'season_k', 'season_bb',
+                       'season_games', 'season_gs', 'season_saves')
+
 def hydrate_pitcher(p):
     name = p.get('name')
-    if not name or p.get('career_k_loaded'):
+    if not name:
         return
-    p.update(find_career('pitching', name) or {})
-    p['career_k_loaded'] = 'pitching' in _career
-    st = fetch_pitcher_season_stats(name) or {}
-    p.update({k: st[k] for k in ('season_w', 'season_l', 'season_k', 'season_era', 'season_whip', 'season_saves') if k in st})
+    if not p.get('career_k_loaded'):
+        p.update(find_career('pitching', name) or {})
+        p['career_k_loaded'] = 'pitching' in _career
+    if 'season_era' not in p:           # try again later if the CBL was down
+        st = fetch_pitcher_season_stats(name) or {}
+        p.update({k: st[k] for k in PITCHER_SEASON_KEYS if k in st})
 
 def set_lineup(side, batters):
     """Set the batting order. Anyone already in the lineup keeps today's stats."""
@@ -4458,18 +4462,21 @@ def starting_lineup(side):
     # A corrected jersey number still comes through while that starter is in the game
     return [{**s, 'number': n['number']} if n['name'] == s['name'] else s for s, n in zip(starters, now)]
 
-def starting_pitcher_row(side):
-    """The starter, whoever is pitching now."""
+def starting_pitcher(side):
+    """The starter's own record, whoever is pitching now."""
     if not _game_started():
-        return _current_pitcher(side)
+        team = game_state[side]
+        return team['pitchers'][team['current_pitcher_index']] if team['pitchers'] else {}
     kept = ((setup_state().get('starters') or {}).get('pitchers') or {}).get(side) or {}
     pitchers = game_state[side]['pitchers']
     # A starter entered after the first pitch, or a corrected number, still comes through
     starter = next((p for p in pitchers if kept.get('name') and plain(p.get('name')) == plain(kept['name'])),
                    None if kept.get('name') else pitchers[0] if pitchers else None)
-    if starter:
-        return {'name': str(starter.get('name') or ''), 'number': str(starter.get('number') or ''), 'position': 'P'}
-    return {'name': '', 'number': '', 'position': 'P', **kept}
+    return starter or kept
+
+def starting_pitcher_row(side):
+    p = starting_pitcher(side)
+    return {'name': str(p.get('name') or ''), 'number': str(p.get('number') or ''), 'position': 'P'}
 
 @app.route('/api/startinglineups.xml')
 def starting_lineups_xml():
@@ -4488,6 +4495,50 @@ def starting_lineups_xml():
             row = ET.SubElement(parent, 'player')
             for column in ('name', 'number', 'position'):
                 ET.SubElement(row, f'player_{column}').text = p[column]
+    ET.indent(root)
+    return Response(ET.tostring(root, encoding='utf-8', xml_declaration=True, short_empty_elements=False),
+                    mimetype='application/xml')
+
+def starting_pitcher_columns(number, side):
+    team, p = game_state[side], starting_pitcher(side)
+    name = str(p.get('name') or '').strip()
+    first, _, last = name.rpartition(' ')
+    brand = get_team_assets(team['name'])
+    row = {'page': number, 'side': side, 'team': team['name'], 'team_abbr': team['abbr'],
+           'team_colour': brand['primary'], 'team_colour_2': brand['secondary'], 'team_logo': vmix_logo(team['name']),
+           'pitcher_name': name, 'first_name': first, 'last_name': last, 'pitcher_number': p.get('number') or '',
+           'headshot': (headshot_path(team, name) or (_pitching_season_cache_full.get(name.lower()) or {}).get('headshotUrl', ''))
+                       if name else ''}
+    blank = NO_STAT if name else ''
+    # Season and career are both coming into today
+    has_season, has_career = 'season_era' in p, bool(p.get('career_ip'))
+    season = {'record': f"{p.get('season_w') or 0}-{p.get('season_l') or 0}", 'era': f"{p.get('season_era') or 0:.2f}",
+              'whip': f"{p.get('season_whip') or 0:.2f}", 'ip': p.get('season_ip') or '0.0',
+              'strikeouts': p.get('season_k') or 0, 'walks': p.get('season_bb') or 0,
+              'games': p.get('season_games') or 0, 'starts': p.get('season_gs') or 0}
+    row.update({f'season_{k}': v if has_season else blank for k, v in season.items()})
+    career = {'record': f"{p.get('career_w') or 0}-{p.get('career_l') or 0}", 'era': p.get('career_era'),
+              'ip': p.get('career_ip'), 'strikeouts': p.get('career_k') or 0}
+    row.update({f'career_{k}': v if has_career else blank for k, v in career.items()})
+    today = {'ip': format_ip(p.get('outs_recorded') or 0), 'pitches': p.get('pitch_count') or 0,
+             'strikeouts': p.get('strikeouts') or 0, 'walks': p.get('walks') or 0,
+             'hits': p.get('hits_allowed') or 0, 'runs': p.get('runs_allowed') or 0}
+    row.update({f'today_{k}': v if name else '' for k, v in today.items()})
+    return row
+
+@app.route('/api/startingpitchers.xml')
+def starting_pitchers_xml():
+    """Both starting pitchers, a row each: the home team, then the away team.
+    ?page=1 (home) or ?page=2 (away) returns just that row."""
+    page = request.args.get('page', '')
+    if page not in ('', '1', '2'):
+        return Response('page must be 1 (home) or 2 (away)', status=400, mimetype='text/plain')
+    root = ET.Element('starting_pitchers')
+    for number, side in (('1', 'home'), ('2', 'away')):
+        if page in ('', number):
+            row = ET.SubElement(root, 'pitcher')
+            for column, value in starting_pitcher_columns(number, side).items():
+                ET.SubElement(row, column).text = str(value)
     ET.indent(root)
     return Response(ET.tostring(root, encoding='utf-8', xml_declaration=True, short_empty_elements=False),
                     mimetype='application/xml')

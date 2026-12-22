@@ -57,7 +57,8 @@ Each is available as `.xml` or `.csv` at `http://<PC>:5000/api/...`
 | `gameinfo` | Teams, colours, logo/background/video paths, umpires, broadcasters |
 | `startinglineups` | XML only. Page 1 is the home team, page 2 the away team: ten `player` rows (the batting order, then the starting pitcher) with `player_name`, `player_number` and `player_position`. Add `?page=1` or `?page=2` for a single page. Keeps the starters after substitutions. |
 | `dueup` | The next three batters, starting with whoever is up. Switches to the other team at the third out. Fields are `team`, colours and `logo`, then `batter1_`, `batter2_` and `batter3_` with `name`, `first_name`, `last_name`, `number`, `position`, `order`, `today`, `avg`, `hr`, `rbi` and `headshot`. |
-| `scoreboard`, `homepitcher`, `awaypitcher`, `homerun`, `milestone`, `linescore` | Same as last year |
+| `startingpitchers` | XML only. Two rows, home then away; `?page=1` or `?page=2` for one. Replaces `homepitcher` and `awaypitcher`, which still work. Columns: `pitcher_name`, `first_name`, `last_name`, `pitcher_number`, `headshot`, `team`, `team_abbr`, `team_colour`, `team_colour_2`, `team_logo`; `season_` with `record`, `era`, `whip`, `ip`, `strikeouts`, `walks`, `games`, `starts`; `career_` with `record`, `era`, `ip`, `strikeouts`; `today_` with `ip`, `pitches`, `strikeouts`, `walks`, `hits`, `runs`. Season and career are coming into today. |
+| `scoreboard`, `homerun`, `milestone`, `linescore` | Same as last year |
 
 ### Current batter fields
 
