@@ -102,6 +102,15 @@
         .bg-preview { margin-top:8px; padding:8px 10px; background:var(--well); border-radius:5px; font-family:var(--num); font-size:18px; font-weight:600; display:flex; flex-wrap:wrap; gap:2px 14px; min-height:38px; }
         .bg-preview .t { color:var(--accent); }
         .bg-preview i { font-style:normal; color:var(--muted); font-size:15px; }
+        .set-label { font-size:12px;color:var(--muted);display:block;margin-bottom:3px; }
+        .set-input { width:100%;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:8px 10px;color:var(--text);font-size:13px; }
+        .set-input.gap { margin-bottom:8px; }
+        .edit-input { width:100%;padding:8px;border-radius:6px;border:1.5px solid var(--raised);background:var(--well);color:#fff;font-size:14px;-webkit-user-select:text;user-select:text; }
+        .tool-input { width:100%;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:7px 10px;color:var(--text);font-size:13px; }
+        .tool-input-flex { flex:1;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:7px 10px;color:var(--text);font-size:13px; }
+        .edit-label { font-size:12px;color:var(--muted);margin-bottom:4px;font-weight:600; }
+        .box-title { font-size:12px;font-weight:700;color:var(--muted);margin-bottom:12px; }
+        .card-box { background:var(--panel);border-radius:12px;padding:16px;margin-bottom:14px;border:1px solid var(--line); }
         .note { font-size:13px; color:var(--muted); line-height:1.4; }
         .note.bad { color:var(--bad); } .note.good { color:var(--good); }
 
@@ -525,11 +534,11 @@
                         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">
                             <div>
                                 <div style="font-size:12px;color:var(--muted);margin-bottom:3px;">Input #</div>
-                                <input type="number" id="vmix-input" min="1" onchange="updateVmixConfig()" style="width:100%;padding:8px;border-radius:6px;border:1.5px solid var(--raised);background:var(--well);color:#fff;font-size:14px;-webkit-user-select:text;user-select:text;">
+                                <input class="edit-input" type="number" id="vmix-input" min="1" onchange="updateVmixConfig()">
                             </div>
                             <div>
                                 <div style="font-size:12px;color:var(--muted);margin-bottom:3px;">Overlay channel</div>
-                                <input type="number" id="vmix-overlay" min="1" max="4" onchange="updateVmixConfig()" style="width:100%;padding:8px;border-radius:6px;border:1.5px solid var(--raised);background:var(--well);color:#fff;font-size:14px;-webkit-user-select:text;user-select:text;">
+                                <input class="edit-input" type="number" id="vmix-overlay" min="1" max="4" onchange="updateVmixConfig()">
                             </div>
                         </div>
                         <button onclick="testVmixStrikeout()" style="width:100%;padding:8px;border-radius:6px;border:none;background:var(--raised);color:#fff;font-size:12px;font-weight:600;cursor:pointer;">Test Strikeout</button>
@@ -540,11 +549,11 @@
                         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">
                             <div>
                                 <div style="font-size:12px;color:var(--muted);margin-bottom:3px;">Input #</div>
-                                <input type="number" id="vmix-foul-input" min="1" onchange="updateVmixConfig()" style="width:100%;padding:8px;border-radius:6px;border:1.5px solid var(--raised);background:var(--well);color:#fff;font-size:14px;-webkit-user-select:text;user-select:text;">
+                                <input class="edit-input" type="number" id="vmix-foul-input" min="1" onchange="updateVmixConfig()">
                             </div>
                             <div>
                                 <div style="font-size:12px;color:var(--muted);margin-bottom:3px;">Overlay channel</div>
-                                <input type="number" id="vmix-foul-overlay" min="1" max="4" onchange="updateVmixConfig()" style="width:100%;padding:8px;border-radius:6px;border:1.5px solid var(--raised);background:var(--well);color:#fff;font-size:14px;-webkit-user-select:text;user-select:text;">
+                                <input class="edit-input" type="number" id="vmix-foul-overlay" min="1" max="4" onchange="updateVmixConfig()">
                             </div>
                         </div>
                         <button onclick="testVmixFoul()" style="width:100%;padding:8px;border-radius:6px;border:none;background:var(--raised);color:#fff;font-size:12px;font-weight:600;cursor:pointer;">Test Foul Ball</button>
@@ -554,22 +563,22 @@
                         <div style="font-size:12px;color:var(--good);font-weight:700;margin-bottom:6px;">Bases (Scorebug GT)</div>
                         <div style="margin-bottom:6px;">
                             <div style="font-size:12px;color:var(--muted);margin-bottom:3px;">Scorebug input name</div>
-                            <input type="text" id="vmix-scorebug-input" onchange="updateVmixConfig()" placeholder="Scorebug" style="width:100%;padding:8px;border-radius:6px;border:1.5px solid var(--raised);background:var(--well);color:#fff;font-size:14px;-webkit-user-select:text;user-select:text;">
+                            <input class="edit-input" type="text" id="vmix-scorebug-input" onchange="updateVmixConfig()" placeholder="Scorebug">
                         </div>
                         <div style="font-size:12px;color:var(--faint);margin-bottom:6px;">Sends SetImageVisible for 1stBase.source, 2ndBase.source, 3rdBase.source</div>
                     </div>
                         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:6px;">
                             <div>
                                 <div style="font-size:12px;color:var(--accent);margin-bottom:3px;">Home input</div>
-                                <input type="number" id="vmix-hr-home-input" min="1" onchange="updateVmixConfig()" style="width:100%;padding:8px;border-radius:6px;border:1.5px solid var(--raised);background:var(--well);color:#fff;font-size:14px;-webkit-user-select:text;user-select:text;">
+                                <input class="edit-input" type="number" id="vmix-hr-home-input" min="1" onchange="updateVmixConfig()">
                             </div>
                             <div>
                                 <div style="font-size:12px;color:var(--bad);margin-bottom:3px;">Away input</div>
-                                <input type="number" id="vmix-hr-away-input" min="1" onchange="updateVmixConfig()" style="width:100%;padding:8px;border-radius:6px;border:1.5px solid var(--raised);background:var(--well);color:#fff;font-size:14px;-webkit-user-select:text;user-select:text;">
+                                <input class="edit-input" type="number" id="vmix-hr-away-input" min="1" onchange="updateVmixConfig()">
                             </div>
                             <div>
                                 <div style="font-size:12px;color:var(--muted);margin-bottom:3px;">Overlay channel</div>
-                                <input type="number" id="vmix-hr-overlay" min="1" max="4" onchange="updateVmixConfig()" style="width:100%;padding:8px;border-radius:6px;border:1.5px solid var(--raised);background:var(--well);color:#fff;font-size:14px;-webkit-user-select:text;user-select:text;">
+                                <input class="edit-input" type="number" id="vmix-hr-overlay" min="1" max="4" onchange="updateVmixConfig()">
                             </div>
                         </div>
                         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
@@ -681,11 +690,11 @@
             <!-- Manual milestone trigger -->
             <div style="font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:600;">Trigger manually</div>
             <div style="display:flex;gap:6px;margin-bottom:6px;">
-                <input type="text" id="ms-player-name" placeholder="Player Name" style="flex:1;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:7px 10px;color:var(--text);font-size:13px;">
+                <input class="tool-input-flex" type="text" id="ms-player-name" placeholder="Player Name">
                 <input type="text" id="ms-player-number" placeholder="#" style="width:52px;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:7px 8px;color:var(--text);font-size:13px;text-align:center;">
             </div>
             <div style="display:flex;gap:6px;margin-bottom:6px;">
-                <select id="ms-stat" style="flex:1;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:7px 10px;color:var(--text);font-size:13px;">
+                <select class="tool-input-flex" id="ms-stat">
                     <option value="career_hr">Career HR</option>
                     <option value="career_rbi">Career RBI</option>
                     <option value="career_sb">Career SB</option>
@@ -701,7 +710,7 @@
             <!-- Career stats lookup — batters -->
             <div style="font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:600;">Look up career stats</div>
             <div style="display:flex;gap:6px;">
-                <input type="text" id="ms-lookup-name" placeholder="Player Name" style="flex:1;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:7px 10px;color:var(--text);font-size:13px;">
+                <input class="tool-input-flex" type="text" id="ms-lookup-name" placeholder="Player Name">
                 <button onclick="lookupCareerStats()" style="padding:7px 14px;border-radius:6px;border:none;background:var(--line);color:var(--muted);font-size:13px;font-weight:600;cursor:pointer;">Look up</button>
                 <button id="ms-refresh-btn" onclick="refreshCareerCache()" style="padding:7px 10px;border-radius:6px;border:none;background:var(--good-bg);color:var(--good);font-size:13px;font-weight:600;cursor:pointer;" title="Reload career stats from Google Sheet">Reload</button>
             </div>
@@ -710,7 +719,7 @@
             <!-- Pitcher career K lookup -->
             <div style="font-size:12px;color:var(--muted);margin-bottom:6px;margin-top:10px;font-weight:600;">Pitcher career strikeouts</div>
             <div style="display:flex;gap:6px;">
-                <input type="text" id="ms-pitcher-name" placeholder="Pitcher Name" style="flex:1;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:7px 10px;color:var(--text);font-size:13px;">
+                <input class="tool-input-flex" type="text" id="ms-pitcher-name" placeholder="Pitcher Name">
                 <button onclick="lookupPitcherCareer()" style="padding:7px 14px;border-radius:6px;border:none;background:var(--line);color:var(--muted);font-size:13px;font-weight:600;cursor:pointer;">Look up</button>
                 <button onclick="refreshPitcherCache()" style="padding:7px 10px;border-radius:6px;border:none;background:var(--good-bg);color:var(--good);font-size:13px;font-weight:600;cursor:pointer;" title="Reload pitcher stats">Reload</button>
             </div>
@@ -732,7 +741,7 @@
             </div>
 
             <div style="font-size:12px;color:var(--muted);margin:10px 0 5px;font-weight:600;">Correct an inning</div>
-            <div style="display:flex;gap:6px;align-items:center;">
+            <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
                 <select id="ls-fix-team" style="flex:1.4;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:7px 8px;color:var(--text);font-size:13px;">
                     <option value="away">Away</option>
                     <option value="home">Home</option>
@@ -757,15 +766,15 @@
 
             <div style="display:flex;gap:8px;margin-bottom:8px;">
                 <div style="flex:1;">
-                    <div style="font-size:12px;color:var(--muted);margin-bottom:4px;font-weight:600;">Team</div>
-                    <select id="wu-team" style="width:100%;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:7px 10px;color:var(--text);font-size:13px;" onchange="loadWuPitchers()">
+                    <div class="edit-label">Team</div>
+                    <select class="tool-input" id="wu-team" onchange="loadWuPitchers()">
                         <option value="home">Home</option>
                         <option value="away">Away</option>
                     </select>
                 </div>
                 <div style="flex:2;">
-                    <div style="font-size:12px;color:var(--muted);margin-bottom:4px;font-weight:600;">Pitcher</div>
-                    <select id="wu-pitcher" style="width:100%;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:7px 10px;color:var(--text);font-size:13px;" onchange="renderWuCard()">
+                    <div class="edit-label">Pitcher</div>
+                    <select class="tool-input" id="wu-pitcher" onchange="renderWuCard()">
                         <option value="">— Select pitcher —</option>
                     </select>
                 </div>
@@ -777,8 +786,8 @@
             </div>
 
             <div style="margin-bottom:8px;">
-                <div style="font-size:12px;color:var(--muted);margin-bottom:4px;font-weight:600;">Role label</div>
-                <select id="wu-role" style="width:100%;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:7px 10px;color:var(--text);font-size:13px;" onchange="renderWuCard()">
+                <div class="edit-label">Role label</div>
+                <select class="tool-input" id="wu-role" onchange="renderWuCard()">
                     <option value="Now Warming Up">Now Warming Up</option>
                     <option value="Starting Pitcher">Starting Pitcher</option>
                     <option value="Relief Pitcher">Relief Pitcher</option>
@@ -824,15 +833,15 @@
 
         <div style="display:flex;gap:8px;margin-bottom:8px;">
             <div style="flex:1;">
-                <div style="font-size:12px;color:var(--muted);margin-bottom:4px;font-weight:600;">Team</div>
-                <select id="hl-team" onchange="loadHlBatters()" style="width:100%;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:7px 10px;color:var(--text);font-size:13px;">
+                <div class="edit-label">Team</div>
+                <select class="tool-input" id="hl-team" onchange="loadHlBatters()">
                     <option value="home">Home</option>
                     <option value="away">Away</option>
                 </select>
             </div>
             <div style="flex:2;">
-                <div style="font-size:12px;color:var(--muted);margin-bottom:4px;font-weight:600;">Player</div>
-                <select id="hl-player" onchange="renderHlCard()" style="width:100%;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:7px 10px;color:var(--text);font-size:13px;">
+                <div class="edit-label">Player</div>
+                <select class="tool-input" id="hl-player" onchange="renderHlCard()">
                     <option value="">— Select player —</option>
                 </select>
             </div>
@@ -844,8 +853,8 @@
         </div>
 
         <div style="margin-bottom:8px;">
-            <div style="font-size:12px;color:var(--muted);margin-bottom:4px;font-weight:600;">Graphic label</div>
-            <select id="hl-role" onchange="renderHlCard()" style="width:100%;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:7px 10px;color:var(--text);font-size:13px;">
+            <div class="edit-label">Graphic label</div>
+            <select class="tool-input" id="hl-role" onchange="renderHlCard()">
                 <option value="Player Spotlight">Player Spotlight</option>
                 <option value="Player to Watch">Player to Watch</option>
                 <option value="Starting Lineup">Starting Lineup</option>
@@ -987,54 +996,54 @@
     <div style="font-size:20px;font-weight:800;color:var(--link);margin-bottom:4px;">Settings</div>
     <div style="font-size:12px;color:var(--muted);margin-bottom:20px;">Changes save immediately and take effect without restarting.</div>
 
-    <div style="background:var(--panel);border-radius:12px;padding:16px;margin-bottom:14px;border:1px solid var(--line);">
-        <div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:12px;">Team Info</div>
-        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:3px;">Home Team Name</label>
-        <input id="cfg-team-name" style="width:100%;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:8px 10px;color:var(--text);font-size:13px;margin-bottom:8px;">
-        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:3px;">Home Team Abbreviation</label>
-        <input id="cfg-abbrev" style="width:100%;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:8px 10px;color:var(--text);font-size:13px;">
+    <div class="card-box">
+        <div class="box-title">Team Info</div>
+        <label class="set-label">Home Team Name</label>
+        <input class="set-input gap" id="cfg-team-name">
+        <label class="set-label">Home Team Abbreviation</label>
+        <input class="set-input" id="cfg-abbrev">
     </div>
 
-    <div style="background:var(--panel);border-radius:12px;padding:16px;margin-bottom:14px;border:1px solid var(--line);">
-        <div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:12px;">Lineup Sheets</div>
-        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:3px;">Home Lineup URL</label>
-        <input id="cfg-home-url" style="width:100%;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:8px 10px;color:var(--text);font-size:13px;margin-bottom:8px;">
-        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:3px;">Away Lineup URL</label>
-        <input id="cfg-away-url" style="width:100%;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:8px 10px;color:var(--text);font-size:13px;">
+    <div class="card-box">
+        <div class="box-title">Lineup Sheets</div>
+        <label class="set-label">Home Lineup URL</label>
+        <input class="set-input gap" id="cfg-home-url">
+        <label class="set-label">Away Lineup URL</label>
+        <input class="set-input" id="cfg-away-url">
     </div>
 
-    <div style="background:var(--panel);border-radius:12px;padding:16px;margin-bottom:14px;border:1px solid var(--line);">
-        <div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:12px;">Career Stats</div>
-        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:3px;">Career Batting CSV URL</label>
-        <input id="cfg-batting-csv" style="width:100%;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:8px 10px;color:var(--text);font-size:13px;margin-bottom:8px;">
-        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:3px;">Career Pitching CSV URL</label>
-        <input id="cfg-pitching-csv" style="width:100%;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:8px 10px;color:var(--text);font-size:13px;">
+    <div class="card-box">
+        <div class="box-title">Career Stats</div>
+        <label class="set-label">Career Batting CSV URL</label>
+        <input class="set-input gap" id="cfg-batting-csv">
+        <label class="set-label">Career Pitching CSV URL</label>
+        <input class="set-input" id="cfg-pitching-csv">
     </div>
 
-    <div style="background:var(--panel);border-radius:12px;padding:16px;margin-bottom:14px;border:1px solid var(--line);">
-        <div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:12px;">CBL Stats (Splits)</div>
-        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:3px;">cbl-stats App URL</label>
-        <input id="cfg-cbl-stats-url" placeholder="http://localhost:6000  (or https://your-app.onrender.com)" style="width:100%;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:8px 10px;color:var(--text);font-size:13px;">
+    <div class="card-box">
+        <div class="box-title">CBL Stats (Splits)</div>
+        <label class="set-label">cbl-stats App URL</label>
+        <input class="set-input" id="cfg-cbl-stats-url" placeholder="http://localhost:6000  (or https://your-app.onrender.com)">
         <div style="font-size:12px;color:var(--faint);margin-top:5px;">No trailing slash. Enables L/R platoon splits on the Warming Up card. Use http://localhost:6000 if running cbl-stats locally via Task Scheduler.</div>
     </div>
 
-    <div style="background:var(--panel);border-radius:12px;padding:16px;margin-bottom:14px;border:1px solid var(--line);">
-        <div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:12px;">vMix</div>
+    <div class="card-box">
+        <div class="box-title">vMix</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-            <div><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:3px;">IP Address</label><input id="cfg-vmix-host" style="width:100%;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:8px 10px;color:var(--text);font-size:13px;"></div>
-            <div><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:3px;">Port</label><input id="cfg-vmix-port" style="width:100%;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:8px 10px;color:var(--text);font-size:13px;"></div>
-            <div><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:3px;">HR Home Input #</label><input id="cfg-hr-home" style="width:100%;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:8px 10px;color:var(--text);font-size:13px;"></div>
-            <div><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:3px;">HR Away Input #</label><input id="cfg-hr-away" style="width:100%;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:8px 10px;color:var(--text);font-size:13px;"></div>
-            <div><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:3px;">Strikeout Input #</label><input id="cfg-k-input" style="width:100%;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:8px 10px;color:var(--text);font-size:13px;"></div>
-            <div><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:3px;">Foul Ball Input #</label><input id="cfg-foul-input" style="width:100%;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:8px 10px;color:var(--text);font-size:13px;"></div>
+            <div><label class="set-label">IP Address</label><input class="set-input" id="cfg-vmix-host"></div>
+            <div><label class="set-label">Port</label><input class="set-input" id="cfg-vmix-port"></div>
+            <div><label class="set-label">HR Home Input #</label><input class="set-input" id="cfg-hr-home"></div>
+            <div><label class="set-label">HR Away Input #</label><input class="set-input" id="cfg-hr-away"></div>
+            <div><label class="set-label">Strikeout Input #</label><input class="set-input" id="cfg-k-input"></div>
+            <div><label class="set-label">Foul Ball Input #</label><input class="set-input" id="cfg-foul-input"></div>
         </div>
         <label style="font-size:12px;color:var(--muted);display:block;margin:8px 0 3px;">Scorebug Input Name</label>
-        <input id="cfg-scorebug" style="width:100%;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:8px 10px;color:var(--text);font-size:13px;">
+        <input class="set-input" id="cfg-scorebug">
     </div>
 
     <div class="card" style="padding:16px;margin-bottom:14px;"><h2 style="margin-bottom:10px;">Season</h2>
-        <label class="note">This season<input id="cfg-season"  style="width:100%;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:8px 10px;color:var(--text);font-size:13px;margin-bottom:8px;"></label>
-        <label class="note">Last season<input id="cfg-last-season" style="width:100%;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:8px 10px;color:var(--text);font-size:13px;margin-bottom:8px;"></label>
+        <label class="note">This season<input class="set-input gap" id="cfg-season" ></label>
+        <label class="note">Last season<input class="set-input gap" id="cfg-last-season"></label>
         <p class="note">Leave both blank to follow the CBL's current season and the one before it. To pin one, write it the way the CBL does, such as "2027 Summer".</p>
     </div>
     <div class="card" style="padding:16px;margin-bottom:14px;"><h2 style="margin-bottom:10px;">Single line graphic</h2>
@@ -1043,7 +1052,7 @@
         <label class="note">When Full is picked<textarea id="cfg-full-cmds" rows="5" class="f" spellcheck="false"></textarea></label>
     </div>
     <div class="card" style="padding:16px;margin-bottom:14px;"><h2 style="margin-bottom:10px;">Lineup photo reader</h2>
-        <label class="note">Anthropic API key<input type="password" id="cfg-anthropic" autocomplete="off" style="width:100%;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:8px 10px;color:var(--text);font-size:13px;margin-bottom:8px;"></label>
+        <label class="note">Anthropic API key<input class="set-input gap" type="password" id="cfg-anthropic" autocomplete="off"></label>
         <p class="note" id="cfg-anthropic-note"></p>
     </div>
     <div class="card" style="padding:16px;margin-bottom:14px;"><h2 style="margin-bottom:10px;">vMix data sources</h2>
@@ -1115,7 +1124,6 @@
 
             // Keep manual score controls in sync on every tick regardless of active tab
             const awayManualName = document.getElementById('away-manual-name');
-            const homeManualName = document.getElementById('home-manual-name');
             if (awayManualName) {
                 awayManualName.textContent                                    = gameState.away.name || 'AWAY TEAM';
                 document.getElementById('away-manual-r').textContent         = gameState.away.score.R;
@@ -1297,7 +1305,7 @@
     }
 
     async function clearMilestone() {
-        await fetch('/api/milestone/clear', {method: 'POST'});
+        await api('/api/milestone/clear', {});
         document.getElementById('milestone-text').textContent = '—';
         document.getElementById('milestone-text').style.color = 'var(--muted)';
         showToast('Milestone cleared', 'var(--raised)');
@@ -1311,10 +1319,10 @@
         if (!playerName || !milestone) { alert('Enter a player name and milestone number.'); return; }
 
         const statLabels = {
-            career_hr:  n => `Career Home Run #${ordinalJS(n)}`,
-            career_rbi: n => `Career RBI #${ordinalJS(n)}`,
-            career_sb:  n => `Career Stolen Base #${ordinalJS(n)}`,
-            career_h:   n => `Career Hit #${ordinalJS(n)}`,
+            career_hr:  n => `Career Home Run #${n}`,
+            career_rbi: n => `Career RBI #${n}`,
+            career_sb:  n => `Career Stolen Base #${n}`,
+            career_h:   n => `Career Hit #${n}`,
             season_hr:  n => `${ordinalJS(n)} Home Run of the Season`,
             season_rbi: n => `${n} RBI on the Season`,
             season_sb:  n => `${n} Stolen Bases on the Season`,
@@ -1326,11 +1334,7 @@
         const label   = (statLabels[statKey] || (n => `#${n}`))(milestone);
         const display = `${playerName} - ${label}`;
 
-        await fetch('/api/milestone/set', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({player_name: playerName, player_number: playerNumber, stat_key: statKey, milestone, label, display})
-        });
+        await api('/api/milestone/set', {player_name: playerName, player_number: playerNumber, stat_key: statKey, milestone, label, display});
         document.getElementById('milestone-text').textContent = display;
         document.getElementById('milestone-text').style.color = 'var(--accent)';
         _lastMilestoneDisplay = display;
@@ -1343,12 +1347,7 @@
         if (!name) return;
         const resultEl = document.getElementById('ms-career-result');
         resultEl.textContent = 'Looking up…';
-        const resp = await fetch('/api/career-lookup', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({name})
-        });
-        const d = await resp.json();
+        const d = await api('/api/career-lookup', {name});
         if (d.found) {
             resultEl.innerHTML = `<strong>${d.career_games}G</strong> &nbsp;|&nbsp; `
                 + `HR: <strong>${d.career_hr}</strong> &nbsp; `
@@ -1420,13 +1419,13 @@
     }
 
     async function showLinescore() {
-        await fetch('/api/linescore/show', {method:'POST'});
+        await api('/api/linescore/show', {});
         const s = document.getElementById('ls-status');
         if (s) s.textContent = 'Linescore visible in vMix';
     }
 
     async function hideLinescore() {
-        await fetch('/api/linescore/hide', {method:'POST'});
+        await api('/api/linescore/hide', {});
         const s = document.getElementById('ls-status');
         if (s) s.textContent = 'Linescore hidden.';
     }
@@ -1434,7 +1433,7 @@
     async function refreshTeamAssets() {
         const s = document.getElementById('ls-status');
         if (s) s.textContent = 'Reloading team branding…';
-        const d = await (await fetch('/api/team-assets-refresh', {method:'POST'})).json();
+        const d = await api('/api/team-assets-refresh', {});
         if (s) s.textContent = `Branding reloaded — ${d.teams_loaded} teams.`;
         updateLinescorePreview();
     }
@@ -1448,10 +1447,7 @@
             if (s) s.textContent = 'Enter a valid inning and run total.';
             return;
         }
-        const d = await (await fetch('/api/linescore/set-inning', {
-            method:'POST', headers:{'Content-Type':'application/json'},
-            body: JSON.stringify({team, inning, runs})
-        })).json();
+        const d = await api('/api/linescore/set-inning', {team, inning, runs});
         if (s) s.textContent = d.success
             ? `Set ${team} inning ${inning} to ${runs}.`
             : `Error: ${d.error || 'unknown'}`;
@@ -1538,7 +1534,7 @@
     async function refreshWuRoster() {
         const st = document.getElementById('wu-roster-status');
         if (st) { st.textContent = 'Refreshing from CBL…'; st.style.color = 'var(--link)'; }
-        await fetch('/api/pitching-season-refresh', {method:'POST'});
+        await api('/api/pitching-season-refresh', {});
         await loadWuPitchers();
     }
 
@@ -1613,12 +1609,6 @@
             </div>
           </div>
         </div>`;
-    }
-
-    function _fmtIpLocal(outs) {
-        const full = Math.floor(outs / 3);
-        const rem  = outs % 3;
-        return rem === 0 ? `${full}.0` : `${full}.${rem}`;
     }
 
     function renderWuCard() {
@@ -1722,7 +1712,7 @@
             outs_recorded:   p.outs_recorded  || 0,
         };
         if (visible !== null) payload.visible = visible;
-        await fetch('/api/warming-up/set', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
+        await api('/api/warming-up/set', payload);
     }
 
     async function showWuOverlay() {
@@ -1738,7 +1728,7 @@
     }
 
     async function hideWuOverlay() {
-        await fetch('/api/warming-up/hide', {method:'POST'});
+        await api('/api/warming-up/hide', {});
         document.getElementById('wu-status').textContent = 'Overlay hidden.';
     }
 
@@ -1843,7 +1833,7 @@
     async function refreshHlRoster() {
         const st = document.getElementById('hl-roster-status');
         if (st) { st.textContent = 'Refreshing…'; st.style.color = 'var(--link)'; }
-        await fetch('/api/batting-season-refresh', {method:'POST'});
+        await api('/api/batting-season-refresh', {});
         await loadHlBatters();
     }
 
@@ -1945,7 +1935,7 @@
             career_rbi: b.career_rbi||0, career_h: b.career_h||0, career_sb: b.career_sb||0,
         };
         if (visible !== null) payload.visible = visible;
-        await fetch('/api/highlight/set', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
+        await api('/api/highlight/set', payload);
     }
 
     async function showHlOverlay() {
@@ -1961,7 +1951,7 @@
     }
 
     async function hideHlOverlay() {
-        await fetch('/api/highlight/hide', {method:'POST'});
+        await api('/api/highlight/hide', {});
         document.getElementById('hl-status').textContent = 'Overlay hidden.';
     }
 
@@ -2039,9 +2029,7 @@
             vmix_full_layout_commands: get('cfg-full-cmds').split('\n').map(l => l.trim()).filter(Boolean),
         };
         if (get('cfg-anthropic')) data.anthropic_api_key = get('cfg-anthropic');
-        const d = await (await fetch('/api/config/save', {
-            method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data)
-        })).json();
+        const d = await api('/api/config/save', data);
         const msg = document.getElementById('settings-saved');
         if (d.success) {
             if (msg) { msg.style.display = 'block'; setTimeout(() => msg.style.display = 'none', 3000); }
@@ -2054,7 +2042,7 @@
     async function refreshCareerCache() {
         const btn = document.getElementById('ms-refresh-btn');
         if (btn) { btn.textContent = '…'; btn.disabled = true; }
-        const d = await (await fetch('/api/career-refresh', {method:'POST'})).json();
+        const d = await api('/api/career-refresh', {});
         if (btn) { btn.textContent = 'Reload'; btn.disabled = false; }
         showToast(`Career sheet reloaded — ${d.players_loaded} players`, 'var(--good)');
     }
@@ -2064,11 +2052,7 @@
         if (!name) return;
         const resultEl = document.getElementById('ms-pitcher-result');
         resultEl.textContent = 'Looking up…';
-        const d = await (await fetch('/api/pitcher-career-lookup', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({name})
-        })).json();
+        const d = await api('/api/pitcher-career-lookup', {name});
         if (d.found) {
             resultEl.innerHTML = `SO: <strong>${d.career_k}</strong>`
                 + ` &nbsp;|&nbsp; ${d.career_p_games}G (${d.career_gs || 0} GS)`
@@ -2084,81 +2068,40 @@
     }
 
     async function refreshPitcherCache() {
-        const d = await (await fetch('/api/pitcher-career-refresh', {method:'POST'})).json();
+        const d = await api('/api/pitcher-career-refresh', {});
         showToast(`Pitcher sheet reloaded — ${d.pitchers_loaded} pitchers`, 'var(--good)');
     }
 
     /* Scheduling */
     function scheduleNextBatter(delay) {
         clearTimeout(nextBatterTimeout);
-        nextBatterTimeout = setTimeout(async () => { await fetch('/api/next-batter',{method:'POST'}); updateDisplay(); }, delay * 1000);
+        nextBatterTimeout = setTimeout(async () => { await api('/api/next-batter', {}); updateDisplay(); }, delay * 1000);
     }
     function scheduleInningChange(delay) {
         clearTimeout(inningChangeTimeout);
-        inningChangeTimeout = setTimeout(async () => { await fetch('/api/change-inning',{method:'POST'}); updateDisplay(); }, delay * 1000);
+        inningChangeTimeout = setTimeout(async () => { await api('/api/change-inning', {}); updateDisplay(); }, delay * 1000);
     }
 
-    /* Count */
-    async function addBall() {
-        const d = await (await fetch('/api/ball',{method:'POST'})).json();
+    /* Send a play, then bring up the next batter or change sides after a pause */
+    async function play(name, details = {}) {
+        const d = await api('/api/' + name, details);
         updateDisplay();
-        if (d.action === 'next_batter') scheduleNextBatter(d.delay);
-    }
-    async function addStrike() {
-        const d = await (await fetch('/api/strike',{method:'POST'})).json();
-        updateDisplay();
-        if (d.action === 'next_batter')  scheduleNextBatter(d.delay);
+        if (d.action === 'next_batter')   scheduleNextBatter(d.delay);
         if (d.action === 'inning_change') scheduleInningChange(d.delay);
+        return d;
     }
-    async function addFoul() { await fetch('/api/foul',{method:'POST'}); updateDisplay(); }
-
-    /* At-bat results */
-    async function recordHit(type) {
-        const d = await (await fetch('/api/hit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type})})).json();
-        updateDisplay(); if (d.action==='next_batter') scheduleNextBatter(d.delay);
-    }
-    async function recordGroundOut() {
-        const d = await (await fetch('/api/ground-out',{method:'POST'})).json();
-        updateDisplay();
-        if (d.action==='next_batter')  scheduleNextBatter(d.delay);
-        if (d.action==='inning_change') scheduleInningChange(d.delay);
-    }
-    async function recordFlyOut() {
-        const d = await (await fetch('/api/fly-out',{method:'POST'})).json();
-        updateDisplay();
-        if (d.action==='next_batter')  scheduleNextBatter(d.delay);
-        if (d.action==='inning_change') scheduleInningChange(d.delay);
-    }
-    async function recordGIDP() {
-        const d = await (await fetch('/api/gidp',{method:'POST'})).json();
-        updateDisplay();
-        if (d.action==='next_batter')  scheduleNextBatter(d.delay);
-        if (d.action==='inning_change') scheduleInningChange(d.delay);
-    }
-    async function recordStrikeout() {
-        const d = await (await fetch('/api/strikeout',{method:'POST'})).json();
-        updateDisplay();
-        if (d.action==='next_batter')  scheduleNextBatter(d.delay);
-        if (d.action==='inning_change') scheduleInningChange(d.delay);
-    }
-    async function recordWalk() {
-        const d = await (await fetch('/api/walk',{method:'POST'})).json();
-        updateDisplay(); if (d.action==='next_batter') scheduleNextBatter(d.delay);
-    }
-    async function recordHBP() {
-        const d = await (await fetch('/api/hbp',{method:'POST'})).json();
-        updateDisplay(); if (d.action==='next_batter') scheduleNextBatter(d.delay);
-    }
-    async function recordROE() {
-        const d = await (await fetch('/api/roe',{method:'POST'})).json();
-        updateDisplay(); if (d.action==='next_batter') scheduleNextBatter(d.delay);
-    }
-    async function recordSacrifice() {
-        const d = await (await fetch('/api/sacrifice',{method:'POST'})).json();
-        updateDisplay();
-        if (d.action==='next_batter')  scheduleNextBatter(d.delay);
-        if (d.action==='inning_change') scheduleInningChange(d.delay);
-    }
+    const addBall         = () => play('ball');
+    const addStrike       = () => play('strike');
+    const addFoul         = () => play('foul');
+    const recordHit       = type => play('hit', {type});
+    const recordGroundOut = () => play('ground-out');
+    const recordFlyOut    = () => play('fly-out');
+    const recordGIDP      = () => play('gidp');
+    const recordStrikeout = () => play('strikeout');
+    const recordWalk      = () => play('walk');
+    const recordHBP       = () => play('hbp');
+    const recordROE       = () => play('roe');
+    const recordSacrifice = () => play('sacrifice');
     async function recordFC() {
         const bases = gameState.bases || {};
         const battingTeam = gameState.top_inning ? gameState.away : gameState.home;
@@ -2209,7 +2152,7 @@
 
         // No runners on base — just record FC with batter to first, no dialog needed
         if (options.length === 0) {
-            const d = await (await fetch('/api/fielders-choice', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({})})).json();
+            const d = await api('/api/fielders-choice', {});
             updateDisplay();
             if (d.action === 'next_batter')   scheduleNextBatter(d.delay);
             if (d.action === 'inning_change') scheduleInningChange(d.delay);
@@ -2223,7 +2166,7 @@
             <div style="background:var(--panel);border-radius:12px;padding:20px;min-width:300px;max-width:380px;border:2px solid var(--raised);">
                 <div style="font-size:13px;color:var(--muted);margin-bottom:4px;font-weight:700;letter-spacing:.06em;">Fielder's choice</div>
                 <div style="font-size:12px;color:var(--muted);margin-bottom:14px;">Select what happened:</div>
-                ${options.map(o => '<button onclick="confirmFC(' + (o.from_base ? "'" + o.from_base + "'" : 'null') + ', ' + o.batter_out + ')" style="width:100%;padding:11px 14px;border-radius:7px;border:none;background:${o.color};color:${o.text};font-size:13px;font-weight:700;cursor:pointer;margin-bottom:8px;text-align:left;line-height:1.4;">' + o.label + (o.sublabel ? '<br><span style="font-size:12px;font-weight:400;opacity:0.75;">' + o.sublabel + '</span>' : '') + '</button>').join('')}
+                ${options.map(o => '<button onclick="confirmFC(' + (o.from_base ? "'" + o.from_base + "'" : 'null') + ', ' + o.batter_out + ')" style="width:100%;padding:11px 14px;border-radius:7px;border:none;background:' + o.color + ';color:' + o.text + ';font-size:13px;font-weight:700;cursor:pointer;margin-bottom:8px;text-align:left;line-height:1.4;">' + o.label + (o.sublabel ? '<br><span style="font-size:12px;font-weight:400;opacity:0.75;">' + o.sublabel + '</span>' : '') + '</button>').join('')}
                 <button onclick="document.getElementById('fc-modal').remove()"
                     style="width:100%;padding:9px;border-radius:7px;border:none;background:var(--raised);color:var(--muted);font-size:12px;font-weight:600;cursor:pointer;">Cancel</button>
             </div>`;
@@ -2233,11 +2176,7 @@
     async function confirmFC(fromBase, batterOut) {
         const modal = document.getElementById('fc-modal');
         if (modal) modal.remove();
-        const d = await (await fetch('/api/fielders-choice', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({from_base: fromBase, batter_out: batterOut || false})
-        })).json();
+        const d = await api('/api/fielders-choice', {from_base: fromBase, batter_out: batterOut || false});
         updateDisplay();
         if (d.action === 'next_batter')   scheduleNextBatter(d.delay);
         if (d.action === 'inning_change') scheduleInningChange(d.delay);
@@ -2247,7 +2186,7 @@
     async function undoAction() {
         clearTimeout(nextBatterTimeout);
         clearTimeout(inningChangeTimeout);
-        const d = await (await fetch('/api/undo',{method:'POST'})).json();
+        const d = await api('/api/undo', {});
         if (d.success) {
             // Force an immediate fresh fetch so game line updates right away
             gameState = await (await fetch('/api/state')).json();
@@ -2277,7 +2216,7 @@
         const enb = document.getElementById('vmix-enabled');
         const lbl = document.getElementById('vmix-enabled-label');
         if (lbl) lbl.textContent = enb.checked ? 'Enabled' : 'Disabled';
-        await fetch('/api/vmix-config', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+        await api('/api/vmix-config', {
             strikeout_input:           parseInt(document.getElementById('vmix-input').value)          || 22,
             strikeout_overlay_channel: parseInt(document.getElementById('vmix-overlay').value)        || 3,
             foul_input:                parseInt(document.getElementById('vmix-foul-input').value)     || 23,
@@ -2287,18 +2226,18 @@
             homerun_overlay_channel:   parseInt(document.getElementById('vmix-hr-overlay').value)     || 3,
             scorebug_input:            document.getElementById('vmix-scorebug-input').value || 'Scorebug',
             enabled: enb.checked
-        })});
+        });
     }
     async function testVmixStrikeout() {
-        await fetch('/api/vmix-config/test', {method:'POST'});
+        await api('/api/vmix-config/test', {});
         alert('Strikeout test trigger sent to VMix!');
     }
     async function testVmixFoul() {
-        await fetch('/api/vmix-config/test-foul', {method:'POST'});
+        await api('/api/vmix-config/test-foul', {});
         alert('Foul ball test trigger sent to VMix!');
     }
     async function testVmixHR(team) {
-        await fetch('/api/vmix-config/test-hr-' + team, {method:'POST'});
+        await api('/api/vmix-config/test-hr-' + team, {});
         alert((team === 'home' ? 'Home' : 'Away') + ' home run test trigger sent to VMix!');
     }
 
@@ -2308,36 +2247,36 @@
         const current = parseInt(input.value) || 0;
         const newVal = Math.max(0, current + delta);
         input.value = newVal;
-        await fetch('/api/set-pitch-count', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({count: newVal})});
+        await api('/api/set-pitch-count', {count: newVal});
         updateDisplay();
     }
     async function setPitchCount() {
         const input = document.getElementById('pitch-count-input');
         const val = Math.max(0, parseInt(input.value) || 0);
         input.value = val;
-        await fetch('/api/set-pitch-count', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({count: val})});
+        await api('/api/set-pitch-count', {count: val});
         updateDisplay();
     }
-    async function resetCount()  { await fetch('/api/reset-count', {method:'POST'}); updateDisplay(); }
-    async function resetOuts()   { await fetch('/api/reset-outs', {method:'POST'}); updateDisplay(); }
+    async function resetCount()  { await api('/api/reset-count', {}); updateDisplay(); }
+    async function resetOuts()   { await api('/api/reset-outs', {}); updateDisplay(); }
     async function manualOut() {
         if (gameState.outs >= 3) return;
-        const d = await (await fetch('/api/manual-out',{method:'POST'})).json();
+        const d = await api('/api/manual-out', {});
         updateDisplay(); if (d.inning_change_delay) scheduleInningChange(d.inning_change_delay);
     }
     async function manualInning() {
         const inning = prompt('Enter inning number:', gameState.inning);
         const half   = confirm('Top of inning? (OK = Top, Cancel = Bottom)');
         if (inning) {
-            await fetch('/api/manual-inning',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({inning:parseInt(inning),top:half})});
+            await api('/api/manual-inning', {inning:parseInt(inning),top:half});
             updateDisplay();
         }
     }
     async function resetGame() {
-        if (confirm('Start a new game? This clears the score and all of today\'s stats, and opens Game Setup.')) { await fetch('/api/reset',{method:'POST'}); setupDirty = false; await updateDisplay(); openTab('setup'); }
+        if (confirm('Start a new game? This clears the score and all of today\'s stats, and opens Game Setup.')) { await api('/api/reset', {}); setupDirty = false; await updateDisplay(); openTab('setup'); }
     }
     async function saveGame() {
-        const d = await (await fetch('/api/save-game',{method:'POST'})).json();
+        const d = await api('/api/save-game', {});
         if (d.success) alert('Game saved!\nGame ID: ' + d.game_id); else alert('Failed: ' + d.error);
     }
     async function loadGameDialog() {
@@ -2346,7 +2285,7 @@
         let list = 'Select a game:\n\n';
         d.games.forEach((g,i) => { list += (i+1)+'. '+g.away_team+' ('+g.away_score+') vs '+g.home_team+' ('+g.home_score+') – '+g.game_date+'\n'; });
         const choice = prompt(list+'\nEnter number:');
-        if (choice) { const idx=parseInt(choice)-1; if (idx>=0&&idx<d.games.length) { const r=await(await fetch('/api/load-game/'+d.games[idx].game_id,{method:'POST'})).json(); if(r.success){alert('Game loaded!');updateDisplay();}else alert('Failed: '+r.error); } }
+        if (choice) { const idx=parseInt(choice)-1; if (idx>=0&&idx<d.games.length) { const r=awaitapi('/api/load-game/'+d.games[idx].game_id, {}); if(r.success){alert('Game loaded!');updateDisplay();}else alert('Failed: '+r.error); } }
     }
 
     /* Base controls */
@@ -2401,10 +2340,10 @@
         closeRunnerActionMenu();
         if (action === 'sb') {
             const to = {'first': 'second', 'second': 'third'}[base];
-            await fetch('/api/move-runner', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from: base, to, is_steal: true})});
+            await api('/api/move-runner', {from: base, to, is_steal: true});
         } else {
             // Picked off or caught stealing — remove runner and add out
-            const d = await (await fetch('/api/runner-out', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({base})})).json();
+            const d = await api('/api/runner-out', {base});
             if (d.action === 'inning_change') scheduleInningChange(d.delay);
         }
         updateDisplay();
@@ -2439,7 +2378,7 @@
     async function confirmRunner(base) {
         const name = document.getElementById('runner-picker-select').value;
         closeRunnerPicker();
-        await fetch('/api/toggle-base', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({base, name})});
+        await api('/api/toggle-base', {base, name});
         updateDisplay();
     }
 
@@ -2449,25 +2388,25 @@
     }
 
     async function moveRunner(from, to) {
-        await fetch('/api/move-runner', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from, to})});
+        await api('/api/move-runner', {from, to});
         updateDisplay();
     }
     async function removeRunner(base) {
-        await fetch('/api/remove-runner', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({base})});
+        await api('/api/remove-runner', {base});
         updateDisplay();
     }
     async function advanceAllRunners() {
-        await fetch('/api/advance-all-runners', {method:'POST'});
+        await api('/api/advance-all-runners', {});
         updateDisplay();
     }
     async function clearBases() {
-        await fetch('/api/clear-bases', {method:'POST'});
+        await api('/api/clear-bases', {});
         updateDisplay();
     }
 
     /* Score */
     async function teamScore(team, stat, delta) {
-        await fetch('/api/team-score',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({team,stat,delta})});
+        await api('/api/team-score', {team,stat,delta});
         updateDisplay(); updateControlsDisplay();
     }
 
@@ -2488,7 +2427,7 @@
         if (!name) { alert('Please enter a player name.'); return; }
         const team = gameState.top_inning ? 'away' : 'home';
         showToast('Looking up ' + name + '\u2026', 'var(--raised)');
-        await fetch('/api/add-player-entry',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role:'batter',team,name,number,position})});
+        await api('/api/add-player-entry', {role:'batter',team,name,number,position});
         document.getElementById('sub-batter-name').value='';
         document.getElementById('sub-batter-number').value='';
         document.getElementById('sub-batter-pos').value='';
@@ -2516,13 +2455,13 @@
         const number=document.getElementById('sub-pitcher-number').value.trim();
         if (!name) { alert('Please enter a pitcher name.'); return; }
         const team = gameState.top_inning ? 'home' : 'away';
-        await fetch('/api/add-player-entry',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role:'pitcher',team,name,number})});
+        await api('/api/add-player-entry', {role:'pitcher',team,name,number});
         document.getElementById('sub-pitcher-name').value='';
         document.getElementById('sub-pitcher-number').value='';
         updateDisplay();
     }
     async function manualSetBatter(index) {
-        await fetch('/api/set-batter',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({index})});
+        await api('/api/set-batter', {index});
         updateDisplay();
     }
 
@@ -2550,7 +2489,7 @@
     async function savePitcherStats() {
         const team  = document.getElementById('edit-pitcher-team').value;
         const index = parseInt(document.getElementById('edit-pitcher-index').value) || 0;
-        await fetch('/api/edit-pitcher-stats', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+        await api('/api/edit-pitcher-stats', {
             team, index,
             pitch_count:   parseInt(document.getElementById('edit-pc').value)        || 0,
             strikes:       parseInt(document.getElementById('edit-p-strikes').value) || 0,
@@ -2560,14 +2499,14 @@
             walks:         parseInt(document.getElementById('edit-p-bb').value)      || 0,
             hits_allowed:  parseInt(document.getElementById('edit-p-h').value)       || 0,
             runs_allowed:  parseInt(document.getElementById('edit-p-r').value)       || 0,
-        })});
+        });
         updateDisplay();
     }
 
     async function saveEmergencyStats() {
         const battingTeam = gameState.top_inning ? 'away' : 'home';
         const index = gameState[battingTeam].current_batter_index;
-        await fetch('/api/edit-player-stats',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+        await api('/api/edit-player-stats', {
             team: battingTeam, index,
             at_bats: parseInt(document.getElementById('edit-ab').value)   || 0,
             hits:    parseInt(document.getElementById('edit-h').value)    || 0,
@@ -2590,19 +2529,19 @@
                 'ROE':  parseInt(document.getElementById('edit-roe').value)  || 0,
                 'SB':   parseInt(document.getElementById('edit-sb').value)   || 0,
             },
-        })});
+        });
         updateDisplay();
     }
 
     /* Team info */
     async function updateTeamInfo(team, field, value) {
-        await fetch('/api/team-info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({team,field,value})});
+        await api('/api/team-info', {team,field,value});
         updateDisplay();
     }
 
     /* Lineup tab */
     async function setGameLineMode(mode) {
-        await fetch('/api/game-line-mode', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode})});
+        await api('/api/game-line-mode', {mode});
         updateGameLineModeUI(mode);
     }
     function updateGameLineModeUI(mode) {
@@ -2629,11 +2568,11 @@
         const url = urlInput.value.trim();
         if (!url) { alert('Please paste a Google Sheets CSV URL first.'); return; }
         // Save the URL
-        await fetch('/api/sheets-config', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({[team + '_url']: url})});
+        await api('/api/sheets-config', {[team + '_url']: url});
         const btn = urlInput.nextElementSibling;
         btn.textContent = 'Fetching…';
         btn.disabled = true;
-        const d = await (await fetch('/api/import-from-sheets', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({team, url})})).json();
+        const d = await api('/api/import-from-sheets', {team, url});
         btn.textContent = 'Fetch';
         btn.disabled = false;
         if (d.success) { updateLineupDisplay(); alert(d.imported + ' players imported!'); }
@@ -2677,9 +2616,9 @@
             ).join('');
         });
     }
-    async function updatePlayer(team,index,field,value) { await fetch('/api/update-player',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({team,index,field,value})}); }
-    async function updatePitcher(team,index,field,value) { await fetch('/api/update-pitcher',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({team,index,field,value})}); }
-    async function addPitcher(team) { await fetch('/api/add-pitcher',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({team})}); updateLineupDisplay(); }
+    async function updatePlayer(team,index,field,value) { await api('/api/update-player', {team,index,field,value}); }
+    async function updatePitcher(team,index,field,value) { await api('/api/update-pitcher', {team,index,field,value}); }
+    async function addPitcher(team) { await api('/api/add-pitcher', {team}); updateLineupDisplay(); }
     function handleCSVUpload(event, team) {
         const file = event.target.files[0]; if (!file) return;
         const reader = new FileReader();
@@ -2700,7 +2639,7 @@
                     lineup.push({name:'',number:'',position:'',season_hr:0});
                 }
             }
-            await fetch('/api/import-lineup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({team,lineup})});
+            await api('/api/import-lineup', {team,lineup});
             updateLineupDisplay(); alert('Lineup imported!');
         };
         reader.readAsText(file); event.target.value='';

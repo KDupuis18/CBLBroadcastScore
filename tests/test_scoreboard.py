@@ -485,3 +485,96 @@ def test_starting_lineups_keep_starters(client):
     client.post('/api/reset')
     setup('Next Game')
     assert page(client, 2)[0][0] == 'Next Game'
+
+
+# ── Rules of the game ────────────────────────────────────────────────────────
+def play(c, name, **data):
+    return c.post(f'/api/{name}', json=data).get_json()
+
+
+def test_game_is_final_after_nine_not_eight(client):
+    setup_game(client)
+    play(client, 'team-score', team='home', stat='R', delta=2)
+    for _ in range(16):
+        play(client, 'change-inning')
+    assert (sb.game_state['inning'], sb.game_state['game_final']) == (9, False)
+    play(client, 'change-inning')               # home leads, so no bottom of the 9th
+    assert sb.game_state['game_final']
+
+
+def test_tie_goes_to_extra_innings(client):
+    setup_game(client)
+    for _ in range(18):
+        play(client, 'change-inning')
+    assert (sb.game_state['inning'], sb.game_state['game_final']) == (10, False)
+    play(client, 'team-score', team='away', stat='R', delta=1)
+    play(client, 'change-inning')
+    play(client, 'change-inning')
+    assert sb.game_state['game_final']
+
+
+def test_every_out_counts_for_the_pitcher(client):
+    setup_game(client)
+    pitcher = sb.game_state['home']['pitchers'][0]
+    play(client, 'walk')
+    play(client, 'runner-out', base='first')
+    assert pitcher['outs_recorded'] == 1
+    play(client, 'walk')
+    play(client, 'gidp')
+    assert (pitcher['outs_recorded'], sb.game_state['outs']) == (3, 3)
+
+
+@pytest.mark.parametrize('from_base, before, after', [
+    ('first',  'A--', 'X--'), ('second', 'AB-', 'XA-'), ('third', 'ABC', 'XAB'), ('third', '-BC', 'X-B')])
+def test_fielders_choice_moves_each_runner_once(client, from_base, before, after):
+    setup_game(client)
+    spots = ('first', 'second', 'third')
+    sb.game_state['bases'] = {b: None if r == '-' else r for b, r in zip(spots, before)}
+    play(client, 'fielders-choice', from_base=from_base)
+    now = ''.join((r or '-').replace('Player1', 'X') for r in sb.game_state['bases'].values())
+    assert (now, sb.game_state['outs']) == (after, 1)
+
+
+def test_strikeout_milestone_either_way(client, monkeypatch):
+    monkeypatch.setattr(sb.threading, 'Thread', lambda target, args=(), daemon=None: types.SimpleNamespace(start=lambda: target(*args)))
+    for presses in (['strikeout'], ['strike'] * 3):
+        client.post('/api/reset')
+        client.post('/api/milestone/clear')
+        setup_game(client)
+        sb.game_state['home']['pitchers'][0].update(career_k=24, career_k_loaded=True)
+        for p in presses:
+            play(client, p)
+        assert sb.game_state['last_milestone']['label'] == 'Career Strikeout #25'
+
+
+# ── Importing a lineup ───────────────────────────────────────────────────────
+def test_import_does_not_pass_stats_to_a_new_player(client):
+    setup_game(client)
+    sb.game_state['away']['lineup'][0].update(career_hr=40, hits=2, plate_appearances=2)
+    sb.game_state['away']['lineup'][1].update(hits=1, plate_appearances=1)
+    play(client, 'import-lineup', team='away', lineup=[
+        {'name': 'New Guy', 'number': '5', 'position': 'c', 'season_hr': 3}, {'name': 'Away Player2', 'number': '2'}])
+    new, kept = sb.game_state['away']['lineup'][:2]
+    assert (new['name'], new['career_hr'], new['hits'], new['season_hr']) == ('New Guy', 0, 0, 3)
+    assert kept['hits'] == 1
+    assert play(client, 'import-lineup', team='away', lineup=[{'name': ''}])['success'] is False
+    assert sb.game_state['away']['lineup'][0]['name'] == 'New Guy'
+
+
+def test_sheet_import(client, monkeypatch):
+    row = ['1', 'SS', "Pat O'Neil", '7', '0.310', '2', '9', '0.850', '0.400', '11', '', '', '', '42', '13', '3', '1', '6', '1', '4', '5']
+    head = ['Batting Order', 'Position', 'Player Name', 'Player #', 'AVG', 'HR', 'RBI', 'OPS', 'OBP', 'GP'] + [''] * 11
+    text = '\n'.join(','.join(r) for r in (head, row, ['P', '', 'Not A Batter']))
+    monkeypatch.setattr(sb.http_requests, 'get', lambda *a, **k: types.SimpleNamespace(text=text, raise_for_status=lambda: None))
+    assert play(client, 'import-from-sheets', team='home', url='x') == {'success': True, 'imported': 1}
+    p = sb.game_state['home']['lineup'][0]
+    assert (p['name'], p['number'], p['position'], p['season_avg'], p['season_ab'], p['season_gp'], p['season_sb']) == (
+        "Pat O'Neil", '7', 'SS', '.310', 42, 11, 4)
+
+
+def test_renaming_a_player_clears_the_old_numbers(client):
+    setup_game(client)
+    sb.game_state['away']['lineup'][0].update(season_hr=9, career_hr=40)
+    play(client, 'update-player', team='away', index=0, field='name', value='Someone Else')
+    p = sb.game_state['away']['lineup'][0]
+    assert (p['name'], p['season_hr'], p['career_hr'], p['number']) == ('Someone Else', 0, 0, '1')
