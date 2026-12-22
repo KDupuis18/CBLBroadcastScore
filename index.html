@@ -2010,9 +2010,9 @@
             byId('cfg-anthropic-note').textContent = cfg.photo_reader_ready
                 ? 'A key is saved. Type a new one to replace it.'
                 : 'Needed only to read lineups from photos. Create one at platform.claude.com. It is kept in config.json on this PC.';
-            byId('data-sources').innerHTML = [['Current batter','currentbatter.xml'],['Scoreboard','scoreboard.xml'],['Game info','gameinfo.xml'],['Home pitcher','homepitcher.xml'],
+            byId('data-sources').innerHTML = [['Current batter','currentbatter.xml'],['Scoreboard','scoreboard.xml'],['Game info','gameinfo.xml'],['Starting lineups','startinglineups.xml'],['  Page 1, home','startinglineups.xml?page=1'],['  Page 2, away','startinglineups.xml?page=2'],['Home pitcher','homepitcher.xml'],
                 ['Away pitcher','awaypitcher.xml'],['Home run','homerun.xml'],['Milestone','milestone.xml'],['Linescore','linescore.xml']]
-                .map(([n, u]) => `<span>${n}</span><code>${location.origin}/api/${u}</code>`).join('') + '<span></span><span class="note">Use .csv in place of .xml for the CSV version.</span>';
+                .map(([n, u]) => `<span>${n}</span><code>${location.origin}/api/${u}</code>`).join('') + '<span></span><span class="note">Use .csv in place of .xml for the CSV version, except for starting lineups.</span>';
         } catch(e) { console.error('loadSettings:', e); }
     }
 

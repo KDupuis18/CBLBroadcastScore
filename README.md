@@ -31,6 +31,7 @@ Each is available as `.xml` or `.csv` at `http://<PC>:5000/api/...`
 | --- | --- |
 | `currentbatter` | Whoever is at bat, either team. Replaces `homebatter` and `awaybatter`. |
 | `gameinfo` | Teams, colours, logo/background/video paths, umpires, broadcasters |
+| `startinglineups` | XML only. Page 1 is the home team, page 2 the away team: nine `player` rows with `player_name`, `player_number` and `player_position`. Add `?page=1` or `?page=2` for a single page. Keeps the starters after substitutions. |
 | `scoreboard`, `homepitcher`, `awaypitcher`, `homerun`, `milestone`, `linescore` | Same as last year |
 
 ### Current batter fields

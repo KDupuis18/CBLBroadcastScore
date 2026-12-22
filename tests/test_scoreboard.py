@@ -4,6 +4,7 @@ import shutil
 import sys
 import tempfile
 import types
+import xml.etree.ElementTree as ET
 
 import pytest
 
@@ -91,7 +92,6 @@ def test_old_batter_files_are_gone(client):
 
 def test_csv_and_xml_carry_the_same_fields(client):
     import csv
-    import xml.etree.ElementTree as ET
     setup_game(client)
     sb.game_state['away']['lineup'][0]['name'] = 'Al "Ace", Jr & Co'
     want = {k: str(v) for k, v in fields(client).items()}
@@ -449,3 +449,39 @@ def test_full_day_list_adds_games_missing_from_live(monkeypatch):
                         {**base, 'publicGameId': 'z', 'gameId': None, 'status': 'postponed'}]}
     monkeypatch.setattr(cbl_feed, '_get', get)
     assert [g['id'] for g in cbl_feed.list_games(today=datetime.date(2027, 6, 2))] == ['x', 'y']
+
+
+# ── Starting lineups ─────────────────────────────────────────────────────────
+def page(c, n):
+    root = ET.fromstring(c.get(f'/api/startinglineups.xml?page={n}').data)
+    return [tuple(x.text or '' for x in row) for row in root.findall('player')]
+
+
+def test_starting_lineups_two_pages(client):
+    setup_game(client)
+    root = ET.fromstring(client.get('/api/startinglineups.xml').data)
+    assert [(p.get('number'), p.get('side'), p.get('team')) for p in root] == [
+        ('1', 'home', 'Barnstormers'), ('2', 'away', 'London Majors')]
+    for p in root:
+        assert len(p) == 9
+        assert all([x.tag for x in row] == ['player_name', 'player_number', 'player_position'] for row in p)
+    assert page(client, 1)[0] == ('Home Hitter1', '1', '1B') and page(client, 2)[8] == ('Away Player9', '9', 'CF')
+    assert client.get('/api/startinglineups.xml?page=3').status_code == 400
+
+
+def test_starting_lineups_keep_starters(client):
+    def setup(name, number=1):
+        return setup_game(client, away={'name': 'London Majors', 'abbr': 'LDN', 'pitcher': {'name': 'Al Arm'},
+                          'lineup': [{'name': name, 'number': number, 'position': 'CF'}]})
+    setup('Late Scratch')
+    setup("Real O'Starter & Co")                            # changed before first pitch
+    assert page(client, 2)[0][0] == "Real O'Starter & Co" and len(page(client, 2)) == 9
+    client.post('/api/ball')
+    setup("Real O'Starter & Co", 44)                        # number fixed after first pitch
+    assert page(client, 2)[0] == ("Real O'Starter & Co", '44', 'CF')
+    setup('Sub Player', 5)
+    assert sb.game_state['away']['lineup'][0]['name'] == 'Sub Player'
+    assert page(client, 2)[0][0] == "Real O'Starter & Co"
+    client.post('/api/reset')
+    setup('Next Game')
+    assert page(client, 2)[0][0] == 'Next Game'

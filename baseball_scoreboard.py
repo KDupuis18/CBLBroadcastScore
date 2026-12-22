@@ -9,6 +9,7 @@ import json
 import time
 from datetime import datetime
 import uuid
+import xml.etree.ElementTree as ET
 import threading
 from urllib.parse import parse_qsl, quote, urlencode
 try:
@@ -5272,6 +5273,56 @@ def team_roster():
     return jsonify({'success': True, 'players': [
         {'name': n, 'number': numbers.get(n, ''), 'position': roster.get(n, '')}
         for n in sorted(set(roster) | set(numbers))]})
+
+def _game_started():
+    return (game_state['inning'] > 1 or not game_state['top_inning']
+            or any(game_state[k] for k in ('balls', 'strikes', 'outs'))
+            or any(p.get('plate_appearances') or p.get('at_bats')
+                   for side in ('away', 'home') for p in game_state[side]['lineup'])
+            or any(p.get('pitch_count') for side in ('away', 'home') for p in game_state[side]['pitchers']))
+
+def _current_lineup(side):
+    lineup = [{k: str(p.get(k) or '') for k in ('name', 'number', 'position')} for p in game_state[side]['lineup'][:9]]
+    return lineup + [{'name': '', 'number': '', 'position': ''} for _ in range(9 - len(lineup))]
+
+@app.before_request
+def remember_starters():
+    """Keep the starting nine from the first pitch on, before any change can replace one.
+    Until then the lineup can still be edited, so nothing is kept."""
+    if request.method == 'POST':
+        if not _game_started():
+            setup_state().pop('starters', None)
+        elif not setup_state().get('starters'):
+            setup_state()['starters'] = {side: _current_lineup(side) for side in ('away', 'home')}
+
+def starting_lineup(side):
+    now = _current_lineup(side)
+    starters = (setup_state().get('starters') or {}).get(side) if _game_started() else None
+    if not starters:
+        return now
+    # A corrected jersey number still comes through while that starter is in the game
+    return [{**s, 'number': n['number']} if n['name'] == s['name'] else s for s, n in zip(starters, now)]
+
+@app.route('/api/startinglineups.xml')
+def starting_lineups_xml():
+    """Both starting lineups: page 1 is the home team, page 2 the away team. Always
+    nine rows of three columns. ?page=1 or ?page=2 returns just that page."""
+    page = request.args.get('page', '')
+    if page not in ('', '1', '2'):
+        return Response('page must be 1 (home) or 2 (away)', status=400, mimetype='text/plain')
+    root = ET.Element('lineups')
+    for number, side in (('1', 'home'), ('2', 'away')):
+        if page and page != number:
+            continue
+        parent = root if page else ET.SubElement(root, 'page', number=number, side=side,
+                                                 team=game_state[side]['name'])
+        for p in starting_lineup(side):
+            row = ET.SubElement(parent, 'player')
+            for column in ('name', 'number', 'position'):
+                ET.SubElement(row, f'player_{column}').text = p[column]
+    ET.indent(root)
+    return Response(ET.tostring(root, encoding='utf-8', xml_declaration=True, short_empty_elements=False),
+                    mimetype='application/xml')
 
 @app.route('/api/cbl-lineups')
 def cbl_lineups():
