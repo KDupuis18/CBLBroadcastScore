@@ -1,0 +1,2887 @@
+<!DOCTYPE html>
+<html>
+<head>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Teko:wght@500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Baseball Scoreboard</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+            background: #0f1923;
+            color: #fff;
+            padding: 10px;
+            /* Prevent text selection on button taps */
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        /* ── Tab Bar ── */
+        .tabs { display: flex; gap: 8px; margin-bottom: 10px; }
+        .tab {
+            padding: 12px 24px; background: #1a2332; border: none;
+            color: #8b96a5; font-size: 16px; cursor: pointer;
+            border-radius: 8px; font-weight: 700; flex: 1; text-align: center;
+        }
+        .tab.active { background: #2d3748; color: #fff; }
+        .tab-content { display: none; }
+
+        /* ── Cards ── */
+        .card { background: #1a2332; border-radius: 10px; padding: 12px; }
+        .card-title {
+            font-size: 10px; color: #8b96a5; text-transform: uppercase;
+            letter-spacing: 1px; margin-bottom: 8px; font-weight: 700;
+        }
+
+        /* ════════════════════════════════════════
+           GAME TAB — 3-column iPad landscape layout
+           Left | Middle | Right
+        ════════════════════════════════════════ */
+        .game-layout {
+            display: grid;
+            grid-template-columns: 280px 1fr 260px;
+            grid-template-rows: auto;
+            gap: 10px;
+            height: calc(100vh - 70px); /* fill screen below tabs */
+        }
+
+        /* Left column stacks batter + pitcher + scoreboard */
+        .col-left {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            overflow-y: auto;
+        }
+
+        /* Middle column: result buttons */
+        .col-mid {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        /* Right column: count + controls */
+        .col-right {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            overflow-y: auto;
+        }
+
+        /* ── Player Info (compact) ── */
+        .player-block {
+            background: #0f1923;
+            border-radius: 8px;
+            padding: 10px 12px;
+        }
+        .player-name { font-size: 20px; font-weight: 700; line-height: 1.2; }
+        .player-detail { font-size: 13px; color: #8b96a5; margin-top: 2px; }
+        .player-game-line { font-size: 13px; color: #10b981; font-weight: 600; margin-top: 4px; }
+
+        /* Divider between batter and pitcher inside the same card */
+        .player-divider {
+            border: none;
+            border-top: 1px solid #2d3748;
+            margin: 10px 0;
+        }
+
+        /* ── Batter stat chips ── */
+        .batter-stats {
+            display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px;
+        }
+        .stat-item { background: #2d3748; padding: 4px 8px; border-radius: 5px; text-align: center; min-width: 38px; }
+        .stat-label { color: #8b96a5; display: block; font-size: 9px; }
+        .stat-value { color: #fff; font-weight: 700; font-size: 13px; }
+
+        /* ── Scoreboard (compact) ── */
+        .scoreboard-table { width: 100%; text-align: center; border-collapse: collapse; }
+        .scoreboard-table th { color: #8b96a5; font-weight: 600; font-size: 13px; padding: 4px 6px; }
+        .scoreboard-table td { padding: 8px 6px; font-size: 22px; font-weight: 700; }
+        .team-row { border-bottom: 1px solid #2d3748; }
+        .team-name { text-align: left; font-size: 16px; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+        .team-indicator { width: 4px; height: 20px; border-radius: 2px; flex-shrink: 0; }
+        .away-indicator { background: #ef4444; }
+        .home-indicator { background: #f59e0b; }
+        .inning-display { text-align: center; font-size: 16px; color: #8b96a5; margin-top: 6px; font-weight: 700; }
+
+        /* ── Quick run buttons ── */
+        .quick-runs {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px;
+        }
+        .run-btn {
+            padding: 10px 6px; border: none; border-radius: 8px;
+            font-size: 14px; font-weight: 700; cursor: pointer; color: #fff;
+        }
+        .run-btn:active { transform: scale(0.96); }
+        .run-away { background: #ef4444; }
+        .run-home { background: #f59e0b; }
+        .run-out  { background: #6b7280; grid-column: span 2; padding: 8px; font-size: 13px; }
+
+        /* ── At-Bat Result Buttons ── */
+        .result-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            flex: 1;
+        }
+        .result-btn {
+            border: none; border-radius: 10px; cursor: pointer;
+            font-weight: 700; display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            min-height: 80px;
+        }
+        .result-btn:active { transform: scale(0.96); }
+        .result-btn .main-text { font-size: 22px; line-height: 1; margin-bottom: 3px; }
+        .result-btn .sub-text  { font-size: 11px; opacity: 0.85; }
+        .btn-1b  { background: #3b82f6; color: #fff; }
+        .btn-2b  { background: #10b981; color: #fff; }
+        .btn-3b  { background: #8b5cf6; color: #fff; }
+        .btn-hr  { background: #ef4444; color: #fff; }
+        .btn-bb  { background: #0d9488; color: #fff; }
+        .btn-k   { background: #d97706; color: #fff; }
+        .btn-hbp { background: #ec4899; color: #fff; }
+        .btn-roe { background: #92400e; color: #fff; }
+        .btn-sac { background: #7c3aed; color: #fff; }
+        .btn-fc  { background: #0369a1; color: #fff; }
+        .btn-out { background: #6b7280; color: #fff; }
+
+        .out-btn-full {
+            border: none; border-radius: 10px; cursor: pointer;
+            font-weight: 700; color: #fff; background: #6b7280;
+            padding: 16px; font-size: 20px; width: 100%;
+        }
+        .out-btn-full:active { transform: scale(0.98); }
+
+        /* ── Undo ── */
+        .undo-btn {
+            width: 100%; padding: 10px; border-radius: 8px; border: none;
+            background: #1e3a5f; color: #60a5fa; font-size: 13px; font-weight: 700; cursor: pointer;
+        }
+        .undo-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+        .undo-btn:active:not(:disabled) { transform: scale(0.98); }
+
+        /* ── Count panel ── */
+        .count-section { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+        .count-group { flex: 1; }
+        .count-label { font-size: 10px; color: #8b96a5; text-transform: uppercase; margin-bottom: 6px; font-weight: 700; letter-spacing: 0.5px; }
+        .count-dots { display: flex; gap: 5px; flex-wrap: wrap; }
+        .dot { width: 18px; height: 18px; border-radius: 50%; background: #2d3748; border: 2px solid #374151; }
+        .dot.active { background: #10b981; border-color: #10b981; }
+
+        .count-num-row { display: flex; justify-content: center; align-items: baseline; gap: 6px; margin-bottom: 8px; }
+        .count-big { font-size: 48px; font-weight: 800; line-height: 1; }
+        .count-sep { font-size: 32px; color: #4b5563; }
+        .balls-color   { color: #10b981; }
+        .strikes-color { color: #d97706; }
+        .outs-color    { color: #ef4444; }
+
+        .bso-row { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; margin-bottom: 10px; }
+        .bso-cell { text-align: center; }
+        .bso-val  { font-size: 28px; font-weight: 800; line-height: 1; }
+        .bso-lbl  { font-size: 10px; color: #8b96a5; text-transform: uppercase; letter-spacing: 0.5px; }
+
+        .count-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+        .count-btn {
+            padding: 16px 8px; border-radius: 8px; border: none;
+            font-size: 16px; font-weight: 700; cursor: pointer;
+        }
+        .count-btn:active { transform: scale(0.96); }
+        .btn-ball-c   { background: #10b981; color: #fff; }
+        .btn-strike-c { background: #d97706; color: #fff; }
+        .btn-foul {
+            background: #92400e; color: #fff; width: 100%; padding: 14px;
+            border-radius: 8px; border: none; font-size: 15px; font-weight: 700; cursor: pointer;
+        }
+        .btn-foul:active { transform: scale(0.98); }
+
+        /* ── Substitutions (compact) ── */
+        .sub-input-row { display: grid; grid-template-columns: 1fr 60px; gap: 6px; margin-bottom: 6px; }
+        .sub-input-row-3 { display: grid; grid-template-columns: 1fr 60px 60px; gap: 6px; margin-bottom: 6px; }
+        .sub-input {
+            padding: 10px; border-radius: 6px; border: 1.5px solid #374151;
+            background: #0f1923; color: #fff; font-size: 14px; width: 100%;
+            -webkit-user-select: text; user-select: text;
+        }
+        .sub-submit {
+            width: 100%; padding: 10px; border-radius: 6px; border: none;
+            background: #374151; color: #fff; font-size: 13px; font-weight: 700; cursor: pointer;
+        }
+        .sub-submit:active { transform: scale(0.97); }
+
+        /* Manual batter select */
+        .batter-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 4px; }
+        .batter-btn {
+            padding: 8px 4px; border-radius: 6px; border: 2px solid #374151;
+            background: #1a2332; color: #fff; font-size: 11px; cursor: pointer;
+            text-align: center; line-height: 1.2;
+        }
+        .batter-btn.active { border-color: #10b981; background: #064e3b; font-weight: 700; }
+        .batter-btn:active { transform: scale(0.95); }
+
+        /* ── Quick Actions ── */
+        .actions-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+        .action-btn {
+            padding: 12px 6px; border-radius: 8px; border: none;
+            background: #374151; color: #fff; font-size: 12px; font-weight: 600; cursor: pointer;
+            text-align: center;
+        }
+        .action-btn:active { transform: scale(0.96); }
+
+        /* ── Manual Score ── */
+        .manual-score-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .score-team-label { font-size: 12px; font-weight: 700; text-align: center; margin-bottom: 6px; }
+        .score-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+        .score-lbl { font-size: 14px; font-weight: 700; width: 24px; }
+        .score-val { font-size: 20px; font-weight: 800; width: 40px; text-align: center; }
+        .score-btns { display: flex; gap: 6px; }
+        .score-btn {
+            width: 38px; height: 38px; border-radius: 7px; border: none;
+            background: #374151; color: #fff; font-size: 18px; cursor: pointer; font-weight: 700;
+        }
+        .score-btn:active { transform: scale(0.94); }
+
+        /* ── Emergency edit ── */
+        .emerg-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 5px; margin-bottom: 8px; }
+        .emerg-field { display: flex; flex-direction: column; }
+        .emerg-lbl { font-size: 9px; color: #8b96a5; margin-bottom: 2px; }
+        .emerg-input {
+            padding: 6px; border-radius: 4px; border: 1px solid #374151;
+            background: #0f1923; color: #fff; font-size: 13px; width: 100%;
+            -webkit-user-select: text; user-select: text;
+        }
+        .emerg-save {
+            width: 100%; padding: 8px; border-radius: 6px; border: none;
+            background: #d97706; color: #fff; font-weight: 700; font-size: 13px; cursor: pointer;
+        }
+
+        /* ── Lineup Tab ── */
+        .lineup-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .team-section { background: #1a2332; border-radius: 10px; padding: 14px; }
+        .team-header { display: flex; gap: 8px; margin-bottom: 12px; }
+        .team-header input {
+            flex: 1; padding: 10px; border-radius: 7px;
+            border: 2px solid #374151; background: #0f1923; color: #fff; font-size: 15px;
+            -webkit-user-select: text; user-select: text;
+        }
+        .lineup-slots { display: grid; gap: 7px; }
+        .lineup-slot { display: grid; grid-template-columns: 34px 1fr 64px 64px 56px; gap: 6px; align-items: center; }
+        .lineup-slot input {
+            padding: 9px; border-radius: 6px; border: 2px solid #374151;
+            background: #0f1923; color: #fff; font-size: 13px;
+            -webkit-user-select: text; user-select: text;
+        }
+        .order-number {
+            width: 34px; height: 34px; background: #374151; border-radius: 6px;
+            display: flex; align-items: center; justify-content: center;
+            font-weight: 700; font-size: 16px;
+        }
+        .pitcher-section { margin-top: 14px; padding-top: 14px; border-top: 2px solid #2d3748; }
+        .pitcher-list { display: grid; gap: 7px; }
+        .pitcher-slot { display: grid; grid-template-columns: 1fr 80px 44px; gap: 6px; align-items: center; }
+        .pitcher-slot input {
+            padding: 9px; border-radius: 6px; border: 2px solid #374151;
+            background: #0f1923; color: #fff; font-size: 13px;
+            -webkit-user-select: text; user-select: text;
+        }
+        .pitcher-stats {
+            background: #2d3748; padding: 5px 8px; border-radius: 5px;
+            text-align: center; font-size: 11px; font-weight: 700;
+        }
+        .add-btn {
+            margin-top: 8px; width: 100%; padding: 10px; border-radius: 7px;
+            border: 2px dashed #374151; background: transparent;
+            color: #8b96a5; font-size: 13px; font-weight: 600; cursor: pointer;
+        }
+
+        /* ── Stats Tab ── */
+        .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .stats-table { width: 100%; border-collapse: collapse; }
+        .stats-table th {
+            color: #8b96a5; font-size: 10px; text-transform: uppercase;
+            padding: 5px 3px; text-align: center; border-bottom: 1px solid #2d3748;
+        }
+        .stats-table td {
+            padding: 5px 3px; text-align: center; font-size: 11px;
+            border-bottom: 1px solid #1a2332;
+        }
+        .stats-table td:nth-child(2) { text-align: left; font-size: 11px; }
+        .stat-highlight { color: #10b981; font-weight: 700; }
+        .sub-row td { opacity: 0.55; font-style: italic; }
+
+        /* ── Warming Up / Broadcast Card styles ── */
+        .wu-card{width:340px;background:#e9ebee;border-radius:16px;padding:7px;box-shadow:0 20px 40px -14px rgba(0,0,0,0.65);font-family:'Inter',sans-serif;}
+        .wu-card-inner{border-radius:11px;overflow:hidden;background:#fff;}
+        .wu-top-bar{display:flex;height:46px;}
+        .wu-role-badge{flex:0 0 44%;background:var(--wu-gold,#d1a940);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:2px 6px;}
+        .wu-role-badge .wu-line{font-family:'Teko',sans-serif;font-weight:700;font-size:16px;line-height:1.05;color:#fff;text-transform:uppercase;letter-spacing:0.02em;}
+        .wu-brand{flex:1;background:#fff;display:flex;align-items:center;justify-content:center;padding:6px 10px;border-bottom:1px solid #e2e4e8;}
+        .wu-brand span{font-size:10px;font-weight:700;color:#aaa;letter-spacing:.06em;text-transform:uppercase;}
+        .wu-season-strip{background:#15181d;color:#c7cdd2;text-align:center;padding:4px 0;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;}
+        .wu-hero{position:relative;height:180px;overflow:hidden;background:var(--wu-gold,#d1a940);}
+        .wu-jersey-num{width:60px;flex-shrink:0;background:#15181d;color:#fff;font-family:'Teko',sans-serif;font-weight:700;font-size:32px;display:flex;align-items:center;justify-content:center;}
+        .wu-name-bar{flex:1;background:var(--wu-gold,#d1a940);display:flex;flex-direction:column;justify-content:center;padding:4px 12px;min-width:0;}
+        .wu-name-bar .wu-first{font-family:'Teko',sans-serif;font-weight:600;font-size:12px;letter-spacing:0.1em;color:rgba(255,255,255,0.85);text-transform:uppercase;line-height:1;}
+        .wu-name-bar .wu-last{font-family:'Teko',sans-serif;font-weight:700;font-size:23px;color:#fff;text-transform:uppercase;line-height:1.08;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+        .wu-nameplate{display:flex;align-items:stretch;}
+        .wu-stat-grid{display:grid;grid-template-columns:repeat(4,1fr);}
+        .wu-stat-cell{background:#fff;padding:8px 3px 10px;text-align:center;border-right:1px solid #e2e4e8;border-bottom:1px solid #e2e4e8;}
+        .wu-stat-cell:nth-child(4n){border-right:none;}
+        .wu-stat-cell.wu-alt{background:#eceef1;}
+        .wu-stat-cell:nth-child(n+5){border-bottom:none;}
+        .wu-s-label{font-family:'Inter',sans-serif;font-weight:700;font-size:8.5px;letter-spacing:0.08em;color:#7d8590;text-transform:uppercase;margin-bottom:3px;}
+        .wu-s-val{font-family:'Teko',sans-serif;font-weight:700;font-size:21px;color:#1c1f24;line-height:1;}
+        .wu-s-val.wu-accent{color:var(--wu-gold,#d1a940);}
+    </style>
+</head>
+<body>
+
+<!-- ══ TAB BAR ══════════════════════════════════════════════════════════ -->
+<div class="tabs">
+    <button class="tab active" onclick="showTab('game',event)">⚾ Game</button>
+    <button class="tab" onclick="showTab('controls',event)">🎛 Controls</button>
+    <button class="tab" onclick="showTab('preshow',event)">🎬 Preshow</button>
+    <button class="tab" onclick="showTab('lineup',event)">📋 Lineup</button>
+    <button class="tab" onclick="showTab('stats',event)">📊 Stats</button>
+    <button class="tab" onclick="showTab('settings',event)">⚙️ Settings</button>
+</div>
+
+
+<div id="game-tab" class="tab-content">
+    <div class="game-layout">
+
+        <!-- LEFT COLUMN: Batter + Pitcher + Scoreboard -->
+        <div class="col-left">
+
+            <!-- Batter & Pitcher combined card -->
+            <div class="card">
+                <div class="card-title">👤 AT BAT</div>
+                <div class="player-block">
+                    <div class="player-name" id="batter-name">No batter set</div>
+                    <div class="player-detail" id="batter-detail"></div>
+                    <div class="player-game-line" id="batter-game-line"></div>
+                    <div class="batter-stats" id="batter-stats"></div>
+                </div>
+                <hr class="player-divider">
+                <div class="card-title">⚾ PITCHING</div>
+                <div class="player-block">
+                    <div class="player-name" id="pitcher-name">No pitcher set</div>
+                    <div class="player-detail" id="pitcher-detail"></div>
+                </div>
+                <div style="display:grid;grid-template-columns:auto 1fr auto auto;gap:6px;align-items:center;margin-top:8px;">
+                    <button onclick="adjustPitchCount(-1)" style="width:36px;height:36px;border-radius:7px;border:none;background:#374151;color:#fff;font-size:20px;font-weight:700;cursor:pointer;">−</button>
+                    <input type="number" id="pitch-count-input" min="0" placeholder="PC"
+                        style="padding:7px;border-radius:7px;border:1.5px solid #374151;background:#0f1923;color:#fff;font-size:16px;font-weight:700;text-align:center;width:100%;">
+                    <button onclick="adjustPitchCount(1)" style="width:36px;height:36px;border-radius:7px;border:none;background:#374151;color:#fff;font-size:20px;font-weight:700;cursor:pointer;">+</button>
+                    <button onclick="setPitchCount()" style="padding:7px 10px;border-radius:7px;border:none;background:#10b981;color:#fff;font-size:12px;font-weight:700;cursor:pointer;">SET</button>
+                </div>
+            </div>
+
+            <!-- Scoreboard -->
+            <div class="card">
+                <table class="scoreboard-table">
+                    <thead>
+                        <tr><th></th><th>R</th><th>H</th><th>E</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr class="team-row">
+                            <td class="team-name"><div class="team-indicator away-indicator"></div><span id="away-abbr">AWY</span></td>
+                            <td id="away-r">0</td><td id="away-h">0</td><td id="away-e">0</td>
+                        </tr>
+                        <tr class="team-row">
+                            <td class="team-name"><div class="team-indicator home-indicator"></div><span id="home-abbr">HOM</span></td>
+                            <td id="home-r">0</td><td id="home-h">0</td><td id="home-e">0</td>
+                        </tr>
+                    </tbody>
+                </table>
+                <div class="inning-display" id="inning-display">▲ 1st</div>
+                <div class="quick-runs" style="margin-top:8px;">
+                    <button class="run-btn run-away" onclick="teamScore('away','R',1)">+1 RUN<br><span id="away-team-label" style="font-size:11px;">AWAY</span></button>
+                    <button class="run-btn run-home" onclick="teamScore('home','R',1)">+1 RUN<br><span id="home-team-label" style="font-size:11px;">HOME</span></button>
+                    <button class="run-btn run-out" onclick="manualOut()">+1 OUT (Manual)</button>
+                </div>
+            </div>
+
+        </div><!-- /col-left -->
+
+        <!-- MIDDLE COLUMN: At-Bat Result buttons -->
+        <div class="col-mid">
+            <div class="card" style="flex:1;display:flex;flex-direction:column;">
+                <button class="undo-btn" id="undo-btn" onclick="undoAction()" disabled>↶ UNDO LAST ACTION</button>
+                <div class="card-title">AT-BAT RESULT</div>
+                <div class="result-grid" style="flex:1;">
+                    <button class="result-btn btn-1b" onclick="recordHit('single')"><span class="main-text">1B</span><span class="sub-text">Single</span></button>
+                    <button class="result-btn btn-2b" onclick="recordHit('double')"><span class="main-text">2B</span><span class="sub-text">Double</span></button>
+                    <button class="result-btn btn-3b" onclick="recordHit('triple')"><span class="main-text">3B</span><span class="sub-text">Triple</span></button>
+                    <button class="result-btn btn-hr" onclick="recordHit('hr')"><span class="main-text">HR</span><span class="sub-text">Home Run</span></button>
+                    <button class="result-btn btn-bb" onclick="recordWalk()"><span class="main-text">BB</span><span class="sub-text">Walk</span></button>
+                    <button class="result-btn btn-k" onclick="recordStrikeout()"><span class="main-text">K</span><span class="sub-text">Strikeout</span></button>
+                    <button class="result-btn btn-hbp" onclick="recordHBP()"><span class="main-text">HBP</span><span class="sub-text">Hit By Pitch</span></button>
+                    <button class="result-btn btn-roe" onclick="recordROE()"><span class="main-text">ROE</span><span class="sub-text">Reach on Error</span></button>
+                    <button class="result-btn btn-sac" onclick="recordSacrifice()"><span class="main-text">SAC</span><span class="sub-text">Sacrifice</span></button>
+                    <button class="result-btn btn-fc" onclick="recordFC()"><span class="main-text">FC</span><span class="sub-text">Fielders Choice</span></button>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px;">
+                    <button class="out-btn-full" onclick="recordGroundOut()"><span style="font-size:18px;font-weight:800;">GO</span><br><span style="font-size:11px;opacity:0.8;">Ground Out</span></button>
+                    <button class="out-btn-full" onclick="recordFlyOut()"><span style="font-size:18px;font-weight:800;">FO</span><br><span style="font-size:11px;opacity:0.8;">Fly Out</span></button>
+                    <button class="out-btn-full" style="background:#4b1f1f;" onclick="recordGIDP()"><span style="font-size:18px;font-weight:800;">GIDP</span><br><span style="font-size:11px;opacity:0.8;">Double Play</span></button>
+                </div>
+            </div>
+        </div><!-- /col-mid -->
+
+        <!-- RIGHT COLUMN: Count -->
+        <div class="col-right">
+            <div class="card" style="flex:1;">
+                <div class="card-title">COUNT</div>
+
+                <!-- B / S / O dots -->
+                <div class="count-section">
+                    <div class="count-group">
+                        <div class="count-label">Balls</div>
+                        <div class="count-dots">
+                            <div class="dot" id="ball-1"></div>
+                            <div class="dot" id="ball-2"></div>
+                            <div class="dot" id="ball-3"></div>
+                            <div class="dot" id="ball-4"></div>
+                        </div>
+                    </div>
+                    <div class="count-group">
+                        <div class="count-label">Strikes</div>
+                        <div class="count-dots">
+                            <div class="dot" id="strike-1"></div>
+                            <div class="dot" id="strike-2"></div>
+                            <div class="dot" id="strike-3"></div>
+                        </div>
+                    </div>
+                    <div class="count-group">
+                        <div class="count-label">Outs</div>
+                        <div class="count-dots">
+                            <div class="dot" id="out-1"></div>
+                            <div class="dot" id="out-2"></div>
+                            <div class="dot" id="out-3"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Big B-S / Outs numbers -->
+                <div class="bso-row">
+                    <div class="bso-cell"><div class="bso-val balls-color" id="balls-num">0</div><div class="bso-lbl">Balls</div></div>
+                    <div class="bso-cell"><div class="bso-val strikes-color" id="strikes-num">0</div><div class="bso-lbl">Strikes</div></div>
+                    <div class="bso-cell"><div class="bso-val outs-color" id="outs-num">0</div><div class="bso-lbl">Outs</div></div>
+                </div>
+
+                <!-- Ball / Strike / Foul buttons -->
+                <div class="count-btns">
+                    <button class="count-btn btn-ball-c" onclick="addBall()">BALL</button>
+                    <button class="count-btn btn-strike-c" onclick="addStrike()">STRIKE</button>
+                </div>
+                <button class="btn-foul" onclick="addFoul()">FOUL BALL</button>
+
+                <!-- Base Diamond -->
+                <div style="margin-top:12px;padding-top:10px;border-top:1px solid #2d3748;">
+                    <div style="font-size:10px;color:#8b96a5;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;font-weight:700;">BASES</div>
+                    <div style="position:relative;width:130px;height:130px;margin:0 auto;">
+                        <!-- Second base (top) -->
+                        <button id="base-second" onclick="toggleBase('second')" style="position:absolute;top:0;left:50%;transform:translateX(-50%) rotate(45deg);width:34px;height:34px;border:3px solid #4b5563;background:#1a2332;cursor:pointer;border-radius:4px;transition:background 0.15s,border-color 0.15s;"></button>
+                        <div id="base-label-second" style="position:absolute;top:2px;left:50%;transform:translateX(-50%);font-size:9px;color:#fff;font-weight:700;white-space:nowrap;text-align:center;pointer-events:none;"></div>
+                        <!-- Third base (left) -->
+                        <button id="base-third" onclick="toggleBase('third')" style="position:absolute;top:50%;left:0;transform:translateY(-50%) rotate(45deg);width:34px;height:34px;border:3px solid #4b5563;background:#1a2332;cursor:pointer;border-radius:4px;transition:background 0.15s,border-color 0.15s;"></button>
+                        <div id="base-label-third" style="position:absolute;top:50%;left:2px;transform:translateY(-50%);font-size:9px;color:#fff;font-weight:700;white-space:nowrap;pointer-events:none;"></div>
+                        <!-- First base (right) -->
+                        <button id="base-first" onclick="toggleBase('first')" style="position:absolute;top:50%;right:0;transform:translateY(-50%) rotate(45deg);width:34px;height:34px;border:3px solid #4b5563;background:#1a2332;cursor:pointer;border-radius:4px;transition:background 0.15s,border-color 0.15s;"></button>
+                        <div id="base-label-first" style="position:absolute;top:50%;right:2px;transform:translateY(-50%);font-size:9px;color:#fff;font-weight:700;white-space:nowrap;text-align:right;pointer-events:none;"></div>
+                        <!-- Home plate (bottom) -->
+                        <div style="position:absolute;bottom:0;left:50%;transform:translateX(-50%) rotate(45deg);width:28px;height:28px;border:3px solid #4b5563;background:#374151;border-radius:4px;"></div>
+                        <!-- Base path lines -->
+                        <svg style="position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;" viewBox="0 0 130 130">
+                            <line x1="65" y1="17" x2="17" y2="65" stroke="#374151" stroke-width="2"/>
+                            <line x1="65" y1="17" x2="113" y2="65" stroke="#374151" stroke-width="2"/>
+                            <line x1="17" y1="65" x2="65" y2="113" stroke="#374151" stroke-width="2"/>
+                            <line x1="113" y1="65" x2="65" y2="113" stroke="#374151" stroke-width="2"/>
+                        </svg>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;margin-top:6px;padding:0 4px;">
+                        <span style="font-size:10px;color:#8b96a5;">3B</span>
+                        <span style="font-size:10px;color:#8b96a5;">2B</span>
+                        <span style="font-size:10px;color:#8b96a5;">1B</span>
+                    </div>
+                    <button onclick="clearBases()" style="width:100%;margin-top:8px;padding:8px;border-radius:6px;border:none;background:#374151;color:#8b96a5;font-size:11px;font-weight:600;cursor:pointer;">⬜ Clear Bases</button>
+
+                    <!-- Baserunner Controls -->
+                    <div style="margin-top:10px;border-top:1px solid #2d3748;padding-top:10px;">
+                        <div style="font-size:10px;color:#8b96a5;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;font-weight:700;">Move Runner</div>
+                        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;margin-bottom:6px;">
+                            <button onclick="moveRunner('first','second')" style="padding:7px 2px;border-radius:6px;border:none;background:#1e3a5f;color:#60a5fa;font-size:10px;font-weight:700;cursor:pointer;">1st→2nd</button>
+                            <button onclick="moveRunner('second','third')" style="padding:7px 2px;border-radius:6px;border:none;background:#1e3a5f;color:#60a5fa;font-size:10px;font-weight:700;cursor:pointer;">2nd→3rd</button>
+                            <button onclick="moveRunner('third','scores')" style="padding:7px 2px;border-radius:6px;border:none;background:#064e3b;color:#10b981;font-size:10px;font-weight:700;cursor:pointer;">3rd→🏠</button>
+                        </div>
+                        <div style="font-size:10px;color:#8b96a5;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;font-weight:700;">Remove Runner</div>
+                        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;margin-bottom:6px;">
+                            <button onclick="removeRunner('first')" style="padding:7px 2px;border-radius:6px;border:none;background:#4b1f1f;color:#ef4444;font-size:10px;font-weight:700;cursor:pointer;">Off 1st</button>
+                            <button onclick="removeRunner('second')" style="padding:7px 2px;border-radius:6px;border:none;background:#4b1f1f;color:#ef4444;font-size:10px;font-weight:700;cursor:pointer;">Off 2nd</button>
+                            <button onclick="removeRunner('third')" style="padding:7px 2px;border-radius:6px;border:none;background:#4b1f1f;color:#ef4444;font-size:10px;font-weight:700;cursor:pointer;">Off 3rd</button>
+                        </div>
+                        <button onclick="advanceAllRunners()" style="width:100%;padding:8px;border-radius:6px;border:none;background:#374151;color:#fff;font-size:11px;font-weight:700;cursor:pointer;">⚡ Wild Pitch / Balk / PB</button>
+                    </div>
+                </div>
+            </div>
+        </div><!-- /col-right -->
+
+    </div>
+</div><!-- /game-tab -->
+
+<!-- ══ CONTROLS TAB ═══════════════════════════════════════════════════════ -->
+<div id="controls-tab" class="tab-content">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding-bottom:4px;">
+
+        <!-- Substitutions -->
+        <div class="card">
+            <div class="card-title">👤 BATTER CHANGE</div>
+            <div class="sub-input-row-3">
+                <input class="sub-input" type="text" id="sub-batter-name" placeholder="Player Name">
+                <input class="sub-input" type="text" id="sub-batter-number" placeholder="#">
+                <input class="sub-input" type="text" id="sub-batter-pos" placeholder="Pos">
+            </div>
+            <button class="sub-submit" onclick="submitBatterChange()">✅ Enter Batter</button>
+
+            <div style="border-top:1px solid #2d3748;margin:12px 0;"></div>
+            <div class="card-title">⚾ PITCHER CHANGE</div>
+            <div class="sub-input-row">
+                <input class="sub-input" type="text" id="sub-pitcher-name" placeholder="Pitcher Name">
+                <input class="sub-input" type="text" id="sub-pitcher-number" placeholder="#">
+            </div>
+            <button class="sub-submit" onclick="submitPitcherChange()">✅ Enter Pitcher</button>
+
+            <div style="border-top:1px solid #2d3748;margin:12px 0;"></div>
+            <div class="card-title">🎯 MANUAL BATTER SELECT <span style="color:#6b7280;font-size:9px;">(backup)</span></div>
+            <div class="batter-grid" id="manual-batter-buttons"></div>
+        </div>
+
+        <!-- Right side: Quick Actions + Manual Score + Emergency -->
+        <div style="display:flex;flex-direction:column;gap:10px;">
+
+            <div class="card">
+                <div class="card-title">QUICK ACTIONS</div>
+                <div class="actions-grid">
+                    <button class="action-btn" onclick="resetCount()">🔄 Reset Count</button>
+                    <button class="action-btn" onclick="resetOuts()">🔄 Reset Outs</button>
+                    <button class="action-btn" onclick="manualInning()">⬅️ Manual Inning</button>
+                    <button class="action-btn" onclick="saveGame()">💾 Save Game</button>
+                    <button class="action-btn" onclick="loadGameDialog()">📂 Load Game</button>
+                    <button class="action-btn" onclick="resetGame()">🔄 New Game</button>
+                </div>
+                <div style="margin-top:10px;border-top:1px solid #2d3748;padding-top:10px;">
+                    <div style="font-size:10px;color:#8b96a5;margin-bottom:6px;font-weight:700;">GAME LINE FORMAT</div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                        <button id="gl-mode-full" onclick="setGameLineMode('full')" style="padding:10px;border-radius:7px;border:2px solid #10b981;background:#064e3b;color:#10b981;font-size:12px;font-weight:700;cursor:pointer;">
+                            📊 Full<br><span style="font-size:10px;font-weight:400;opacity:0.8;">With RBI & Runs</span>
+                        </button>
+                        <button id="gl-mode-simple" onclick="setGameLineMode('simple')" style="padding:10px;border-radius:7px;border:2px solid #374151;background:#1a2332;color:#8b96a5;font-size:12px;font-weight:700;cursor:pointer;">
+                            📋 Simple<br><span style="font-size:10px;font-weight:400;opacity:0.8;">Hits only</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-title">📡 VMIX TRIGGERS</div>
+                <div style="display:grid;gap:10px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;">
+                        <span style="font-size:13px;font-weight:600;">All Triggers</span>
+                        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                            <span style="font-size:12px;color:#8b96a5;" id="vmix-enabled-label">Enabled</span>
+                            <input type="checkbox" id="vmix-enabled" onchange="updateVmixConfig()" style="width:18px;height:18px;cursor:pointer;">
+                        </label>
+                    </div>
+
+                    <div style="border-top:1px solid #2d3748;padding-top:8px;">
+                        <div style="font-size:11px;color:#d97706;font-weight:700;margin-bottom:6px;">⚾ STRIKEOUT</div>
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">
+                            <div>
+                                <div style="font-size:10px;color:#8b96a5;margin-bottom:3px;">INPUT #</div>
+                                <input type="number" id="vmix-input" min="1" onchange="updateVmixConfig()" style="width:100%;padding:8px;border-radius:6px;border:1.5px solid #374151;background:#0f1923;color:#fff;font-size:14px;-webkit-user-select:text;user-select:text;">
+                            </div>
+                            <div>
+                                <div style="font-size:10px;color:#8b96a5;margin-bottom:3px;">OVERLAY CH</div>
+                                <input type="number" id="vmix-overlay" min="1" max="4" onchange="updateVmixConfig()" style="width:100%;padding:8px;border-radius:6px;border:1.5px solid #374151;background:#0f1923;color:#fff;font-size:14px;-webkit-user-select:text;user-select:text;">
+                            </div>
+                        </div>
+                        <button onclick="testVmixStrikeout()" style="width:100%;padding:8px;border-radius:6px;border:none;background:#374151;color:#fff;font-size:12px;font-weight:600;cursor:pointer;">🧪 Test Strikeout</button>
+                    </div>
+
+                    <div style="border-top:1px solid #2d3748;padding-top:8px;">
+                        <div style="font-size:11px;color:#3b82f6;font-weight:700;margin-bottom:6px;">🟡 FOUL BALL</div>
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">
+                            <div>
+                                <div style="font-size:10px;color:#8b96a5;margin-bottom:3px;">INPUT #</div>
+                                <input type="number" id="vmix-foul-input" min="1" onchange="updateVmixConfig()" style="width:100%;padding:8px;border-radius:6px;border:1.5px solid #374151;background:#0f1923;color:#fff;font-size:14px;-webkit-user-select:text;user-select:text;">
+                            </div>
+                            <div>
+                                <div style="font-size:10px;color:#8b96a5;margin-bottom:3px;">OVERLAY CH</div>
+                                <input type="number" id="vmix-foul-overlay" min="1" max="4" onchange="updateVmixConfig()" style="width:100%;padding:8px;border-radius:6px;border:1.5px solid #374151;background:#0f1923;color:#fff;font-size:14px;-webkit-user-select:text;user-select:text;">
+                            </div>
+                        </div>
+                        <button onclick="testVmixFoul()" style="width:100%;padding:8px;border-radius:6px;border:none;background:#374151;color:#fff;font-size:12px;font-weight:600;cursor:pointer;">🧪 Test Foul Ball</button>
+                    </div>
+
+                    <div style="border-top:1px solid #2d3748;padding-top:8px;">
+                        <div style="font-size:11px;color:#10b981;font-weight:700;margin-bottom:6px;">⬡ BASES (Scorebug GT)</div>
+                        <div style="margin-bottom:6px;">
+                            <div style="font-size:10px;color:#8b96a5;margin-bottom:3px;">SCOREBUG INPUT NAME</div>
+                            <input type="text" id="vmix-scorebug-input" onchange="updateVmixConfig()" placeholder="Scorebug" style="width:100%;padding:8px;border-radius:6px;border:1.5px solid #374151;background:#0f1923;color:#fff;font-size:14px;-webkit-user-select:text;user-select:text;">
+                        </div>
+                        <div style="font-size:10px;color:#6b7280;margin-bottom:6px;">Sends SetImageVisible for 1stBase.source, 2ndBase.source, 3rdBase.source</div>
+                    </div>
+                        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:6px;">
+                            <div>
+                                <div style="font-size:10px;color:#f59e0b;margin-bottom:3px;">HOME INPUT</div>
+                                <input type="number" id="vmix-hr-home-input" min="1" onchange="updateVmixConfig()" style="width:100%;padding:8px;border-radius:6px;border:1.5px solid #374151;background:#0f1923;color:#fff;font-size:14px;-webkit-user-select:text;user-select:text;">
+                            </div>
+                            <div>
+                                <div style="font-size:10px;color:#ef4444;margin-bottom:3px;">AWAY INPUT</div>
+                                <input type="number" id="vmix-hr-away-input" min="1" onchange="updateVmixConfig()" style="width:100%;padding:8px;border-radius:6px;border:1.5px solid #374151;background:#0f1923;color:#fff;font-size:14px;-webkit-user-select:text;user-select:text;">
+                            </div>
+                            <div>
+                                <div style="font-size:10px;color:#8b96a5;margin-bottom:3px;">OVERLAY CH</div>
+                                <input type="number" id="vmix-hr-overlay" min="1" max="4" onchange="updateVmixConfig()" style="width:100%;padding:8px;border-radius:6px;border:1.5px solid #374151;background:#0f1923;color:#fff;font-size:14px;-webkit-user-select:text;user-select:text;">
+                            </div>
+                        </div>
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                            <button onclick="testVmixHR('home')" style="padding:8px;border-radius:6px;border:none;background:#374151;color:#fff;font-size:12px;font-weight:600;cursor:pointer;">🧪 Test Home HR</button>
+                            <button onclick="testVmixHR('away')" style="padding:8px;border-radius:6px;border:none;background:#374151;color:#fff;font-size:12px;font-weight:600;cursor:pointer;">🧪 Test Away HR</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-title">MANUAL SCORE</div>
+                <div class="manual-score-grid">
+                    <div>
+                        <div class="score-team-label" style="color:#ef4444;"><span id="away-manual-name">AWAY</span></div>
+                        <div class="score-row"><div class="score-lbl">R</div><div class="score-val" id="away-manual-r">0</div><div class="score-btns"><button class="score-btn" onclick="teamScore('away','R',-1)">−</button><button class="score-btn" onclick="teamScore('away','R',1)">+</button></div></div>
+                        <div class="score-row"><div class="score-lbl">H</div><div class="score-val" id="away-manual-h">0</div><div class="score-btns"><button class="score-btn" onclick="teamScore('away','H',-1)">−</button><button class="score-btn" onclick="teamScore('away','H',1)">+</button></div></div>
+                        <div class="score-row"><div class="score-lbl">E</div><div class="score-val" id="away-manual-e">0</div><div class="score-btns"><button class="score-btn" onclick="teamScore('away','E',-1)">−</button><button class="score-btn" onclick="teamScore('away','E',1)">+</button></div></div>
+                    </div>
+                    <div>
+                        <div class="score-team-label" style="color:#f59e0b;"><span id="home-manual-name">HOME</span></div>
+                        <div class="score-row"><div class="score-lbl">R</div><div class="score-val" id="home-manual-r">0</div><div class="score-btns"><button class="score-btn" onclick="teamScore('home','R',-1)">−</button><button class="score-btn" onclick="teamScore('home','R',1)">+</button></div></div>
+                        <div class="score-row"><div class="score-lbl">H</div><div class="score-val" id="home-manual-h">0</div><div class="score-btns"><button class="score-btn" onclick="teamScore('home','H',-1)">−</button><button class="score-btn" onclick="teamScore('home','H',1)">+</button></div></div>
+                        <div class="score-row"><div class="score-lbl">E</div><div class="score-val" id="home-manual-e">0</div><div class="score-btns"><button class="score-btn" onclick="teamScore('home','E',-1)">−</button><button class="score-btn" onclick="teamScore('home','E',1)">+</button></div></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <details>
+                    <summary style="font-size:12px;color:#d97706;cursor:pointer;font-weight:700;">⚠️ Emergency: Edit Daily Stats</summary>
+                    <div style="margin-top:10px;">
+                        <div style="font-size:11px;color:#6b7280;margin-bottom:8px;">Manual override — use only to correct errors</div>
+                        <div class="emerg-grid">
+                            <div class="emerg-field"><div class="emerg-lbl">AB</div><input class="emerg-input" type="number" id="edit-ab" min="0"></div>
+                            <div class="emerg-field"><div class="emerg-lbl">H</div><input class="emerg-input" type="number" id="edit-h" min="0"></div>
+                            <div class="emerg-field"><div class="emerg-lbl">1B</div><input class="emerg-input" type="number" id="edit-1b" min="0"></div>
+                            <div class="emerg-field"><div class="emerg-lbl">2B</div><input class="emerg-input" type="number" id="edit-2b" min="0"></div>
+                            <div class="emerg-field"><div class="emerg-lbl">3B</div><input class="emerg-input" type="number" id="edit-3b" min="0"></div>
+                            <div class="emerg-field"><div class="emerg-lbl">HR</div><input class="emerg-input" type="number" id="edit-hr" min="0"></div>
+                            <div class="emerg-field"><div class="emerg-lbl">BB</div><input class="emerg-input" type="number" id="edit-bb" min="0"></div>
+                            <div class="emerg-field"><div class="emerg-lbl">K</div><input class="emerg-input" type="number" id="edit-k" min="0"></div>
+                            <div class="emerg-field"><div class="emerg-lbl">GO</div><input class="emerg-input" type="number" id="edit-go" min="0"></div>
+                            <div class="emerg-field"><div class="emerg-lbl">FO</div><input class="emerg-input" type="number" id="edit-fo" min="0"></div>
+                            <div class="emerg-field"><div class="emerg-lbl">GIDP</div><input class="emerg-input" type="number" id="edit-gidp" min="0"></div>
+                            <div class="emerg-field"><div class="emerg-lbl">HBP</div><input class="emerg-input" type="number" id="edit-hbp" min="0"></div>
+                            <div class="emerg-field"><div class="emerg-lbl">SAC</div><input class="emerg-input" type="number" id="edit-sac" min="0"></div>
+                            <div class="emerg-field"><div class="emerg-lbl">FC</div><input class="emerg-input" type="number" id="edit-fc" min="0"></div>
+                            <div class="emerg-field"><div class="emerg-lbl">ROE</div><input class="emerg-input" type="number" id="edit-roe" min="0"></div>
+                            <div class="emerg-field"><div class="emerg-lbl">SB</div><input class="emerg-input" type="number" id="edit-sb" min="0"></div>
+                            <div class="emerg-field"><div class="emerg-lbl">RBI</div><input class="emerg-input" type="number" id="edit-rbi" min="0"></div>
+                            <div class="emerg-field"><div class="emerg-lbl">R</div><input class="emerg-input" type="number" id="edit-r" min="0"></div>
+                        </div>
+                        <button class="emerg-save" onclick="saveEmergencyStats()">💾 Save Override</button>
+                    </div>
+                </details>
+            </div>
+
+            <div class="card">
+                <details>
+                    <summary style="font-size:13px;font-weight:700;color:#8b96a5;cursor:pointer;">⚾ EMERGENCY PITCHER EDIT</summary>
+                    <div style="margin-top:10px;">
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">
+                            <div>
+                                <div style="font-size:10px;color:#8b96a5;margin-bottom:3px;">TEAM</div>
+                                <select id="edit-pitcher-team" style="width:100%;padding:8px;border-radius:6px;border:1.5px solid #374151;background:#0f1923;color:#fff;font-size:13px;" onchange="loadPitcherEditFields()">
+                                    <option value="home">Home</option>
+                                    <option value="away">Away</option>
+                                </select>
+                            </div>
+                            <div>
+                                <div style="font-size:10px;color:#8b96a5;margin-bottom:3px;">PITCHER</div>
+                                <select id="edit-pitcher-index" style="width:100%;padding:8px;border-radius:6px;border:1.5px solid #374151;background:#0f1923;color:#fff;font-size:13px;" onchange="loadPitcherEditFields()">
+                                </select>
+                            </div>
+                        </div>
+                        <div class="emerg-grid" style="margin-bottom:8px;">
+                            <div class="emerg-field"><div class="emerg-lbl">PC</div><input class="emerg-input" type="number" id="edit-pc" min="0"></div>
+                            <div class="emerg-field"><div class="emerg-lbl">Str</div><input class="emerg-input" type="number" id="edit-p-strikes" min="0"></div>
+                            <div class="emerg-field"><div class="emerg-lbl">Bal</div><input class="emerg-input" type="number" id="edit-p-balls" min="0"></div>
+                            <div class="emerg-field"><div class="emerg-lbl">Outs</div><input class="emerg-input" type="number" id="edit-p-outs" min="0"></div>
+                            <div class="emerg-field"><div class="emerg-lbl">K</div><input class="emerg-input" type="number" id="edit-p-k" min="0"></div>
+                            <div class="emerg-field"><div class="emerg-lbl">BB</div><input class="emerg-input" type="number" id="edit-p-bb" min="0"></div>
+                            <div class="emerg-field"><div class="emerg-lbl">H</div><input class="emerg-input" type="number" id="edit-p-h" min="0"></div>
+                            <div class="emerg-field"><div class="emerg-lbl">R</div><input class="emerg-input" type="number" id="edit-p-r" min="0"></div>
+                        </div>
+                        <button class="emerg-save" onclick="savePitcherStats()">💾 Save Pitcher Override</button>
+                    </div>
+                </details>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- ── Milestone Panel ────────────────────────────────────────────── -->
+    <div id="milestone-panel" style="padding:8px 10px 16px;">
+        <details>
+            <summary style="font-size:12px;font-weight:700;color:#8b96a5;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;padding:8px 0;border-bottom:1px solid #2a3444;margin-bottom:10px;">🏆 Milestones</summary>
+
+            <!-- Current milestone display -->
+            <div id="milestone-display" style="background:#1a2332;border:1px solid #2a3444;border-radius:8px;padding:12px;margin-bottom:10px;min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <div>
+                    <div style="font-size:11px;color:#8b96a5;margin-bottom:3px;">LAST MILESTONE</div>
+                    <div id="milestone-text" style="font-size:14px;font-weight:700;color:#f0c040;">—</div>
+                </div>
+                <button onclick="clearMilestone()" style="flex-shrink:0;padding:6px 12px;border-radius:6px;border:none;background:#2a3444;color:#8b96a5;font-size:12px;font-weight:600;cursor:pointer;">Clear</button>
+            </div>
+
+            <!-- Manual milestone trigger -->
+            <div style="font-size:11px;color:#8b96a5;margin-bottom:6px;font-weight:600;">TRIGGER MANUALLY</div>
+            <div style="display:flex;gap:6px;margin-bottom:6px;">
+                <input type="text" id="ms-player-name" placeholder="Player Name" style="flex:1;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:7px 10px;color:#e0e6ef;font-size:13px;">
+                <input type="text" id="ms-player-number" placeholder="#" style="width:52px;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:7px 8px;color:#e0e6ef;font-size:13px;text-align:center;">
+            </div>
+            <div style="display:flex;gap:6px;margin-bottom:6px;">
+                <select id="ms-stat" style="flex:1;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:7px 10px;color:#e0e6ef;font-size:13px;">
+                    <option value="career_hr">Career HR</option>
+                    <option value="career_rbi">Career RBI</option>
+                    <option value="career_sb">Career SB</option>
+                    <option value="career_h">Career Hit</option>
+                    <option value="season_hr">Season HR</option>
+                    <option value="season_rbi">Season RBI</option>
+                    <option value="season_sb">Season SB</option>
+                </select>
+                <input type="number" id="ms-number" placeholder="# (e.g. 100)" min="1" style="width:100px;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:7px 8px;color:#e0e6ef;font-size:13px;text-align:center;">
+            </div>
+            <button onclick="triggerManualMilestone()" style="width:100%;padding:9px;border-radius:7px;border:none;background:#1e3a5f;color:#60a5fa;font-size:13px;font-weight:700;cursor:pointer;margin-bottom:10px;">🏆 Set Milestone Graphic</button>
+
+            <!-- Career stats lookup — batters -->
+            <div style="font-size:11px;color:#8b96a5;margin-bottom:6px;font-weight:600;">LOOKUP CAREER STATS</div>
+            <div style="display:flex;gap:6px;">
+                <input type="text" id="ms-lookup-name" placeholder="Player Name" style="flex:1;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:7px 10px;color:#e0e6ef;font-size:13px;">
+                <button onclick="lookupCareerStats()" style="padding:7px 14px;border-radius:6px;border:none;background:#2a3444;color:#8b96a5;font-size:13px;font-weight:600;cursor:pointer;">Look up</button>
+                <button id="ms-refresh-btn" onclick="refreshCareerCache()" style="padding:7px 10px;border-radius:6px;border:none;background:#1a2e1a;color:#4ade80;font-size:13px;font-weight:600;cursor:pointer;" title="Reload career stats from Google Sheet">🔄</button>
+            </div>
+            <div id="ms-career-result" style="font-size:12px;color:#60a5fa;margin-top:6px;min-height:16px;"></div>
+
+            <!-- Pitcher career K lookup -->
+            <div style="font-size:11px;color:#8b96a5;margin-bottom:6px;margin-top:10px;font-weight:600;">PITCHER CAREER K LOOKUP</div>
+            <div style="display:flex;gap:6px;">
+                <input type="text" id="ms-pitcher-name" placeholder="Pitcher Name" style="flex:1;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:7px 10px;color:#e0e6ef;font-size:13px;">
+                <button onclick="lookupPitcherCareer()" style="padding:7px 14px;border-radius:6px;border:none;background:#2a3444;color:#8b96a5;font-size:13px;font-weight:600;cursor:pointer;">Look up</button>
+                <button onclick="refreshPitcherCache()" style="padding:7px 10px;border-radius:6px;border:none;background:#1a2e1a;color:#4ade80;font-size:13px;font-weight:600;cursor:pointer;" title="Reload pitcher stats">🔄</button>
+            </div>
+            <div id="ms-pitcher-result" style="font-size:12px;color:#60a5fa;margin-top:6px;min-height:16px;"></div>
+        </details>
+    </div>
+
+    <!-- ── Linescore ────────────────────────────────────────────── -->
+    <div id="linescore-panel" style="padding:8px 10px 0;display:none;">
+        <details>
+            <summary style="font-size:12px;font-weight:700;color:#8b96a5;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;padding:8px 0;border-bottom:1px solid #2a3444;margin-bottom:12px;">📋 Linescore</summary>
+
+            <div id="ls-preview" style="overflow-x:auto;margin-bottom:10px;"></div>
+
+            <div style="display:flex;gap:8px;margin-bottom:8px;">
+                <button onclick="showLinescore()" style="flex:1;padding:9px;border-radius:7px;border:none;background:#1a3a1a;color:#4ade80;font-size:13px;font-weight:700;cursor:pointer;">▶ Show Overlay</button>
+                <button onclick="hideLinescore()" style="flex:1;padding:9px;border-radius:7px;border:none;background:#3a1a1a;color:#ef4444;font-size:13px;font-weight:700;cursor:pointer;">■ Hide Overlay</button>
+                <button onclick="refreshTeamAssets()" style="padding:9px 12px;border-radius:7px;border:none;background:#2a3444;color:#8b96a5;font-size:13px;font-weight:700;cursor:pointer;" title="Reload team logos and colours from CBL">🎨</button>
+            </div>
+
+            <div style="font-size:11px;color:#8b96a5;margin:10px 0 5px;font-weight:600;">CORRECT AN INNING</div>
+            <div style="display:flex;gap:6px;align-items:center;">
+                <select id="ls-fix-team" style="flex:1.4;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:7px 8px;color:#e0e6ef;font-size:13px;">
+                    <option value="away">Away</option>
+                    <option value="home">Home</option>
+                </select>
+                <input type="number" id="ls-fix-inning" min="1" placeholder="Inn" style="flex:1;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:7px 8px;color:#e0e6ef;font-size:13px;">
+                <input type="number" id="ls-fix-runs" min="0" placeholder="Runs" style="flex:1;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:7px 8px;color:#e0e6ef;font-size:13px;">
+                <button onclick="fixLinescoreInning()" style="padding:7px 12px;border-radius:6px;border:none;background:#2a3444;color:#8b96a5;font-size:13px;font-weight:700;cursor:pointer;">Set</button>
+            </div>
+
+            <div style="margin-top:8px;font-size:11px;color:#556;text-align:center;">
+                vMix Browser Input: <code style="color:#60a5fa;">http://localhost:5000/linescore.html</code>
+                &nbsp;<a href="/linescore.html?debug=1" target="_blank" style="color:#60a5fa;">preview ↗</a>
+            </div>
+            <div id="ls-status" style="font-size:12px;color:#8b96a5;margin-top:4px;min-height:14px;text-align:center;"></div>
+        </details>
+    </div>
+
+    <!-- ── Warming Up Card ───────────────────────────────────────── -->
+    <div id="warming-up-panel" style="padding:8px 10px 16px;display:none;">
+        <details>
+            <summary style="font-size:12px;font-weight:700;color:#8b96a5;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;padding:8px 0;border-bottom:1px solid #2a3444;margin-bottom:12px;">⚾ Warming Up Card</summary>
+
+            <div style="display:flex;gap:8px;margin-bottom:8px;">
+                <div style="flex:1;">
+                    <div style="font-size:11px;color:#8b96a5;margin-bottom:4px;font-weight:600;">TEAM</div>
+                    <select id="wu-team" style="width:100%;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:7px 10px;color:#e0e6ef;font-size:13px;" onchange="loadWuPitchers()">
+                        <option value="home">Home</option>
+                        <option value="away">Away</option>
+                    </select>
+                </div>
+                <div style="flex:2;">
+                    <div style="font-size:11px;color:#8b96a5;margin-bottom:4px;font-weight:600;">PITCHER</div>
+                    <select id="wu-pitcher" style="width:100%;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:7px 10px;color:#e0e6ef;font-size:13px;" onchange="renderWuCard()">
+                        <option value="">— Select pitcher —</option>
+                    </select>
+                </div>
+            </div>
+
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+                <div id="wu-roster-status" style="flex:1;font-size:11px;color:#556;"></div>
+                <button onclick="refreshWuRoster()" style="padding:5px 10px;border-radius:6px;border:none;background:#1a2e1a;color:#4ade80;font-size:12px;font-weight:700;cursor:pointer;" title="Reload pitching rosters from CBL">🔄 Roster</button>
+            </div>
+
+            <div style="margin-bottom:8px;">
+                <div style="font-size:11px;color:#8b96a5;margin-bottom:4px;font-weight:600;">ROLE LABEL</div>
+                <select id="wu-role" style="width:100%;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:7px 10px;color:#e0e6ef;font-size:13px;" onchange="renderWuCard()">
+                    <option value="Now Warming Up">Now Warming Up</option>
+                    <option value="Starting Pitcher">Starting Pitcher</option>
+                    <option value="Relief Pitcher">Relief Pitcher</option>
+                    <option value="Closing Pitcher">Closing Pitcher</option>
+                    <option value="Next Pitcher">Next Pitcher</option>
+                </select>
+            </div>
+
+            <!-- Platoon splits (from cbl-stats companion app, if configured) -->
+            <div id="wu-splits-box" style="display:none;margin-bottom:8px;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:10px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                    <div style="font-size:11px;color:#8b96a5;font-weight:600;">SPLITS vs L/R (cbl-stats)</div>
+                    <div id="wu-splits-status" style="font-size:10px;color:#556;"></div>
+                </div>
+                <div id="wu-splits-table" style="font-size:12px;color:#e0e6ef;"></div>
+            </div>
+
+            <!-- Card preview -->
+            <div id="wu-card-host" style="margin-top:12px;transform:scale(0.81);transform-origin:top left;width:123%;"></div>
+
+            <div style="display:flex;gap:8px;margin-top:10px;">
+                <button onclick="showWuOverlay()" style="flex:1;padding:9px;border-radius:7px;border:none;background:#1a3a1a;color:#4ade80;font-size:13px;font-weight:700;cursor:pointer;">▶ Show Overlay</button>
+                <button onclick="hideWuOverlay()" style="flex:1;padding:9px;border-radius:7px;border:none;background:#3a1a1a;color:#ef4444;font-size:13px;font-weight:700;cursor:pointer;">■ Hide Overlay</button>
+                <button onclick="downloadWuCard()" id="wu-download-btn" disabled style="padding:9px 12px;border-radius:7px;border:none;background:#2a3444;color:#8b96a5;font-size:13px;font-weight:700;cursor:pointer;" title="Download PNG">⬇</button>
+            </div>
+            <div style="margin-top:8px;font-size:11px;color:#556;text-align:center;">
+                vMix Browser Input: <code style="color:#60a5fa;">http://localhost:5000/warming-up.html</code>
+                &nbsp;<a href="/warming-up.html?debug=1" target="_blank" style="color:#60a5fa;">preview ↗</a>
+            </div>
+            <div id="wu-status" style="font-size:12px;color:#8b96a5;margin-top:4px;min-height:14px;text-align:center;"></div>
+        </details>
+    </div>
+
+</div><!-- /controls-tab -->
+
+<!-- ══ PRESHOW TAB ═══════════════════════════════════════════════════════ -->
+<div id="preshow-tab" class="tab-content" style="padding:12px;">
+
+    <!-- Player Highlight Graphic -->
+    <div style="background:#1a2332;border-radius:12px;padding:16px;margin-bottom:14px;border:1px solid #2a3444;max-width:720px;">
+        <div style="font-size:14px;font-weight:800;color:#60a5fa;margin-bottom:4px;">🎬 Player Highlight</div>
+        <div style="font-size:12px;color:#8b96a5;margin-bottom:14px;">Pick any player from either roster and fire a spotlight graphic to vMix.</div>
+
+        <div style="display:flex;gap:8px;margin-bottom:8px;">
+            <div style="flex:1;">
+                <div style="font-size:11px;color:#8b96a5;margin-bottom:4px;font-weight:600;">TEAM</div>
+                <select id="hl-team" onchange="loadHlBatters()" style="width:100%;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:7px 10px;color:#e0e6ef;font-size:13px;">
+                    <option value="home">Home</option>
+                    <option value="away">Away</option>
+                </select>
+            </div>
+            <div style="flex:2;">
+                <div style="font-size:11px;color:#8b96a5;margin-bottom:4px;font-weight:600;">PLAYER</div>
+                <select id="hl-player" onchange="renderHlCard()" style="width:100%;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:7px 10px;color:#e0e6ef;font-size:13px;">
+                    <option value="">— Select player —</option>
+                </select>
+            </div>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+            <div id="hl-roster-status" style="flex:1;font-size:11px;color:#556;"></div>
+            <button onclick="refreshHlRoster()" style="padding:5px 10px;border-radius:6px;border:none;background:#1a2e1a;color:#4ade80;font-size:12px;font-weight:700;cursor:pointer;" title="Reload batting rosters">🔄 Roster</button>
+        </div>
+
+        <div style="margin-bottom:8px;">
+            <div style="font-size:11px;color:#8b96a5;margin-bottom:4px;font-weight:600;">GRAPHIC LABEL</div>
+            <select id="hl-role" onchange="renderHlCard()" style="width:100%;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:7px 10px;color:#e0e6ef;font-size:13px;">
+                <option value="Player Spotlight">Player Spotlight</option>
+                <option value="Player to Watch">Player to Watch</option>
+                <option value="Starting Lineup">Starting Lineup</option>
+                <option value="In the Box">In the Box</option>
+                <option value="Hot Hitter">Hot Hitter</option>
+                <option value="Team Leader">Team Leader</option>
+            </select>
+        </div>
+
+        <!-- Card preview -->
+        <div id="hl-card-host" style="margin-top:12px;transform:scale(0.84);transform-origin:top left;width:119%;"></div>
+
+        <div style="display:flex;gap:8px;margin-top:10px;">
+            <button onclick="showHlOverlay()" style="flex:1;padding:9px;border-radius:7px;border:none;background:#1a3a1a;color:#4ade80;font-size:13px;font-weight:700;cursor:pointer;">▶ Show Overlay</button>
+            <button onclick="hideHlOverlay()" style="flex:1;padding:9px;border-radius:7px;border:none;background:#3a1a1a;color:#ef4444;font-size:13px;font-weight:700;cursor:pointer;">■ Hide Overlay</button>
+            <button onclick="downloadHlCard()" id="hl-download-btn" disabled style="padding:9px 12px;border-radius:7px;border:none;background:#2a3444;color:#8b96a5;font-size:13px;font-weight:700;cursor:pointer;" title="Download PNG">⬇</button>
+        </div>
+        <div style="margin-top:8px;font-size:11px;color:#556;text-align:center;">
+            vMix Browser Input: <code style="color:#60a5fa;">http://localhost:5000/highlight.html</code>
+            &nbsp;<a href="/highlight.html?debug=1" target="_blank" style="color:#60a5fa;">preview ↗</a>
+        </div>
+        <div id="hl-status" style="font-size:12px;color:#8b96a5;margin-top:4px;min-height:14px;text-align:center;"></div>
+    </div>
+
+    <div style="font-size:11px;color:#556;max-width:720px;">
+        More preshow graphics (matchup, standings, probable pitchers) can be added here as their own cards — each fires to its own vMix browser input the same way.
+    </div>
+</div><!-- /preshow-tab -->
+
+<!-- ══ LINEUP TAB ════════════════════════════════════════════════════════ -->
+<div id="lineup-tab" class="tab-content">
+    <div class="lineup-grid">
+
+        <div class="team-section">
+            <h2 style="margin-bottom:10px;color:#ef4444;font-size:16px;">Away Team</h2>
+            <div class="team-header">
+                <input type="text" id="away-team-name" placeholder="Team Name" onchange="updateTeamInfo('away','name',this.value)">
+                <input type="text" id="away-team-abbr" placeholder="Abbr" maxlength="3" style="max-width:70px;" onchange="updateTeamInfo('away','abbr',this.value)">
+            </div>
+            <div style="margin-bottom:10px;">
+                <input type="file" id="away-csv-upload" accept=".csv" style="display:none;" onchange="handleCSVUpload(event,'away')">
+                <button class="add-btn" onclick="document.getElementById('away-csv-upload').click()">📁 Import Lineup from CSV</button>
+            </div>
+            <div style="margin-bottom:10px;">
+                <div style="font-size:10px;color:#8b96a5;margin-bottom:4px;">GOOGLE SHEETS URL</div>
+                <div style="display:grid;grid-template-columns:1fr auto;gap:6px;">
+                    <input type="text" id="away-sheets-url" placeholder="Paste published CSV URL..." style="padding:8px;border-radius:6px;border:1.5px solid #374151;background:#0f1923;color:#fff;font-size:12px;-webkit-user-select:text;user-select:text;">
+                    <button onclick="fetchFromSheets('away')" style="padding:8px 12px;border-radius:6px;border:none;background:#10b981;color:#fff;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;">⬇ Fetch</button>
+                </div>
+            </div>
+            <div class="lineup-slots" id="away-lineup">
+                <div style="display:grid;grid-template-columns:34px 1fr 64px 64px 56px;gap:6px;padding:0 0 4px 0;">
+                    <div></div>
+                    <div style="font-size:10px;color:#8b96a5;padding-left:4px;">Name</div>
+                    <div style="font-size:10px;color:#8b96a5;text-align:center;">#</div>
+                    <div style="font-size:10px;color:#8b96a5;text-align:center;">Pos</div>
+                    <div style="font-size:10px;color:#8b96a5;text-align:center;">HR</div>
+                </div>
+            </div>
+            <div class="pitcher-section">
+                <h3 style="margin-bottom:10px;color:#8b96a5;font-size:13px;">Pitchers</h3>
+                <div class="pitcher-list" id="away-pitchers"></div>
+                <button class="add-btn" onclick="addPitcher('away')">+ Add Pitcher</button>
+            </div>
+        </div>
+
+        <div class="team-section">
+            <h2 style="margin-bottom:10px;color:#f59e0b;font-size:16px;">Home Team</h2>
+            <div class="team-header">
+                <input type="text" id="home-team-name" placeholder="Team Name" onchange="updateTeamInfo('home','name',this.value)">
+                <input type="text" id="home-team-abbr" placeholder="Abbr" maxlength="3" style="max-width:70px;" onchange="updateTeamInfo('home','abbr',this.value)">
+            </div>
+            <div style="margin-bottom:10px;">
+                <input type="file" id="home-csv-upload" accept=".csv" style="display:none;" onchange="handleCSVUpload(event,'home')">
+                <button class="add-btn" onclick="document.getElementById('home-csv-upload').click()">📁 Import Lineup from CSV</button>
+            </div>
+            <div style="margin-bottom:10px;">
+                <div style="font-size:10px;color:#8b96a5;margin-bottom:4px;">GOOGLE SHEETS URL</div>
+                <div style="display:grid;grid-template-columns:1fr auto;gap:6px;">
+                    <input type="text" id="home-sheets-url" placeholder="Paste published CSV URL..." style="padding:8px;border-radius:6px;border:1.5px solid #374151;background:#0f1923;color:#fff;font-size:12px;-webkit-user-select:text;user-select:text;">
+                    <button onclick="fetchFromSheets('home')" style="padding:8px 12px;border-radius:6px;border:none;background:#10b981;color:#fff;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;">⬇ Fetch</button>
+                </div>
+            </div>
+            <div class="lineup-slots" id="home-lineup">
+                <div style="display:grid;grid-template-columns:34px 1fr 64px 64px 56px;gap:6px;padding:0 0 4px 0;">
+                    <div></div>
+                    <div style="font-size:10px;color:#8b96a5;padding-left:4px;">Name</div>
+                    <div style="font-size:10px;color:#8b96a5;text-align:center;">#</div>
+                    <div style="font-size:10px;color:#8b96a5;text-align:center;">Pos</div>
+                    <div style="font-size:10px;color:#8b96a5;text-align:center;">HR</div>
+                </div>
+            </div>
+            <div class="pitcher-section">
+                <h3 style="margin-bottom:10px;color:#8b96a5;font-size:13px;">Pitchers</h3>
+                <div class="pitcher-list" id="home-pitchers"></div>
+                <button class="add-btn" onclick="addPitcher('home')">+ Add Pitcher</button>
+            </div>
+        </div>
+
+    </div>
+</div><!-- /lineup-tab -->
+
+<!-- ══ STATS TAB ═════════════════════════════════════════════════════════ -->
+<div id="stats-tab" class="tab-content">
+    <div class="stats-grid">
+
+        <div class="team-section">
+            <h2 style="margin-bottom:8px;color:#ef4444;font-size:14px;">Away – Batting</h2>
+            <table class="stats-table">
+                <thead><tr><th>#</th><th>Player</th><th>AB</th><th>H</th><th>AVG</th><th>R</th><th>RBI</th><th>2B</th><th>3B</th><th>HR</th><th>BB</th><th>K</th><th>GO</th><th>FO</th><th>GDP</th><th>SB</th></tr></thead>
+                <tbody id="away-batting-stats"></tbody>
+            </table>
+            <h3 style="margin-top:10px;margin-bottom:6px;color:#8b96a5;font-size:11px;">PITCHING</h3>
+            <table class="stats-table">
+                <thead><tr><th>Pitcher</th><th>IP</th><th>PC</th><th>K</th><th>BB</th><th>H</th><th>R</th><th>Str</th><th>Bal</th></tr></thead>
+                <tbody id="away-pitching-stats"></tbody>
+            </table>
+        </div>
+
+        <div class="team-section">
+            <h2 style="margin-bottom:8px;color:#f59e0b;font-size:14px;">Home – Batting</h2>
+            <table class="stats-table">
+                <thead><tr><th>#</th><th>Player</th><th>AB</th><th>H</th><th>AVG</th><th>R</th><th>RBI</th><th>2B</th><th>3B</th><th>HR</th><th>BB</th><th>K</th><th>GO</th><th>FO</th><th>GDP</th><th>SB</th></tr></thead>
+                <tbody id="home-batting-stats"></tbody>
+            </table>
+            <h3 style="margin-top:10px;margin-bottom:6px;color:#8b96a5;font-size:11px;">PITCHING</h3>
+            <table class="stats-table">
+                <thead><tr><th>Pitcher</th><th>IP</th><th>PC</th><th>K</th><th>BB</th><th>H</th><th>R</th><th>Str</th><th>Bal</th></tr></thead>
+                <tbody id="home-pitching-stats"></tbody>
+            </table>
+        </div>
+
+    </div>
+</div><!-- /stats-tab -->
+
+<!-- ══ SETTINGS TAB ══════════════════════════════════════════════════════ -->
+<div id="settings-tab" class="tab-content" style="padding:16px;max-width:640px;margin:0 auto;">
+
+    <div style="font-size:20px;font-weight:800;color:#60a5fa;margin-bottom:4px;">⚙️ Settings</div>
+    <div style="font-size:12px;color:#8b96a5;margin-bottom:20px;">Changes save immediately and take effect without restarting.</div>
+
+    <div style="background:#1a2332;border-radius:12px;padding:16px;margin-bottom:14px;border:1px solid #2a3444;">
+        <div style="font-size:11px;font-weight:700;color:#8b96a5;letter-spacing:.08em;text-transform:uppercase;margin-bottom:12px;">Team Info</div>
+        <label style="font-size:12px;color:#aab;display:block;margin-bottom:3px;">Home Team Name</label>
+        <input id="cfg-team-name" style="width:100%;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:8px 10px;color:#e0e6ef;font-size:13px;margin-bottom:8px;">
+        <label style="font-size:12px;color:#aab;display:block;margin-bottom:3px;">Home Team Abbreviation</label>
+        <input id="cfg-abbrev" style="width:100%;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:8px 10px;color:#e0e6ef;font-size:13px;">
+    </div>
+
+    <div style="background:#1a2332;border-radius:12px;padding:16px;margin-bottom:14px;border:1px solid #2a3444;">
+        <div style="font-size:11px;font-weight:700;color:#8b96a5;letter-spacing:.08em;text-transform:uppercase;margin-bottom:12px;">Lineup Sheets</div>
+        <label style="font-size:12px;color:#aab;display:block;margin-bottom:3px;">Home Lineup URL</label>
+        <input id="cfg-home-url" style="width:100%;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:8px 10px;color:#e0e6ef;font-size:13px;margin-bottom:8px;">
+        <label style="font-size:12px;color:#aab;display:block;margin-bottom:3px;">Away Lineup URL</label>
+        <input id="cfg-away-url" style="width:100%;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:8px 10px;color:#e0e6ef;font-size:13px;">
+    </div>
+
+    <div style="background:#1a2332;border-radius:12px;padding:16px;margin-bottom:14px;border:1px solid #2a3444;">
+        <div style="font-size:11px;font-weight:700;color:#8b96a5;letter-spacing:.08em;text-transform:uppercase;margin-bottom:12px;">Career Stats</div>
+        <label style="font-size:12px;color:#aab;display:block;margin-bottom:3px;">Career Batting CSV URL</label>
+        <input id="cfg-batting-csv" style="width:100%;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:8px 10px;color:#e0e6ef;font-size:13px;margin-bottom:8px;">
+        <label style="font-size:12px;color:#aab;display:block;margin-bottom:3px;">Career Pitching CSV URL</label>
+        <input id="cfg-pitching-csv" style="width:100%;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:8px 10px;color:#e0e6ef;font-size:13px;">
+    </div>
+
+    <div style="background:#1a2332;border-radius:12px;padding:16px;margin-bottom:14px;border:1px solid #2a3444;">
+        <div style="font-size:11px;font-weight:700;color:#8b96a5;letter-spacing:.08em;text-transform:uppercase;margin-bottom:12px;">CBL Stats (Splits)</div>
+        <label style="font-size:12px;color:#aab;display:block;margin-bottom:3px;">cbl-stats App URL</label>
+        <input id="cfg-cbl-stats-url" placeholder="http://localhost:6000  (or https://your-app.onrender.com)" style="width:100%;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:8px 10px;color:#e0e6ef;font-size:13px;">
+        <div style="font-size:11px;color:#556;margin-top:5px;">No trailing slash. Enables L/R platoon splits on the Warming Up card. Use http://localhost:6000 if running cbl-stats locally via Task Scheduler.</div>
+    </div>
+
+    <div style="background:#1a2332;border-radius:12px;padding:16px;margin-bottom:14px;border:1px solid #2a3444;">
+        <div style="font-size:11px;font-weight:700;color:#8b96a5;letter-spacing:.08em;text-transform:uppercase;margin-bottom:12px;">vMix</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div><label style="font-size:12px;color:#aab;display:block;margin-bottom:3px;">IP Address</label><input id="cfg-vmix-host" style="width:100%;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:8px 10px;color:#e0e6ef;font-size:13px;"></div>
+            <div><label style="font-size:12px;color:#aab;display:block;margin-bottom:3px;">Port</label><input id="cfg-vmix-port" style="width:100%;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:8px 10px;color:#e0e6ef;font-size:13px;"></div>
+            <div><label style="font-size:12px;color:#aab;display:block;margin-bottom:3px;">HR Home Input #</label><input id="cfg-hr-home" style="width:100%;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:8px 10px;color:#e0e6ef;font-size:13px;"></div>
+            <div><label style="font-size:12px;color:#aab;display:block;margin-bottom:3px;">HR Away Input #</label><input id="cfg-hr-away" style="width:100%;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:8px 10px;color:#e0e6ef;font-size:13px;"></div>
+            <div><label style="font-size:12px;color:#aab;display:block;margin-bottom:3px;">Strikeout Input #</label><input id="cfg-k-input" style="width:100%;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:8px 10px;color:#e0e6ef;font-size:13px;"></div>
+            <div><label style="font-size:12px;color:#aab;display:block;margin-bottom:3px;">Foul Ball Input #</label><input id="cfg-foul-input" style="width:100%;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:8px 10px;color:#e0e6ef;font-size:13px;"></div>
+        </div>
+        <label style="font-size:12px;color:#aab;display:block;margin:8px 0 3px;">Scorebug Input Name</label>
+        <input id="cfg-scorebug" style="width:100%;background:#0f1923;border:1px solid #2a3444;border-radius:6px;padding:8px 10px;color:#e0e6ef;font-size:13px;">
+    </div>
+
+    <button onclick="saveSettings()" style="width:100%;padding:13px;border-radius:9px;border:none;background:#1e3a5f;color:#60a5fa;font-size:15px;font-weight:700;cursor:pointer;">💾 Save Settings</button>
+    <div id="settings-saved" style="text-align:center;color:#4ade80;font-size:13px;font-weight:700;margin-top:10px;display:none;">✅ Saved!</div>
+</div><!-- /settings-tab -->
+
+<!-- ══ MILESTONE POPUP OVERLAY (position:fixed, shown via JS only) ═══════ -->
+<div id="milestone-overlay" style="display:none;position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:9999;pointer-events:none;">
+    <div id="milestone-overlay-box" style="background:linear-gradient(135deg,#1a2e1a,#0f1f0f);border:2px solid #4ade80;border-radius:14px;padding:16px 28px;text-align:center;box-shadow:0 0 32px rgba(74,222,128,0.4);min-width:320px;max-width:480px;">
+        <div id="milestone-overlay-label" style="font-size:11px;font-weight:800;letter-spacing:.12em;color:#4ade80;margin-bottom:6px;">🏆 MILESTONE ALERT</div>
+        <div id="milestone-overlay-text" style="font-size:18px;font-weight:800;color:#f0c040;line-height:1.3;"></div>
+    </div>
+</div>
+
+<!-- ══ JAVASCRIPT ════════════════════════════════════════════════════════ -->
+<script>
+    let gameState = {};
+    let nextBatterTimeout   = null;
+    let inningChangeTimeout = null;
+
+    /* Tab switching */
+    function showTab(tab, evt) {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(c => c.style.display = 'none');
+        evt.target.classList.add('active');
+        document.getElementById(tab + '-tab').style.display = 'block';
+        // Milestone panel only visible on controls tab
+        const mp = document.getElementById('milestone-panel');
+        if (mp) mp.style.display = (tab === 'controls') ? 'block' : 'none';
+        // Warming up panel only visible on controls tab
+        const wp = document.getElementById('warming-up-panel');
+        if (wp) wp.style.display = (tab === 'controls') ? 'block' : 'none';
+        // Linescore panel only visible on controls tab
+        const lp = document.getElementById('linescore-panel');
+        if (lp) lp.style.display = (tab === 'controls') ? 'block' : 'none';
+        if (tab === 'settings') loadSettings();
+        if (tab === 'stats')    updateStatsDisplay();
+        if (tab === 'lineup')   { updateLineupDisplay(); loadSheetsConfig(); }
+        if (tab === 'preshow')  loadHlBatters();
+        if (tab === 'controls') { updateControlsDisplay(); loadVmixConfig(); loadGameLineMode(); loadPitcherEditFields(); loadWuPitchers(); updateLinescorePreview(); }
+    }
+
+    /* Main display poll */
+    async function updateDisplay() {
+        try {
+            const res = await fetch('/api/state');
+            if (!res.ok) return;
+            gameState = await res.json();
+
+            document.getElementById('undo-btn').disabled = !gameState.undo_available;
+
+            document.getElementById('away-abbr').textContent = gameState.away.abbr || 'AWY';
+            document.getElementById('home-abbr').textContent = gameState.home.abbr || 'HOM';
+            document.getElementById('away-r').textContent = gameState.away.score.R;
+            document.getElementById('away-h').textContent = gameState.away.score.H;
+            document.getElementById('away-e').textContent = gameState.away.score.E;
+            document.getElementById('home-r').textContent = gameState.home.score.R;
+            document.getElementById('home-h').textContent = gameState.home.score.H;
+            document.getElementById('home-e').textContent = gameState.home.score.E;
+            document.getElementById('away-team-label').textContent = gameState.away.abbr || 'AWAY';
+            document.getElementById('home-team-label').textContent = gameState.home.abbr || 'HOME';
+
+            // Keep manual score controls in sync on every tick regardless of active tab
+            const awayManualName = document.getElementById('away-manual-name');
+            const homeManualName = document.getElementById('home-manual-name');
+            if (awayManualName) {
+                awayManualName.textContent                                    = gameState.away.name || 'AWAY TEAM';
+                document.getElementById('away-manual-r').textContent         = gameState.away.score.R;
+                document.getElementById('away-manual-h').textContent         = gameState.away.score.H;
+                document.getElementById('away-manual-e').textContent         = gameState.away.score.E;
+                document.getElementById('home-manual-name').textContent      = gameState.home.name || 'HOME TEAM';
+                document.getElementById('home-manual-r').textContent         = gameState.home.score.R;
+                document.getElementById('home-manual-h').textContent         = gameState.home.score.H;
+                document.getElementById('home-manual-e').textContent         = gameState.home.score.E;
+            }
+
+            const sfx = ['st','nd','rd'][gameState.inning - 1] || 'th';
+            document.getElementById('inning-display').textContent = (gameState.top_inning ? '▲' : '▼') + ' ' + gameState.inning + sfx;
+
+            // Base diamond
+            const bases = gameState.bases || {};
+            ['first','second','third'].forEach(b => {
+                const el = document.getElementById('base-' + b);
+                if (el) {
+                    const occupied = bases[b];
+                    el.style.background  = occupied ? '#f59e0b' : '#1a2332';
+                    el.style.borderColor = occupied ? '#f59e0b' : '#4b5563';
+                    el.title = occupied ? occupied : b + ' base';
+                }
+            });
+            // Base name labels
+            ['first','second','third'].forEach(b => {
+                const lbl = document.getElementById('base-label-' + b);
+                if (lbl) lbl.textContent = bases[b] || '';
+            });
+
+            document.getElementById('balls-num').textContent   = gameState.balls;
+            document.getElementById('strikes-num').textContent = gameState.strikes;
+            document.getElementById('outs-num').textContent    = gameState.outs;
+
+            for (let i = 1; i <= 4; i++)
+                document.getElementById('ball-' + i).classList.toggle('active', i <= gameState.balls);
+            for (let i = 1; i <= 3; i++) {
+                document.getElementById('strike-' + i).classList.toggle('active', i <= gameState.strikes);
+                document.getElementById('out-'    + i).classList.toggle('active', i <= gameState.outs);
+            }
+
+            const battingTeam = gameState.top_inning ? gameState.away : gameState.home;
+            if (battingTeam.lineup && battingTeam.lineup.length > 0) {
+                const batter = battingTeam.lineup[battingTeam.current_batter_index];
+                document.getElementById('batter-name').textContent   = batter.name || 'Player ' + (battingTeam.current_batter_index + 1);
+                document.getElementById('batter-detail').textContent = '#' + (batter.number || '--') + ' · ' + (batter.position || '--');
+
+                const log = batter.at_bat_log || [];
+                const pa = batter.plate_appearances || log.length;
+                const useShort = pa > 3;
+                const statLabelsFull = {'1B':'Single','2B':'Double','3B':'Triple','HR':'Home Run','BB':'Walk','K':'Strikeout','GO':'Ground Out','FO':'Fly Out','GIDP':'Double Play','HBP':'HBP','ROE':'Reached on Error','SAC':'Sacrifice','FC':'Fielders Choice'};
+                const statLabelsShort = {'1B':'1B','2B':'2B','3B':'3B','HR':'HR','BB':'BB','K':'K','GO':'GO','FO':'FO','GIDP':'GIDP','HBP':'HBP','ROE':'ROE','SAC':'SAC','FC':'FC'};
+                const labels = useShort ? statLabelsShort : statLabelsFull;
+                const nonAB = new Set(['BB','HBP','SAC']);
+                let gameLine = 'First AB';
+                if (log.length > 0 || batter.at_bats > 0) {
+                    const abEvents    = log.filter(e => e.is_ab !== false && !nonAB.has(e.result));
+                    const nonABEvents = log.filter(e => e.is_ab === false || nonAB.has(e.result));
+                    if (batter.at_bats === 0 && log.length > 0) {
+                        // No official ABs yet
+                        const nonABCounts = {};
+                        nonABEvents.forEach(e => nonABCounts[e.result] = (nonABCounts[e.result] || 0) + 1);
+                        const nonABPlurals = {'BB':['Walk','Walks'],'HBP':['HBP','HBP'],'SAC':['Sacrifice','Sacrifices']};
+                        const parts = Object.entries(nonABCounts).map(([stat, n]) => {
+                            const [sing, plur] = nonABPlurals[stat] || [labels[stat]||stat, (labels[stat]||stat)+'s'];
+                            return n > 1 ? n + ' ' + plur : sing;
+                        });
+                        gameLine = parts.length === 1 && nonABEvents.length === 1
+                            ? parts[0] + ' in first PA'
+                            : parts.join(', ');
+                    } else if (useShort) {
+                        // Abbreviated but collapse duplicates: 3 K's not K, K, K
+                        const abCounts = {};
+                        abEvents.forEach(e => abCounts[e.result] = (abCounts[e.result] || 0) + 1);
+                        const shortPlurals = {'K':'K\'s','1B':'1B\'s','2B':'2B\'s','3B':'3B\'s','HR':'HR\'s','Out':'Outs','BB':'BB\'s'};
+                        const abParts = Object.entries(abCounts).map(([stat, n]) => {
+                            const lbl = labels[stat] || stat;
+                            return n > 1 ? n + ' ' + (shortPlurals[lbl] || lbl + 's') : lbl;
+                        });
+                        const nonABParts = nonABEvents.map(e => labels[e.result] || e.result);
+                        gameLine = [batter.hits + ' for ' + batter.at_bats, ...abParts, ...nonABParts].join(', ');
+                    } else {
+                        // Full: collapse duplicates
+                        const counts = {};
+                        abEvents.forEach(e => counts[e.result] = (counts[e.result] || 0) + 1);
+                        const plurals = {'Single':'Singles','Double':'Doubles','Triple':'Triples','Home Run':'Home Runs','Strikeout':'Strikeouts'};
+                        const abParts = Object.entries(counts).map(([stat, n]) => {
+                            const lbl = labels[stat] || stat;
+                            return n > 1 ? n + ' ' + (plurals[lbl] || lbl) : lbl;
+                        });
+                        const nonABParts = nonABEvents.map(e => labels[e.result] || e.result);
+                        gameLine = [batter.hits + ' for ' + batter.at_bats, ...abParts, ...nonABParts].join(', ');
+                    }
+                    // Append RBI and Runs scored — only in full mode
+                    if (gameState.game_line_mode !== 'simple') {
+                        const rbi  = batter.rbi  || 0;
+                        const runs = batter.runs || 0;
+                        if (rbi  > 0) gameLine += rbi  > 1 ? ', ' + rbi  + ' RBI'  : ', RBI';
+                        if (runs > 0) gameLine += runs > 1 ? ', ' + runs + ' Runs' : ', Run';
+                    }
+                }
+                document.getElementById('batter-game-line').textContent = gameLine;
+                document.getElementById('batter-stats').innerHTML = Object.entries(batter.game_stats).map(([k,v]) =>
+                    '<div class="stat-item"><span class="stat-label">' + k + '</span><span class="stat-value">' + v + '</span></div>'
+                ).join('');
+
+                // Emergency edit pre-fill — only update if the panel isn't open
+                const emergDetails = document.querySelector('details');
+                if (!emergDetails || !emergDetails.open) {
+                    document.getElementById('edit-ab').value   = batter.at_bats || 0;
+                    document.getElementById('edit-h').value    = batter.hits    || 0;
+                    document.getElementById('edit-1b').value   = batter.game_stats['1B']   || 0;
+                    document.getElementById('edit-2b').value   = batter.game_stats['2B']   || 0;
+                    document.getElementById('edit-3b').value   = batter.game_stats['3B']   || 0;
+                    document.getElementById('edit-hr').value   = batter.game_stats['HR']   || 0;
+                    document.getElementById('edit-bb').value   = batter.game_stats['BB']   || 0;
+                    document.getElementById('edit-k').value    = batter.game_stats['K']    || 0;
+                    document.getElementById('edit-go').value   = batter.game_stats['GO']   || 0;
+                    document.getElementById('edit-fo').value   = batter.game_stats['FO']   || 0;
+                    document.getElementById('edit-gidp').value = batter.game_stats['GIDP'] || 0;
+                    document.getElementById('edit-hbp').value  = batter.game_stats['HBP']  || 0;
+                    document.getElementById('edit-sac').value  = batter.game_stats['SAC']  || 0;
+                    document.getElementById('edit-fc').value   = batter.game_stats['FC']   || 0;
+                    document.getElementById('edit-roe').value  = batter.game_stats['ROE']  || 0;
+                    document.getElementById('edit-sb').value   = batter.sb || 0;
+                    document.getElementById('edit-rbi').value  = batter.rbi  || 0;
+                    document.getElementById('edit-r').value    = batter.runs || 0;
+                }
+
+                // Manual batter select buttons
+                document.getElementById('manual-batter-buttons').innerHTML = battingTeam.lineup.map((p, i) => {
+                    const active = i === battingTeam.current_batter_index;
+                    const label  = (i+1) + '. ' + (p.name ? p.name.split(' ').pop() : 'P'+(i+1));
+                    return '<button onclick="manualSetBatter(' + i + ')" class="batter-btn' + (active ? ' active' : '') + '">' + label + '</button>';
+                }).join('');
+            } else {
+                document.getElementById('batter-name').textContent      = 'No lineup set';
+                document.getElementById('batter-detail').textContent    = '';
+                document.getElementById('batter-game-line').textContent = '';
+                document.getElementById('batter-stats').innerHTML       = '';
+                document.getElementById('manual-batter-buttons').innerHTML = '';
+            }
+
+            const pitchingTeam = gameState.top_inning ? gameState.home : gameState.away;
+            if (pitchingTeam.pitchers && pitchingTeam.pitchers.length > 0) {
+                const pitcher = pitchingTeam.pitchers[pitchingTeam.current_pitcher_index];
+                document.getElementById('pitcher-name').textContent   = pitcher.name || 'Pitcher ' + (pitchingTeam.current_pitcher_index + 1);
+                document.getElementById('pitcher-detail').textContent = 'Pitches: ' + pitcher.pitch_count;
+                const pcInput = document.getElementById('pitch-count-input');
+                if (pcInput && document.activeElement !== pcInput)
+                    pcInput.value = pitcher.pitch_count;
+            } else {
+                document.getElementById('pitcher-name').textContent   = 'No pitcher set';
+                document.getElementById('pitcher-detail').textContent = '';
+            }
+
+            // Always check for new milestones regardless of active tab
+            updateMilestoneDisplay();
+
+        } catch (err) { console.error('updateDisplay:', err); }
+    }
+
+    /* Update controls tab score labels when opened */
+    function updateControlsDisplay() {
+        if (!gameState.away) return;
+        document.getElementById('away-manual-name').textContent = gameState.away.name || 'AWAY TEAM';
+        document.getElementById('away-manual-r').textContent = gameState.away.score.R;
+        document.getElementById('away-manual-h').textContent = gameState.away.score.H;
+        document.getElementById('away-manual-e').textContent = gameState.away.score.E;
+        document.getElementById('home-manual-name').textContent = gameState.home.name || 'HOME TEAM';
+        document.getElementById('home-manual-r').textContent = gameState.home.score.R;
+        document.getElementById('home-manual-h').textContent = gameState.home.score.H;
+        document.getElementById('home-manual-e').textContent = gameState.home.score.E;
+        updateMilestoneDisplay();
+    }
+
+    let _lastMilestoneDisplay = '';
+    let _milestoneOverlayTimeout = null;
+
+    function updateMilestoneDisplay() {
+        if (!gameState.last_milestone) return;
+        const ms = gameState.last_milestone;
+        const el = document.getElementById('milestone-text');
+        if (!el) return;
+        if (ms.display) {
+            el.textContent = ms.display;
+            el.style.color = ms.is_record ? '#ffd700' : '#f0c040';
+            // Auto-show popup if this is a NEW milestone (display text changed)
+            if (ms.display !== _lastMilestoneDisplay) {
+                _lastMilestoneDisplay = ms.display;
+                showMilestoneOverlay(ms.display, ms.is_record);
+            }
+        } else {
+            el.textContent = '—';
+            el.style.color = '#8b96a5';
+            _lastMilestoneDisplay = '';
+        }
+    }
+
+    function showMilestoneOverlay(text, isRecord) {
+        const overlay = document.getElementById('milestone-overlay');
+        const overlayText = document.getElementById('milestone-overlay-text');
+        const overlayBox = document.getElementById('milestone-overlay-box');
+        const overlayLabel = document.getElementById('milestone-overlay-label');
+        if (!overlay || !overlayText) return;
+        overlayText.textContent = text;
+        if (overlayBox && overlayLabel) {
+            if (isRecord) {
+                overlayBox.style.border = '2px solid #ffd700';
+                overlayBox.style.background = 'linear-gradient(135deg,#3a2e0a,#1f1a05)';
+                overlayBox.style.boxShadow = '0 0 40px rgba(255,215,0,0.55)';
+                overlayLabel.textContent = '🏆 NEW FRANCHISE RECORD';
+                overlayLabel.style.color = '#ffd700';
+            } else {
+                overlayBox.style.border = '2px solid #4ade80';
+                overlayBox.style.background = 'linear-gradient(135deg,#1a2e1a,#0f1f0f)';
+                overlayBox.style.boxShadow = '0 0 32px rgba(74,222,128,0.4)';
+                overlayLabel.textContent = '🏆 MILESTONE ALERT';
+                overlayLabel.style.color = '#4ade80';
+            }
+        }
+        overlay.style.display = 'block';
+        overlay.style.opacity = '1';
+        clearTimeout(_milestoneOverlayTimeout);
+        _milestoneOverlayTimeout = setTimeout(() => {
+            overlay.style.transition = 'opacity 0.6s';
+            overlay.style.opacity = '0';
+            setTimeout(() => { overlay.style.display = 'none'; overlay.style.transition = ''; }, 650);
+        }, isRecord ? 7000 : 5000);
+    }
+
+    async function clearMilestone() {
+        await fetch('/api/milestone/clear', {method: 'POST'});
+        document.getElementById('milestone-text').textContent = '—';
+        document.getElementById('milestone-text').style.color = '#8b96a5';
+        showToast('Milestone cleared', '#374151');
+    }
+
+    async function triggerManualMilestone() {
+        const playerName   = document.getElementById('ms-player-name').value.trim();
+        const playerNumber = document.getElementById('ms-player-number').value.trim();
+        const statKey      = document.getElementById('ms-stat').value;
+        const milestone    = parseInt(document.getElementById('ms-number').value, 10);
+        if (!playerName || !milestone) { alert('Enter a player name and milestone number.'); return; }
+
+        const statLabels = {
+            career_hr:  n => `Career Home Run #${ordinalJS(n)}`,
+            career_rbi: n => `Career RBI #${ordinalJS(n)}`,
+            career_sb:  n => `Career Stolen Base #${ordinalJS(n)}`,
+            career_h:   n => `Career Hit #${ordinalJS(n)}`,
+            season_hr:  n => `${ordinalJS(n)} Home Run of the Season`,
+            season_rbi: n => `${n} RBI on the Season`,
+            season_sb:  n => `${n} Stolen Bases on the Season`,
+        };
+        function ordinalJS(n) {
+            if (n >= 11 && n <= 13) return n + 'th';
+            return n + ['th','st','nd','rd','th','th','th','th','th','th'][n % 10];
+        }
+        const label   = (statLabels[statKey] || (n => `#${n}`))(milestone);
+        const display = `${playerName} - ${label}`;
+
+        await fetch('/api/milestone/set', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({player_name: playerName, player_number: playerNumber, stat_key: statKey, milestone, label, display})
+        });
+        document.getElementById('milestone-text').textContent = display;
+        document.getElementById('milestone-text').style.color = '#f0c040';
+        _lastMilestoneDisplay = display;
+        showMilestoneOverlay(display);
+        showToast('🏆 ' + display, '#f0c040');
+    }
+
+    async function lookupCareerStats() {
+        const name = document.getElementById('ms-lookup-name').value.trim();
+        if (!name) return;
+        const resultEl = document.getElementById('ms-career-result');
+        resultEl.textContent = 'Looking up…';
+        const resp = await fetch('/api/career-lookup', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({name})
+        });
+        const d = await resp.json();
+        if (d.found) {
+            resultEl.innerHTML = `<strong>${d.career_games}G</strong> &nbsp;|&nbsp; `
+                + `HR: <strong>${d.career_hr}</strong> &nbsp; `
+                + `RBI: <strong>${d.career_rbi}</strong> &nbsp; `
+                + `SB: <strong>${d.career_sb}</strong> &nbsp; `
+                + `H: <strong>${d.career_h}</strong> &nbsp; `
+                + `2B: <strong>${d.career_2b || 0}</strong> &nbsp; `
+                + `3B: <strong>${d.career_3b || 0}</strong>`;
+        } else {
+            const known = d.known_players ? `Known: ${d.known_players.join(', ')}` : '';
+            resultEl.innerHTML = `<span style="color:#ef4444">${d.error}</span>`
+                + (known ? `<br><span style="color:#6b7280;font-size:11px">${known}</span>` : '');
+        }
+    }
+
+    // ── Linescore ─────────────────────────────────────────────────────────────
+    async function updateLinescorePreview() {
+        const host = document.getElementById('ls-preview');
+        if (!host) return;
+        let d;
+        try { d = await (await fetch('/api/linescore.json')).json(); }
+        catch (e) { return; }
+
+        const th = (t, extra) => `<th style="font-size:10px;font-weight:700;color:#8b96a5;padding:5px 6px;text-align:center;${extra||''}">${t}</th>`;
+        const td = (t, extra) => `<td style="font-size:14px;font-weight:600;color:#e0e6ef;padding:5px 6px;text-align:center;${extra||''}">${t}</td>`;
+        const sep = 'border-left:2px solid #2a3444;';
+
+        let head = th('', 'text-align:left;padding-left:8px;');
+        d.innings.forEach(i => head += th(i));
+        head += th('R', sep) + th('H') + th('E');
+
+        const teamCell = (abbr, logo, color) => `
+            <td style="padding:4px 8px;text-align:left;">
+              <div style="display:flex;align-items:center;gap:7px;">
+                <div style="width:4px;height:22px;border-radius:2px;background:${color||'#d1a940'};"></div>
+                ${logo ? `<img src="${logo}" style="width:20px;height:20px;object-fit:contain;" onerror="this.style.display='none'">` : ''}
+                <span style="font-weight:700;color:#fff;font-size:13px;">${abbr}</span>
+              </div>
+            </td>`;
+
+        const row = (side) => {
+            const abbr  = d[side + '_abbr'] || d[side + '_name'];
+            const line  = d[side + '_line'];
+            // Preview sits on a dark background, so use the contrast-safe variant
+            const color = d[side + '_text'] || d[side + '_primary'];
+            const isBatting = (side === 'away') === d.top_inning;
+            let r = teamCell(abbr, d[side + '_logo'], color);
+            line.forEach((v, i) => {
+                const cur = (d.innings[i] === d.inning) && isBatting && !d.game_final;
+                r += td(v, cur ? `color:${color||'#d1a940'};font-weight:800;background:rgba(209,169,64,.10);` : '');
+            });
+            r += td(d[side + '_R'], sep + `color:${color||'#d1a940'};font-weight:800;`)
+               + td(d[side + '_H']) + td(d[side + '_E']);
+            return r;
+        };
+
+        const status = d.game_final ? 'FINAL' : (d.top_inning ? 'TOP ' : 'BOT ') + d.inning;
+        host.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+            <span style="font-size:10px;font-weight:700;color:#8b96a5;letter-spacing:.12em;">LINESCORE</span>
+            <span style="font-size:10px;font-weight:700;color:#fff;background:${d.game_final?'#ef4444':(d.home_primary||'#d1a940')};padding:2px 8px;border-radius:4px;letter-spacing:.08em;">${status}</span>
+          </div>
+          <table style="width:100%;border-collapse:collapse;background:#0f1923;border-radius:8px;overflow:hidden;">
+            <thead style="background:#1a2332;"><tr>${head}</tr></thead>
+            <tbody>
+              <tr style="border-bottom:1px solid #2a3444;">${row('away')}</tr>
+              <tr>${row('home')}</tr>
+            </tbody></table>`;
+    }
+
+    async function showLinescore() {
+        await fetch('/api/linescore/show', {method:'POST'});
+        const s = document.getElementById('ls-status');
+        if (s) s.textContent = '✅ Linescore visible in vMix';
+    }
+
+    async function hideLinescore() {
+        await fetch('/api/linescore/hide', {method:'POST'});
+        const s = document.getElementById('ls-status');
+        if (s) s.textContent = 'Linescore hidden.';
+    }
+
+    async function refreshTeamAssets() {
+        const s = document.getElementById('ls-status');
+        if (s) s.textContent = 'Reloading team branding…';
+        const d = await (await fetch('/api/team-assets-refresh', {method:'POST'})).json();
+        if (s) s.textContent = `Branding reloaded — ${d.teams_loaded} teams.`;
+        updateLinescorePreview();
+    }
+
+    async function fixLinescoreInning() {
+        const team   = document.getElementById('ls-fix-team').value;
+        const inning = parseInt(document.getElementById('ls-fix-inning').value);
+        const runs   = parseInt(document.getElementById('ls-fix-runs').value);
+        const s      = document.getElementById('ls-status');
+        if (!inning || inning < 1 || isNaN(runs) || runs < 0) {
+            if (s) s.textContent = 'Enter a valid inning and run total.';
+            return;
+        }
+        const d = await (await fetch('/api/linescore/set-inning', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({team, inning, runs})
+        })).json();
+        if (s) s.textContent = d.success
+            ? `Set ${team} inning ${inning} to ${runs}.`
+            : `Error: ${d.error || 'unknown'}`;
+        updateLinescorePreview();
+    }
+
+    // ── Warming Up Card ───────────────────────────────────────────────────────
+    let _wuPitchers = {home: [], away: []};
+    let _wuMeta = {};
+
+    async function loadWuPitchers() {
+        const teamSel = document.getElementById('wu-team');
+        const sel     = document.getElementById('wu-pitcher');
+        const prevTeam    = teamSel.value || 'home';
+        const prevPitcher = sel.value;
+
+        sel.innerHTML = '<option value="">Loading roster…</option>';
+        try {
+            const resp = await fetch('/api/warming-up-pitchers');
+            const data = await resp.json();
+            _wuPitchers = {home: data.home || [], away: data.away || []};
+            _wuMeta     = data.meta || {};
+        } catch (e) {
+            _wuPitchers = {home: [], away: []};
+            _wuMeta     = {};
+        }
+
+        // Team dropdown uses the real team names from game state
+        teamSel.innerHTML = '';
+        [['home','Home'], ['away','Away']].forEach(([side, fallback]) => {
+            const o = document.createElement('option');
+            o.value = side;
+            const nm = (gameState[side] && gameState[side].name) ? gameState[side].name : fallback;
+            const n  = (_wuPitchers[side] || []).length;
+            o.textContent = n ? `${nm} (${n})` : nm;
+            teamSel.appendChild(o);
+        });
+        teamSel.value = prevTeam;
+
+        const team    = teamSel.value;
+        const roster  = _wuPitchers[team] || [];
+        const meta    = _wuMeta[team] || {};
+
+        sel.innerHTML = '<option value="">— Select pitcher —</option>';
+        if (!roster.length) {
+            sel.innerHTML = '<option value="">No pitchers found — check team name</option>';
+        } else {
+            // Group starters and relievers so relief options are easy to find
+            const starters  = roster.filter(p => p.is_starter);
+            const relievers = roster.filter(p => !p.is_starter);
+            const addGroup = (label, list) => {
+                if (!list.length) return;
+                const g = document.createElement('optgroup');
+                g.label = label;
+                list.forEach(p => {
+                    const o = document.createElement('option');
+                    o.value = p.name;
+                    const bits = [];
+                    if (p.season_ip)                       bits.push(`${p.season_ip} IP`);
+                    if (p.season_era !== undefined)        bits.push(`${p.season_era} ERA`);
+                    if (p.season_saves > 0)                bits.push(`${p.season_saves} SV`);
+                    o.textContent = (p.number ? `#${p.number} ` : '') + p.name
+                                  + (bits.length ? `  —  ${bits.join(', ')}` : '')
+                                  + (p.in_game ? '  ● in game' : '');
+                    g.appendChild(o);
+                });
+                sel.appendChild(g);
+            };
+            addGroup('Starters',  starters);
+            addGroup('Relievers', relievers);
+        }
+        if (prevPitcher && roster.some(p => p.name === prevPitcher)) sel.value = prevPitcher;
+
+        const st = document.getElementById('wu-roster-status');
+        if (st) {
+            st.textContent = roster.length
+                ? `${roster.length} pitchers from CBL${meta.team_id ? ' · ' + meta.team_id : ''}`
+                : `No CBL roster matched "${meta.team_name || ''}"`;
+            st.style.color = roster.length ? '#556' : '#ef4444';
+        }
+        renderWuCard();
+    }
+
+    async function refreshWuRoster() {
+        const st = document.getElementById('wu-roster-status');
+        if (st) { st.textContent = 'Refreshing from CBL…'; st.style.color = '#60a5fa'; }
+        await fetch('/api/pitching-season-refresh', {method:'POST'});
+        await loadWuPitchers();
+    }
+
+    function _buildWuCardHtml(p, role, teamName) {
+        const roleWords = role.split(' ');
+        const roleHtml = roleWords.length > 1
+            ? `<div class="wu-line">${roleWords[0]}</div><div class="wu-line">${roleWords.slice(1).join(' ')}</div>`
+            : `<div class="wu-line">${role}</div>`;
+        const nameParts = p.name.trim().split(' ');
+        const lastName  = nameParts.pop() || '';
+        const firstName = nameParts.join(' ');
+        const hasSaves  = (p.season_saves || 0) > 0 || (p.season_save_opp || 0) > 0;
+        const wl        = (p.season_w !== undefined) ? `${p.season_w}-${p.season_l}` : '—';
+        const era       = p.season_era !== undefined ? p.season_era : '—';
+        const whip      = p.season_whip !== undefined ? p.season_whip : '—';
+        const ip        = p.season_ip || '0.0';
+        const k         = p.season_k || 0;
+        const bb        = p.season_bb || 0;
+        const games     = p.season_games || 0;
+        const saveStr   = hasSaves ? `${p.season_saves || 0}/${p.season_save_opp || 0}` : null;
+
+        // Build stat cells — 8 cells normally, or 7 if no saves (fill with BB%)
+        const cells = hasSaves ? [
+            {label:'G',       val: games,     accent: false},
+            {label:'W-L',     val: wl,        accent: false},
+            {label:'IP',      val: ip,        accent: false},
+            {label:'ERA',     val: era,       accent: true},
+            {label:'WHIP',    val: whip,      accent: false},
+            {label:'K',       val: k,         accent: true},
+            {label:'BB',      val: bb,        accent: false},
+            {label:'SV-OPP',  val: saveStr,   accent: true},
+        ] : [
+            {label:'G',       val: games,     accent: false},
+            {label:'W-L',     val: wl,        accent: false},
+            {label:'IP',      val: ip,        accent: false},
+            {label:'ERA',     val: era,       accent: true},
+            {label:'WHIP',    val: whip,      accent: false},
+            {label:'K',       val: k,         accent: true},
+            {label:'BB',      val: bb,        accent: false},
+            {label:'K/9',     val: (ip && parseFloat(ip) > 0) ? (k / parseFloat(ip) * 9).toFixed(1) : '—', accent: false},
+        ];
+
+        const headshot = p.headshotUrl
+            ? `<img src="${p.headshotUrl}" style="position:absolute;right:0;bottom:0;height:100%;object-fit:cover;object-position:top center;" crossorigin="anonymous">`
+            : `<div style="position:absolute;right:12px;bottom:-10px;font-family:'Teko',sans-serif;font-size:90px;font-weight:700;color:rgba(255,255,255,0.15);line-height:1;">${p.number || '#'}</div>`;
+
+        return `
+        <div class="wu-card" style="--wu-gold:#d1a940;">
+          <div class="wu-card-inner">
+            <div class="wu-season-strip">2026 SEASON</div>
+            <div class="wu-top-bar">
+              <div class="wu-role-badge">${roleHtml}</div>
+              <div class="wu-brand"><span>${teamName}</span></div>
+            </div>
+            <div class="wu-hero" style="background:linear-gradient(135deg,#c9a030 0%,#8a6e1e 100%);position:relative;overflow:hidden;">
+              <div style="position:absolute;left:8px;bottom:-10px;font-family:'Teko',sans-serif;font-size:90px;font-weight:700;color:rgba(255,255,255,0.12);line-height:1;">${p.number || ''}</div>
+              ${headshot}
+            </div>
+            <div class="wu-nameplate">
+              <div class="wu-jersey-num">${p.number || '–'}</div>
+              <div class="wu-name-bar">
+                <div class="wu-first">${firstName}</div>
+                <div class="wu-last">${lastName}</div>
+              </div>
+            </div>
+            <div class="wu-stat-grid">
+              ${cells.map((c,i) => `
+                <div class="wu-stat-cell${i%2===1?' wu-alt':''}">
+                  <div class="wu-s-label">${c.label}</div>
+                  <div class="wu-s-val${c.accent?' wu-accent':''}">${c.val ?? '—'}</div>
+                </div>`).join('')}
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function _fmtIpLocal(outs) {
+        const full = Math.floor(outs / 3);
+        const rem  = outs % 3;
+        return rem === 0 ? `${full}.0` : `${full}.${rem}`;
+    }
+
+    function renderWuCard() {
+        const team     = document.getElementById('wu-team').value;
+        const name     = document.getElementById('wu-pitcher').value;
+        const role     = document.getElementById('wu-role').value;
+        const host     = document.getElementById('wu-card-host');
+        const dlBtn    = document.getElementById('wu-download-btn');
+        const teamName = gameState[team] ? (gameState[team].name || team.toUpperCase()) : team.toUpperCase();
+        if (!name) {
+            host.innerHTML = ''; dlBtn.disabled = true;
+            document.getElementById('wu-splits-box').style.display = 'none';
+            return;
+        }
+        const p = (_wuPitchers[team] || []).find(x => x.name === name);
+        if (!p)  {
+            host.innerHTML = ''; dlBtn.disabled = true;
+            document.getElementById('wu-splits-box').style.display = 'none';
+            return;
+        }
+        host.innerHTML = _buildWuCardHtml(p, role, teamName);
+        dlBtn.disabled = false;
+        // Push to live overlay page (keeps current visibility state)
+        _pushWuState(p, role, teamName, null);
+        loadWuSplits(name);
+    }
+
+    async function loadWuSplits(name) {
+        const box    = document.getElementById('wu-splits-box');
+        const status = document.getElementById('wu-splits-status');
+        const table  = document.getElementById('wu-splits-table');
+        box.style.display = 'block';
+        status.textContent = 'Loading…';
+        table.innerHTML = '';
+        try {
+            const resp = await fetch('/api/cbl-stats/splits?name=' + encodeURIComponent(name));
+            const d = await resp.json();
+            if (!d.available) {
+                status.textContent = 'not configured';
+                table.innerHTML = '<div style="color:#556;">Set cbl_stats_url in Settings to enable.</div>';
+                return;
+            }
+            if (!d.found || !d.payload) {
+                status.textContent = 'no match';
+                table.innerHTML = '<div style="color:#556;">No cbl-stats record for this player.</div>';
+                return;
+            }
+            const s = d.payload.splits || {};
+            status.textContent = '';
+            const rows = [];
+            if (s.vsLeft || s.vsRight) {
+                rows.push('<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;font-weight:700;color:#8b96a5;font-size:10px;margin-bottom:2px;"><div></div><div>vs L</div><div>vs R</div></div>');
+                const fmt3 = v => (v === undefined || v === null) ? '—' : Number(v).toFixed(3).replace(/^0\./, '.');
+                ['avg','obp','slg','ops'].forEach(k => {
+                    rows.push(`<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;padding:2px 0;">
+                        <div style="color:#8b96a5;text-transform:uppercase;">${k}</div>
+                        <div>${fmt3((s.vsLeft||{})[k])}</div>
+                        <div>${fmt3((s.vsRight||{})[k])}</div>
+                    </div>`);
+                });
+            }
+            if (s.pitchingVsLeft || s.pitchingVsRight) {
+                rows.push('<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;font-weight:700;color:#8b96a5;font-size:10px;margin:6px 0 2px;"><div></div><div>vs L</div><div>vs R</div></div>');
+                const fmt3 = v => (v === undefined || v === null) ? '—' : Number(v).toFixed(3).replace(/^0\./, '.');
+                rows.push(`<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;padding:2px 0;">
+                    <div style="color:#8b96a5;">AVG</div>
+                    <div>${fmt3((s.pitchingVsLeft||{}).avg)}</div>
+                    <div>${fmt3((s.pitchingVsRight||{}).avg)}</div>
+                </div>`);
+                rows.push(`<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;padding:2px 0;">
+                    <div style="color:#8b96a5;">SO</div>
+                    <div>${(s.pitchingVsLeft||{}).so ?? '—'}</div>
+                    <div>${(s.pitchingVsRight||{}).so ?? '—'}</div>
+                </div>`);
+            }
+            table.innerHTML = rows.length ? rows.join('') : '<div style="color:#556;">No platoon splits available for this player.</div>';
+        } catch (e) {
+            status.textContent = 'error';
+            table.innerHTML = '<div style="color:#ef4444;">Could not reach cbl-stats.</div>';
+        }
+    }
+
+    async function _pushWuState(p, role, teamName, visible) {
+        const payload = {
+            name: p.name, number: p.number || '',
+            role, team_name: teamName,
+            headshotUrl:     p.headshotUrl || '',
+            // Season stats
+            season_games:    p.season_games   || 0,
+            season_w:        p.season_w       || 0,
+            season_l:        p.season_l       || 0,
+            season_era:      p.season_era     || 0,
+            season_ip:       p.season_ip      || '0.0',
+            season_k:        p.season_k       || 0,
+            season_bb:       p.season_bb      || 0,
+            season_whip:     p.season_whip    || 0,
+            season_saves:    p.season_saves   || 0,
+            season_save_opp: p.season_save_opp|| 0,
+            // Tonight
+            strikeouts:      p.strikeouts     || 0,
+            outs_recorded:   p.outs_recorded  || 0,
+        };
+        if (visible !== null) payload.visible = visible;
+        await fetch('/api/warming-up/set', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
+    }
+
+    async function showWuOverlay() {
+        const team = document.getElementById('wu-team').value;
+        const name = document.getElementById('wu-pitcher').value;
+        const role = document.getElementById('wu-role').value;
+        if (!name) { document.getElementById('wu-status').textContent = 'Select a pitcher first.'; return; }
+        const teamName = gameState[team] ? (gameState[team].name || team.toUpperCase()) : team.toUpperCase();
+        const p = (_wuPitchers[team] || []).find(x => x.name === name);
+        if (!p) return;
+        await _pushWuState(p, role, teamName, true);
+        document.getElementById('wu-status').textContent = '✅ Overlay visible in vMix';
+    }
+
+    async function hideWuOverlay() {
+        await fetch('/api/warming-up/hide', {method:'POST'});
+        document.getElementById('wu-status').textContent = 'Overlay hidden.';
+    }
+
+    async function downloadWuCard() {
+        const node = document.querySelector('.wu-card');
+        if (!node) return;
+        document.getElementById('wu-status').textContent = 'Rendering PNG…';
+        try {
+            const canvas = await html2canvas(node, {backgroundColor:'#e9ebee', useCORS:true, scale:2});
+            const link = document.createElement('a');
+            link.download = 'warming-up-card.png';
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+            document.getElementById('wu-status').textContent = 'PNG downloaded.';
+        } catch(err) {
+            document.getElementById('wu-status').textContent = 'Export failed — try right-click > screenshot.';
+        }
+    }
+
+    // ── Preshow: Player Highlight ──────────────────────────────────────────
+    let _hlBatters = {home: [], away: []};
+    let _hlAccent = {home: '#d1a940', away: '#d1a940'};
+
+    async function _loadHlAccents() {
+        try {
+            const a = await (await fetch('/api/team-assets')).json();
+            _hlAccent.home = (a.home && a.home.primary) || '#d1a940';
+            _hlAccent.away = (a.away && a.away.primary) || '#d1a940';
+        } catch (e) { /* keep gold fallback */ }
+    }
+
+    async function loadHlBatters() {
+        const teamSel = document.getElementById('hl-team');
+        const sel     = document.getElementById('hl-player');
+        if (!teamSel || !sel) return;
+        const prevTeam = teamSel.value || 'home';
+        const prevName = sel.value;
+
+        sel.innerHTML = '<option value="">Loading roster…</option>';
+        await _loadHlAccents();
+        try {
+            const data = await (await fetch('/api/highlight-batters')).json();
+            _hlBatters = {home: data.home || [], away: data.away || []};
+            var meta = data.meta || {};
+        } catch (e) {
+            _hlBatters = {home: [], away: []}; var meta = {};
+        }
+
+        // Team dropdown shows real names
+        teamSel.innerHTML = '';
+        [['home','Home'], ['away','Away']].forEach(([side, fb]) => {
+            const o = document.createElement('option');
+            o.value = side;
+            const nm = (gameState[side] && gameState[side].name) ? gameState[side].name : fb;
+            const n  = (_hlBatters[side] || []).length;
+            o.textContent = n ? `${nm} (${n})` : nm;
+            teamSel.appendChild(o);
+        });
+        teamSel.value = prevTeam;
+
+        const team   = teamSel.value;
+        const roster = _hlBatters[team] || [];
+        sel.innerHTML = '<option value="">— Select player —</option>';
+        if (!roster.length) {
+            sel.innerHTML = '<option value="">No players found — check team name</option>';
+        } else {
+            const inLineup = roster.filter(b => b.in_lineup);
+            const rest     = roster.filter(b => !b.in_lineup);
+            const addGroup = (label, list) => {
+                if (!list.length) return;
+                const g = document.createElement('optgroup');
+                g.label = label;
+                list.forEach(b => {
+                    const o = document.createElement('option');
+                    o.value = b.name;
+                    const bits = [];
+                    if (b.season_avg) bits.push(b.season_avg + ' AVG');
+                    if (b.season_hr)  bits.push(b.season_hr + ' HR');
+                    if (b.season_rbi) bits.push(b.season_rbi + ' RBI');
+                    o.textContent = (b.number ? `#${b.number} ` : '') + b.name
+                                  + (bits.length ? '  —  ' + bits.join(', ') : '');
+                    g.appendChild(o);
+                });
+                sel.appendChild(g);
+            };
+            addGroup("Tonight's Lineup", inLineup);
+            addGroup('Full Roster', rest);
+        }
+        if (prevName && roster.some(b => b.name === prevName)) sel.value = prevName;
+
+        const st = document.getElementById('hl-roster-status');
+        if (st) {
+            const m = (meta && meta[team]) || {};
+            st.textContent = roster.length
+                ? `${roster.length} players${m.team_id ? ' · ' + m.team_id : ''}`
+                : `No roster matched "${(gameState[team] && gameState[team].name) || ''}"`;
+            st.style.color = roster.length ? '#556' : '#ef4444';
+        }
+        renderHlCard();
+    }
+
+    async function refreshHlRoster() {
+        const st = document.getElementById('hl-roster-status');
+        if (st) { st.textContent = 'Refreshing…'; st.style.color = '#60a5fa'; }
+        await fetch('/api/batting-season-refresh', {method:'POST'});
+        await loadHlBatters();
+    }
+
+    function _hlVal(v) { return (v === null || v === undefined || v === '') ? '—' : v; }
+
+    function _buildHlCardHtml(b, role, teamName, accent) {
+        const parts = b.name.trim().split(' ');
+        const last  = parts.pop() || '';
+        const first = parts.join(' ');
+        const roleW = role.split(' ');
+        const lnStyle = 'font-family:Teko,sans-serif;font-weight:700;font-size:18px;line-height:1.05;color:#fff;text-transform:uppercase;letter-spacing:.02em;';
+        const roleHtml = roleW.length > 1
+            ? `<div style="${lnStyle}">${roleW[0]}</div><div style="${lnStyle}">${roleW.slice(1).join(' ')}</div>`
+            : `<div style="${lnStyle}">${role}</div>`;
+        const headshot = b.headshot_url
+            ? `<img src="${b.headshot_url}" style="position:absolute;right:0;bottom:0;height:100%;object-fit:cover;object-position:top center;" crossorigin="anonymous">`
+            : '';
+        const hasCareer = (b.career_games||0) > 0 || (b.career_hr||0) > 0 || (b.career_h||0) > 0;
+        const cell = (lbl, val, alt, acc) =>
+            `<div style="background:${alt?'#f4f5f7':'#fff'};padding:9px 4px 11px;text-align:center;border-right:1px solid #e6e8ec;border-bottom:1px solid #e6e8ec;">
+               <div style="font-family:Inter,sans-serif;font-weight:700;font-size:9px;letter-spacing:.06em;color:#7d8590;text-transform:uppercase;margin-bottom:3px;">${lbl}</div>
+               <div style="font-family:Teko,sans-serif;font-weight:700;font-size:25px;line-height:1;color:${acc?accent:'#1c1f24'};">${_hlVal(val)}</div>
+             </div>`;
+        const careerItem = (lbl, val) =>
+            `<div style="text-align:center;"><div style="font-family:Inter,sans-serif;font-size:8px;font-weight:700;letter-spacing:.06em;color:#8b96a5;text-transform:uppercase;">${lbl}</div><div style="font-family:Teko,sans-serif;font-size:19px;font-weight:700;color:#fff;line-height:1.1;">${_hlVal(val)}</div></div>`;
+        const careerBar = hasCareer
+            ? `<div style="background:#15181d;display:flex;justify-content:space-around;padding:7px 10px;">
+                 ${careerItem('Career AVG', b.career_avg)}
+                 ${careerItem('Career H', b.career_h)}
+                 ${careerItem('Career HR', b.career_hr)}
+                 ${careerItem('Career RBI', b.career_rbi)}
+                 ${careerItem('Career SB', b.career_sb)}
+               </div>`
+            : '';
+        return `
+        <div class="hl-card" style="width:432px;background:#e9ebee;border-radius:20px;padding:9px;box-shadow:0 30px 60px -20px rgba(0,0,0,.65);font-family:Inter,sans-serif;">
+          <div style="border-radius:13px;overflow:hidden;background:#fff;">
+            <div style="background:#15181d;color:#c7cdd2;text-align:center;padding:6px 0;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;">2026 Season</div>
+            <div style="display:flex;height:52px;">
+              <div style="flex:0 0 46%;background:${accent};display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:2px 6px;">${roleHtml}</div>
+              <div style="flex:1;background:#fff;display:flex;align-items:center;justify-content:center;padding:8px 14px;border-bottom:1px solid #e2e4e8;"><span style="font-size:12px;font-weight:700;color:#aaa;letter-spacing:.06em;text-transform:uppercase;text-align:center;">${teamName}</span></div>
+            </div>
+            <div style="position:relative;height:216px;overflow:hidden;background:${accent};">
+              <div style="position:absolute;left:-6px;bottom:-14px;font-family:Teko,sans-serif;font-size:200px;font-weight:700;color:rgba(255,255,255,.13);line-height:1;">${b.number||''}</div>
+              ${headshot}
+            </div>
+            <div style="display:flex;align-items:stretch;">
+              <div style="width:72px;flex-shrink:0;background:#15181d;color:#fff;font-family:Teko,sans-serif;font-weight:700;font-size:38px;display:flex;align-items:center;justify-content:center;">${b.number||'–'}</div>
+              <div style="flex:1;background:${accent};display:flex;flex-direction:column;justify-content:center;padding:4px 16px;min-width:0;">
+                <div style="font-family:Teko,sans-serif;font-weight:600;font-size:14px;letter-spacing:.08em;color:rgba(255,255,255,.9);text-transform:uppercase;line-height:1.05;">${first}${b.position ? ' · ' + b.position : ''}</div>
+                <div style="font-family:Teko,sans-serif;font-weight:700;font-size:27px;color:#fff;text-transform:uppercase;line-height:1.08;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${last}</div>
+              </div>
+            </div>
+            <div style="background:#eceef1;color:#7d8590;font-family:Inter,sans-serif;font-weight:700;font-size:9px;letter-spacing:.1em;text-transform:uppercase;padding:5px 12px;border-bottom:1px solid #e2e4e8;">Season Batting</div>
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);">
+              ${cell('AVG', b.season_avg, false, true)}
+              ${cell('OBP', b.season_obp, true, false)}
+              ${cell('SLG', b.season_slg, false, false)}
+              ${cell('OPS', b.season_ops, true, true)}
+              ${cell('HR', b.season_hr, false, true)}
+              ${cell('RBI', b.season_rbi, true, false)}
+              ${cell('H', b.season_h, false, false)}
+              ${cell('SB', b.season_sb, true, false)}
+            </div>
+            ${careerBar}
+          </div>
+        </div>`;
+    }
+
+    function renderHlCard() {
+        const team   = document.getElementById('hl-team').value;
+        const name   = document.getElementById('hl-player').value;
+        const role   = document.getElementById('hl-role').value;
+        const host   = document.getElementById('hl-card-host');
+        const dlBtn  = document.getElementById('hl-download-btn');
+        const teamName = gameState[team] ? (gameState[team].name || team.toUpperCase()) : team.toUpperCase();
+        if (!name) { host.innerHTML = ''; dlBtn.disabled = true; return; }
+        const b = (_hlBatters[team] || []).find(x => x.name === name);
+        if (!b)  { host.innerHTML = ''; dlBtn.disabled = true; return; }
+        const accent = _hlAccent[team] || '#d1a940';
+        host.innerHTML = _buildHlCardHtml(b, role, teamName, accent);
+        dlBtn.disabled = false;
+        _pushHlState(b, role, teamName, accent, null);
+    }
+
+    async function _pushHlState(b, role, teamName, accent, visible) {
+        const payload = {
+            name: b.name, number: b.number || '', position: b.position || '',
+            role, team_name: teamName, accent_color: accent,
+            headshot_url: b.headshot_url || '', logo_url: b.logo_url || '',
+            season_gp: b.season_gp||0, season_avg: b.season_avg||'.000',
+            season_obp: b.season_obp||'.000', season_slg: b.season_slg||'.000',
+            season_ops: b.season_ops||'.000', season_hr: b.season_hr||0,
+            season_rbi: b.season_rbi||0, season_h: b.season_h||0, season_r: b.season_r||0,
+            season_sb: b.season_sb||0, season_2b: b.season_2b||0, season_3b: b.season_3b||0,
+            season_bb: b.season_bb||0,
+            career_seasons: b.career_seasons||0, career_games: b.career_games||0,
+            career_avg: b.career_avg||'.000', career_hr: b.career_hr||0,
+            career_rbi: b.career_rbi||0, career_h: b.career_h||0, career_sb: b.career_sb||0,
+        };
+        if (visible !== null) payload.visible = visible;
+        await fetch('/api/highlight/set', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
+    }
+
+    async function showHlOverlay() {
+        const team = document.getElementById('hl-team').value;
+        const name = document.getElementById('hl-player').value;
+        const role = document.getElementById('hl-role').value;
+        if (!name) { document.getElementById('hl-status').textContent = 'Select a player first.'; return; }
+        const teamName = gameState[team] ? (gameState[team].name || team.toUpperCase()) : team.toUpperCase();
+        const b = (_hlBatters[team] || []).find(x => x.name === name);
+        if (!b) return;
+        await _pushHlState(b, role, teamName, _hlAccent[team] || '#d1a940', true);
+        document.getElementById('hl-status').textContent = '✅ Overlay visible in vMix';
+    }
+
+    async function hideHlOverlay() {
+        await fetch('/api/highlight/hide', {method:'POST'});
+        document.getElementById('hl-status').textContent = 'Overlay hidden.';
+    }
+
+    async function downloadHlCard() {
+        const node = document.querySelector('.hl-card');
+        if (!node) return;
+        document.getElementById('hl-status').textContent = 'Rendering PNG…';
+        try {
+            const canvas = await html2canvas(node, {backgroundColor:'#e9ebee', useCORS:true, scale:2});
+            const link = document.createElement('a');
+            const nm = (document.getElementById('hl-player').value || 'player').replace(/\s+/g,'-').toLowerCase();
+            link.download = 'highlight-' + nm + '.png';
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+            document.getElementById('hl-status').textContent = 'PNG downloaded.';
+        } catch(err) {
+            document.getElementById('hl-status').textContent = 'Export failed — try right-click > screenshot.';
+        }
+    }
+
+    async function loadSettings() {
+        try {
+            const cfg = await (await fetch('/api/config')).json();
+            const set = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ''; };
+            set('cfg-team-name',   cfg.team_name);
+            set('cfg-abbrev',      cfg.home_team_abbrev);
+            set('cfg-home-url',    cfg.home_lineup_url);
+            set('cfg-away-url',    cfg.away_lineup_url);
+            set('cfg-batting-csv', cfg.career_batting_csv);
+            set('cfg-pitching-csv',cfg.career_pitching_csv);
+            set('cfg-cbl-stats-url', cfg.cbl_stats_url);
+            set('cfg-vmix-host',   cfg.vmix_host || '127.0.0.1');
+            set('cfg-vmix-port',   cfg.vmix_port || 8088);
+            set('cfg-hr-home',     cfg.vmix_homerun_home_input || 20);
+            set('cfg-hr-away',     cfg.vmix_homerun_away_input || 21);
+            set('cfg-k-input',     cfg.vmix_strikeout_input || 22);
+            set('cfg-foul-input',  cfg.vmix_foul_input || 23);
+            set('cfg-scorebug',    cfg.vmix_scorebug_input || 'Scorebug');
+        } catch(e) { console.error('loadSettings:', e); }
+    }
+
+    async function saveSettings() {
+        const get = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
+        const data = {
+            team_name:               get('cfg-team-name'),
+            home_team_abbrev:        get('cfg-abbrev'),
+            home_lineup_url:         get('cfg-home-url'),
+            away_lineup_url:         get('cfg-away-url'),
+            career_batting_csv:      get('cfg-batting-csv'),
+            career_pitching_csv:     get('cfg-pitching-csv'),
+            cbl_stats_url:           get('cfg-cbl-stats-url'),
+            vmix_host:               get('cfg-vmix-host'),
+            vmix_port:               parseInt(get('cfg-vmix-port')) || 8088,
+            vmix_homerun_home_input: parseInt(get('cfg-hr-home'))   || 20,
+            vmix_homerun_away_input: parseInt(get('cfg-hr-away'))   || 21,
+            vmix_strikeout_input:    parseInt(get('cfg-k-input'))   || 22,
+            vmix_foul_input:         parseInt(get('cfg-foul-input'))|| 23,
+            vmix_scorebug_input:     get('cfg-scorebug'),
+        };
+        const d = await (await fetch('/api/config/save', {
+            method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data)
+        })).json();
+        const msg = document.getElementById('settings-saved');
+        if (d.success) {
+            if (msg) { msg.style.display = 'block'; setTimeout(() => msg.style.display = 'none', 3000); }
+            showToast('Settings saved', '#4ade80');
+        } else {
+            alert('Error saving settings: ' + (d.error || 'unknown'));
+        }
+    }
+
+    async function refreshCareerCache() {
+        const btn = document.getElementById('ms-refresh-btn');
+        if (btn) { btn.textContent = '⏳'; btn.disabled = true; }
+        const d = await (await fetch('/api/career-refresh', {method:'POST'})).json();
+        if (btn) { btn.textContent = '🔄'; btn.disabled = false; }
+        showToast(`Career sheet reloaded — ${d.players_loaded} players`, '#10b981');
+    }
+
+    async function lookupPitcherCareer() {
+        const name = document.getElementById('ms-pitcher-name').value.trim();
+        if (!name) return;
+        const resultEl = document.getElementById('ms-pitcher-result');
+        resultEl.textContent = 'Looking up…';
+        const d = await (await fetch('/api/pitcher-career-lookup', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({name})
+        })).json();
+        if (d.found) {
+            resultEl.innerHTML = `SO: <strong>${d.career_k}</strong>`
+                + ` &nbsp;|&nbsp; ${d.career_p_games}G (${d.career_gs || 0} GS)`
+                + ` &nbsp;|&nbsp; ${d.career_w}-${d.career_l}`
+                + ` &nbsp;|&nbsp; IP: ${d.career_ip}`
+                + ` &nbsp;|&nbsp; ERA: ${d.career_era}`
+                + (d.career_bb ? ` &nbsp;|&nbsp; BB: ${d.career_bb}` : '');
+        } else {
+            const known = d.known_pitchers ? `Known: ${d.known_pitchers.join(', ')}` : '';
+            resultEl.innerHTML = `<span style="color:#ef4444">${d.error}</span>`
+                + (known ? `<br><span style="font-size:11px;color:#6b7280">${known}</span>` : '');
+        }
+    }
+
+    async function refreshPitcherCache() {
+        const d = await (await fetch('/api/pitcher-career-refresh', {method:'POST'})).json();
+        showToast(`Pitcher sheet reloaded — ${d.pitchers_loaded} pitchers`, '#10b981');
+    }
+
+    /* Scheduling */
+    function scheduleNextBatter(delay) {
+        clearTimeout(nextBatterTimeout);
+        nextBatterTimeout = setTimeout(async () => { await fetch('/api/next-batter',{method:'POST'}); updateDisplay(); }, delay * 1000);
+    }
+    function scheduleInningChange(delay) {
+        clearTimeout(inningChangeTimeout);
+        inningChangeTimeout = setTimeout(async () => { await fetch('/api/change-inning',{method:'POST'}); updateDisplay(); }, delay * 1000);
+    }
+
+    /* Count */
+    async function addBall() {
+        const d = await (await fetch('/api/ball',{method:'POST'})).json();
+        updateDisplay();
+        if (d.action === 'next_batter') scheduleNextBatter(d.delay);
+    }
+    async function addStrike() {
+        const d = await (await fetch('/api/strike',{method:'POST'})).json();
+        updateDisplay();
+        if (d.action === 'next_batter')  scheduleNextBatter(d.delay);
+        if (d.action === 'inning_change') scheduleInningChange(d.delay);
+    }
+    async function addFoul() { await fetch('/api/foul',{method:'POST'}); updateDisplay(); }
+
+    /* At-bat results */
+    async function recordHit(type) {
+        const d = await (await fetch('/api/hit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type})})).json();
+        updateDisplay(); if (d.action==='next_batter') scheduleNextBatter(d.delay);
+    }
+    async function recordGroundOut() {
+        const d = await (await fetch('/api/ground-out',{method:'POST'})).json();
+        updateDisplay();
+        if (d.action==='next_batter')  scheduleNextBatter(d.delay);
+        if (d.action==='inning_change') scheduleInningChange(d.delay);
+    }
+    async function recordFlyOut() {
+        const d = await (await fetch('/api/fly-out',{method:'POST'})).json();
+        updateDisplay();
+        if (d.action==='next_batter')  scheduleNextBatter(d.delay);
+        if (d.action==='inning_change') scheduleInningChange(d.delay);
+    }
+    async function recordGIDP() {
+        const d = await (await fetch('/api/gidp',{method:'POST'})).json();
+        updateDisplay();
+        if (d.action==='next_batter')  scheduleNextBatter(d.delay);
+        if (d.action==='inning_change') scheduleInningChange(d.delay);
+    }
+    async function recordStrikeout() {
+        const d = await (await fetch('/api/strikeout',{method:'POST'})).json();
+        updateDisplay();
+        if (d.action==='next_batter')  scheduleNextBatter(d.delay);
+        if (d.action==='inning_change') scheduleInningChange(d.delay);
+    }
+    async function recordWalk() {
+        const d = await (await fetch('/api/walk',{method:'POST'})).json();
+        updateDisplay(); if (d.action==='next_batter') scheduleNextBatter(d.delay);
+    }
+    async function recordHBP() {
+        const d = await (await fetch('/api/hbp',{method:'POST'})).json();
+        updateDisplay(); if (d.action==='next_batter') scheduleNextBatter(d.delay);
+    }
+    async function recordROE() {
+        const d = await (await fetch('/api/roe',{method:'POST'})).json();
+        updateDisplay(); if (d.action==='next_batter') scheduleNextBatter(d.delay);
+    }
+    async function recordSacrifice() {
+        const d = await (await fetch('/api/sacrifice',{method:'POST'})).json();
+        updateDisplay();
+        if (d.action==='next_batter')  scheduleNextBatter(d.delay);
+        if (d.action==='inning_change') scheduleInningChange(d.delay);
+    }
+    async function recordFC() {
+        const bases = gameState.bases || {};
+        const battingTeam = gameState.top_inning ? gameState.away : gameState.home;
+        const batter = battingTeam.lineup[battingTeam.current_batter_index];
+        const batterName = batter ? batter.name.trim().split(' ').pop() : 'Batter';
+
+        // Build options: one per occupied base (that runner could be thrown out)
+        // plus an option for batter thrown out at first
+        const options = [];
+
+        if (bases.first) {
+            options.push({
+                from_base: 'first',
+                batter_out: false,
+                label: `${bases.first} out at 2nd — ${batterName} safe at 1st`,
+                sublabel: bases.second ? `${bases.second} advances to 3rd` : '',
+                color: '#1e3a5f', text: '#60a5fa'
+            });
+        }
+        if (bases.second) {
+            options.push({
+                from_base: 'second',
+                batter_out: false,
+                label: `${bases.second} out at 3rd — ${batterName} safe at 1st`,
+                sublabel: bases.first ? `${bases.first} advances to 2nd` : '',
+                color: '#1e3a5f', text: '#60a5fa'
+            });
+        }
+        if (bases.third) {
+            options.push({
+                from_base: 'third',
+                batter_out: false,
+                label: `${bases.third} out at home — ${batterName} safe at 1st`,
+                sublabel: '',
+                color: '#1e3a5f', text: '#60a5fa'
+            });
+        }
+        // Option: batter thrown out at first (fielder chose to get batter, runners safe)
+        if (bases.first || bases.second || bases.third) {
+            options.push({
+                from_base: null,
+                batter_out: true,
+                label: `${batterName} out at 1st — runners safe`,
+                sublabel: 'Fielder threw to first instead',
+                color: '#4b1f1f', text: '#ef4444'
+            });
+        }
+
+        // No runners on base — just record FC with batter to first, no dialog needed
+        if (options.length === 0) {
+            const d = await (await fetch('/api/fielders-choice', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({})})).json();
+            updateDisplay();
+            if (d.action === 'next_batter')   scheduleNextBatter(d.delay);
+            if (d.action === 'inning_change') scheduleInningChange(d.delay);
+            return;
+        }
+
+        const modal = document.createElement('div');
+        modal.id = 'fc-modal';
+        modal.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.75);z-index:1000;display:flex;align-items:center;justify-content:center;';
+        modal.innerHTML = `
+            <div style="background:#1a2332;border-radius:12px;padding:20px;min-width:300px;max-width:380px;border:2px solid #374151;">
+                <div style="font-size:13px;color:#8b96a5;margin-bottom:4px;font-weight:700;letter-spacing:.06em;">FIELDER'S CHOICE</div>
+                <div style="font-size:12px;color:#aab;margin-bottom:14px;">Select what happened:</div>
+                ${options.map(o => '<button onclick="confirmFC(' + (o.from_base ? "'" + o.from_base + "'" : 'null') + ', ' + o.batter_out + ')" style="width:100%;padding:11px 14px;border-radius:7px;border:none;background:${o.color};color:${o.text};font-size:13px;font-weight:700;cursor:pointer;margin-bottom:8px;text-align:left;line-height:1.4;">' + o.label + (o.sublabel ? '<br><span style="font-size:11px;font-weight:400;opacity:0.75;">' + o.sublabel + '</span>' : '') + '</button>').join('')}
+                <button onclick="document.getElementById('fc-modal').remove()"
+                    style="width:100%;padding:9px;border-radius:7px;border:none;background:#374151;color:#8b96a5;font-size:12px;font-weight:600;cursor:pointer;">Cancel</button>
+            </div>`;
+        document.body.appendChild(modal);
+    }
+
+    async function confirmFC(fromBase, batterOut) {
+        const modal = document.getElementById('fc-modal');
+        if (modal) modal.remove();
+        const d = await (await fetch('/api/fielders-choice', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({from_base: fromBase, batter_out: batterOut || false})
+        })).json();
+        updateDisplay();
+        if (d.action === 'next_batter')   scheduleNextBatter(d.delay);
+        if (d.action === 'inning_change') scheduleInningChange(d.delay);
+    }
+
+    /* Undo */
+    async function undoAction() {
+        clearTimeout(nextBatterTimeout);
+        clearTimeout(inningChangeTimeout);
+        const d = await (await fetch('/api/undo',{method:'POST'})).json();
+        if (d.success) {
+            // Force an immediate fresh fetch so game line updates right away
+            gameState = await (await fetch('/api/state')).json();
+            updateDisplay();
+        }
+    }
+
+    /* VMix config */
+    async function loadVmixConfig() {
+        try {
+            const d = await (await fetch('/api/vmix-config')).json();
+            const enb = document.getElementById('vmix-enabled');
+            const lbl = document.getElementById('vmix-enabled-label');
+            if (document.getElementById('vmix-input'))          document.getElementById('vmix-input').value          = d.strikeout_input;
+            if (document.getElementById('vmix-overlay'))        document.getElementById('vmix-overlay').value        = d.strikeout_overlay_channel;
+            if (document.getElementById('vmix-foul-input'))     document.getElementById('vmix-foul-input').value     = d.foul_input;
+            if (document.getElementById('vmix-foul-overlay'))   document.getElementById('vmix-foul-overlay').value   = d.foul_overlay_channel;
+            if (document.getElementById('vmix-hr-home-input'))  document.getElementById('vmix-hr-home-input').value  = d.homerun_home_input;
+            if (document.getElementById('vmix-hr-away-input'))  document.getElementById('vmix-hr-away-input').value  = d.homerun_away_input;
+            if (document.getElementById('vmix-hr-overlay'))     document.getElementById('vmix-hr-overlay').value     = d.homerun_overlay_channel;
+            if (document.getElementById('vmix-scorebug-input')) document.getElementById('vmix-scorebug-input').value = d.scorebug_input;
+            if (enb) enb.checked = d.enabled;
+            if (lbl) lbl.textContent = d.enabled ? 'Enabled' : 'Disabled';
+        } catch(e) {}
+    }
+    async function updateVmixConfig() {
+        const enb = document.getElementById('vmix-enabled');
+        const lbl = document.getElementById('vmix-enabled-label');
+        if (lbl) lbl.textContent = enb.checked ? 'Enabled' : 'Disabled';
+        await fetch('/api/vmix-config', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+            strikeout_input:           parseInt(document.getElementById('vmix-input').value)          || 22,
+            strikeout_overlay_channel: parseInt(document.getElementById('vmix-overlay').value)        || 3,
+            foul_input:                parseInt(document.getElementById('vmix-foul-input').value)     || 23,
+            foul_overlay_channel:      parseInt(document.getElementById('vmix-foul-overlay').value)   || 3,
+            homerun_home_input:        parseInt(document.getElementById('vmix-hr-home-input').value)  || 20,
+            homerun_away_input:        parseInt(document.getElementById('vmix-hr-away-input').value)  || 21,
+            homerun_overlay_channel:   parseInt(document.getElementById('vmix-hr-overlay').value)     || 3,
+            scorebug_input:            document.getElementById('vmix-scorebug-input').value || 'Scorebug',
+            enabled: enb.checked
+        })});
+    }
+    async function testVmixStrikeout() {
+        await fetch('/api/vmix-config/test', {method:'POST'});
+        alert('Strikeout test trigger sent to VMix!');
+    }
+    async function testVmixFoul() {
+        await fetch('/api/vmix-config/test-foul', {method:'POST'});
+        alert('Foul ball test trigger sent to VMix!');
+    }
+    async function testVmixHR(team) {
+        await fetch('/api/vmix-config/test-hr-' + team, {method:'POST'});
+        alert((team === 'home' ? 'Home' : 'Away') + ' home run test trigger sent to VMix!');
+    }
+
+    /* Quick actions */
+    async function adjustPitchCount(delta) {
+        const input = document.getElementById('pitch-count-input');
+        const current = parseInt(input.value) || 0;
+        const newVal = Math.max(0, current + delta);
+        input.value = newVal;
+        await fetch('/api/set-pitch-count', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({count: newVal})});
+        updateDisplay();
+    }
+    async function setPitchCount() {
+        const input = document.getElementById('pitch-count-input');
+        const val = Math.max(0, parseInt(input.value) || 0);
+        input.value = val;
+        await fetch('/api/set-pitch-count', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({count: val})});
+        updateDisplay();
+    }
+    async function resetCount()  { await fetch('/api/reset-count', {method:'POST'}); updateDisplay(); }
+    async function resetOuts()   { await fetch('/api/reset-outs', {method:'POST'}); updateDisplay(); }
+    async function manualOut() {
+        if (gameState.outs >= 3) return;
+        const d = await (await fetch('/api/manual-out',{method:'POST'})).json();
+        updateDisplay(); if (d.inning_change_delay) scheduleInningChange(d.inning_change_delay);
+    }
+    async function manualInning() {
+        const inning = prompt('Enter inning number:', gameState.inning);
+        const half   = confirm('Top of inning? (OK = Top, Cancel = Bottom)');
+        if (inning) {
+            await fetch('/api/manual-inning',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({inning:parseInt(inning),top:half})});
+            updateDisplay();
+        }
+    }
+    async function resetGame() {
+        if (confirm('Reset entire game? This will clear all stats.')) { await fetch('/api/reset',{method:'POST'}); updateDisplay(); }
+    }
+    async function saveGame() {
+        const d = await (await fetch('/api/save-game',{method:'POST'})).json();
+        if (d.success) alert('Game saved!\nGame ID: ' + d.game_id); else alert('Failed: ' + d.error);
+    }
+    async function loadGameDialog() {
+        const d = await (await fetch('/api/list-games')).json();
+        if (!d.success || d.games.length === 0) { alert('No saved games found.'); return; }
+        let list = 'Select a game:\n\n';
+        d.games.forEach((g,i) => { list += (i+1)+'. '+g.away_team+' ('+g.away_score+') vs '+g.home_team+' ('+g.home_score+') – '+g.game_date+'\n'; });
+        const choice = prompt(list+'\nEnter number:');
+        if (choice) { const idx=parseInt(choice)-1; if (idx>=0&&idx<d.games.length) { const r=await(await fetch('/api/load-game/'+d.games[idx].game_id,{method:'POST'})).json(); if(r.success){alert('Game loaded!');updateDisplay();}else alert('Failed: '+r.error); } }
+    }
+
+    /* Base controls */
+    async function toggleBase(base) {
+        const bases = gameState.bases || {};
+        if (bases[base]) {
+            // Occupied — show action menu
+            showRunnerActionMenu(base, bases[base]);
+        } else {
+            // Empty — show player picker
+            showRunnerPicker(base);
+        }
+    }
+
+    function showRunnerActionMenu(base, runnerName) {
+        const baseLabels = {'first': '1st', 'second': '2nd', 'third': '3rd'};
+        const nextBase   = {'first': '2nd', 'second': '3rd', 'third': null};
+
+        const modal = document.createElement('div');
+        modal.id = 'runner-action-modal';
+        modal.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.7);z-index:1000;display:flex;align-items:center;justify-content:center;';
+
+        const stolenBtn = nextBase[base]
+            ? `<button onclick="runnerAction('${base}','sb')" style="width:100%;padding:12px;border-radius:7px;border:none;background:#1e3a5f;color:#60a5fa;font-size:14px;font-weight:700;cursor:pointer;margin-bottom:8px;">
+                ⚡ Stolen Base → ${nextBase[base]}
+               </button>`
+            : '';
+
+        modal.innerHTML = `
+            <div style="background:#1a2332;border-radius:12px;padding:20px;min-width:280px;border:2px solid #374151;">
+                <div style="font-size:13px;color:#8b96a5;margin-bottom:14px;font-weight:700;">${runnerName} on ${baseLabels[base]}</div>
+                ${stolenBtn}
+                <button onclick="runnerAction('${base}','po')" style="width:100%;padding:12px;border-radius:7px;border:none;background:#4b1f1f;color:#ef4444;font-size:14px;font-weight:700;cursor:pointer;margin-bottom:8px;">
+                    🏷 Picked Off
+                </button>
+                <button onclick="runnerAction('${base}','cs')" style="width:100%;padding:12px;border-radius:7px;border:none;background:#4b1f1f;color:#ef4444;font-size:14px;font-weight:700;cursor:pointer;margin-bottom:8px;">
+                    ❌ Caught Stealing
+                </button>
+                <button onclick="closeRunnerActionMenu()" style="width:100%;padding:10px;border-radius:7px;border:none;background:#374151;color:#8b96a5;font-size:13px;font-weight:600;cursor:pointer;">
+                    Cancel
+                </button>
+            </div>`;
+        document.body.appendChild(modal);
+    }
+
+    function closeRunnerActionMenu() {
+        const m = document.getElementById('runner-action-modal');
+        if (m) m.remove();
+    }
+
+    async function runnerAction(base, action) {
+        closeRunnerActionMenu();
+        if (action === 'sb') {
+            const to = {'first': 'second', 'second': 'third'}[base];
+            await fetch('/api/move-runner', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from: base, to, is_steal: true})});
+        } else {
+            // Picked off or caught stealing — remove runner and add out
+            const d = await (await fetch('/api/runner-out', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({base})})).json();
+            if (d.action === 'inning_change') scheduleInningChange(d.delay);
+        }
+        updateDisplay();
+    }
+
+    function showRunnerPicker(base) {
+        const battingTeam = gameState.top_inning ? gameState.away : gameState.home;
+        const players = (battingTeam ? battingTeam.lineup : [])
+            .filter(p => p.name)
+            .map(p => p.name.trim().split(' ').pop());
+        const unique = [...new Set(players)];
+
+        // Create modal
+        const modal = document.createElement('div');
+        modal.id = 'runner-picker-modal';
+        modal.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.7);z-index:1000;display:flex;align-items:center;justify-content:center;';
+        modal.innerHTML = `
+            <div style="background:#1a2332;border-radius:12px;padding:20px;min-width:260px;border:2px solid #374151;">
+                <div style="font-size:14px;color:#8b96a5;margin-bottom:12px;font-weight:700;">WHO IS ON ${base.toUpperCase()}?</div>
+                <select id="runner-picker-select" style="width:100%;padding:10px;border-radius:7px;border:1.5px solid #374151;background:#0f1923;color:#fff;font-size:15px;margin-bottom:12px;">
+                    ${unique.map(n => '<option value="' + n + '">' + n + '</option>').join('')}
+                    <option value="Runner">Other / Unknown</option>
+                </select>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                    <button onclick="confirmRunner('${base}')" style="padding:10px;border-radius:7px;border:none;background:#10b981;color:#fff;font-weight:700;cursor:pointer;">✅ Confirm</button>
+                    <button onclick="closeRunnerPicker()" style="padding:10px;border-radius:7px;border:none;background:#374151;color:#fff;font-weight:700;cursor:pointer;">Cancel</button>
+                </div>
+            </div>`;
+        document.body.appendChild(modal);
+    }
+
+    async function confirmRunner(base) {
+        const name = document.getElementById('runner-picker-select').value;
+        closeRunnerPicker();
+        await fetch('/api/toggle-base', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({base, name})});
+        updateDisplay();
+    }
+
+    function closeRunnerPicker() {
+        const m = document.getElementById('runner-picker-modal');
+        if (m) m.remove();
+    }
+
+    async function moveRunner(from, to) {
+        await fetch('/api/move-runner', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from, to})});
+        updateDisplay();
+    }
+    async function removeRunner(base) {
+        await fetch('/api/remove-runner', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({base})});
+        updateDisplay();
+    }
+    async function advanceAllRunners() {
+        await fetch('/api/advance-all-runners', {method:'POST'});
+        updateDisplay();
+    }
+    async function clearBases() {
+        await fetch('/api/clear-bases', {method:'POST'});
+        updateDisplay();
+    }
+
+    /* Score */
+    async function teamScore(team, stat, delta) {
+        await fetch('/api/team-score',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({team,stat,delta})});
+        updateDisplay(); updateControlsDisplay();
+    }
+
+    /* Toast notification */
+    function showToast(msg, color) {
+        const t = document.createElement('div');
+        t.textContent = msg;
+        t.style.cssText = `position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:${color||'#10b981'};color:#fff;padding:10px 20px;border-radius:8px;font-size:14px;font-weight:700;z-index:9999;pointer-events:none;transition:opacity 0.5s;`;
+        document.body.appendChild(t);
+        setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 500); }, 2500);
+    }
+
+    /* Substitutions */
+    async function submitBatterChange() {
+        const name=document.getElementById('sub-batter-name').value.trim();
+        const number=document.getElementById('sub-batter-number').value.trim();
+        const position=document.getElementById('sub-batter-pos').value.trim();
+        if (!name) { alert('Please enter a player name.'); return; }
+        const team = gameState.top_inning ? 'away' : 'home';
+        showToast('\u23f3 Looking up ' + name + '\u2026', '#1e3a5f');
+        await fetch('/api/add-player-entry',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role:'batter',team,name,number,position})});
+        document.getElementById('sub-batter-name').value='';
+        document.getElementById('sub-batter-number').value='';
+        document.getElementById('sub-batter-pos').value='';
+        updateDisplay();
+        // Poll after 3s to pick up background Supabase stats fetch.
+        // Search all lineup slots for the player by name since the batter
+        // index may have already advanced by the time we check.
+        setTimeout(async () => {
+            const fresh = await (await fetch('/api/state')).json();
+            const lineup = fresh[team]?.lineup || [];
+            const searchName = name.trim().toLowerCase();
+            const found = lineup.find(p =>
+                (p.name || '').trim().toLowerCase() === searchName ||
+                (p.name || '').trim().toLowerCase().endsWith(' ' + searchName.split(' ').pop())
+            );
+            if (found && (found.season_ab > 0 || found.season_hr > 0 || found.season_gp > 0)) {
+                showToast('\u2705 Stats loaded: ' + (found.name || name) + ' AVG ' + (found.season_avg || '.000'), '#10b981');
+            } else {
+                showToast('\u26a0\ufe0f No Supabase stats found for ' + name, '#d97706');
+            }
+        }, 3000);
+    }
+    async function submitPitcherChange() {
+        const name=document.getElementById('sub-pitcher-name').value.trim();
+        const number=document.getElementById('sub-pitcher-number').value.trim();
+        if (!name) { alert('Please enter a pitcher name.'); return; }
+        const team = gameState.top_inning ? 'home' : 'away';
+        await fetch('/api/add-player-entry',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role:'pitcher',team,name,number})});
+        document.getElementById('sub-pitcher-name').value='';
+        document.getElementById('sub-pitcher-number').value='';
+        updateDisplay();
+    }
+    async function manualSetBatter(index) {
+        await fetch('/api/set-batter',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({index})});
+        updateDisplay();
+    }
+
+    /* Emergency stat edit */
+    async function loadPitcherEditFields() {
+        const team  = document.getElementById('edit-pitcher-team').value;
+        const sel   = document.getElementById('edit-pitcher-index');
+        const pitchers = gameState[team] ? gameState[team].pitchers : [];
+        sel.innerHTML = pitchers.map((p, i) =>
+            `<option value="${i}">${p.name || 'Pitcher ' + (i+1)}</option>`
+        ).join('') || '<option value="0">No pitchers</option>';
+        const idx = parseInt(sel.value) || 0;
+        const p   = pitchers[idx];
+        if (p) {
+            document.getElementById('edit-pc').value       = p.pitch_count    || 0;
+            document.getElementById('edit-p-strikes').value = p.strikes       || 0;
+            document.getElementById('edit-p-balls').value   = p.balls         || 0;
+            document.getElementById('edit-p-outs').value    = p.outs_recorded || 0;
+            document.getElementById('edit-p-k').value       = p.strikeouts    || 0;
+            document.getElementById('edit-p-bb').value      = p.walks         || 0;
+            document.getElementById('edit-p-h').value       = p.hits_allowed  || 0;
+            document.getElementById('edit-p-r').value       = p.runs_allowed  || 0;
+        }
+    }
+    async function savePitcherStats() {
+        const team  = document.getElementById('edit-pitcher-team').value;
+        const index = parseInt(document.getElementById('edit-pitcher-index').value) || 0;
+        await fetch('/api/edit-pitcher-stats', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+            team, index,
+            pitch_count:   parseInt(document.getElementById('edit-pc').value)        || 0,
+            strikes:       parseInt(document.getElementById('edit-p-strikes').value) || 0,
+            balls:         parseInt(document.getElementById('edit-p-balls').value)   || 0,
+            outs_recorded: parseInt(document.getElementById('edit-p-outs').value)    || 0,
+            strikeouts:    parseInt(document.getElementById('edit-p-k').value)       || 0,
+            walks:         parseInt(document.getElementById('edit-p-bb').value)      || 0,
+            hits_allowed:  parseInt(document.getElementById('edit-p-h').value)       || 0,
+            runs_allowed:  parseInt(document.getElementById('edit-p-r').value)       || 0,
+        })});
+        updateDisplay();
+    }
+
+    async function saveEmergencyStats() {
+        const battingTeam = gameState.top_inning ? 'away' : 'home';
+        const index = gameState[battingTeam].current_batter_index;
+        await fetch('/api/edit-player-stats',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+            team: battingTeam, index,
+            at_bats: parseInt(document.getElementById('edit-ab').value)   || 0,
+            hits:    parseInt(document.getElementById('edit-h').value)    || 0,
+            sb:      parseInt(document.getElementById('edit-sb').value)   || 0,
+            rbi:     parseInt(document.getElementById('edit-rbi').value)  || 0,
+            runs:    parseInt(document.getElementById('edit-r').value)    || 0,
+            game_stats: {
+                '1B':   parseInt(document.getElementById('edit-1b').value)   || 0,
+                '2B':   parseInt(document.getElementById('edit-2b').value)   || 0,
+                '3B':   parseInt(document.getElementById('edit-3b').value)   || 0,
+                'HR':   parseInt(document.getElementById('edit-hr').value)   || 0,
+                'BB':   parseInt(document.getElementById('edit-bb').value)   || 0,
+                'K':    parseInt(document.getElementById('edit-k').value)    || 0,
+                'GO':   parseInt(document.getElementById('edit-go').value)   || 0,
+                'FO':   parseInt(document.getElementById('edit-fo').value)   || 0,
+                'GIDP': parseInt(document.getElementById('edit-gidp').value) || 0,
+                'HBP':  parseInt(document.getElementById('edit-hbp').value)  || 0,
+                'SAC':  parseInt(document.getElementById('edit-sac').value)  || 0,
+                'FC':   parseInt(document.getElementById('edit-fc').value)   || 0,
+                'ROE':  parseInt(document.getElementById('edit-roe').value)  || 0,
+                'SB':   parseInt(document.getElementById('edit-sb').value)   || 0,
+            },
+        })});
+        updateDisplay();
+    }
+
+    /* Team info */
+    async function updateTeamInfo(team, field, value) {
+        await fetch('/api/team-info',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({team,field,value})});
+        updateDisplay();
+    }
+
+    /* Lineup tab */
+    async function setGameLineMode(mode) {
+        await fetch('/api/game-line-mode', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode})});
+        updateGameLineModeUI(mode);
+    }
+    function updateGameLineModeUI(mode) {
+        const full   = document.getElementById('gl-mode-full');
+        const simple = document.getElementById('gl-mode-simple');
+        if (!full || !simple) return;
+        if (mode === 'full') {
+            full.style.borderColor   = '#10b981'; full.style.background   = '#064e3b'; full.style.color   = '#10b981';
+            simple.style.borderColor = '#374151'; simple.style.background = '#1a2332'; simple.style.color = '#8b96a5';
+        } else {
+            simple.style.borderColor = '#10b981'; simple.style.background   = '#064e3b'; simple.style.color   = '#10b981';
+            full.style.borderColor   = '#374151'; full.style.background = '#1a2332'; full.style.color = '#8b96a5';
+        }
+    }
+    async function loadGameLineMode() {
+        try {
+            const d = await (await fetch('/api/game-line-mode')).json();
+            updateGameLineModeUI(d.mode);
+        } catch(e) {}
+    }
+
+    async function fetchFromSheets(team) {
+        const urlInput = document.getElementById(team + '-sheets-url');
+        const url = urlInput.value.trim();
+        if (!url) { alert('Please paste a Google Sheets CSV URL first.'); return; }
+        // Save the URL
+        await fetch('/api/sheets-config', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({[team + '_url']: url})});
+        const btn = urlInput.nextElementSibling;
+        btn.textContent = '⏳ Fetching...';
+        btn.disabled = true;
+        const d = await (await fetch('/api/import-from-sheets', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({team, url})})).json();
+        btn.textContent = '⬇ Fetch';
+        btn.disabled = false;
+        if (d.success) { updateLineupDisplay(); alert(d.imported + ' players imported!'); }
+        else alert('Failed: ' + d.error);
+    }
+
+    async function loadSheetsConfig() {
+        try {
+            const d = await (await fetch('/api/sheets-config')).json();
+            const awayInput = document.getElementById('away-sheets-url');
+            const homeInput = document.getElementById('home-sheets-url');
+            if (awayInput && d.away_url) awayInput.value = d.away_url;
+            if (homeInput && d.home_url) homeInput.value = d.home_url;
+        } catch(e) {}
+    }
+
+    async function updateLineupDisplay() {
+        const state = await (await fetch('/api/state')).json();
+        ['away','home'].forEach(team => {
+            document.getElementById(team+'-team-name').value = state[team].name;
+            document.getElementById(team+'-team-abbr').value = state[team].abbr;
+            const lineup = state[team].lineup;
+            while (lineup.length < 9) lineup.push({name:'',number:'',position:'',at_bats:0,hits:0,game_stats:{},at_bat_log:[]});
+            document.getElementById(team+'-lineup').innerHTML = lineup.slice(0,9).map((p,i) =>
+                '<div class="lineup-slot">' +
+                '<div class="order-number">'+(i+1)+'</div>' +
+                '<input type="text" placeholder="Player Name" value="'+(p.name||'')+'" onchange="updatePlayer(\''+team+'\','+i+',\'name\',this.value)">' +
+                '<input type="text" placeholder="#" value="'+(p.number||'')+'" onchange="updatePlayer(\''+team+'\','+i+',\'number\',this.value)">' +
+                '<input type="text" placeholder="Pos" value="'+(p.position||'')+'" onchange="updatePlayer(\''+team+'\','+i+',\'position\',this.value)">' +
+                '<input type="number" placeholder="HR" min="0" title="Season HRs (pre-game baseline)" value="'+(p.season_hr||0)+'" onchange="updatePlayer(\''+team+'\','+i+',\'season_hr\',parseInt(this.value)||0)">' +
+                '<span title="Total season HRs including today" style="font-size:10px;color:#60a5fa;margin-left:2px;">('+( (p.season_hr||0)+(p.game_stats&&p.game_stats.HR||0) )+')</span>' +
+                '<input type="text" placeholder="Prev Team (if new)" title="Previous team name — shown in lower third instead of \'This Season\'" value="'+(p.prev_team||'')+'" style="font-size:11px;color:#8b96a5;width:90px;" onchange="updatePlayer(\''+team+'\','+i+',\'prev_team\',this.value)">' +
+                '</div>'
+            ).join('');
+            document.getElementById(team+'-pitchers').innerHTML = state[team].pitchers.map((p,i) =>
+                '<div class="pitcher-slot">' +
+                '<input type="text" placeholder="Pitcher Name" value="'+(p.name||'')+'" onchange="updatePitcher(\''+team+'\','+i+',\'name\',this.value)">' +
+                '<input type="text" placeholder="#" value="'+(p.number||'')+'" onchange="updatePitcher(\''+team+'\','+i+',\'number\',this.value)">' +
+                '<div class="pitcher-stats">'+p.pitch_count+' P</div>' +
+                '</div>'
+            ).join('');
+        });
+    }
+    async function updatePlayer(team,index,field,value) { await fetch('/api/update-player',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({team,index,field,value})}); }
+    async function updatePitcher(team,index,field,value) { await fetch('/api/update-pitcher',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({team,index,field,value})}); }
+    async function addPitcher(team) { await fetch('/api/add-pitcher',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({team})}); updateLineupDisplay(); }
+    function handleCSVUpload(event, team) {
+        const file = event.target.files[0]; if (!file) return;
+        const reader = new FileReader();
+        reader.onload = async function(e) {
+            const lines = e.target.result.split('\n').map(l => l.trim()).filter(l => l).slice(1);
+            const lineup = [];
+            for (let i = 0; i < 9; i++) {
+                if (i < lines.length) {
+                    const parts = lines[i].split(',').map(p => p.trim());
+                    // Format: Batting Order, Position, Name, Number, Season HR
+                    lineup.push({
+                        name:      parts[2] || '',
+                        number:    parts[3] || '',
+                        position:  parts[1] || '',
+                        season_hr: parseInt(parts[4]) || 0
+                    });
+                } else {
+                    lineup.push({name:'',number:'',position:'',season_hr:0});
+                }
+            }
+            await fetch('/api/import-lineup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({team,lineup})});
+            updateLineupDisplay(); alert('Lineup imported!');
+        };
+        reader.readAsText(file); event.target.value='';
+    }
+
+    /* IP formatter - baseball notation (3 outs = 1.0, 1 out = 0.1, 2 outs = 0.2) */
+    function formatIP(outs) {
+        const full = Math.floor(outs / 3);
+        const rem  = outs % 3;
+        return full + '.' + rem;
+    }
+
+    /* Stats tab */
+    async function updateStatsDisplay() {
+        const state = await (await fetch('/api/state')).json();
+        ['away','home'].forEach(team => {
+
+            function calcAvg(p) {
+                const totalAB = (p.season_ab || 0) + (p.at_bats || 0);
+                const totalH  = (p.season_h  || 0) + (p.hits    || 0);
+                if (totalAB === 0) return '.000';
+                const avg = totalH / totalAB;
+                if (avg >= 1) return '1.000';
+                return '.' + String(Math.round(avg * 1000)).padStart(3, '0');
+            }
+
+            function playerRow(p, label, cls) {
+                const gs = p.game_stats || {};
+                const avg = calcAvg(p);
+                return `<tr class="${cls}">
+                    <td style="color:#8b96a5;font-size:10px;">${label}</td>
+                    <td><strong>${p.name || '?'}</strong></td>
+                    <td>${p.at_bats || 0}</td>
+                    <td class="stat-highlight">${p.hits || 0}</td>
+                    <td>${avg}</td>
+                    <td>${p.runs || 0}</td>
+                    <td>${p.rbi || 0}</td>
+                    <td>${gs['2B']  || 0}</td>
+                    <td>${gs['3B']  || 0}</td>
+                    <td>${gs['HR']  || 0}</td>
+                    <td>${gs['BB']  || 0}</td>
+                    <td>${gs['K']   || 0}</td>
+                    <td>${gs['GO']  || 0}</td>
+                    <td>${gs['FO']  || 0}</td>
+                    <td>${gs['GIDP']|| 0}</td>
+                    <td>${(p.season_sb || 0) + (p.sb || 0)}</td>
+                </tr>`;
+            }
+
+            const subs = state[team].substituted_players || [];
+            let rows = '';
+            state[team].lineup.forEach((p, i) => {
+                rows += playerRow(p, i + 1, '');
+                subs.filter(s => s.batting_order_slot === i + 1).forEach(s => {
+                    rows += playerRow(s, '↳', 'sub-row');
+                });
+            });
+            subs.filter(s => !s.batting_order_slot).forEach(s => {
+                rows += playerRow(s, 'SUB', 'sub-row');
+            });
+
+            document.getElementById(team + '-batting-stats').innerHTML = rows;
+
+            document.getElementById(team + '-pitching-stats').innerHTML = state[team].pitchers.length > 0
+                ? state[team].pitchers.map(p =>
+                    `<tr><td><strong>${p.name || 'Pitcher'}</strong></td>
+                    <td>${formatIP(p.outs_recorded)}</td>
+                    <td class="stat-highlight">${p.pitch_count}</td>
+                    <td>${p.strikeouts}</td><td>${p.walks}</td>
+                    <td>${p.hits_allowed}</td><td>${p.runs_allowed}</td>
+                    <td>${p.strikes || 0}</td><td>${p.balls || 0}</td></tr>`
+                ).join('')
+                : '<tr><td colspan="9" style="text-align:center;color:#8b96a5;">No pitchers added</td></tr>';
+        });
+    }
+
+    /* Boot */
+    document.getElementById('game-tab').style.display     = 'block';
+    document.getElementById('controls-tab').style.display = 'none';
+    document.getElementById('preshow-tab').style.display  = 'none';
+    document.getElementById('lineup-tab').style.display   = 'none';
+    document.getElementById('stats-tab').style.display    = 'none';
+    document.getElementById('settings-tab').style.display = 'none';
+    const _mp = document.getElementById('milestone-panel');
+    if (_mp) _mp.style.display = 'none';
+    const _wp = document.getElementById('warming-up-panel');
+    if (_wp) _wp.style.display = 'none';
+    const _lp = document.getElementById('linescore-panel');
+    if (_lp) _lp.style.display = 'none';
+    setInterval(updateDisplay, 1000);
+    setInterval(() => { if (document.getElementById('stats-tab').style.display !== 'none') updateStatsDisplay(); }, 1000);
+    setInterval(() => { const p = document.getElementById('linescore-panel'); if (p && p.style.display !== 'none') updateLinescorePreview(); }, 3000);
+    updateDisplay();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+</body>
+</html>
