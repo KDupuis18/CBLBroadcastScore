@@ -11,15 +11,19 @@ python baseball_scoreboard.py
 
 Open `http://<this PC's IP>:5000`. The first run asks for your team name. After that, every new game opens on **Game setup**.
 
-Settings, team files and saved games stay on this PC (`config.json`, `team_library/`, `saved_games/`) and are not committed to git.
+Settings, team files and saved games stay on this PC (`config.json`, `career_history.json`, `team_library/`, `saved_games/`) and are not committed to git.
 
 ## Game day
 
 1. **Game setup > Fill from CBL** fills in both teams, lineups, starting pitchers and umpires once the CBL scorekeeper has entered them. Check them against the cards for late changes, and add the two broadcasters.
    - To type a lineup, enter part of a name or a jersey number and pick the player. Choosing a player also sets their number.
 2. **Lineup photo** (optional) fills in a lineup from a picture. Check every name against the photo before saving. This needs an Anthropic API key (Settings, or the `ANTHROPIC_API_KEY` environment variable). Without one, the photo is shown beside the fields so you can type from it.
-3. Score on the **Game** tab.
-4. **Controls > New Game** clears the score and today's stats and reopens Game setup.
+3. Score on the **Game** tab. Every change is saved as you go. If the app or PC stops mid-game, start it again and choose **Resume**.
+4. **Controls > New Game** clears the score and today's stats and reopens Game setup. An unfinished game is kept under **Load Game**.
+
+**Undo** covers the last 30 steps. A result and the automatic move to the next batter count as one step.
+
+The light beside the score shows whether vMix is answering. Red means vMix is closed, its Web Controller is off, or the address in Settings is wrong. "Not saving" means the game can't be written to disk.
 
 Logos, backgrounds, headshots and videos are uploaded on the **Teams** tab and come back whenever that team is picked.
 
@@ -31,7 +35,8 @@ Each is available as `.xml` or `.csv` at `http://<PC>:5000/api/...`
 | --- | --- |
 | `currentbatter` | Whoever is at bat, either team. Replaces `homebatter` and `awaybatter`. |
 | `gameinfo` | Teams, colours, logo/background/video paths, umpires, broadcasters |
-| `startinglineups` | XML only. Page 1 is the home team, page 2 the away team: nine `player` rows with `player_name`, `player_number` and `player_position`. Add `?page=1` or `?page=2` for a single page. Keeps the starters after substitutions. |
+| `startinglineups` | XML only. Page 1 is the home team, page 2 the away team: ten `player` rows (the batting order, then the starting pitcher) with `player_name`, `player_number` and `player_position`. Add `?page=1` or `?page=2` for a single page. Keeps the starters after substitutions. |
+| `dueup` | The next three batters, starting with whoever is up. Switches to the other team at the third out. Fields are `team`, colours and `logo`, then `batter1_`, `batter2_` and `batter3_` with `name`, `first_name`, `last_name`, `number`, `position`, `order`, `today`, `avg`, `hr`, `rbi` and `headshot`. |
 | `scoreboard`, `homepitcher`, `awaypitcher`, `homerun`, `milestone`, `linescore` | Same as last year |
 
 ### Current batter fields
@@ -68,6 +73,15 @@ Relievers and substitutes need to be in your lineup before their stats can be fi
 ## Seasons
 
 "This season" follows the CBL's current season, and "Last season" is the one before it. To pin either, fill them in under Settings.
+
+## Career stats
+
+Career numbers are added up from the CBL's own stats, which start in 2024. To count earlier seasons, upload your career totals once under **Settings > Career Stats**:
+
+1. Choose the last season your totals include. CBL seasons after that are added on top, so nothing is counted twice.
+2. Upload the CSV. Batting needs `Player`, `AB`, `H`, `HR`, `RBI` and `SB`, and also uses `G`, `R`, `2B`, `3B` and `Seasons`. Pitching needs `Player`, `IP`, `SO` and `ER`, and also uses `G`, `GS`, `W`, `L`, `BB`, `H` and `Seasons`.
+
+Google Sheets are no longer used.
 
 ## Tests
 

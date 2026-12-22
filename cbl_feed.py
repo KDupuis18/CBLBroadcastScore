@@ -9,6 +9,8 @@ from datetime import date, timedelta
 
 import requests
 
+from live_stats import plain
+
 API = 'https://cbl.ca/api/stats-api'
 POSITIONS = {'P', 'C', '1B', '2B', '3B', 'SS', 'IF', 'INF', 'OF', 'LF', 'CF', 'RF',
              'DH', 'PH', 'PR', 'U', 'UT', 'UTL', 'UTIL'}      # the rest are staff
@@ -40,6 +42,89 @@ def _get(path, timeout=10, **params):
 def current_season():
     """The season the league is on now, such as '2027 Summer'."""
     return _get('seasons', timeout=5).get('currentSeason') or ''
+
+
+def outs_from_ip(innings):
+    """Outs in an innings-pitched value, where 85.2 means 85 innings and two outs."""
+    whole, _, part = str(innings or 0).partition('.')
+    return int(whole or 0) * 3 + int((part or '0')[0])
+
+
+def ip_from_outs(outs):
+    return f'{outs // 3}.{outs % 3}'
+
+
+def combine_trades(rows):
+    """A traded player has one row per team. Give every one of those rows the season total."""
+    by_name = {}
+    for row in rows:
+        by_name.setdefault(plain(row.get('fullName')), []).append(row)
+    out = []
+    for row in rows:
+        same = by_name[plain(row.get('fullName'))]
+        out.append(row if len(same) == 1 or not row.get('fullName') else {**row, **_season_total(same)})
+    return out
+
+
+def _season_total(rows):
+    def total(key):
+        return sum(r.get(key) or 0 for r in rows)
+    keys = {k for r in rows for k, v in r.items() if isinstance(v, int) and not isinstance(v, bool)}
+    keys -= {'jerseyNumber', 'number', 'birthYear', 'weight'}
+    out = {k: total(k) for k in keys}
+    if any(r.get('inningsPitched') is not None for r in rows):
+        outs = sum(outs_from_ip(r.get('inningsPitched')) for r in rows)
+        out['inningsPitched'] = float(ip_from_outs(outs))
+        out['era'] = round(27 * total('earnedRuns') / outs, 2) if outs else 0
+        out['whip'] = round(3 * (total('walksAllowed') + total('hitsAllowed')) / outs, 2) if outs else 0
+    elif any(r.get('atBats') is not None for r in rows):
+        def hbp(r):
+            return r.get('hitByPitch') or (r.get('advancedBatting') or {}).get('hitByPitch') or 0
+        ab, hits = total('atBats'), total('hits')
+        on_base = hits + total('walks') + sum(map(hbp, rows))
+        times_up = on_base - hits + ab + total('sacrificeFlies')
+        bases = hits + total('doubles') + 2 * total('triples') + 3 * total('homeRuns')
+        obp = on_base / times_up if times_up else 0
+        slg = bases / ab if ab else 0
+        out.update(hitByPitch=sum(map(hbp, rows)), battingAvg=round(hits / ab, 3) if ab else 0,
+                   obp=round(obp, 3), slg=round(slg, 3), ops=round(obp + slg, 3))
+    return out
+
+
+CAREER_COLUMNS = {
+    'batting': {'career_games': 'games', 'career_ab': 'atBats', 'career_runs': 'runs', 'career_h': 'hits',
+                'career_2b': 'doubles', 'career_3b': 'triples', 'career_hr': 'homeRuns', 'career_rbi': 'rbi',
+                'career_sb': 'stolenBases'},
+    'pitching': {'career_k': 'strikeoutsPitching', 'career_p_games': 'games', 'career_gs': 'gamesStarted',
+                 'career_w': 'wins', 'career_l': 'losses', 'career_bb': 'walksAllowed',
+                 'career_h_allowed': 'hitsAllowed', 'career_er': 'earnedRuns'}}
+
+
+def career_by_year(kind):
+    """Every season the CBL has: (years, {plain name: {fullName, position, years: {year: totals}}}).
+    Raises FeedError if any season is missing, so a career total is never short by a year."""
+    seasons = _get('seasons').get('seasons') or []
+    years, players = [], {}
+    for season in sorted(seasons):
+        year = int(season[:4])
+        rows = _get(f'stats/{kind}', timeout=20, season=season).get('stats')
+        if not isinstance(rows, list):
+            raise FeedError(f'The CBL stats feed has no {season} list')
+        years.append(year)
+        for row in rows:
+            name = (row.get('fullName') or '').strip()
+            if not name:
+                continue
+            player = players.setdefault(plain(name), {'years': {}})
+            player.update(fullName=name, position=row.get('position') or player.get('position', ''))
+            totals = player['years'].setdefault(year, {'outs': 0, **dict.fromkeys(CAREER_COLUMNS[kind], 0)})
+            for key, column in CAREER_COLUMNS[kind].items():
+                totals[key] += row.get(column) or 0
+            totals['outs'] += outs_from_ip(row.get('inningsPitched'))
+            # The CBL left out most pitchers' appearances before 2026
+            if kind == 'pitching' and (row.get('games') or 0) < max(1, row.get('gamesStarted') or 0):
+                totals['games_unknown'] = True
+    return years, players
 
 
 def roster_rows(season):

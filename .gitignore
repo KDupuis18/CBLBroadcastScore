@@ -4,6 +4,7 @@ __pycache__/
 venv/
 # Local to each broadcast PC: config.json can hold an API key
 config.json
+career_history.json
 team_library/
 saved_games/
 build/

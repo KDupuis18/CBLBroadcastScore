@@ -463,9 +463,10 @@ def test_starting_lineups_two_pages(client):
     assert [(p.get('number'), p.get('side'), p.get('team')) for p in root] == [
         ('1', 'home', 'Barnstormers'), ('2', 'away', 'London Majors')]
     for p in root:
-        assert len(p) == 9
+        assert len(p) == 10
         assert all([x.tag for x in row] == ['player_name', 'player_number', 'player_position'] for row in p)
     assert page(client, 1)[0] == ('Home Hitter1', '1', '1B') and page(client, 2)[8] == ('Away Player9', '9', 'CF')
+    assert page(client, 1)[9] == ('Bo Bullpen', '31', 'P') and page(client, 2)[9] == ('Al Arm', '30', 'P')
     assert client.get('/api/startinglineups.xml?page=3').status_code == 400
 
 
@@ -475,20 +476,22 @@ def test_starting_lineups_keep_starters(client):
                           'lineup': [{'name': name, 'number': number, 'position': 'CF'}]})
     setup('Late Scratch')
     setup("Real O'Starter & Co")                            # changed before first pitch
-    assert page(client, 2)[0][0] == "Real O'Starter & Co" and len(page(client, 2)) == 9
+    assert page(client, 2)[0][0] == "Real O'Starter & Co" and len(page(client, 2)) == 10
     client.post('/api/ball')
     setup("Real O'Starter & Co", 44)                        # number fixed after first pitch
     assert page(client, 2)[0] == ("Real O'Starter & Co", '44', 'CF')
     setup('Sub Player', 5)
     assert sb.game_state['away']['lineup'][0]['name'] == 'Sub Player'
     assert page(client, 2)[0][0] == "Real O'Starter & Co"
+    play(client, 'add-player-entry', team='away', role='pitcher', name='Rel Iever', number='50')
+    assert page(client, 2)[9] == ('Al Arm', '', 'P')           # the starter, not the reliever
     client.post('/api/reset')
     setup('Next Game')
     assert page(client, 2)[0][0] == 'Next Game'
 
 
 # ── Rules of the game ────────────────────────────────────────────────────────
-def play(c, name, **data):
+def play(c, name, /, **data):
     return c.post(f'/api/{name}', json=data).get_json()
 
 
@@ -561,20 +564,285 @@ def test_import_does_not_pass_stats_to_a_new_player(client):
     assert sb.game_state['away']['lineup'][0]['name'] == 'New Guy'
 
 
-def test_sheet_import(client, monkeypatch):
-    row = ['1', 'SS', "Pat O'Neil", '7', '0.310', '2', '9', '0.850', '0.400', '11', '', '', '', '42', '13', '3', '1', '6', '1', '4', '5']
-    head = ['Batting Order', 'Position', 'Player Name', 'Player #', 'AVG', 'HR', 'RBI', 'OPS', 'OBP', 'GP'] + [''] * 11
-    text = '\n'.join(','.join(r) for r in (head, row, ['P', '', 'Not A Batter']))
-    monkeypatch.setattr(sb.http_requests, 'get', lambda *a, **k: types.SimpleNamespace(text=text, raise_for_status=lambda: None))
-    assert play(client, 'import-from-sheets', team='home', url='x') == {'success': True, 'imported': 1}
-    p = sb.game_state['home']['lineup'][0]
-    assert (p['name'], p['number'], p['position'], p['season_avg'], p['season_ab'], p['season_gp'], p['season_sb']) == (
-        "Pat O'Neil", '7', 'SS', '.310', 42, 11, 4)
-
-
 def test_renaming_a_player_clears_the_old_numbers(client):
     setup_game(client)
     sb.game_state['away']['lineup'][0].update(season_hr=9, career_hr=40)
     play(client, 'update-player', team='away', index=0, field='name', value='Someone Else')
     p = sb.game_state['away']['lineup'][0]
     assert (p['name'], p['season_hr'], p['career_hr'], p['number']) == ('Someone Else', 0, 0, '1')
+
+
+# ── Auto-save, undo ──────────────────────────────────────────────────────────
+@pytest.fixture
+def saves(client):
+    def clean():
+        sb.unfinished_game = None
+        for f in os.listdir(sb.GAMES_DIR):
+            os.remove(os.path.join(sb.GAMES_DIR, f))
+    clean()
+    yield lambda: [f for f in os.listdir(sb.GAMES_DIR) if f.endswith('.json')]
+    clean()
+
+
+def crash(c):
+    """The app stops and starts again with an empty scoreboard."""
+    sb.game_state.clear()
+    sb.game_state.update(sb.copy.deepcopy(sb.NEW_GAME))
+    sb.undo_history.clear()
+    sb.live_disconnect()
+    sb._autosaved = None
+    sb.find_unfinished_game()
+
+
+def test_resume_after_a_crash(client, saves, monkeypatch):
+    setup_game(client)
+    play(client, 'hit', type='single')
+    play(client, 'ball')
+    client.post('/api/game-line-mode', json={'mode': 'simple'})
+    before = sb.copy.deepcopy(sb.game_state)
+    sb.live_status.update(enabled=True, game_id='g1', label='LDN at CKB', team_hits=True)
+    play(client, 'ball')
+    before['balls'] = 2
+    before['home']['pitchers'][0].update(pitch_count=3, balls=2)
+    crash(client)
+    offer = client.get('/api/state').get_json()['unfinished_game']
+    assert (offer['away'], offer['inning'], offer['top_inning']) == ('London Majors', 1, True)
+    started = []
+    monkeypatch.setattr(sb, 'start_live', lambda *a: started.append(a))
+    assert play(client, 'resume', resume=True)['success']
+    assert {k: sb.game_state[k] for k in ('balls', 'bases', 'away', 'setup')} == {
+        k: before[k] for k in ('balls', 'bases', 'away', 'setup')}
+    assert sb.game_line_mode == 'simple' and started == [('g1', 'LDN at CKB')]
+    assert client.get('/api/state').get_json()['unfinished_game'] is None
+    sb.game_line_mode = 'full'
+    sb.live_disconnect()
+    crash(client)                                          # and it survives a second one
+    assert sb.unfinished_game['game']['balls'] == 2
+
+
+def test_not_resuming_keeps_the_game_in_the_list(client, saves):
+    setup_game(client)
+    play(client, 'hit', type='hr')
+    crash(client)
+    assert play(client, 'resume', resume=False)['success']
+    assert sb.unfinished_game is None and len(saves()) == 1
+    assert play(client, f'load-game/{saves()[0]}')['success']
+    assert sb.game_state['away']['name'] == 'London Majors'
+
+
+def test_nothing_to_resume(client, saves):
+    client.post('/api/vmix-config', json={'enabled': True})        # no game yet
+    crash(client)
+    assert sb.unfinished_game is None
+    setup_game(client)
+    sb.game_state['game_final'] = True
+    sb.autosave()
+    crash(client)
+    assert sb.unfinished_game is None
+    setup_game(client)
+    play(client, 'ball')
+    client.post('/api/reset')
+    assert len(saves()) == 1                               # New Game keeps a copy of the old one
+    crash(client)
+    assert sb.unfinished_game is None
+
+
+def test_half_written_save_is_ignored(client, saves):
+    with open(sb.AUTOSAVE_PATH, 'w') as f:
+        f.write('{"game": {')
+    sb.find_unfinished_game()
+    assert sb.unfinished_game is None
+
+
+def test_failed_save_is_reported(client, saves, monkeypatch):
+    setup_game(client)
+    def full(*a):
+        raise OSError('disk full')
+    with monkeypatch.context() as m:
+        m.setattr(sb, 'write_json', full)
+        assert play(client, 'ball')['success']
+        assert 'disk full' in client.get('/api/state').get_json()['autosave_error']
+    play(client, 'ball')
+    assert client.get('/api/state').get_json()['autosave_error'] == ''
+
+
+def test_undo_next_batter_and_inning(client):
+    setup_game(client)
+    play(client, 'next-batter')
+    play(client, 'change-inning')
+    assert not sb.game_state['top_inning']
+    client.post('/api/undo')
+    assert sb.game_state['top_inning'] and fields(client)['name'] == 'Away Player2'
+    client.post('/api/undo')
+    assert fields(client)['name'] == 'Away Player1'
+    play(client, 'hit', type='single')
+    play(client, 'next-batter', auto=True)                 # one undo takes back the hit and the advance
+    client.post('/api/undo')
+    assert fields(client)['name'] == 'Away Player1' and sb.game_state['bases']['first'] is None
+
+
+# ── Runners ──────────────────────────────────────────────────────────────────
+def lineup(*names):
+    return {'name': 'London Majors', 'abbr': 'LDN',
+            'lineup': [{'name': n, 'number': i + 1, 'position': 'CF'} for i, n in enumerate(names)]}
+
+
+@pytest.mark.parametrize('names, labels', [
+    (('Joe Smith', 'Tom Smith', 'Al Jones'), ('J. Smith', 'T. Smith', 'Jones')),
+    (('Joe Smith', 'Jim Smith', 'Al Jones'), ('Joe Smith', 'Jim Smith', 'Jones'))])
+def test_same_last_name_scores_the_right_player(client, names, labels):
+    setup_game(client, away=lineup(*names))
+    first, second, _ = sb.game_state['away']['lineup'][:3]
+    assert client.get('/api/state').get_json()['runner_labels'][:3] == list(labels)
+    play(client, 'next-batter')
+    play(client, 'hit', type='single')                           # the second Smith
+    assert sb.game_state['bases']['first'] == labels[1]
+    play(client, 'move-runner', **{'from': 'first', 'to': 'second', 'is_steal': True})
+    play(client, 'next-batter')
+    play(client, 'hit', type='hr')
+    assert (first['runs'], second['runs'], first['sb'], second['sb']) == (0, 1, 0, 1)
+
+
+def test_pinch_runner_and_name_fix(client):
+    setup_game(client, away=lineup('Joe Smith', 'Al Jones', 'Bo Brown'))
+    play(client, 'hit', type='triple')
+    play(client, 'next-batter', auto=True)
+    play(client, 'update-player', team='away', index=0, field='name', value='Joe Smyth')
+    assert sb.game_state['bases']['third'] == 'Smyth'
+    setup_game(client, away=lineup('Fast Legs', 'Al Jones', 'Bo Brown'))
+    assert sb.game_state['bases']['third'] == 'Legs'
+    play(client, 'hit', type='single')
+    assert sb.game_state['away']['lineup'][0]['runs'] == 1
+
+
+# ── Due up, vMix light ───────────────────────────────────────────────────────
+def test_due_up(client):
+    setup_game(client)
+    def due():
+        d = client.get('/api/dueup.json').get_json()
+        return d['team_abbr'], d['batter1_name'], d['batter2_order'], d['batter3_name']
+    sb.game_state['away']['current_batter_index'] = 7
+    assert due() == ('LDN', 'Away Player8', 9, 'Away Player1')
+    sb.game_state['outs'] = 3                              # third out: the other side is due up
+    assert due() == ('CKB', 'Home Hitter1', 2, 'Home Hitter3')
+    play(client, 'change-inning', auto=True)
+    assert due() == ('CKB', 'Home Hitter1', 2, 'Home Hitter3')
+    play(client, 'hit', type='single')
+    assert client.get('/api/dueup.json').get_json()['batter1_today'] == '1-1'
+    assert client.get('/api/dueup.xml').status_code == client.get('/api/dueup.csv').status_code == 200
+
+
+def test_vmix_light(client, monkeypatch):
+    sb.check_vmix()
+    v = client.get('/api/state').get_json()['vmix']
+    assert (v['ok'], v['error']) == (True, '')
+    def closed(*a, **k):
+        raise requests.ConnectionError
+    monkeypatch.setattr(sb.http_requests, 'get', closed)
+    sb.check_vmix()
+    v = client.get('/api/state').get_json()['vmix']
+    assert v['ok'] is False and 'closed' in v['error']
+
+
+# ── Career and last season ───────────────────────────────────────────────────
+def bat(name, team='CHATHAMK', **kw):
+    return {'fullName': name, 'teamId': team, 'teamName': team, 'position': 'CF',
+            **dict.fromkeys(('games', 'atBats', 'runs', 'hits', 'doubles', 'triples', 'homeRuns', 'rbi', 'stolenBases', 'walks'), 0), **kw}
+
+
+@pytest.fixture
+def league(monkeypatch):
+    seasons = {('batting', '2024 Summer'): [bat('José Ruiz', games=10, atBats=40, hits=10, homeRuns=2)],
+               ('batting', '2025 Summer'): [bat('Jose Ruiz', games=5, atBats=10, hits=5, homeRuns=1),
+                                            bat('Jose Ruiz', 'LONDONMA', games=5, atBats=10, hits=5, homeRuns=3)],
+               ('pitching', '2024 Summer'): [{'fullName': 'Al Arm', 'inningsPitched': 10.2, 'earnedRuns': 4,
+                                              'strikeoutsPitching': 9, 'gamesStarted': 3, 'games': 0}],
+               ('pitching', '2025 Summer'): [{'fullName': 'Al Arm', 'inningsPitched': 1.2, 'earnedRuns': 1,
+                                              'strikeoutsPitching': 2, 'games': 4}]}
+    def get(path, timeout=10, **params):
+        if path == 'seasons':
+            return {'seasons': ['2025 Summer', '2024 Summer']}
+        rows = seasons.get((path.split('/')[1], params['season']))
+        if rows is None:
+            raise sb.cbl_feed.FeedError('down')
+        return {'stats': rows}
+    monkeypatch.setattr(sb.cbl_feed, '_get', get)
+    sb._career.clear(); sb._career_tried.clear()
+    yield seasons
+    sb._career.clear(); sb._career_tried.clear()
+    if os.path.exists(sb.CAREER_HISTORY_PATH):
+        os.remove(sb.CAREER_HISTORY_PATH)
+
+
+def test_career_adds_up_every_season(league):
+    p = sb.find_career('batting', 'jose ruiz')
+    assert (p['career_games'], p['career_ab'], p['career_h'], p['career_hr'], p['career_seasons']) == (20, 60, 20, 6, 2)
+    assert round(p['career_avg'], 3) == .333
+    a = sb.find_career('pitching', 'Al Arm')
+    assert (a['career_ip'], a['career_k'], a['career_era'], a['career_p_games']) == ('12.1', 11, '3.65', 0)
+
+
+def test_career_name_matching(league):
+    league['batting', '2024 Summer'] += [bat('Mike Johnson', hits=99), bat('Joshua Reed', hits=7)]
+    assert sb.find_career('batting', 'Marcus Johnson') is None         # not the same person
+    assert sb.find_career('batting', 'M. Johnson')['career_h'] == 99
+    assert sb.find_career('batting', 'Josh Reed')['career_h'] == 7
+
+
+def test_career_is_never_short_a_season(league, client):
+    down = league.pop(('batting', '2025 Summer'))
+    assert sb.find_career('batting', 'Jose Ruiz') is None
+    p = {'name': 'Jose Ruiz'}
+    sb.hydrate_player(p)
+    assert not p['career_loaded']                                      # tried again later
+    league['batting', '2025 Summer'] = down
+    assert play(client, 'career-lookup', name='Jose Ruiz')['career_hr'] == 6
+
+
+def test_uploaded_career_totals(league, client):
+    text = '\ufeffClub totals,,,\nPlayer,G,AB,R,H,2B,3B,HR,RBI,SB,AVG,Seasons\nJose Ruiz,100,400,50,120,20,2,30,80,9,.300,4\nOld Timer,5,10,1,3,0,0,1,2,0,.300,1\n'
+    setup_game(client, away=lineup('José Ruiz'))
+    assert play(client, 'career-history', kind='batting', csv=text)['success'] is False       # season not chosen
+    assert play(client, 'career-history', kind='pitching', csv=text, through=2024)['success'] is False
+    assert play(client, 'career-history', kind='batting', csv='a,b\n1,2', through=2024)['success'] is False
+    assert play(client, 'career-history', kind='batting', csv=text, through=2024)['players'] == 2
+    p = sb.game_state['away']['lineup'][0]
+    assert (p['career_hr'], p['career_h'], p['career_seasons']) == (34, 130, 5)     # 2024 not counted twice
+    assert sb.find_career('batting', 'Old Timer')['career_hr'] == 1
+    assert client.get('/api/career-history').get_json()['batting'] == {'through': 2024, 'players': 2}
+    play(client, 'career-history', kind='batting')
+    assert p['career_hr'] == 6
+
+
+def test_traded_player_gets_the_whole_season():
+    rows = sb.cbl_feed.combine_trades([
+        bat('A B', games=31, atBats=100, hits=30, homeRuns=2, walks=10, sacrificeFlies=1, advancedBatting={'hitByPitch': 1}),
+        bat('A B', 'WELLANDJ', games=16, atBats=50, hits=10, doubles=5, walks=5), bat('C D', atBats=3)])
+    a, b, c = rows
+    assert (a['teamId'], b['teamId']) == ('CHATHAMK', 'WELLANDJ') and a['atBats'] == b['atBats'] == 150
+    assert (a['battingAvg'], a['slg'], a['hitByPitch'], a['obp']) == (.267, .34, 1, .335) and c['atBats'] == 3
+
+
+def test_preshow_last_season(client, monkeypatch):
+    setup_game(client, home={'name': 'Chatham-Kent Barnstormers', 'abbr': 'CKB',
+                             'lineup': [{'name': 'Old Hand', 'number': 7}, {'name': 'New Kid', 'number': 8}]})
+    old = {**dict.fromkeys(sb.LAST_SEASON_FIELDS, 0), 'season_avg': '.301', 'season_hr': 12, 'fullName': 'Old Hand'}
+    monkeypatch.setattr(sb, '_batting_season_loaded', True)
+    monkeypatch.setattr(sb, '_batting_rosters', {})
+    monkeypatch.setattr(sb, '_last_season_cache', {sb.LAST_SEASON: {'old hand': old}})
+    monkeypatch.setattr(sb, '_last_season_rosters', {sb.LAST_SEASON: {}})
+    d = client.get('/api/highlight-batters?season=last').get_json()
+    a, b = d['home']
+    assert d['season_year'] == sb.season_year(sb.LAST_SEASON)
+    assert (a['season_avg'], a['season_hr'], a['has_stats']) == ('.301', 12, True)
+    assert (b['season_avg'], b['season_hr'], b['has_stats']) == ('\u2014', '\u2014', False)
+    this = client.get('/api/highlight-batters').get_json()
+    assert this['season_year'] == sb.season_year(sb.SUPABASE_SEASON) and this['home'][0]['season_avg'] == '.000'
+    play(client, 'highlight/set', name='Old Hand', season_year='2025')
+    assert client.get('/api/highlight/state').get_json()['season_year'] == '2025'
+
+
+def test_no_google_sheets(client):
+    for f in ('baseball_scoreboard.py', 'index.html'):
+        text = open(os.path.join(ROOT, f), encoding='utf-8').read().lower()
+        assert 'docs.google' not in text and 'google sheet' not in text

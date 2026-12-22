@@ -37,6 +37,20 @@
         .bug { display:flex; align-items:center; gap:14px; font-family:var(--num); font-size:20px; font-weight:600; white-space:nowrap; font-variant-numeric:tabular-nums; }
         .bug b { font-weight:700; margin-left:5px; }
         .bug .bug-dim { color:var(--muted); }
+        .vmix-link { display:none; align-items:center; gap:6px; margin-left:auto; padding:0 4px; background:none; border:none; cursor:pointer; white-space:nowrap; font-family:Barlow,sans-serif; font-size:13px; font-weight:600; color:var(--muted); }
+        .vmix-link.up, .vmix-link.down { display:flex; }
+        .vmix-link::before { content:''; width:9px; height:9px; border-radius:50%; background:var(--good); }
+        .vmix-link.down { color:var(--bad); }
+        .vmix-link.down::before { background:var(--bad); }
+        .career-row { display:flex; align-items:center; gap:8px; margin-bottom:8px; font-size:14px; }
+        .career-row .note { flex:1; }
+        .career-row .add-btn { width:auto; margin:0; }
+        .resume-back { position:fixed; inset:0; background:rgba(0,0,0,.75); z-index:1100; display:flex; align-items:center; justify-content:center; padding:16px; }
+        .resume-box { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:22px; width:100%; max-width:420px; }
+        .resume-box h2 { margin-bottom:10px; }
+        .resume-box .score { font-family:var(--num); font-size:24px; font-weight:600; }
+        .resume-box .btns { display:flex; gap:10px; margin-top:18px; }
+        .resume-box .btns button { flex:1; }
 
         /* Cards */
         .card, .team-section { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; }
@@ -202,6 +216,7 @@
         @media (max-width:900px) {
             .game-layout, .setup-teams, .setup-more, .lineup-grid, .stats-grid, .teams-layout, .controls-grid { grid-template-columns:minmax(0,1fr) !important; }
             .bug .bug-dim { display:none; }
+            .vmix-link { font-size:0; gap:0; }
         }
         @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
 
@@ -243,6 +258,7 @@
         <button class="tab" data-tab="teams" onclick="openTab('teams')">Teams</button>
         <button class="tab" data-tab="settings" onclick="openTab('settings')">Settings</button>
     </nav>
+    <button class="vmix-link" id="vmix-link" onclick="openTab('settings')"></button>
     <div class="bug" id="bug" aria-label="Score"></div>
 </header>
 
@@ -712,7 +728,7 @@
             <div style="display:flex;gap:6px;">
                 <input class="tool-input-flex" type="text" id="ms-lookup-name" placeholder="Player Name">
                 <button onclick="lookupCareerStats()" style="padding:7px 14px;border-radius:6px;border:none;background:var(--line);color:var(--muted);font-size:13px;font-weight:600;cursor:pointer;">Look up</button>
-                <button id="ms-refresh-btn" onclick="refreshCareerCache()" style="padding:7px 10px;border-radius:6px;border:none;background:var(--good-bg);color:var(--good);font-size:13px;font-weight:600;cursor:pointer;" title="Reload career stats from Google Sheet">Reload</button>
+                <button id="ms-refresh-btn" onclick="refreshCareerCache()" style="padding:7px 10px;border-radius:6px;border:none;background:var(--good-bg);color:var(--good);font-size:13px;font-weight:600;cursor:pointer;" title="Add up career stats again from the CBL">Reload</button>
             </div>
             <div id="ms-career-result" style="font-size:12px;color:var(--link);margin-top:6px;min-height:16px;"></div>
 
@@ -721,7 +737,7 @@
             <div style="display:flex;gap:6px;">
                 <input class="tool-input-flex" type="text" id="ms-pitcher-name" placeholder="Pitcher Name">
                 <button onclick="lookupPitcherCareer()" style="padding:7px 14px;border-radius:6px;border:none;background:var(--line);color:var(--muted);font-size:13px;font-weight:600;cursor:pointer;">Look up</button>
-                <button onclick="refreshPitcherCache()" style="padding:7px 10px;border-radius:6px;border:none;background:var(--good-bg);color:var(--good);font-size:13px;font-weight:600;cursor:pointer;" title="Reload pitcher stats">Reload</button>
+                <button onclick="refreshCareerCache()" style="padding:7px 10px;border-radius:6px;border:none;background:var(--good-bg);color:var(--good);font-size:13px;font-weight:600;cursor:pointer;" title="Reload pitcher stats">Reload</button>
             </div>
             <div id="ms-pitcher-result" style="font-size:12px;color:var(--link);margin-top:6px;min-height:16px;"></div>
         </details>
@@ -847,6 +863,14 @@
             </div>
         </div>
 
+        <div style="margin-bottom:8px;">
+            <div class="edit-label">Stats</div>
+            <select class="tool-input" id="hl-season" onchange="loadHlBatters()">
+                <option value="this">This season</option>
+                <option value="last">Last season</option>
+            </select>
+        </div>
+
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
             <div id="hl-roster-status" style="flex:1;font-size:12px;color:var(--faint);"></div>
             <button onclick="refreshHlRoster()" style="padding:5px 10px;border-radius:6px;border:none;background:var(--good-bg);color:var(--good);font-size:12px;font-weight:700;cursor:pointer;" title="Reload batting rosters">Roster</button>
@@ -898,13 +922,6 @@
                 <input type="file" id="away-csv-upload" accept=".csv" style="display:none;" onchange="handleCSVUpload(event,'away')">
                 <button class="add-btn" onclick="document.getElementById('away-csv-upload').click()">Import Lineup from CSV</button>
             </div>
-            <div style="margin-bottom:10px;">
-                <div style="font-size:12px;color:var(--muted);margin-bottom:4px;">Google Sheets URL</div>
-                <div style="display:grid;grid-template-columns:1fr auto;gap:6px;">
-                    <input type="text" id="away-sheets-url" placeholder="Paste published CSV URL..." style="padding:8px;border-radius:6px;border:1.5px solid var(--raised);background:var(--well);color:#fff;font-size:12px;-webkit-user-select:text;user-select:text;">
-                    <button onclick="fetchFromSheets('away')" style="padding:8px 12px;border-radius:6px;border:none;background:var(--hit);color:#fff;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;">Fetch</button>
-                </div>
-            </div>
             <div class="lineup-slots" id="away-lineup">
                 <div style="display:grid;grid-template-columns:34px 1fr 64px 64px 56px;gap:6px;padding:0 0 4px 0;">
                     <div></div>
@@ -930,13 +947,6 @@
             <div style="margin-bottom:10px;">
                 <input type="file" id="home-csv-upload" accept=".csv" style="display:none;" onchange="handleCSVUpload(event,'home')">
                 <button class="add-btn" onclick="document.getElementById('home-csv-upload').click()">Import Lineup from CSV</button>
-            </div>
-            <div style="margin-bottom:10px;">
-                <div style="font-size:12px;color:var(--muted);margin-bottom:4px;">Google Sheets URL</div>
-                <div style="display:grid;grid-template-columns:1fr auto;gap:6px;">
-                    <input type="text" id="home-sheets-url" placeholder="Paste published CSV URL..." style="padding:8px;border-radius:6px;border:1.5px solid var(--raised);background:var(--well);color:#fff;font-size:12px;-webkit-user-select:text;user-select:text;">
-                    <button onclick="fetchFromSheets('home')" style="padding:8px 12px;border-radius:6px;border:none;background:var(--hit);color:#fff;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;">Fetch</button>
-                </div>
             </div>
             <div class="lineup-slots" id="home-lineup">
                 <div style="display:grid;grid-template-columns:34px 1fr 64px 64px 56px;gap:6px;padding:0 0 4px 0;">
@@ -1005,19 +1015,14 @@
     </div>
 
     <div class="card-box">
-        <div class="box-title">Lineup Sheets</div>
-        <label class="set-label">Home Lineup URL</label>
-        <input class="set-input gap" id="cfg-home-url">
-        <label class="set-label">Away Lineup URL</label>
-        <input class="set-input" id="cfg-away-url">
-    </div>
-
-    <div class="card-box">
         <div class="box-title">Career Stats</div>
-        <label class="set-label">Career Batting CSV URL</label>
-        <input class="set-input gap" id="cfg-batting-csv">
-        <label class="set-label">Career Pitching CSV URL</label>
-        <input class="set-input" id="cfg-pitching-csv">
+        <p class="note" id="career-note" style="margin-bottom:12px;"></p>
+        <label class="set-label" for="career-through">Your totals include every season through</label>
+        <select class="set-input gap" id="career-through"></select>
+        <input type="file" id="career-file" accept=".csv,text/csv" style="display:none;" onchange="uploadCareer(this)">
+        <div class="career-row"><span>Batting</span><span class="note" id="career-batting"></span><button class="add-btn" onclick="pickCareer('batting')">Upload CSV</button><button class="add-btn" id="career-batting-remove" onclick="removeCareer('batting')">Remove</button></div>
+        <div class="career-row"><span>Pitching</span><span class="note" id="career-pitching"></span><button class="add-btn" onclick="pickCareer('pitching')">Upload CSV</button><button class="add-btn" id="career-pitching-remove" onclick="removeCareer('pitching')">Remove</button></div>
+        <p class="note" id="career-msg" role="status"></p>
     </div>
 
     <div class="card-box">
@@ -1029,6 +1034,7 @@
 
     <div class="card-box">
         <div class="box-title">vMix</div>
+        <p class="note" id="cfg-vmix-state" style="margin-bottom:12px;"></p>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
             <div><label class="set-label">IP Address</label><input class="set-input" id="cfg-vmix-host"></div>
             <div><label class="set-label">Port</label><input class="set-input" id="cfg-vmix-port"></div>
@@ -1095,9 +1101,9 @@
         // Linescore panel only visible on controls tab
         const lp = document.getElementById('linescore-panel');
         if (lp) lp.style.display = (tab === 'controls') ? 'block' : 'none';
-        if (tab === 'settings') loadSettings();
+        if (tab === 'settings') { loadSettings(); loadCareer(); }
         if (tab === 'stats')    updateStatsDisplay();
-        if (tab === 'lineup')   { updateLineupDisplay(); loadSheetsConfig(); }
+        if (tab === 'lineup')   { updateLineupDisplay(); }
         if (tab === 'preshow')  loadHlBatters();
         if (tab === 'controls') { updateControlsDisplay(); loadVmixConfig(); loadGameLineMode(); loadPitcherEditFields(); loadWuPitchers(); updateLinescorePreview(); }
     }
@@ -1357,8 +1363,8 @@
                 + `2B: <strong>${d.career_2b || 0}</strong> &nbsp; `
                 + `3B: <strong>${d.career_3b || 0}</strong>`;
         } else {
-            const known = d.known_players ? `Known: ${d.known_players.join(', ')}` : '';
-            resultEl.innerHTML = `<span style="color:var(--bad)">${d.error}</span>`
+            const known = (d.similar || []).length ? `Same last name: ${esc(d.similar.join(', '))}` : '';
+            resultEl.innerHTML = `<span style="color:var(--bad)">${esc(d.error)}</span>`
                 + (known ? `<br><span style="color:var(--faint);font-size:12px">${known}</span>` : '');
         }
     }
@@ -1749,7 +1755,7 @@
     }
 
     // ── Preshow: Player Highlight ──────────────────────────────────────────
-    let _hlBatters = {home: [], away: []};
+    let _hlBatters = {home: [], away: []}, _hlYear = '';
     let _hlAccent = {home: '#d1a940', away: '#d1a940'};
 
     async function _loadHlAccents() {
@@ -1769,12 +1775,15 @@
 
         sel.innerHTML = '<option value="">Loading roster…</option>';
         await _loadHlAccents();
+        let meta = {}, problem = '';
         try {
-            const data = await (await fetch('/api/highlight-batters')).json();
+            const data = await (await fetch('/api/highlight-batters?season=' + byId('hl-season').value)).json();
             _hlBatters = {home: data.home || [], away: data.away || []};
-            var meta = data.meta || {};
+            _hlYear = data.season_year;
+            meta = data.meta || {};
+            problem = data.error || '';
         } catch (e) {
-            _hlBatters = {home: [], away: []}; var meta = {};
+            _hlBatters = {home: [], away: []};
         }
 
         // Team dropdown shows real names
@@ -1805,9 +1814,12 @@
                     const o = document.createElement('option');
                     o.value = b.name;
                     const bits = [];
-                    if (b.season_avg) bits.push(b.season_avg + ' AVG');
-                    if (b.season_hr)  bits.push(b.season_hr + ' HR');
-                    if (b.season_rbi) bits.push(b.season_rbi + ' RBI');
+                    if (!b.has_stats) bits.push(`no ${_hlYear} stats`);
+                    else {
+                        if (b.season_avg) bits.push(b.season_avg + ' AVG');
+                        if (b.season_hr)  bits.push(b.season_hr + ' HR');
+                        if (b.season_rbi) bits.push(b.season_rbi + ' RBI');
+                    }
                     o.textContent = (b.number ? `#${b.number} ` : '') + b.name
                                   + (bits.length ? '  —  ' + bits.join(', ') : '');
                     g.appendChild(o);
@@ -1824,7 +1836,7 @@
             const m = (meta && meta[team]) || {};
             st.textContent = roster.length
                 ? `${roster.length} players${m.team_id ? ' · ' + m.team_id : ''}`
-                : `No roster matched "${(gameState[team] && gameState[team].name) || ''}"`;
+                : problem || `No roster matched "${(gameState[team] && gameState[team].name) || ''}"`;
             st.style.color = roster.length ? 'var(--faint)' : 'var(--bad)';
         }
         renderHlCard();
@@ -1871,7 +1883,7 @@
         return `
         <div class="hl-card" style="width:432px;background:#e9ebee;border-radius:20px;padding:9px;box-shadow:0 30px 60px -20px rgba(0,0,0,.65);font-family:Inter,sans-serif;">
           <div style="border-radius:13px;overflow:hidden;background:#fff;">
-            <div style="background:#15181d;color:#c7cdd2;text-align:center;padding:6px 0;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;">${gameState.season_year} Season</div>
+            <div style="background:#15181d;color:#c7cdd2;text-align:center;padding:6px 0;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;">${_hlYear} Season</div>
             <div style="display:flex;height:52px;">
               <div style="flex:0 0 46%;background:${accent};display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:2px 6px;">${roleHtml}</div>
               <div style="flex:1;background:#fff;display:flex;align-items:center;justify-content:center;padding:8px 14px;border-bottom:1px solid #e2e4e8;"><span style="font-size:12px;font-weight:700;color:#aaa;letter-spacing:.06em;text-transform:uppercase;text-align:center;">${teamName}</span></div>
@@ -1922,7 +1934,7 @@
     async function _pushHlState(b, role, teamName, accent, visible) {
         const payload = {
             name: b.name, number: b.number || '', position: b.position || '',
-            role, team_name: teamName, accent_color: accent,
+            role, team_name: teamName, accent_color: accent, season_year: _hlYear,
             headshot_url: b.headshot_url || '', logo_url: b.logo_url || '',
             season_gp: b.season_gp||0, season_avg: b.season_avg||'.000',
             season_obp: b.season_obp||'.000', season_slg: b.season_slg||'.000',
@@ -1978,10 +1990,6 @@
             const set = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ''; };
             set('cfg-team-name',   cfg.team_name);
             set('cfg-abbrev',      cfg.home_team_abbrev);
-            set('cfg-home-url',    cfg.home_lineup_url);
-            set('cfg-away-url',    cfg.away_lineup_url);
-            set('cfg-batting-csv', cfg.career_batting_csv);
-            set('cfg-pitching-csv',cfg.career_pitching_csv);
             set('cfg-cbl-stats-url', cfg.cbl_stats_url);
             set('cfg-vmix-host',   cfg.vmix_host || '127.0.0.1');
             set('cfg-vmix-port',   cfg.vmix_port || 8088);
@@ -2001,7 +2009,7 @@
                 ? 'A key is saved. Type a new one to replace it.'
                 : 'Needed only to read lineups from photos. Create one at platform.claude.com. It is kept in config.json on this PC.';
             byId('data-sources').innerHTML = [['Current batter','currentbatter.xml'],['Scoreboard','scoreboard.xml'],['Game info','gameinfo.xml'],['Starting lineups','startinglineups.xml'],['  Page 1, home','startinglineups.xml?page=1'],['  Page 2, away','startinglineups.xml?page=2'],['Home pitcher','homepitcher.xml'],
-                ['Away pitcher','awaypitcher.xml'],['Home run','homerun.xml'],['Milestone','milestone.xml'],['Linescore','linescore.xml']]
+                ['Away pitcher','awaypitcher.xml'],['Due up','dueup.xml'],['Home run','homerun.xml'],['Milestone','milestone.xml'],['Linescore','linescore.xml']]
                 .map(([n, u]) => `<span>${n}</span><code>${location.origin}/api/${u}</code>`).join('') + '<span></span><span class="note">Use .csv in place of .xml for the CSV version, except for starting lineups.</span>';
         } catch(e) { console.error('loadSettings:', e); }
     }
@@ -2011,10 +2019,6 @@
         const data = {
             team_name:               get('cfg-team-name'),
             home_team_abbrev:        get('cfg-abbrev'),
-            home_lineup_url:         get('cfg-home-url'),
-            away_lineup_url:         get('cfg-away-url'),
-            career_batting_csv:      get('cfg-batting-csv'),
-            career_pitching_csv:     get('cfg-pitching-csv'),
             cbl_stats_url:           get('cfg-cbl-stats-url'),
             vmix_host:               get('cfg-vmix-host'),
             vmix_port:               parseInt(get('cfg-vmix-port')) || 8088,
@@ -2044,7 +2048,7 @@
         if (btn) { btn.textContent = '…'; btn.disabled = true; }
         const d = await api('/api/career-refresh', {});
         if (btn) { btn.textContent = 'Reload'; btn.disabled = false; }
-        showToast(`Career sheet reloaded — ${d.players_loaded} players`, 'var(--good)');
+        showToast(d.success ? `Career stats reloaded: ${d.batting} batters, ${d.pitching} pitchers` : 'The CBL stats feed is not answering', d.success ? 'var(--good)' : 'var(--bad-bg)');
     }
 
     async function lookupPitcherCareer() {
@@ -2055,31 +2059,26 @@
         const d = await api('/api/pitcher-career-lookup', {name});
         if (d.found) {
             resultEl.innerHTML = `SO: <strong>${d.career_k}</strong>`
-                + ` &nbsp;|&nbsp; ${d.career_p_games}G (${d.career_gs || 0} GS)`
+                + ` &nbsp;|&nbsp; ${d.career_p_games ? d.career_p_games + 'G, ' : ''}${d.career_gs || 0} GS`
                 + ` &nbsp;|&nbsp; ${d.career_w}-${d.career_l}`
                 + ` &nbsp;|&nbsp; IP: ${d.career_ip}`
                 + ` &nbsp;|&nbsp; ERA: ${d.career_era}`
                 + (d.career_bb ? ` &nbsp;|&nbsp; BB: ${d.career_bb}` : '');
         } else {
-            const known = d.known_pitchers ? `Known: ${d.known_pitchers.join(', ')}` : '';
-            resultEl.innerHTML = `<span style="color:var(--bad)">${d.error}</span>`
+            const known = (d.similar || []).length ? `Same last name: ${esc(d.similar.join(', '))}` : '';
+            resultEl.innerHTML = `<span style="color:var(--bad)">${esc(d.error)}</span>`
                 + (known ? `<br><span style="font-size:12px;color:var(--faint)">${known}</span>` : '');
         }
-    }
-
-    async function refreshPitcherCache() {
-        const d = await api('/api/pitcher-career-refresh', {});
-        showToast(`Pitcher sheet reloaded — ${d.pitchers_loaded} pitchers`, 'var(--good)');
     }
 
     /* Scheduling */
     function scheduleNextBatter(delay) {
         clearTimeout(nextBatterTimeout);
-        nextBatterTimeout = setTimeout(async () => { await api('/api/next-batter', {}); updateDisplay(); }, delay * 1000);
+        nextBatterTimeout = setTimeout(async () => { nextBatterTimeout = null; await api('/api/next-batter', {auto: true}); updateDisplay(); }, delay * 1000);
     }
     function scheduleInningChange(delay) {
         clearTimeout(inningChangeTimeout);
-        inningChangeTimeout = setTimeout(async () => { await api('/api/change-inning', {}); updateDisplay(); }, delay * 1000);
+        inningChangeTimeout = setTimeout(async () => { inningChangeTimeout = null; await api('/api/change-inning', {auto: true}); updateDisplay(); }, delay * 1000);
     }
 
     /* Send a play, then bring up the next batter or change sides after a pause */
@@ -2106,7 +2105,7 @@
         const bases = gameState.bases || {};
         const battingTeam = gameState.top_inning ? gameState.away : gameState.home;
         const batter = battingTeam.lineup[battingTeam.current_batter_index];
-        const batterName = batter ? batter.name.trim().split(' ').pop() : 'Batter';
+        const batterName = batter && batter.name ? gameState.runner_labels[battingTeam.current_batter_index] : 'Batter';
 
         // Build options: one per occupied base (that runner could be thrown out)
         // plus an option for batter thrown out at first
@@ -2186,6 +2185,7 @@
     async function undoAction() {
         clearTimeout(nextBatterTimeout);
         clearTimeout(inningChangeTimeout);
+        nextBatterTimeout = inningChangeTimeout = null;
         const d = await api('/api/undo', {});
         if (d.success) {
             // Force an immediate fresh fetch so game line updates right away
@@ -2285,7 +2285,7 @@
         let list = 'Select a game:\n\n';
         d.games.forEach((g,i) => { list += (i+1)+'. '+g.away_team+' ('+g.away_score+') vs '+g.home_team+' ('+g.home_score+') – '+g.game_date+'\n'; });
         const choice = prompt(list+'\nEnter number:');
-        if (choice) { const idx=parseInt(choice)-1; if (idx>=0&&idx<d.games.length) { const r=await api('/api/load-game/'+d.games[idx].game_id, {}); if(r.success){alert('Game loaded!');updateDisplay();}else alert('Failed: '+r.error); } }
+        if (choice) { const idx=parseInt(choice)-1; if (idx>=0&&idx<d.games.length) { const r=await api('/api/load-game/'+encodeURIComponent(d.games[idx].filename), {}); if(r.success){alert('Game loaded!');updateDisplay();}else alert('Failed: '+r.error); } }
     }
 
     /* Base controls */
@@ -2351,10 +2351,8 @@
 
     function showRunnerPicker(base) {
         const battingTeam = gameState.top_inning ? gameState.away : gameState.home;
-        const players = (battingTeam ? battingTeam.lineup : [])
-            .filter(p => p.name)
-            .map(p => p.name.trim().split(' ').pop());
-        const unique = [...new Set(players)];
+        const names = (battingTeam ? battingTeam.lineup : [])
+            .map((p, i) => p.name && gameState.runner_labels[i]).filter(Boolean);
 
         // Create modal
         const modal = document.createElement('div');
@@ -2364,7 +2362,7 @@
             <div style="background:var(--panel);border-radius:12px;padding:20px;min-width:260px;border:2px solid var(--raised);">
                 <div style="font-size:14px;color:var(--muted);margin-bottom:12px;font-weight:700;">WHO IS ON ${base.toUpperCase()}?</div>
                 <select id="runner-picker-select" style="width:100%;padding:10px;border-radius:7px;border:1.5px solid var(--raised);background:var(--well);color:#fff;font-size:15px;margin-bottom:12px;">
-                    ${unique.map(n => '<option value="' + n + '">' + n + '</option>').join('')}
+                    ${names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}
                     <option value="Runner">Other / Unknown</option>
                 </select>
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
@@ -2563,31 +2561,6 @@
         } catch(e) {}
     }
 
-    async function fetchFromSheets(team) {
-        const urlInput = document.getElementById(team + '-sheets-url');
-        const url = urlInput.value.trim();
-        if (!url) { alert('Please paste a Google Sheets CSV URL first.'); return; }
-        // Save the URL
-        await api('/api/sheets-config', {[team + '_url']: url});
-        const btn = urlInput.nextElementSibling;
-        btn.textContent = 'Fetching…';
-        btn.disabled = true;
-        const d = await api('/api/import-from-sheets', {team, url});
-        btn.textContent = 'Fetch';
-        btn.disabled = false;
-        if (d.success) { updateLineupDisplay(); alert(d.imported + ' players imported!'); }
-        else alert('Failed: ' + d.error);
-    }
-
-    async function loadSheetsConfig() {
-        try {
-            const d = await (await fetch('/api/sheets-config')).json();
-            const awayInput = document.getElementById('away-sheets-url');
-            const homeInput = document.getElementById('home-sheets-url');
-            if (awayInput && d.away_url) awayInput.value = d.away_url;
-            if (homeInput && d.home_url) homeInput.value = d.home_url;
-        } catch(e) {}
-    }
 
     async function updateLineupDisplay() {
         const state = await (await fetch('/api/state')).json();
@@ -2739,17 +2712,97 @@
         ['away','home'].forEach(s => document.documentElement.style.setProperty('--' + s, onDark(g.colors[s].primary)));
         byId('bug').innerHTML = `<span>${esc(g.away.abbr)}<b>${g.away.score.R}</b></span><span>${esc(g.home.abbr)}<b>${g.home.score.R}</b></span>
             <span>${g.top_inning ? '▲' : '▼'}${g.inning}</span><span class="bug-dim">${g.balls}-${g.strikes}, ${g.outs} out</span>`;
+        renderVmixLink();
+        askToResume();
         renderLive();
         renderGraphic();
     }
 
+    function renderVmixLink() {
+        const v = gameState.vmix, el = byId('vmix-link'), saving = !gameState.autosave_error;
+        const down = !saving || (v.enabled && v.ok === false);
+        el.className = 'vmix-link' + (down ? ' down' : v.enabled && v.ok ? ' up' : '');
+        el.textContent = !saving ? 'Not saving' : down ? 'vMix off' : 'vMix';
+        el.setAttribute('aria-label', el.textContent);
+        el.title = !saving ? `The game could not be saved to disk: ${gameState.autosave_error}`
+            : down ? `${v.error} (${v.address})` : `Connected to vMix at ${v.address}`;
+        byId('cfg-vmix-state').textContent = !v.enabled ? 'vMix triggers are turned off on the Controls tab.' : v.ok === null ? 'Checking…' : el.title;
+        byId('cfg-vmix-state').className = 'note ' + (v.enabled && v.ok ? 'good' : v.enabled && v.ok === false ? 'bad' : '');
+    }
+
+    /* ── Resume a game that was cut off ──────────────────────────────────── */
+    function askToResume() {
+        const g = gameState.unfinished_game, open = document.querySelector('.resume-back');
+        if (!g) { if (open) open.remove(); return; }
+        if (open) return;
+        const when = new Date(g.saved_at).toLocaleString([], {weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
+        const box = document.createElement('div');
+        box.className = 'resume-back';
+        box.innerHTML = `<div class="resume-box" role="dialog" aria-modal="true" aria-labelledby="resume-title">
+            <h2 id="resume-title">Resume game?</h2>
+            <p class="score">${esc(g.away)} ${g.away_score}, ${esc(g.home)} ${g.home_score}</p>
+            <p>${g.top_inning ? 'Top' : 'Bottom'} of inning ${g.inning}, ${g.outs} out</p>
+            <p class="note" style="margin-top:6px;">Last saved ${esc(when)}. If you start a new game, this one stays under Controls &gt; Load Game.</p>
+            <p class="note bad" id="resume-error"></p>
+            <div class="btns"><button class="btn go" onclick="answerResume(true)">Resume</button><button class="btn" onclick="answerResume(false)">Start a new game</button></div>
+        </div>`;
+        document.body.appendChild(box);
+        box.querySelector('button').focus();
+    }
+    async function answerResume(resume) {
+        const d = await api('/api/resume', {resume});
+        if (d.success) location.reload(); else byId('resume-error').textContent = d.error;
+    }
+
+    /* ── Career totals from before the CBL's own stats ───────────────────── */
+    async function loadCareer() {
+        const d = await api('/api/career-history'), years = d.years || [];
+        byId('career-note').textContent = years.length
+            ? `Career numbers are added up from the CBL's stats, which start in ${years[0]}. To count earlier seasons, upload your career totals once as a CSV file.`
+            : 'The CBL stats feed is not answering, so career numbers are not available yet.';
+        const pick = byId('career-through'), chosen = pick.value;
+        pick.innerHTML = '<option value="">Choose a season</option>' + [years[0] - 1, ...years].filter(y => y && y <= d.last_year)
+            .reverse().map(y => `<option value="${y}">${y}</option>`).join('');
+        pick.value = chosen;
+        ['batting', 'pitching'].forEach(kind => {
+            byId('career-' + kind).textContent = d[kind] ? `${d[kind].players} player${d[kind].players === 1 ? '' : 's'} through ${d[kind].through}` : 'CBL stats only';
+            byId(`career-${kind}-remove`).style.display = d[kind] ? '' : 'none';
+        });
+    }
+    let careerKind = '';
+    function careerMessage(text, ok) { byId('career-msg').textContent = text; byId('career-msg').className = 'note ' + (ok ? 'good' : 'bad'); }
+    function pickCareer(kind) {
+        if (!byId('career-through').value) { careerMessage('First choose the last season your totals include, so no season is counted twice.'); return; }
+        careerKind = kind;
+        byId('career-file').click();
+    }
+    async function uploadCareer(input) {
+        const file = input.files[0];
+        if (!file) return;
+        careerMessage('Adding up…', true);
+        const d = await api('/api/career-history', {kind: careerKind, through: +byId('career-through').value, csv: await file.text()});
+        input.value = '';
+        careerMessage(d.success ? `Saved ${careerKind} totals for ${d.players} player${d.players === 1 ? '' : 's'}.` : d.error, d.success);
+        loadCareer();
+    }
+    async function removeCareer(kind) {
+        if (!confirm(`Remove the uploaded ${kind} totals?`)) return;
+        const d = await api('/api/career-history', {kind});
+        careerMessage(d.success ? 'Removed.' : d.error, d.success);
+        loadCareer();
+    }
+
     async function nextBatterNow() {
-        clearTimeout(nextBatterTimeout);           // don't skip two if a result just queued one
-        await api('/api/next-batter', {}); updateDisplay();
+        // If a result has already queued the next batter, this only brings it forward
+        const auto = !!nextBatterTimeout;
+        clearTimeout(nextBatterTimeout); nextBatterTimeout = null;
+        await api('/api/next-batter', {auto}); updateDisplay();
     }
     async function nextHalfInning() {
+        const auto = !!inningChangeTimeout;
         clearTimeout(nextBatterTimeout); clearTimeout(inningChangeTimeout);
-        await api('/api/change-inning', {}); updateDisplay();
+        nextBatterTimeout = inningChangeTimeout = null;
+        await api('/api/change-inning', {auto}); updateDisplay();
     }
 
     /* ── Batter graphic ──────────────────────────────────────────────────── */
