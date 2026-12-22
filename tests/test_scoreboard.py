@@ -111,21 +111,21 @@ def test_stat_sources(client):
                           'season_sb', 'season_bb', 'season_ab')},
         'season_gp': 34, 'season_avg': '.333', 'season_obp': '.400', 'season_slg': '.500', 'season_ops': '.900'}}
     f = fields(client)
-    assert (f['stat1_label'], f['stat1_value'], f['stat2_value']) == ('AVG', '.333', 1)
+    assert (f['stat_headline_1'], f['stat_1'], f['stat_2']) == ('AVG', '.333', 1)
     assert f['stat_title'] == f['lt_bar'] == 'This Season (2 Games)'
 
     client.post('/api/hit', json={'type': 'double'})
     client.post('/api/batter-graphic', json={'source': 'last_season', 'stats': ['HR', 'AVG']})
     f = fields(client)
-    assert (f['stat1_value'], f['stat2_value'], f['stat3_label']) == (7, '.333', '')
+    assert (f['stat_1'], f['stat_2'], f['stat_headline_3']) == (7, '.333', '')
     assert f['stat_title'].endswith('Season (34 Games)') and f['season_avg'] == '.429'
 
     client.post('/api/batter-graphic', json={'source': 'today', 'stats': ['AVG', 'SLG', '2B']})
     f = fields(client)
-    assert (f['stat1_value'], f['stat2_value'], f['stat3_value']) == ('1.000', '2.000', 1)
+    assert (f['stat_1'], f['stat_2'], f['stat_3']) == ('1.000', '2.000', 1)
     client.post('/api/batter-graphic', json={'source': 'career', 'stats': ['H', 'OBP']})
     f = fields(client)
-    assert (f['stat1_value'], f['stat2_value'], f['single_line']) == (31, '-', '31 H')
+    assert (f['stat_1'], f['stat_2'], f['single_line']) == (31, '-', '31 H')
 
 
 def test_missing_last_season_does_not_block_or_crash(client):
@@ -133,7 +133,7 @@ def test_missing_last_season_does_not_block_or_crash(client):
     sb._last_season_cache.clear()
     client.post('/api/batter-graphic', json={'source': 'last_season'})
     f = fields(client)
-    assert f['stat1_value'] == '-' and f['stat_title'].startswith('No ')
+    assert f['stat_1'] == '-' and f['stat_title'].startswith('No ')
 
 
 def test_rates_round(client):
@@ -1016,3 +1016,14 @@ def test_scoring_only_pitches_and_letting_the_cbl_fill_the_line(client):
     assert (g['away']['score']['H'], g['outs'], arm['pitch_count']) == (1, 1, 5)
     client.post('/api/undo')
     assert g['outs'] == 0 and sb.game_state['home']['pitchers'][0]['pitch_count'] == 4
+
+
+def test_four_picked_stats_have_a_headline_and_a_number(client):
+    setup_game(client)
+    away(0).update(season_ab=15, season_h=4, season_hr=2, season_rbi=9, season_sb=3)
+    pick = lambda *stats: client.post('/api/batter-graphic', json={'source': 'season', 'stats': list(stats)})
+    assert pick('AVG', 'HR', 'RBI', 'SB').status_code == 200
+    f = fields(client)
+    assert [(f[f'stat_headline_{i}'], f[f'stat_{i}']) for i in (1, 2, 3, 4)] == [
+        ('AVG', '.267'), ('HR', 2), ('RBI', 9), ('SB', 3)]
+    assert pick('AVG', 'HR', 'RBI', 'SB', 'H').status_code == 400

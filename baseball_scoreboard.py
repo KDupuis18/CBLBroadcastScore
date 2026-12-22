@@ -3809,7 +3809,8 @@ def change_inning():
 # ============================================================================
 STAT_PICKS = ['AVG', 'OBP', 'SLG', 'OPS', 'HR', 'RBI', 'H', '2B', '3B', 'R', 'SB', 'BB', 'AB', 'G']
 STAT_SOURCES = ('season', 'last_season', 'career', 'today')
-MAX_STAT_SLOTS = 6
+MAX_STAT_SLOTS = 4
+STAT_ROWS = 6                  # rows in the file; 5 and 6 stay blank so the rows after them don't move in vMix
 NO_STAT = '-'
 
 batter_graphic = {
@@ -3818,6 +3819,7 @@ batter_graphic = {
     'layout': 'full',          # 'full' or 'single'
     **{k: v for k, v in (_cfg.get('batter_graphic') or {}).items() if k in ('source', 'stats', 'layout')},
 }
+batter_graphic['stats'] = batter_graphic['stats'][:MAX_STAT_SLOTS]
 
 _last_season_cache = {}        # season -> stats by lower-case name
 _last_season_rosters = {}      # season -> players by team
@@ -3975,10 +3977,10 @@ def current_batter_fields():
         'stat_title': batter_stat_title(p, source, picked),
     }
     # Always write every slot, so vMix clears the ones not in use
-    for i in range(MAX_STAT_SLOTS):
+    for i in range(STAT_ROWS):
         stat = stats[i] if i < len(stats) else None
-        fields[f'stat{i+1}_label'] = stat or ''
-        fields[f'stat{i+1}_value'] = picked[stat] if stat else ''
+        fields[f'stat_headline_{i+1}'] = stat or ''
+        fields[f'stat_{i+1}'] = picked[stat] if stat else ''
     fields['single_line'] = game_line if source == 'today' else '   '.join(
         f'{picked[s]} {s}' for s in stats if picked[s] != NO_STAT)
     fields['lt_bar'] = (build_lt_bar(p) if source == 'season' else

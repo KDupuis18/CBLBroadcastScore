@@ -54,7 +54,8 @@ Each is available as `.xml` or `.csv` at `http://<PC>:5000/api/...`
 
 These follow the choices on the Game tab (This season, Last season, Career, Today, and which stats):
 
-- `stat_title`, `stat1_label` / `stat1_value` through `stat6_label` / `stat6_value`
+- `stat_title`: for example `This Season (12 Games)`
+- `stat_headline_1` / `stat_1` through `stat_headline_4` / `stat_4`: the stat's name (`AVG`) and its number (`.267`), in the order you tapped them. Rows 5 and 6 are always blank.
 - `single_line`: the same stats as one line of text
 - `lt_bar`, `layout` (`full` or `single`), `stat_source`
 
