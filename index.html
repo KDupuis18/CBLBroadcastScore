@@ -2285,7 +2285,7 @@
         let list = 'Select a game:\n\n';
         d.games.forEach((g,i) => { list += (i+1)+'. '+g.away_team+' ('+g.away_score+') vs '+g.home_team+' ('+g.home_score+') – '+g.game_date+'\n'; });
         const choice = prompt(list+'\nEnter number:');
-        if (choice) { const idx=parseInt(choice)-1; if (idx>=0&&idx<d.games.length) { const r=awaitapi('/api/load-game/'+d.games[idx].game_id, {}); if(r.success){alert('Game loaded!');updateDisplay();}else alert('Failed: '+r.error); } }
+        if (choice) { const idx=parseInt(choice)-1; if (idx>=0&&idx<d.games.length) { const r=await api('/api/load-game/'+d.games[idx].game_id, {}); if(r.success){alert('Game loaded!');updateDisplay();}else alert('Failed: '+r.error); } }
     }
 
     /* Base controls */
