@@ -1022,9 +1022,9 @@
     </div>
 
     <div class="card" style="padding:16px;margin-bottom:14px;"><h2 style="margin-bottom:10px;">Season</h2>
-        <label class="note">This season<input id="cfg-season" placeholder="2026 Summer" style="width:100%;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:8px 10px;color:var(--text);font-size:13px;margin-bottom:8px;"></label>
+        <label class="note">This season<input id="cfg-season"  style="width:100%;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:8px 10px;color:var(--text);font-size:13px;margin-bottom:8px;"></label>
         <label class="note">Last season<input id="cfg-last-season" style="width:100%;background:var(--well);border:1px solid var(--line);border-radius:6px;padding:8px 10px;color:var(--text);font-size:13px;margin-bottom:8px;"></label>
-        <p class="note">Written the way the CBL names it, such as "2026 Summer". Leave Last season blank to use the year before.</p>
+        <p class="note">Leave both blank to follow the CBL's current season and the one before it. To pin one, write it the way the CBL does, such as "2027 Summer".</p>
     </div>
     <div class="card" style="padding:16px;margin-bottom:14px;"><h2 style="margin-bottom:10px;">Single line graphic</h2>
         <p class="note" style="margin-bottom:8px;">vMix commands sent when you switch the batter graphic's layout. One per line, sent top to bottom. For example: <code>SetTextVisibleOff&amp;Input=Lower Third&amp;SelectedName=Stat2.Text</code></p>
@@ -1989,7 +1989,8 @@
             set('cfg-k-input',     cfg.vmix_strikeout_input || 22);
             set('cfg-foul-input',  cfg.vmix_foul_input || 23);
             set('cfg-scorebug',    cfg.vmix_scorebug_input || 'Scorebug');
-            set('cfg-season',      cfg.season_in_use);
+            set('cfg-season',      cfg.supabase_season);
+            byId('cfg-season').placeholder = cfg.season_in_use + ' (set by the CBL)';
             set('cfg-last-season', cfg.last_season);
             byId('cfg-last-season').placeholder = cfg.last_season_in_use;
             const lines = v => Array.isArray(v) ? v.join('\n') : (v || '');

@@ -54,12 +54,18 @@ Put the matching `...On` commands under **Full** so the elements come back.
 
 ## Live player stats
 
-When connected to a CBL game, player daily stats are filled in from the box score. Balls, strikes, outs, score and base runners are never changed by it. The result buttons keep working:
+Press **Find today's game** on Game setup once the CBL scorekeeper has opened the game. While connected, player daily stats are filled in every 20 seconds. Balls, strikes, outs, score and base runners are never changed by it. The result buttons keep working:
 
 - If you are ahead of the CBL, your entry stays until the CBL catches up.
 - A player you edit by hand stays as you left them until you press **Use CBL stats**.
 - **Use CBL for all** replaces every manual entry. Undo reverses it.
 - Team hits stay manual unless you tick **Team hits (H) too**.
+
+Relievers and substitutes need to be in your lineup before their stats can be filled in. The Live player stats panel names anyone who is missing.
+
+## Seasons
+
+"This season" follows the CBL's current season, and "Last season" is the one before it. To pin either, fill them in under Settings.
 
 ## Tests
 

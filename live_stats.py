@@ -19,7 +19,7 @@ HOLD_SECONDS = 60
 AB_RESULTS = ('HR', '3B', '2B', '1B', 'K', 'GO', 'FO', 'GIDP', 'ROE', 'FC')
 NON_AB_RESULTS = ('BB', 'HBP', 'SAC')
 HIT_RESULTS = ('HR', '3B', '2B', '1B')
-# Box scores do not say how an out was made, so these come from the operator
+# Outs by type: from the feed's at-bat list, or the operator if it has none
 UNSPECIFIED = ('GO', 'FO', 'GIDP', 'ROE', 'FC')
 
 
@@ -91,10 +91,11 @@ def merge_batter(player, line, feed_version, inning=1, half='top', force=False, 
     counts = {'HR': line['hr'], '3B': line['3b'], '2B': line['2b'],
               '1B': max(0, line['h'] - line['2b'] - line['3b'] - line['hr']),
               'K': line['k'], 'BB': line['bb'], 'HBP': line['hbp'], 'SAC': line['sac']}
-    # Keep how the operator recorded other outs, up to what the feed allows
+    # Without at-bat detail from the feed, keep how the operator recorded other outs
     room = max(0, line['ab'] - line['h'] - line['k'])
+    how = line.get('how_out')
     for r in UNSPECIFIED:
-        counts[r] = min(gs.get(r, 0) or 0, room)
+        counts[r] = min((how.get(r, 0) if how else gs.get(r, 0)) or 0, room)
         room -= counts[r]
     changed = any((gs.get(k, 0) or 0) != v for k, v in counts.items())
 

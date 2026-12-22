@@ -74,7 +74,8 @@ def previous_season(season):
 # ── Supabase Configuration ────────────────────────────────────────────────────
 SUPABASE_URL    = _cfg.get('supabase_url', '').strip() or "https://wbxajvgduyqycpajxkco.supabase.co/rest/v1"
 SUPABASE_KEY    = _cfg.get('supabase_key', '').strip() or "sb_publishable_AfNTt4D76DVoWZtlq4540g_vdSx3Mb6"
-SUPABASE_SEASON = _cfg.get('supabase_season', '').strip() or "2026 Summer"
+_league_season  = '2027 Summer'     # used until the CBL says which season is current
+SUPABASE_SEASON = _cfg.get('supabase_season', '').strip() or _league_season
 LAST_SEASON     = _cfg.get('last_season', '').strip() or previous_season(SUPABASE_SEASON)
 def season_year(season):
     """'2026 Summer' -> '2026'"""
@@ -295,7 +296,8 @@ def _load_pitching_season_stats():
         new_cache_full = {}
         new_rosters = {}
         new_team_names = {}
-        for p in stats_list:
+        listed = {(p.get('fullName') or '').strip().lower() for p in stats_list}
+        for p in stats_list + _roster_only(season, listed, pitchers=True):
             name = (p.get('fullName') or '').strip()
             if not name:
                 continue
@@ -324,6 +326,10 @@ def _load_pitching_season_stats():
                 'season_holds':    adv.get('holds', 0),
                 'season_bs':       adv.get('blownSaves') or adv.get('blown_saves') or 0,
             }
+            if p.get('roster_only'):
+                new_rosters.setdefault(team_id, []).append(entry)
+                new_team_names[team_id] = p.get('teamName', '')
+                continue
             last = name.lower().split()[-1]
             # Team+name key handles traded players who appear once per team
             new_cache[f"{last}_{team_id.lower()}"] = entry
@@ -430,7 +436,8 @@ def _fetch_batting_season(season):
             return None
         new_rosters = {}
         new_full = {}
-        for p in rows:
+        listed = {(p.get('fullName') or '').strip().lower() for p in rows}
+        for p in rows + _roster_only(season, listed, pitchers=False):
             name = (p.get('fullName') or '').strip()
             if not name:
                 continue
@@ -469,7 +476,8 @@ def _fetch_batting_season(season):
                 'season_ops':    _avg_str(p.get('ops')),
                 '_ops_num':      float(p.get('ops') or 0),
             }
-            new_full[name.lower()] = entry
+            if not p.get('roster_only'):
+                new_full[name.lower()] = entry
             if team_id:
                 new_rosters.setdefault(team_id, []).append(entry)
         # Sort each roster best-OPS first so stars surface at the top of the picker
@@ -869,6 +877,8 @@ def fetch_player_stats_from_supabase(full_name):
             print(f'[Supabase] Error: {resp.text[:300]}')
             return None
         players = resp.json()
+        if isinstance(players, dict):
+            players = players.get('stats')
         if not isinstance(players, list):
             print(f'[Supabase] Unexpected response: {str(players)[:200]}')
             return None
@@ -1667,13 +1677,36 @@ def save_config_endpoint():
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)})
 
+def follow_league_season():
+    """Move to the season the CBL is on, unless Settings names one."""
+    global _league_season
+    try:
+        _league_season = cbl_feed.current_season() or _league_season
+        print(f'[Season] The CBL is on {_league_season}')
+    except cbl_feed.FeedError as e:
+        print(f'[Season] {e}. Using {_league_season}')
+    _apply_config()
+
+def _roster_only(season, listed, pitchers):
+    """Rostered players with no stats yet, so pickers and lineup photos work from
+    opening day. `listed` holds the names the stats feed already has."""
+    if season != SUPABASE_SEASON:
+        return []
+    try:
+        rows = cbl_feed.roster_rows(season)
+    except cbl_feed.FeedError as e:
+        print(f'[Roster] {e}')
+        return []
+    return [{**p, 'roster_only': True} for p in rows
+            if (p.get('position', '').upper() == 'P') == pitchers and p.get('fullName', '').lower() not in listed]
+
 def _apply_config():
     """Re-read config.json and update all global config variables live."""
     global APPS_SCRIPT_URL, CAREER_STATS_CSV, CAREER_PITCHER_CSV, CBL_STATS_URL
     global _career_cache_loaded, _pitcher_cache_loaded, _batting_season_loaded, _pitching_season_cache_loaded
     global SUPABASE_SEASON, LAST_SEASON
     cfg = load_config()
-    season = cfg.get('supabase_season', '').strip() or SUPABASE_SEASON
+    season = cfg.get('supabase_season', '').strip() or _league_season
     if season != SUPABASE_SEASON:
         SUPABASE_SEASON = season
         _batting_season_loaded = _pitching_season_cache_loaded = False
@@ -5417,6 +5450,7 @@ if __name__ == '__main__':
         print("=" * 50)
         # debug stays off: its auto-restart would wipe a game in progress, and its
         # error console would let anyone on the network run code on this PC
+        follow_league_season()
         app.run(host='0.0.0.0', port=5000, threaded=True)
     except Exception as e:
         print("\n" + "=" * 50)

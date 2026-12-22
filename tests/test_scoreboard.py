@@ -302,3 +302,70 @@ def test_existing_outputs(client):
         assert client.get('/api/' + u).status_code == 200, u
     for u in ('/setup', '/linescore.html', '/warming-up.html', '/highlight.html'):
         assert client.get(u).status_code == 200, u
+
+
+# ── CBL feed ─────────────────────────────────────────────────────────────────
+import datetime
+import cbl_feed
+
+SNAPSHOT = {'snapshot': {'liveGame': {
+    'balls': 3, 'outs': 2, 'homeScore': 9,
+    'playerRegistry': {
+        'a': {'name': 'Away Player1', 'team': 'away', 'jerseyNumber': '1'},
+        'b': {'name': 'On Bench', 'team': 'away', 'jerseyNumber': None},
+        'p': {'name': 'Bo Bullpen', 'team': 'home', 'jerseyNumber': '31'}},
+    'playerBattingStats': {
+        'a': {'plateAppearances': 5, 'atBats': 4, 'hits': 1, 'doubles': 1, 'rbi': 2, 'walks': 0,
+              'strikeoutsLooking': 1, 'strikeoutsSwinging': 0, 'sacrificeFlies': 1, 'sacrificeBunts': 0},
+        'b': {'plateAppearances': 0}, 'p': {'plateAppearances': 0}},
+    'playerPitchingStats': {'p': {'battersFaced': 5, 'outs': 4, 'strikeouts': 1, 'hits': 1, 'pitchCount': 20, 'strikes': 12}},
+    'atBats': [{'batterId': 'a', 'outcome': o, 'isComplete': True}
+               for o in ('double', 'ground_out', 'line_out', 'strikeout_looking', 'sacrifice_fly')]}}}
+
+
+def test_feed_parses_players_and_ignores_game_state(client):
+    parsed = cbl_feed.parse_box(SNAPSHOT)
+    assert set(parsed) == {'away', 'home'} and set(parsed['away']) == {'batters', 'pitchers'}
+    assert [b['name'] for b in parsed['away']['batters']] == ['Away Player1']
+    assert [p['name'] for p in parsed['home']['pitchers']] == ['Bo Bullpen']
+    setup_game(client)
+    sb.live_status.update(first_sync=True, version=0)
+    sb.live_apply(parsed)
+    p = sb.game_state['away']['lineup'][0]
+    assert (p['at_bats'], p['hits'], p['rbi'], p['plate_appearances']) == (4, 1, 2, 5)
+    assert {k: v for k, v in p['game_stats'].items() if v} == {'2B': 1, 'K': 1, 'SAC': 1, 'GO': 1, 'FO': 1}
+    assert (sb.game_state['balls'], sb.game_state['outs'], sb.game_state['home']['score']['R']) == (0, 0, 0)
+
+
+def test_feed_before_first_pitch_is_a_readable_error():
+    for empty in (None, {}, {'snapshot': {'liveGame': None}}):
+        with pytest.raises(cbl_feed.FeedError, match='not started'):
+            cbl_feed.parse_box(empty)
+
+
+def test_todays_games(monkeypatch):
+    def g(i, day, status='live', kind='production'):
+        return {'publicGameId': i, 'gameDate': day, 'status': status, 'gameType': kind,
+                'awayTeam': 'A', 'homeTeam': 'B', 'gameTime': '7:05 PM'}
+    monkeypatch.setattr(cbl_feed, '_get', lambda *a, **k: {'items': [
+        g('now', '2027-06-02'), g('late', '2027-06-01'), g('done', '2027-06-01', 'completed'),
+        g('test', '2027-06-02', kind='practice'), g('next', '2027-06-03')]})
+    games = cbl_feed.list_games(today=datetime.date(2027, 6, 2))
+    assert [x['id'] for x in games] == ['now', 'late']
+    assert games[0]['label'] == 'A at B, 7:05 PM'
+
+
+def test_season_follows_the_league_unless_pinned(monkeypatch):
+    monkeypatch.setattr(cbl_feed, 'current_season', lambda: '2030 Summer')
+    before = sb._league_season
+    try:
+        monkeypatch.setattr(sb, 'load_config', lambda: {})
+        sb.follow_league_season()
+        assert (sb.SUPABASE_SEASON, sb.LAST_SEASON) == ('2030 Summer', '2029 Summer')
+        monkeypatch.setattr(sb, 'load_config', lambda: {'supabase_season': '2026 Summer'})
+        sb._apply_config()
+        assert (sb.SUPABASE_SEASON, sb.LAST_SEASON) == ('2026 Summer', '2025 Summer')
+    finally:
+        monkeypatch.setattr(sb, 'load_config', lambda: {})
+        sb._league_season = before
+        sb._apply_config()
