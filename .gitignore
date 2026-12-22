@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+# Local to each broadcast PC: config.json can hold an API key
+config.json
+team_library/
+saved_games/
+build/
+dist/
+*.spec

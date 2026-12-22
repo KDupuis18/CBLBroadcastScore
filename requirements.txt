@@ -1,0 +1,5 @@
+flask>=3.0
+flask-cors>=4.0
+requests>=2.31
+# Only needed for reading lineups from a photo
+anthropic>=1.0

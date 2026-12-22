@@ -1,1 +1,69 @@
-# CBLBroadcastScore
+# CBL Broadcast Score
+
+Baseball scorekeeping and vMix graphics data for CBL broadcasts. Runs on the broadcast PC; score from an iPad or any browser on the same network.
+
+## Start
+
+```
+pip install -r requirements.txt
+python baseball_scoreboard.py
+```
+
+Open `http://<this PC's IP>:5000`. The first run asks for your team name. After that, every new game opens on **Game setup**.
+
+Settings, team files and saved games stay on this PC (`config.json`, `team_library/`, `saved_games/`) and are not committed to git.
+
+## Game day
+
+1. **Game setup**: pick both teams, enter lineups and starting pitchers, umpires and the two broadcasters.
+2. **Lineup photo** fills in a lineup from a picture. Check every name against the photo before saving. This needs an Anthropic API key (Settings, or the `ANTHROPIC_API_KEY` environment variable). Without one, the photo is shown beside the fields so you can type from it.
+3. Score on the **Game** tab.
+4. **Controls > New Game** clears the score and today's stats and reopens Game setup.
+
+Logos, backgrounds, headshots and videos are uploaded on the **Teams** tab and come back whenever that team is picked.
+
+## vMix data sources
+
+Each is available as `.xml` or `.csv` at `http://<PC>:5000/api/...`
+
+| Source | Contents |
+| --- | --- |
+| `currentbatter` | Whoever is at bat, either team. Replaces `homebatter` and `awaybatter`. |
+| `gameinfo` | Teams, colours, logo/background/video paths, umpires, broadcasters |
+| `scoreboard`, `homepitcher`, `awaypitcher`, `homerun`, `milestone`, `linescore` | Same as last year |
+
+### Current batter fields
+
+These follow the choices on the Game tab (This season, Last season, Career, Today, and which stats):
+
+- `stat_title`, `stat1_label` / `stat1_value` through `stat6_label` / `stat6_value`
+- `single_line`: the same stats as one line of text
+- `lt_bar`, `layout` (`full` or `single`), `stat_source`
+
+`season_avg` and the other `season_*` fields always show this season, whatever is picked.
+
+### Single line
+
+Picking **Single line** or **Full** sends the vMix commands listed in Settings, one per line, top to bottom:
+
+```
+SetTextVisibleOff&Input=Lower Third&SelectedName=Stat2.Text
+```
+
+Put the matching `...On` commands under **Full** so the elements come back.
+
+## Live player stats
+
+When connected to a CBL game, player daily stats are filled in from the box score. Balls, strikes, outs, score and base runners are never changed by it. The result buttons keep working:
+
+- If you are ahead of the CBL, your entry stays until the CBL catches up.
+- A player you edit by hand stays as you left them until you press **Use CBL stats**.
+- **Use CBL for all** replaces every manual entry. Undo reverses it.
+- Team hits stay manual unless you tick **Team hits (H) too**.
+
+## Tests
+
+```
+pip install pytest
+python -m pytest tests
+```
