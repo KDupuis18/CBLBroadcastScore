@@ -44,6 +44,18 @@ Backgrounds are removed on this PC, free, with no account. The first time, it do
 
 Photos come from the Teams tab first, then the CBL. To replace a poor cut-out, upload a photo on the Teams tab with the player's name as its label. One that already has a clear background is left alone.
 
+## Schedule sheet
+
+Paste a Google Sheets link under **Settings > Schedule sheet**. The sheet must be shared with "Anyone with the link". `schedule_template.csv` can be imported to start one.
+
+| Date | Time | Opponent | Home/Away | Theme |
+| --- | --- | --- | --- | --- |
+| 2027-05-15 | 7:35 PM | Barrie Baycats | Home | Opening Night |
+
+- Page 3 has five rows: `opponent`, `opponent_abbr`, `opponent_colour`, `opponent_logo`, `home_away` (`vs` or `@`), `game_date`, `first_pitch` and `theme`.
+- Page 4 has one row: `headline`, `date_time`, `theme`, the same opponent columns, `team_logo`, `game_date` and `first_pitch`.
+- Today's game is not counted as a next game. The sheet is read every 5 minutes, and Settings lists any row that can't be read.
+
 ## Stats for the commentators
 
 Open `http://<this PC's IP>:5000/stats` on their laptop, tablet or monitor. It updates every second and has no buttons, so nothing on it can change the game.
@@ -64,7 +76,7 @@ Each is available as `.xml` or `.csv` at `http://<PC>:5000/api/...`
 | `startinglineups` | XML only. Page 1 is the home team, page 2 the away team: ten `player` rows (the batting order, then the starting pitcher) with `player_name`, `player_number`, `player_position` and `player_headshot`. Add `?page=1` or `?page=2` for a single page. Keeps the starters after substitutions. |
 | `dueup` | The next three batters, starting with whoever is up. Switches to the other team at the third out. Fields are `team`, colours and `logo`, then `batter1_`, `batter2_` and `batter3_` with `name`, `first_name`, `last_name`, `number`, `position`, `order`, `today`, `avg`, `hr`, `rbi` and `headshot`. |
 | `startingpitchers` | XML only. Two rows, home then away; `?page=1` or `?page=2` for one. Replaces `homepitcher` and `awaypitcher`, which still work. Columns: `pitcher_name`, `first_name`, `last_name`, `pitcher_number`, `headshot`, `team`, `team_abbr`, `team_colour`, `team_colour_2`, `team_logo`; `season_` with `record`, `era`, `whip`, `ip`, `strikeouts`, `walks`, `games`, `starts`; `career_` with `record`, `era`, `ip`, `strikeouts`; `today_` with `ip`, `pitches`, `strikeouts`, `walks`, `hits`, `runs`. Season and career are coming into today. |
-| `extrastats` | XML only, from the CBL about every 45 seconds. `?page=1` is around the league: today's games apart from this one, always six rows, with `away_team`, `away_abbr`, `away_colour`, `away_logo`, `away_score`, the same for `home_`, and `status` (7:05 PM, Top 5th, Final, Final/10, Postponed). `?page=2` is the standings: nine rows with `rank`, `team`, `abbr`, `colour`, `logo`, `wins`, `losses`, `record`, `pct`, `games_back`, `streak`, `last_10`, `home_record`, `away_record`, `run_diff` and `clinched` (`x`). Without `?page` it gives both |
+| `extrastats` | XML only, from the CBL about every 45 seconds. `?page=1` is around the league: today's games apart from this one, always six rows, with `away_team`, `away_abbr`, `away_colour`, `away_logo`, `away_score`, the same for `home_`, and `status` (7:05 PM, Top 5th, Final, Final/10, Postponed). `?page=2` is the standings: nine rows with `rank`, `team`, `abbr`, `colour`, `logo`, `wins`, `losses`, `record`, `pct`, `games_back`, `streak`, `last_10`, `home_record`, `away_record`, `run_diff` and `clinched` (`x`). `?page=3` is the next 5 games and `?page=4` the next home game, both from the schedule sheet below. Without `?page` it gives all four |
 | `weather` | Chatham, Ontario, from Environment Canada. `now_`, `hour1_`, `hour2_` and `hour3_` with `temp`, `feels_like`, `condition`, `wind` and `icon`; `now_humidity`; the hours also have `time` and `rain_chance`. The hours are the one first pitch falls in (7 PM for 7:05) and the two after it; with no first pitch time in Game setup, the next three. Forecasts reach 24 hours ahead. Icons are the pictures in `weather_icons/`; swap in your own under the same file names. Then `forecast_line`, `alert` (blank if there is none), `updated` and `credit`. Checked every 10 minutes; the last forecast is kept if the internet drops. Show the credit with it. |
 | `scoreboard`, `homerun`, `milestone`, `linescore` | Same as last year |
 

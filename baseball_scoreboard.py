@@ -20,6 +20,7 @@ from flask_cors import CORS
 import requests as http_requests
 
 import league
+import schedule_sheet
 import weather
 from headshots import Headshots
 from live_stats import AB_RESULTS, NON_AB_RESULTS, find_line, merge_batter, merge_pitcher, plain, rebuild_log
@@ -4602,16 +4603,61 @@ def standings_rows():
                      'clinched': 'x' if t.get('clinchedPlayoffBerth') else ''})
     return rows
 
+NEXT_GAMES = 5
+
+def schedule_link():
+    return str(load_config().get('schedule_sheet') or '').strip()
+
+def next_games():
+    return schedule_sheet.upcoming(schedule_link(), league.game_day())
+
+def opponent_columns(g):
+    name = get_team_assets(g['opponent'])['teamName'] if g else ''
+    columns = team_columns('opponent_', name)
+    return {'opponent': columns.pop('opponent_team'), **columns}
+
+def next_games_rows():
+    rows = []
+    for g in (next_games() + [{}] * NEXT_GAMES)[:NEXT_GAMES]:
+        rows.append({**opponent_columns(g), 'home_away': ('vs' if g['home'] else '@') if g else '',
+                     'game_date': schedule_sheet.date_text(g['day']) if g else '',
+                     'first_pitch': schedule_sheet.time_text(g['time']) if g else '', 'theme': g.get('theme', '')})
+    return rows
+
+def next_home_game_rows():
+    g = next((g for g in next_games() if g['home']), {})
+    opponent = opponent_columns(g)
+    us = get_team_assets(load_config().get('team_name', ''))['teamName']
+    day = schedule_sheet.date_text(g['day']) if g else ''
+    first_pitch = schedule_sheet.time_text(g['time']) if g else ''
+    return [{'headline': f"{us} vs. {opponent['opponent']}" if g else '',
+             'date_time': f'{day} - ' + (f'{first_pitch} first pitch' if g['time'] else 'first pitch TBA') if g else '',
+             'theme': g.get('theme', ''), **opponent, 'team_logo': vmix_logo(us) if g else '',
+             'game_date': day, 'first_pitch': first_pitch}]
+
+@app.route('/api/schedule')
+def schedule_status():
+    """What was read from the schedule sheet, for Settings. ?refresh=1 reads it again first."""
+    link = schedule_link()
+    schedule_sheet.refresh(link, now=request.args.get('refresh') == '1')
+    return jsonify({'linked': bool(link), 'upcoming': len(next_games()), **schedule_sheet.status(link)})
+
 @app.route('/api/extrastats.xml')
 def extra_stats_xml():
-    """Page 1: around the league. Page 2: standings. ?page=1 or ?page=2 returns just that page."""
+    """Page 1: around the league. 2: standings. 3: next five games. 4: next home game. ?page=1 returns just that page."""
     page = request.args.get('page', '')
-    if page not in ('', '1', '2'):
-        return Response('page must be 1 (around the league) or 2 (standings)', status=400, mimetype='text/plain')
-    league.refresh(SUPABASE_SEASON)
+    if page not in ('', '1', '2', '3', '4'):
+        return Response('page must be 1 (around the league), 2 (standings), 3 (next 5 games) or 4 (next home game)',
+                        status=400, mimetype='text/plain')
+    if page in ('', '1', '2'):
+        league.refresh(SUPABASE_SEASON)
+    if page in ('', '3', '4'):
+        schedule_sheet.refresh(schedule_link())
     root = ET.Element('extra_stats')
     for number, title, tag, rows in (('1', 'Around the league', 'game', around_the_league),
-                                     ('2', 'Standings', 'standing', standings_rows)):
+                                     ('2', 'Standings', 'standing', standings_rows),
+                                     ('3', 'Next 5 games', 'game', next_games_rows),
+                                     ('4', 'Next home game', 'game', next_home_game_rows)):
         if page and page != number:
             continue
         parent = root if page else ET.SubElement(root, 'page', number=number, name=title)
@@ -4866,6 +4912,7 @@ if __name__ == '__main__':
         threading.Thread(target=_watch_vmix, daemon=True).start()
         weather.refresh()
         league.refresh(SUPABASE_SEASON)
+        schedule_sheet.refresh(schedule_link())
         for kind in ('batting', 'pitching'):
             career_ready(kind)
         app.run(host='0.0.0.0', port=5000, threaded=True)

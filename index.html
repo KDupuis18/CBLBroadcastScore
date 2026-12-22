@@ -1072,6 +1072,11 @@
     <div class="card" style="padding:16px;margin-bottom:14px;"><h2 style="margin-bottom:10px;">vMix data sources</h2>
         <div class="src" id="data-sources"></div>
     </div>
+    <div class="card" style="padding:16px;margin-bottom:14px;"><h2 style="margin-bottom:10px;">Schedule sheet</h2>
+        <label class="note">Google Sheets link<input class="set-input gap" id="cfg-schedule" placeholder="https://docs.google.com/spreadsheets/d/..."></label>
+        <p class="note">Headings in the top row: Date, Time, Opponent, Home/Away, Theme. In Google Sheets choose Share, then "Anyone with the link".</p>
+        <p class="note" id="schedule-status" role="status" style="margin-top:6px;"></p>
+    </div>
     <div class="card" style="padding:16px;margin-bottom:14px;"><h2 style="margin-bottom:6px;">Headshots</h2>
         <p class="note">Backgrounds are removed on this PC. To replace one, upload your own on the Teams tab.</p>
         <p class="note" id="headshot-status" style="margin-top:6px;"></p>
@@ -2002,6 +2007,8 @@
         try {
             const cfg = await (await fetch('/api/config')).json();
             const set = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ''; };
+            set('cfg-schedule',    cfg.schedule_sheet);
+            showSchedule();
             set('cfg-team-name',   cfg.team_name);
             set('cfg-abbrev',      cfg.home_team_abbrev);
             set('cfg-cbl-stats-url', cfg.cbl_stats_url);
@@ -2025,14 +2032,24 @@
             const hs = await api('/api/headshots');
             byId('headshot-status').textContent = `${hs.finished} ready` + (hs.working ? `, ${hs.working} still to do` : '') + (hs.message ? `. ${hs.message}` : '');
             byId('data-sources').innerHTML = [['Current batter','currentbatter.xml'],['Scoreboard','scoreboard.xml'],['Game info','gameinfo.xml'],['Starting lineups','startinglineups.xml'],['  Page 1, home','startinglineups.xml?page=1'],['  Page 2, away','startinglineups.xml?page=2'],['Starting pitchers','startingpitchers.xml'],
-                ['  Page 1, home','startingpitchers.xml?page=1'],['  Page 2, away','startingpitchers.xml?page=2'],['Due up','dueup.xml'],['Weather','weather.xml'],['Extra stats','extrastats.xml'],['  Page 1, around the league','extrastats.xml?page=1'],['  Page 2, standings','extrastats.xml?page=2'],['Home run','homerun.xml'],['Milestone','milestone.xml'],['Linescore','linescore.xml']]
+                ['  Page 1, home','startingpitchers.xml?page=1'],['  Page 2, away','startingpitchers.xml?page=2'],['Due up','dueup.xml'],['Weather','weather.xml'],['Extra stats','extrastats.xml'],['  Page 1, around the league','extrastats.xml?page=1'],['  Page 2, standings','extrastats.xml?page=2'],['  Page 3, next 5 games','extrastats.xml?page=3'],['  Page 4, next home game','extrastats.xml?page=4'],['Home run','homerun.xml'],['Milestone','milestone.xml'],['Linescore','linescore.xml']]
                 .map(([n, u]) => `<span>${n}</span><code>${location.origin}/api/${u}</code>`).join('') + '<span></span><span class="note">Use .csv in place of .xml for the CSV version, except for starting lineups, starting pitchers and extra stats.</span>';
         } catch(e) { console.error('loadSettings:', e); }
+    }
+
+    async function showSchedule(again) {
+        const el = byId('schedule-status');
+        if (again && byId('cfg-schedule').value.trim()) el.textContent = 'Reading the sheet…';
+        const d = await api('/api/schedule' + (again ? '?refresh=1' : ''));
+        const bad = [d.message, ...(d.problems || [])].filter(Boolean);
+        el.textContent = !d.linked ? '' : [d.games ? `${d.games} games read, ${d.upcoming} still to come` : '', ...bad].filter(Boolean).join('. ');
+        el.classList.toggle('bad', bad.length > 0);
     }
 
     async function saveSettings() {
         const get = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
         const data = {
+            schedule_sheet:          get('cfg-schedule'),
             team_name:               get('cfg-team-name'),
             home_team_abbrev:        get('cfg-abbrev'),
             cbl_stats_url:           get('cfg-cbl-stats-url'),
@@ -2054,6 +2071,7 @@
         if (d.success) {
             if (msg) { msg.style.display = 'block'; setTimeout(() => msg.style.display = 'none', 3000); }
             showToast('Settings saved', 'var(--good)');
+            showSchedule(true);
         } else {
             alert('Error saving settings: ' + (d.error || 'unknown'));
         }

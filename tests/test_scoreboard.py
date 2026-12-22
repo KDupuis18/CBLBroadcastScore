@@ -846,10 +846,9 @@ def test_preshow_last_season(client, monkeypatch):
     assert client.get('/api/highlight/state').get_json()['season_year'] == '2025'
 
 
-def test_no_google_sheets(client):
-    for f in ('baseball_scoreboard.py', 'index.html'):
-        text = open(os.path.join(ROOT, f), encoding='utf-8').read().lower()
-        assert 'docs.google' not in text and 'google sheet' not in text
+def test_only_the_schedule_uses_a_google_sheet(client):
+    users = [f for f in os.listdir(ROOT) if f.endswith('.py') and 'docs.google' in open(os.path.join(ROOT, f), encoding='utf-8').read()]
+    assert users == ['schedule_sheet.py']
 
 
 # ── Less common plays ────────────────────────────────────────────────────────
@@ -1303,7 +1302,7 @@ def test_extra_stats_pages(client, monkeypatch):
     team = {'rank': 1, 'teamName': 'Welland Jackfish', 'wins': 31, 'losses': 17, 'pct': .646, 'gamesBack': 0, 'streak': 'W2', 'runDifferential': 195}
     monkeypatch.setattr(league, '_standings', (sb.SUPABASE_SEASON, [team, {**team, 'rank': 2, 'teamName': 'Barrie Baycats', 'gamesBack': 4.5, 'runDifferential': -3}]))
     root = ET.fromstring(client.get('/api/extrastats.xml').data)
-    assert [len(p) for p in root] == [6, 9]
+    assert [len(p) for p in root] == [6, 9, 5, 1]
     first = {x.tag: x.text or '' for x in root[0][0]}
     assert (first['away_team'], first['away_score'], first['home_score'], first['status']) == ('Guelph Royals', '0', '3', 'Final')
     assert not any(x.text for x in root[0][1])                        # our own game is left out
@@ -1311,4 +1310,50 @@ def test_extra_stats_pages(client, monkeypatch):
     assert (top['team'], top['record'], top['pct'], top['games_back'], top['run_diff']) == ('Welland Jackfish', '31-17', '.646', '-', '+195')
     assert (second['games_back'], second['run_diff']) == ('4.5', '-3')
     assert len(ET.fromstring(client.get('/api/extrastats.xml?page=2').data)) == 9
-    assert client.get('/api/extrastats.xml?page=3').status_code == 400
+    assert client.get('/api/extrastats.xml?page=5').status_code == 400
+
+
+# ── Schedule sheet ───────────────────────────────────────────────────────────
+def test_schedule_links_dates_and_times():
+    import schedule_sheet as ss
+    from datetime import date
+    assert ss.csv_address('https://docs.google.com/spreadsheets/d/AbC-1_2/edit?gid=77#gid=77') == 'https://docs.google.com/spreadsheets/d/AbC-1_2/export?format=csv&gid=77'
+    assert ss.csv_address('https://docs.google.com/spreadsheets/d/AbC/edit?usp=sharing') == 'https://docs.google.com/spreadsheets/d/AbC/export?format=csv'
+    assert ss.csv_address('https://docs.google.com/spreadsheets/d/e/2PACX-1x/pubhtml') == 'https://docs.google.com/spreadsheets/d/e/2PACX-1x/pub?output=csv'
+    for bad in ('http://127.0.0.1/x', 'https://evil.test/spreadsheets/d/x', 'hello'):
+        with pytest.raises(ss.SheetError):
+            ss.csv_address(bad)
+    may = date(2027, 5, 1)
+    for text in ('2027-08-12', '8/12/2027', '08/12/27', 'August 12, 2027', 'Thursday, August 12th', 'Aug 12', 'Aug. 12', '12-Aug-2027', '8/12'):
+        assert ss.read_date(text, may) == date(2027, 8, 12), text
+    assert ss.read_date('May 15', date(2026, 12, 22)) == date(2027, 5, 15)
+    assert ss.read_date('Agust 12', may) is None and ss.read_date('', may) is None
+    assert [ss.read_time(t) for t in ('7:35 PM', '7:35pm', '7:35', '19:35', '7:35:00 PM', '1 p.m.', '11:05', '12:05 PM', 'TBA')] == \
+        [(19, 35)] * 5 + [(13, 0), (11, 5), (12, 5), None]
+    assert ss.date_text(date(2027, 8, 1)) == 'Sunday, August 1st' and ss.date_text(date(2027, 8, 12)) == 'Thursday, August 12th'
+
+
+def test_next_games_pages(client, monkeypatch):
+    import league
+    import schedule_sheet as ss
+    sheet = ('My schedule,,,,\nDATE,First Pitch,Opponent,Home/Away,Theme\n'
+             '2027-08-14,7:05 PM,London,Away,\n2027-08-12,7:35 PM,Barrie Baycats,Home,"Fireworks, and more"\n'
+             '2027-08-10,7:35 PM,Guelph Royals,Home,Tonight\n,,,,\nAgust 20,7:35 PM,Barrie,Home,\n2027-08-21,TBA,Welland,Home,\n')
+    link = 'https://docs.google.com/spreadsheets/d/abc/edit'
+    replies = [types.SimpleNamespace(ok=True, status_code=200, headers={'Content-Type': 'text/csv'}, content=sheet.encode())]
+    monkeypatch.setattr(ss.requests, 'get', lambda url, **kw: replies[0])
+    monkeypatch.setattr(sb, 'load_config', lambda: {'schedule_sheet': link, 'team_name': 'Barnstormers'})
+    monkeypatch.setattr(league, 'game_day', lambda now=None: '2027-08-10')
+    monkeypatch.setattr(ss, '_next_try', 0)
+    status = client.get('/api/schedule?refresh=1').get_json()
+    assert (status['games'], status['upcoming'], status['problems']) == (4, 3, ['Row 7: can\'t read the date "Agust 20"'])
+    rows = [{x.tag: x.text or '' for x in r} for r in ET.fromstring(client.get('/api/extrastats.xml?page=3').data)]
+    assert [(r['home_away'], r['game_date'], r['first_pitch']) for r in rows] == [
+        ('vs', 'Thursday, August 12th', '7:35pm'), ('@', 'Saturday, August 14th', '7:05pm'), ('vs', 'Saturday, August 21st', 'TBA'), ('', '', ''), ('', '', '')]
+    home, = [{x.tag: x.text or '' for x in r} for r in ET.fromstring(client.get('/api/extrastats.xml?page=4').data)]
+    assert home['headline'].endswith(' vs. Barrie Baycats') and home['theme'] == 'Fireworks, and more'
+    assert home['date_time'] == 'Thursday, August 12th - 7:35pm first pitch'
+    # Sharing turned off later: say so, and keep the games already read
+    replies[0] = types.SimpleNamespace(ok=True, status_code=200, headers={'Content-Type': 'text/html; charset=utf-8'}, content=b'<html>')
+    status = client.get('/api/schedule?refresh=1').get_json()
+    assert 'Anyone with the link' in status['message'] and status['games'] == 4
