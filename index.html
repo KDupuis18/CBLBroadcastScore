@@ -2025,8 +2025,8 @@
             const hs = await api('/api/headshots');
             byId('headshot-status').textContent = `${hs.finished} ready` + (hs.working ? `, ${hs.working} still to do` : '') + (hs.message ? `. ${hs.message}` : '');
             byId('data-sources').innerHTML = [['Current batter','currentbatter.xml'],['Scoreboard','scoreboard.xml'],['Game info','gameinfo.xml'],['Starting lineups','startinglineups.xml'],['  Page 1, home','startinglineups.xml?page=1'],['  Page 2, away','startinglineups.xml?page=2'],['Starting pitchers','startingpitchers.xml'],
-                ['  Page 1, home','startingpitchers.xml?page=1'],['  Page 2, away','startingpitchers.xml?page=2'],['Due up','dueup.xml'],['Weather','weather.xml'],['Home run','homerun.xml'],['Milestone','milestone.xml'],['Linescore','linescore.xml']]
-                .map(([n, u]) => `<span>${n}</span><code>${location.origin}/api/${u}</code>`).join('') + '<span></span><span class="note">Use .csv in place of .xml for the CSV version, except for starting lineups and starting pitchers.</span>';
+                ['  Page 1, home','startingpitchers.xml?page=1'],['  Page 2, away','startingpitchers.xml?page=2'],['Due up','dueup.xml'],['Weather','weather.xml'],['Extra stats','extrastats.xml'],['  Page 1, around the league','extrastats.xml?page=1'],['  Page 2, standings','extrastats.xml?page=2'],['Home run','homerun.xml'],['Milestone','milestone.xml'],['Linescore','linescore.xml']]
+                .map(([n, u]) => `<span>${n}</span><code>${location.origin}/api/${u}</code>`).join('') + '<span></span><span class="note">Use .csv in place of .xml for the CSV version, except for starting lineups, starting pitchers and extra stats.</span>';
         } catch(e) { console.error('loadSettings:', e); }
     }
 

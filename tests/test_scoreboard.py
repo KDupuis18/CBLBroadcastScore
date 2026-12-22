@@ -1269,3 +1269,46 @@ def test_headshots_fill_a_square_around_the_head():
         assert im.getpixel((500, 5))[3] == 0 and im.getpixel((500, 60)) == (255, 0, 0, 255)
     with pytest.raises(ValueError):
         Headshots._fill_box(Image.new('RGBA', (50, 50)))
+
+
+# ── Extra stats ──────────────────────────────────────────────────────────────
+def test_around_the_league_picks_the_best_source():
+    import league
+    def game(i, away, home, status='scheduled', time='7:05 PM', day='2026-07-04'):
+        return {'gameId': f'g{i}', 'publicGameId': f'p{i}', 'gameDate': day, 'gameTime': time, 'awayTeam': away, 'homeTeam': home, 'status': status}
+    def now(i, status, **live):
+        return {'publicGameId': f'p{i}', 'status': status, 'live': live}
+    schedule = [game(1, 'A', 'B', 'setup'), game(2, 'C', 'D', time='1:05 PM'), game(3, 'E', 'F', 'live'), game(4, 'G', 'H', 'postponed'),
+                game(5, 'I', 'J', day='2026-07-03'), game(6, 'K', 'L', 'live', '7:30 PM'), game(7, 'M', 'N', 'completed', '7:35 PM')]
+    scores = [{'gameId': 'g1', 'awayScore': 5, 'homeScore': 4, 'awayLineScore': '1 0 0 0 0 0 0 0 3 1'}]
+    live = [now(3, 'live', inning=5, halfInning='top', outs=1, awayScore=0, homeScore=2),
+            now(6, 'live', inning=2, halfInning='bottom', outs=3, awayScore=1, homeScore=1),
+            now(7, 'completed', inning=9, halfInning='top', awayScore=3, homeScore=6, isGameOver=True)]
+    got = {g['away']: (g['away_score'], g['home_score'], g['status']) for g in league.merge_games('2026-07-04', schedule, scores, live)}
+    assert list(got)[0] == 'C' and 'I' not in got
+    assert got == {'C': ('', '', '1:05 PM'), 'A': (5, 4, 'Final/10'), 'E': (0, 2, 'Top 5th'), 'G': ('', '', 'Postponed'),
+                   'K': (1, 1, 'End 2nd'), 'M': (3, 6, 'Final')}
+    from datetime import datetime
+    assert league.game_day(datetime(2026, 7, 5, 1)) == '2026-07-04' and league.game_day(datetime(2026, 7, 5, 9)) == '2026-07-05'
+
+
+def test_extra_stats_pages(client, monkeypatch):
+    import league
+    monkeypatch.setattr(league, 'refresh', lambda season: None)
+    setup_game(client)
+    def game(away, home):
+        return {'away': away, 'home': home, 'away_score': 0, 'home_score': 3, 'status': 'Final', 'start': ''}
+    ours = game(sb.game_state['away']['name'], sb.game_state['home']['name'])
+    monkeypatch.setattr(league, '_games', (league.game_day(), [ours, game('Guelph Royals', 'Barrie Baycats')]))
+    team = {'rank': 1, 'teamName': 'Welland Jackfish', 'wins': 31, 'losses': 17, 'pct': .646, 'gamesBack': 0, 'streak': 'W2', 'runDifferential': 195}
+    monkeypatch.setattr(league, '_standings', (sb.SUPABASE_SEASON, [team, {**team, 'rank': 2, 'teamName': 'Barrie Baycats', 'gamesBack': 4.5, 'runDifferential': -3}]))
+    root = ET.fromstring(client.get('/api/extrastats.xml').data)
+    assert [len(p) for p in root] == [6, 9]
+    first = {x.tag: x.text or '' for x in root[0][0]}
+    assert (first['away_team'], first['away_score'], first['home_score'], first['status']) == ('Guelph Royals', '0', '3', 'Final')
+    assert not any(x.text for x in root[0][1])                        # our own game is left out
+    top, second = ({x.tag: x.text or '' for x in r} for r in root[1][:2])
+    assert (top['team'], top['record'], top['pct'], top['games_back'], top['run_diff']) == ('Welland Jackfish', '31-17', '.646', '-', '+195')
+    assert (second['games_back'], second['run_diff']) == ('4.5', '-3')
+    assert len(ET.fromstring(client.get('/api/extrastats.xml?page=2').data)) == 9
+    assert client.get('/api/extrastats.xml?page=3').status_code == 400

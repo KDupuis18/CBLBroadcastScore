@@ -19,6 +19,7 @@ from flask import Flask, Response, jsonify, redirect, request
 from flask_cors import CORS
 import requests as http_requests
 
+import league
 import weather
 from headshots import Headshots
 from live_stats import AB_RESULTS, NON_AB_RESULTS, find_line, merge_batter, merge_pitcher, plain, rebuild_log
@@ -4558,6 +4559,70 @@ def starting_pitchers_xml():
     return Response(ET.tostring(root, encoding='utf-8', xml_declaration=True, short_empty_elements=False),
                     mimetype='application/xml')
 
+LEAGUE_GAMES, LEAGUE_TEAMS = 6, 9       # rows, so a title never has to grow
+
+def team_abbr(name):
+    saved = team_library.find(name)
+    known = CBL_TEAM_NAMES.get(_match_team(name, CBL_TEAM_NAMES), ('', ''))[1]
+    return (saved or {}).get('abbr') or known or name[:3].upper()
+
+def team_columns(prefix, name):
+    """Name, short name, colour and logo for any team in the league."""
+    values = {'team': name, 'abbr': '', 'colour': '', 'logo': ''}
+    if name:
+        values.update(abbr=team_abbr(name), colour=get_team_assets(name)['primary'], logo=vmix_logo(name))
+    return {f'{prefix}{k}': v for k, v in values.items()}
+
+def around_the_league():
+    """Today's games apart from this one, by start time."""
+    ours = {_norm_team_id(game_state[s]['name']) for s in ('away', 'home')}
+    games = [g for g in league.games() if {_norm_team_id(g['away']), _norm_team_id(g['home'])} != ours]
+    rows = []
+    for g in (games + [{}] * LEAGUE_GAMES)[:LEAGUE_GAMES]:
+        rows.append({**team_columns('away_', g.get('away', '')), 'away_score': g.get('away_score', ''),
+                     **team_columns('home_', g.get('home', '')), 'home_score': g.get('home_score', ''),
+                     'status': g.get('status', '')})
+    return rows
+
+def standings_rows():
+    teams = league.standings(SUPABASE_SEASON)
+    rows = []
+    for t in teams + [{}] * (LEAGUE_TEAMS - len(teams)):
+        def value(key):
+            return '' if t.get(key) is None else t[key]
+        back, runs = t.get('gamesBack'), t.get('runDifferential')
+        rows.append({'rank': value('rank'), **team_columns('', t.get('teamName') or ''),
+                     'wins': value('wins'), 'losses': value('losses'),
+                     'record': f"{t.get('wins') or 0}-{t.get('losses') or 0}" if t else '',
+                     'pct': f"{t.get('pct') or 0:.3f}".removeprefix('0') if t else '',
+                     'games_back': '' if back is None else f'{back:g}' if back else '-',
+                     'streak': value('streak'), 'last_10': value('last10'),
+                     'home_record': value('homeRecord'), 'away_record': value('roadRecord'),
+                     'run_diff': '' if runs is None else f'{runs:+d}' if runs else '0',
+                     'clinched': 'x' if t.get('clinchedPlayoffBerth') else ''})
+    return rows
+
+@app.route('/api/extrastats.xml')
+def extra_stats_xml():
+    """Page 1: around the league. Page 2: standings. ?page=1 or ?page=2 returns just that page."""
+    page = request.args.get('page', '')
+    if page not in ('', '1', '2'):
+        return Response('page must be 1 (around the league) or 2 (standings)', status=400, mimetype='text/plain')
+    league.refresh(SUPABASE_SEASON)
+    root = ET.Element('extra_stats')
+    for number, title, tag, rows in (('1', 'Around the league', 'game', around_the_league),
+                                     ('2', 'Standings', 'standing', standings_rows)):
+        if page and page != number:
+            continue
+        parent = root if page else ET.SubElement(root, 'page', number=number, name=title)
+        for columns in rows():
+            row = ET.SubElement(parent, tag)
+            for column, value in columns.items():
+                ET.SubElement(row, column).text = str(value)
+    ET.indent(root)
+    return Response(ET.tostring(root, encoding='utf-8', xml_declaration=True, short_empty_elements=False),
+                    mimetype='application/xml')
+
 @app.route('/api/headshots')
 def headshot_status():
     return jsonify(headshots.status())
@@ -4800,6 +4865,7 @@ if __name__ == '__main__':
         follow_league_season()
         threading.Thread(target=_watch_vmix, daemon=True).start()
         weather.refresh()
+        league.refresh(SUPABASE_SEASON)
         for kind in ('batting', 'pitching'):
             career_ready(kind)
         app.run(host='0.0.0.0', port=5000, threaded=True)

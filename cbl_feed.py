@@ -39,6 +39,13 @@ def _get(path, timeout=10, **params):
     raise FeedError(f'The CBL stats feed is not answering ({problem})')
 
 
+def league(path, key, **params):
+    """A list from the feed: the day's games, final scores, live games or the standings."""
+    reply = _get(path, **params)
+    rows = reply.get(key) if isinstance(reply, dict) else None
+    return [r for r in rows or [] if isinstance(r, dict)]
+
+
 def current_season():
     """The season the league is on now, such as '2027 Summer'."""
     return _get('seasons', timeout=5).get('currentSeason') or ''
