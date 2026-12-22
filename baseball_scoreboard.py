@@ -5242,6 +5242,45 @@ def save_game_setup():
     threading.Thread(target=_hydrate, daemon=True).start()
     return jsonify({'success': True})
 
+def _team_roster(team_name):
+    """Everyone the CBL lists for a team this season: {name: position}."""
+    if not _batting_season_loaded:
+        _load_batting_season_stats()
+    if not _pitching_season_cache_loaded:
+        _load_pitching_season_stats()
+    roster = {e['fullName']: 'P' for e in _pitching_rosters.get(_resolve_team_id(team_name), [])}
+    roster.update({e['fullName']: e.get('position', '')
+                   for e in _batting_rosters.get(_resolve_team_id_batting(team_name), [])})
+    return roster
+
+_jersey_cache = {}      # (team, season) -> (time, {name: number})
+
+@app.route('/api/roster')
+def team_roster():
+    """Names and numbers to suggest while typing a lineup."""
+    team_name = request.args.get('team', '').strip()
+    if not team_name:
+        return jsonify({'success': True, 'players': []})
+    roster = _team_roster(team_name)
+    saved_at, numbers = _jersey_cache.get((team_name, SUPABASE_SEASON), (0, {}))
+    if time.time() - saved_at > 600:
+        try:
+            numbers = cbl_feed.jersey_numbers(team_name, SUPABASE_SEASON)
+            _jersey_cache[(team_name, SUPABASE_SEASON)] = (time.time(), numbers)
+        except cbl_feed.FeedError as e:
+            print(f'[Roster] {e}')         # names still work without numbers
+    return jsonify({'success': True, 'players': [
+        {'name': n, 'number': numbers.get(n, ''), 'position': roster.get(n, '')}
+        for n in sorted(set(roster) | set(numbers))]})
+
+@app.route('/api/cbl-lineups')
+def cbl_lineups():
+    """Today's lineups from the CBL. Returns a draft; nothing is applied to the game."""
+    try:
+        return jsonify({'success': True, **cbl_feed.fetch_lineups(request.args.get('game_id', ''))})
+    except cbl_feed.FeedError as e:
+        return jsonify({'success': False, 'error': str(e)})
+
 @app.route('/api/lineup-photo', methods=['POST'])
 def lineup_photo():
     """Read a lineup card. Returns a draft; nothing is applied to the game."""
@@ -5249,12 +5288,7 @@ def lineup_photo():
     if not upload:
         return jsonify({'success': False, 'error': 'Choose a photo first'}), 400
     team_name = request.form.get('team', '').strip()
-    if not _batting_season_loaded:
-        _load_batting_season_stats()
-    if not _pitching_season_cache_loaded:
-        _load_pitching_season_stats()
-    roster = {e['fullName'] for e in _batting_rosters.get(_resolve_team_id_batting(team_name), [])}
-    roster |= {e['fullName'] for e in _pitching_rosters.get(_resolve_team_id(team_name), [])}
+    roster = _team_roster(team_name)
     try:
         draft = read_lineup(upload.read(), upload.mimetype, team_name, request.form.get('opponent', '').strip(),
                             sorted(roster), load_config().get('anthropic_api_key', ''))
@@ -5385,7 +5419,8 @@ def _live_loop():
 @app.route('/api/live/games')
 def live_games():
     try:
-        return jsonify({'success': True, 'games': cbl_feed.list_games(SUPABASE_SEASON)})
+        return jsonify({'success': True, 'games': cbl_feed.list_games(SUPABASE_SEASON),
+                        'my_team': load_config().get('team_name', '')})
     except cbl_feed.FeedError as e:
         return jsonify({'success': False, 'error': str(e)})
 

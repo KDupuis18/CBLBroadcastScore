@@ -16,6 +16,9 @@ HOW_OUT = {'ground_out': 'GO', 'bunt_out': 'GO', 'fly_out': 'FO', 'pop_out': 'FO
            'double_play': 'GIDP', 'fielders_choice': 'FC', 'error': 'ROE',
            'reached_on_error': 'ROE'}
 
+NOT_OPEN = ('scheduled', 'postponed', 'cancelled')
+UMPIRES = {'home': 'homePlate', 'first': 'firstBase', 'second': 'secondBase', 'third': 'thirdBase'}
+
 
 class FeedError(Exception):
     """The message is shown to the operator."""
@@ -50,11 +53,19 @@ def list_games(season=None, today=None):
     today = today or date.today()
     # A late game can still be going after midnight
     yesterday = (today - timedelta(days=1)).isoformat()
-    today = today.isoformat()
-    games = []
-    for g in _get('feed/live').get('items', []):
-        if g.get('gameType', 'production') != 'production' or not g.get('publicGameId'):
+    year, today = today.year, today.isoformat()
+    games, seen = [], set()
+    items = _get('feed/live').get('items', [])
+    try:
+        # The live list only holds recently updated games. This one has the full day.
+        items = items + [g for g in _get('feed/game-ids', seasonYear=year, **{'from': yesterday, 'to': today}).get('ids', [])
+                         if g.get('gameId') and g.get('status') not in NOT_OPEN]
+    except FeedError:
+        pass
+    for g in items:
+        if g.get('gameType', 'production') != 'production' or not g.get('publicGameId') or g['publicGameId'] in seen:
             continue
+        seen.add(g['publicGameId'])
         day, status = g.get('gameDate'), g.get('status') or ''
         if day == today or (day == yesterday and status != 'completed'):
             label = f"{g.get('awayTeam')} at {g.get('homeTeam')}, {g.get('gameTime') or 'time TBA'}"
@@ -105,6 +116,51 @@ def parse_box(data):
                 'h': _n(p, 'hits'), 'r': _n(p, 'runs'),
                 'pitches': _n(p, 'pitchCount'), 'strikes': _n(p, 'strikes')})
     return box
+
+
+def _player(p):
+    p = p or {}
+    return {'name': p.get('name') or '', 'number': str(p.get('jerseyNumber') or ''),
+            'position': (p.get('position') or '').upper()}
+
+
+def parse_lineups(data):
+    """Teams, starting lineups, pitchers and umpires. Before the CBL scorekeeper
+    enters a lineup it comes back empty, but the roster is already there."""
+    snapshot = (data or {}).get('snapshot') or {}
+    if not snapshot.get('awayTeam') or not snapshot.get('homeTeam'):
+        raise FeedError('The CBL scorekeeper has not opened this game yet')
+    out = {}
+    for side in ('away', 'home'):
+        team = snapshot[f'{side}Team']
+        slots = {}
+        for p in team.get('startingLineup') or []:
+            if p.get('battingOrder') in range(1, 10):
+                slots[p['battingOrder']] = _player(p)
+        out[side] = {'name': team.get('name') or '',
+                     'lineup': [slots.get(i, _player(None)) for i in range(1, 10)] if slots else [],
+                     'pitcher': _player(team.get('startingPitcher')),
+                     'roster': [_player(p) for p in team.get('roster') or [] if p.get('name')]}
+    named = (snapshot.get('setup') or {}).get('umpireAssignments') or {}
+    out['umpires'] = {spot: named.get(key) or '' for spot, key in UMPIRES.items()}
+    return out
+
+
+def fetch_lineups(game_id):
+    return parse_lineups(_get('feed/public-gameday', publicGameId=game_id))
+
+
+def jersey_numbers(team_name, season):
+    """{name: number} from the team's latest game this season. The season rosters
+    have no numbers."""
+    played = [g for g in _get('feed/live').get('items', [])
+              if team_name in (g.get('awayTeam'), g.get('homeTeam')) and g.get('publicGameId')
+              and str(g.get('seasonYear')) == season[:4]]
+    if not played:
+        return {}
+    game = fetch_lineups(max(played, key=lambda g: g.get('gameDate') or '')['publicGameId'])
+    side = 'away' if game['away']['name'] == team_name else 'home'
+    return {p['name']: p['number'] for p in game[side]['roster'] if p['number']}
 
 
 def fetch_box_score(game_id):

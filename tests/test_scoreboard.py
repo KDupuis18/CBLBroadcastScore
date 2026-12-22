@@ -392,3 +392,60 @@ def test_season_follows_the_league_unless_pinned(monkeypatch):
         monkeypatch.setattr(sb, 'load_config', lambda: {})
         sb._league_season = before
         sb._apply_config()
+
+
+# ── Lineups and rosters from the CBL ─────────────────────────────────────────
+def gameday(lineup=True):
+    def team(name, first):
+        return {'name': name, 'roster': [{'name': f'{first} One', 'jerseyNumber': '7', 'position': 'OF'},
+                                         {'name': f'{first} Two', 'jerseyNumber': None, 'position': 'P'}],
+                'startingLineup': [{'name': f'{first} One', 'jerseyNumber': '7', 'position': 'cf', 'battingOrder': 2}] if lineup else [],
+                'startingPitcher': {'name': f'{first} Two', 'jerseyNumber': None, 'position': 'P'} if lineup else None}
+    return {'snapshot': {'awayTeam': team('London Majors', 'Al'), 'homeTeam': team('Barrie Baycats', 'Bo'),
+                         'setup': {'scorekeeper': 'private@example.com',
+                                   'umpireAssignments': {'homePlate': 'Pat Plate'} if lineup else None}}}
+
+
+def test_cbl_lineups(client, monkeypatch):
+    monkeypatch.setattr(cbl_feed, '_get', lambda *a, **k: gameday())
+    r = client.get('/api/cbl-lineups?game_id=x')
+    d = r.get_json()
+    assert len(d['away']['lineup']) == 9 and d['away']['lineup'][0]['name'] == ''
+    assert d['away']['lineup'][1] == {'name': 'Al One', 'number': '7', 'position': 'CF'}
+    assert d['home']['pitcher']['name'] == 'Bo Two' and d['umpires']['home'] == 'Pat Plate'
+    assert b'private' not in r.data
+
+
+def test_cbl_lineups_not_entered_yet(client, monkeypatch):
+    monkeypatch.setattr(cbl_feed, '_get', lambda *a, **k: gameday(lineup=False))
+    d = client.get('/api/cbl-lineups?game_id=x').get_json()
+    assert d['success'] and d['away']['lineup'] == [] and len(d['away']['roster']) == 2
+    monkeypatch.setattr(cbl_feed, '_get', lambda *a, **k: None)
+    assert 'not opened' in client.get('/api/cbl-lineups?game_id=x').get_json()['error']
+
+
+def test_roster_numbers_and_failure(client, monkeypatch):
+    monkeypatch.setattr(sb, '_team_roster', lambda t: {'Al One': 'OF', 'Al Three': 'C'})
+    monkeypatch.setattr(sb, '_jersey_cache', {})
+    monkeypatch.setattr(cbl_feed, 'jersey_numbers', lambda t, s: {'Al One': '7'})
+    assert client.get('/api/roster?team=London Majors').get_json()['players'] == [
+        {'name': 'Al One', 'number': '7', 'position': 'OF'}, {'name': 'Al Three', 'number': '', 'position': 'C'}]
+    monkeypatch.setattr(sb, '_jersey_cache', {})
+
+    def down(t, s):
+        raise cbl_feed.FeedError('down')
+    monkeypatch.setattr(cbl_feed, 'jersey_numbers', down)
+    assert len(client.get('/api/roster?team=London Majors').get_json()['players']) == 2
+
+
+def test_full_day_list_adds_games_missing_from_live(monkeypatch):
+    base = {'gameDate': '2027-06-02', 'awayTeam': 'A', 'homeTeam': 'B'}
+
+    def get(path, **k):
+        if path == 'feed/live':
+            return {'items': [{**base, 'publicGameId': 'x', 'status': 'live'}]}
+        return {'ids': [{**base, 'publicGameId': 'x', 'gameId': '1', 'status': 'live'},
+                        {**base, 'publicGameId': 'y', 'gameId': '2', 'status': 'setup'},
+                        {**base, 'publicGameId': 'z', 'gameId': None, 'status': 'postponed'}]}
+    monkeypatch.setattr(cbl_feed, '_get', get)
+    assert [g['id'] for g in cbl_feed.list_games(today=datetime.date(2027, 6, 2))] == ['x', 'y']

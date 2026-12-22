@@ -154,6 +154,15 @@
         .setup-head { display:flex; align-items:end; justify-content:space-between; gap:16px; margin:6px 0 14px; }
         h1 { font-family:var(--num); font-size:34px; font-weight:700; line-height:1; }
         h2 { font-family:var(--num); font-size:22px; font-weight:700; }
+        .cbl-fill { flex:none; }
+        .cbl-msg:not(:empty) { margin:-4px 0 12px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+        .slot { position:relative; }
+        .sugg { position:absolute; left:32px; right:0; top:42px; z-index:30; background:var(--raised); border:1px solid var(--accent); border-radius:6px; overflow:hidden; box-shadow:0 8px 20px rgba(0,0,0,.45); }
+        .sugg button { display:flex; gap:10px; width:100%; padding:11px 12px; background:none; border:none; border-bottom:1px solid var(--line); color:var(--text); font-size:15px; text-align:left; cursor:pointer; }
+        .sugg button:last-child { border-bottom:none; }
+        .sugg button.on { background:var(--accent); color:var(--on-accent); }
+        .sugg b { width:30px; font-family:var(--num); font-size:17px; }
+        .sugg span { margin-left:auto; opacity:.7; font-size:13px; }
         .setup-teams, .setup-more { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px; }
         .side-card { border-top:5px solid var(--side,var(--line)); }
         .side-top { display:flex; align-items:center; gap:10px; min-height:46px; margin-bottom:10px; }
@@ -233,7 +242,9 @@
   <div class="setup-wrap">
     <div class="setup-head">
       <div><h1>Game setup</h1><p class="note">Teams, lineups, umpires and crew for today. You can come back and change anything mid-game without losing stats.</p></div>
+      <div class="cbl-fill"><button class="btn go" id="cbl-fill" onclick="fillFromCbl()">Fill from CBL</button></div>
     </div>
+    <div class="cbl-msg" id="cbl-msg" role="status"></div>
     <div class="setup-teams">
       <section class="card side-card" id="setup-away"></section>
       <section class="card side-card" id="setup-home"></section>
@@ -2926,17 +2937,18 @@
         byId(s + '-pick').addEventListener('change', () => {
             const m = teams.find(x => x.name.toLowerCase() === byId(s + '-pick').value.trim().toLowerCase());
             if (m) { byId(s + '-pick').value = m.name; byId(s + '-pick-abbr').value = m.abbr; }
-            paintSide(s);
+            paintSide(s); loadRoster(s);
         });
         byId(s + '-photo-btn').onclick = () => byId(s + '-photo').click();
         byId(s + '-photo').onchange = e => { if (e.target.files[0]) readPhoto(s, e.target.files[0]); e.target.value = ''; };
         paintSide(s);
+        loadRoster(s);
     }
     function slotRow(label, p, pitcher) {
         const flag = p.name && p.matched === false;
         const note = p.read_as ? `Card says “${esc(p.read_as)}”` : flag ? 'Not on the CBL roster. Check the spelling.' : '';
         return `<div class="slot${flag || p.read_as ? ' check' : ''}"><div class="order-number">${label}</div>
-            <input class="f" data-k="name" placeholder="${pitcher ? 'Pitcher' : 'Player'}" aria-label="Name ${label}" value="${esc(p.name)}">
+            <input class="f" data-k="name" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="${pitcher ? 'Pitcher' : 'Player'}" aria-label="Name ${label}" value="${esc(p.name)}">
             <input class="f" data-k="number" placeholder="#" inputmode="numeric" aria-label="Number ${label}" value="${esc(p.number)}">
             ${pitcher ? '<span></span>' : `<input class="f" data-k="position" placeholder="Pos" aria-label="Position ${label}" value="${esc(p.position)}">`}
             ${note ? `<div class="slot-note">${note}</div>` : ''}</div>`;
@@ -3000,6 +3012,129 @@
         await updateDisplay(); openTab('game'); showToast('Game setup saved', 'var(--good-bg)');
     }
     byId('setup-tab').addEventListener('input', () => { setupDirty = true; });
+
+    /* ── Fill from CBL ───────────────────────────────────────────────────── */
+    const cblSay = (text, bad) => { byId('cbl-msg').innerHTML = `<span class="note${bad ? ' bad' : ''}">${esc(text)}</span>`; };
+    async function fillFromCbl(gameId) {
+        const btn = byId('cbl-fill');
+        btn.disabled = true;
+        try {
+            if (!gameId) {
+                cblSay('Looking for today\'s game…');
+                const d = await api('/api/live/games');
+                if (!d.success) return cblSay(d.error, true);
+                if (!d.games.length) return cblSay('The CBL scorekeeper has not opened a game today yet. Try again closer to first pitch, or type the lineups below.');
+                // Prefer the game with a team already entered here, then this PC's own team
+                const has = name => d.games.filter(g => name && [g.away, g.home].includes(name));
+                const mine = [byId('home-pick').value, byId('away-pick').value, d.my_team].map(has).find(m => m.length) || d.games;
+                if (mine.length > 1) {
+                    byId('cbl-msg').innerHTML = '<span class="note">Which game?</span>' + mine.map(g => `<button class="btn" data-game="${esc(g.id)}">${esc(g.label)}</button>`).join('');
+                    byId('cbl-msg').onclick = e => e.target.dataset.game && fillFromCbl(e.target.dataset.game);
+                    return;
+                }
+                gameId = mine[0].id;
+            }
+            cblSay('Getting the lineups…');
+            const d = await api('/api/cbl-lineups?game_id=' + encodeURIComponent(gameId));
+            if (!d.success) return cblSay(d.error, true);
+            const typed = ['away','home'].some(s => (d[s].lineup.length || byId(s + '-pick').value.trim().toLowerCase() !== d[s].name.toLowerCase())
+                && readSlots(byId(s + '-slots')).some(p => p.name));
+            if (typed && !confirm('Replace the names already entered with the CBL lineups?')) return cblSay('Nothing was changed.');
+            const waiting = [];
+            for (const s of ['away','home']) {
+                const t = d[s], team = teams.find(x => x.name.toLowerCase() === t.name.toLowerCase());
+                const sameTeam = byId(s + '-pick').value.trim().toLowerCase() === t.name.toLowerCase();
+                const now = {lineup: readSlots(byId(s + '-slots')), pitcher: readSlots(byId(s + '-sp'))[0]};
+                const none = Array.from({length: 9}, () => ({}));
+                buildSide(s, {name: t.name, abbr: team ? team.abbr : sameTeam ? byId(s + '-pick-abbr').value : t.name.slice(0, 3).toUpperCase(),
+                    lineup: t.lineup.length ? t.lineup : sameTeam ? now.lineup : none,
+                    pitcher: t.pitcher.name ? t.pitcher : sameTeam ? now.pitcher : {}});
+                gameRoster[s] = {team: t.name, players: t.roster};
+                if (!t.lineup.length) waiting.push(t.name);
+            }
+            UMPS.forEach(u => { if (d.umpires[u]) byId('ump-' + u).value = d.umpires[u]; });
+            setupDirty = true;
+            renderSetupLive(true);
+            cblSay(waiting.length
+                ? `Teams filled in. The CBL does not have a lineup yet for ${waiting.join(' or ')}. Type a name or number for suggestions, or press Fill from CBL again later.`
+                : 'Lineups filled in from the CBL. Check them against the cards for late changes, then save.');
+        } finally { btn.disabled = false; }
+    }
+
+    /* ── Roster suggestions while typing a lineup ────────────────────────── */
+    const rosters = {away: [], home: []}, gameRoster = {away: null, home: null};
+    async function loadRoster(s) {
+        const team = byId(s + '-pick').value.trim();
+        rosters[s] = [];
+        if (!team) return;
+        const d = await api('/api/roster?team=' + encodeURIComponent(team));
+        if (byId(s + '-pick').value.trim() !== team) return;      // team changed while loading
+        const g = gameRoster[s] && gameRoster[s].team === team ? gameRoster[s].players : [];
+        const known = new Set(g.map(p => p.name));                // today's game roster has the right numbers
+        rosters[s] = [...g, ...(d.players || []).filter(p => !known.has(p.name))];
+    }
+    const slotSide = el => el.closest('#setup-away') ? 'away' : 'home';
+    const field = (row, k) => row.querySelector(`[data-k=${k}]`);
+    const fold = v => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    function closeSuggestions() { document.querySelectorAll('.sugg').forEach(x => x.remove()); }
+    function suggest(input) {
+        closeSuggestions();
+        const q = fold(input.value), side = slotSide(input), row = input.closest('.slot');
+        if (!q) return;
+        const pitcher = !!input.closest(`#${side}-sp`);
+        const taken = pitcher ? [] : readSlots(byId(side + '-slots')).map(p => fold(p.name));
+        const hits = rosters[side].filter(p => (p.number === q || fold(p.name).startsWith(q) || fold(p.name).split(/[ -]/).some(w => w.startsWith(q)))
+                && fold(p.name) !== q && !taken.includes(fold(p.name)))
+            .sort((a, b) => pitcher ? (b.position === 'P') - (a.position === 'P') : (a.position === 'P') - (b.position === 'P')).slice(0, 5);
+        if (!hits.length) return;
+        const box = document.createElement('div');
+        box.className = 'sugg';
+        box.innerHTML = hits.map((p, i) => `<button type="button" tabindex="-1" class="${i ? '' : 'on'}"><b>${esc(p.number)}</b>${esc(p.name)}<span>${esc(p.position)}</span></button>`).join('');
+        [...box.children].forEach((b, i) => {
+            b.onpointerdown = e => e.preventDefault();            // keep the field focused so the tap lands
+            b.onclick = () => choose(row, hits[i]);
+        });
+        row.append(box);
+    }
+    function choose(row, p) {
+        field(row, 'name').value = p.name;
+        settle(row, p);
+        closeSuggestions();
+        setupDirty = true;
+        const next = field(row, 'position') || field(row, 'number');
+        next.focus(); next.select();
+    }
+    // The number belongs to the player, so a swapped name never keeps the old one
+    function settle(row, p) {
+        field(row, 'number').value = p.number;
+        row.classList.remove('check');
+        row.querySelectorAll('.slot-note').forEach(n => n.remove());
+    }
+    byId('setup-tab').addEventListener('input', e => { if (e.target.dataset.k === 'name') suggest(e.target); });
+    byId('setup-tab').addEventListener('change', e => {
+        const row = e.target.closest('.slot');
+        if (!row) return;
+        const list = rosters[slotSide(row)], name = field(row, 'name'), number = field(row, 'number');
+        if (e.target === name) {
+            const p = list.find(x => fold(x.name) === fold(name.value));
+            if (p) { name.value = p.name; settle(row, p); }
+        } else if (e.target === number && !name.value.trim() && number.value.trim()) {
+            const same = list.filter(x => x.number === number.value.trim());
+            if (same.length === 1) name.value = same[0].name;
+        }
+    });
+    byId('setup-tab').addEventListener('focusout', e => { if (e.target.dataset.k === 'name') closeSuggestions(); });
+    byId('setup-tab').addEventListener('keydown', e => {
+        const box = e.target.dataset.k === 'name' && e.target.closest('.slot').querySelector('.sugg');
+        if (!box) return;
+        const items = [...box.children], at = items.findIndex(b => b.classList.contains('on'));
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            items[at].classList.remove('on');
+            items[(at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].classList.add('on');
+        } else if (e.key === 'Enter') { e.preventDefault(); items[at].click(); }
+        else if (e.key === 'Escape') closeSuggestions();
+    });
 
     /* ── Teams ───────────────────────────────────────────────────────────── */
     const KINDS = {logo: 'Logo', logo_alt: 'Alternate logo', background: 'Background', headshot: 'Headshot', video: 'Video', other: 'Other'};
