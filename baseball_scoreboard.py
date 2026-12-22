@@ -2917,6 +2917,24 @@ def _field_out(result):
     clear_count()
     return out_reply()
 
+@app.route('/api/in-play', methods=['POST'])
+def record_in_play():
+    """A ball in play when the CBL box score is supplying the stats: counts the pitch and
+    ends the at-bat, but leaves the batter's line (and any RBI) for the CBL to fill in."""
+    if game_state['outs'] >= 3:
+        return inning_over()
+    out = bool((request.get_json(silent=True) or {}).get('out'))
+    save_state_to_history()
+    count_pitch(strikes=1)
+    game_state['batter_done'] = True
+    game_state['last_play'] = {'batter': batting_team()['current_batter_index'], 'result': 'IN_PLAY'}
+    if not out:
+        force_runners(rbi=False)
+        return next_batter_reply()
+    add_out()
+    clear_count()
+    return out_reply()
+
 @app.route('/api/ground-out', methods=['POST'])
 def record_ground_out():
     return _field_out('GO')
@@ -3525,6 +3543,7 @@ def end_half_inning():
 def finish_batter():
     """At the end of a half, move on to who leads off next time. A batter whose turn was cut
     short by a runner making the third out leads off again."""
+    _live_wake.set()
     team = batting_team()
     if not game_state.get('batter_leads_off'):
         team['current_batter_index'] = (team['current_batter_index'] + 1) % 9
@@ -3634,7 +3653,7 @@ def rbi_batter(team):
     play = game_state.get('last_play')
     if not play:
         return team['lineup'][(team['current_batter_index'] - 1) % 9]
-    return None if play['result'] == 'GIDP' else team['lineup'][play['batter']]
+    return None if play['result'] in ('GIDP', 'IN_PLAY') else team['lineup'][play['batter']]
 
 def credit_rbi(count, batter):
     batter['rbi'] = batter.get('rbi', 0) + count
@@ -3666,6 +3685,7 @@ def advance_bases_hit(bases):
     trigger_vmix_bases()
 
 def next_batter():
+    _live_wake.set()                    # look for the finished at-bat in the CBL box score now
     team = batting_team()
     game_state['batter_done'] = False
     if team['lineup']:
@@ -4527,6 +4547,7 @@ def live_connect():
     if not data.get('game_id'):
         return jsonify({'success': False, 'error': 'Choose a game'}), 400
     start_live(data['game_id'], data.get('label'))
+    live_status['team_hits'] = True     # with no hit buttons pressed, only the CBL knows the total
     return jsonify({'success': True, 'live': live_public_status()})
 
 @app.route('/api/live/disconnect', methods=['POST'])

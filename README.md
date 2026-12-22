@@ -72,12 +72,18 @@ Put the matching `...On` commands under **Full** so the elements come back.
 
 ## Live player stats
 
-Press **Find today's game** on Game setup once the CBL scorekeeper has opened the game. While connected, player daily stats are filled in every 20 seconds. Balls, strikes, outs, score and base runners are never changed by it. The result buttons keep working:
+Press **Find today's game** on Game setup once the CBL scorekeeper has opened the game. While connected you only score the pitches, and each player's daily line comes from the CBL:
+
+1. Tap **Ball**, **Strike** and **Foul** as they happen. Ball four and strike three finish the at-bat by themselves.
+2. When the ball is put in play, tap **In play, out** or **In play, safe**. That counts the pitch and brings up the next batter. Safe puts the batter on first; move the runners for anything more.
+3. The batter's line is looked up after each at-bat and every 20 seconds, and appears once the CBL scorekeeper has entered it.
+
+Balls, strikes, outs, runs, errors, base runners and your pitch count are never changed by the CBL. The result buttons still work, so use them if the connection drops:
 
 - If you are ahead of the CBL, your entry stays until the CBL catches up.
 - A player you edit by hand stays as you left them until you press **Use CBL stats**.
 - **Use CBL for all** replaces every manual entry. Undo reverses it.
-- Team hits stay manual unless you tick **Team hits (H) too**.
+- Team hits come from the CBL too, unless you untick **Team hits (H) too**.
 
 Relievers and substitutes need to be in your lineup before their stats can be filled in. The Live player stats panel names anyone who is missing.
 

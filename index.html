@@ -102,7 +102,11 @@
         .count-btns { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px; }
         .count-btn, .btn-foul { padding:16px 8px; border-radius:6px; border:none; font-size:17px; font-weight:700; cursor:pointer; color:#fff; }
         .btn-ball-c { background:var(--hit); } .btn-strike-c { background:var(--outc); }
-        .btn-foul.btn-ibb { margin-top:14px; font-size:14px; }
+        .foul-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+        .btn-foul.btn-ibb { font-size:14px; padding:4px; }
+        .in-play { margin:8px 0 0; }
+        .in-play[hidden] { display:none; }
+        .in-play .count-btn { padding:14px 4px; font-size:15px; }
         .btn-foul { background:var(--raised); border:1px solid var(--line); width:100%; padding:12px; }
 
         .runner-row { display:flex; gap:5px; margin-bottom:6px; }
@@ -234,7 +238,6 @@
             .run-btn { padding:5px 6px; min-height:46px; }
             .scoreboard-table td { font-size:30px; }
             .runner-row { margin-bottom:4px; }
-            .foul-row .btn-ibb { margin-top:8px; }
             .col-mid > .card:first-child { flex:none !important; }
             .result-grid { flex:none; }
             .result-btn { min-height:74px; }
@@ -245,10 +248,11 @@
             .col-mid { display:contents; }
             .col-mid > .card { grid-column:1 / -1; order:1; }
             .col-mid > .card:first-child { order:-1; }
-            .result-btn, .out-btn-full { min-height:52px; }
+            .result-btn, .out-btn-full { min-height:46px; padding:2px; }
+            .count-btn { padding:12px 8px; }
+            .in-play .count-btn { padding:12px 4px; }
+            .bso-val { font-size:38px; }
             .batter-stats { display:none; }
-            .foul-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-            .btn-foul.btn-ibb { margin-top:0; }
             .tab { padding-left:9px !important; padding-right:9px !important; }
         }
         @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
@@ -466,6 +470,10 @@
                 <div class="foul-row">
                     <button class="btn-foul" onclick="addFoul()">FOUL BALL</button>
                     <button class="btn-foul btn-ibb" onclick="recordIntentionalWalk()">Intentional walk</button>
+                </div>
+                <div class="count-btns in-play" id="in-play" hidden>
+                    <button class="count-btn btn-strike-c" onclick="play('in-play', {out: true})">In play, out</button>
+                    <button class="count-btn btn-ball-c" onclick="play('in-play')">In play, safe</button>
                 </div>
 
                 <!-- Base Diamond -->
@@ -2877,6 +2885,7 @@
     let liveHtml = '';
     function renderLive() {
         const l = gameState.live;
+        byId('in-play').hidden = !l.enabled;
         let html = '<div class="card-title">Live player stats</div>';
         if (!l.enabled) {
             html += '<p class="note" style="margin-bottom:8px;">Off. Stats come from the result buttons.</p><button class="btn" style="width:100%;" onclick="openTab(\'setup\')">Connect to a CBL game</button>';

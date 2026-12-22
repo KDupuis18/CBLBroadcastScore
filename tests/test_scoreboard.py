@@ -230,7 +230,9 @@ def test_live_fills_stats_and_nothing_else(client):
     assert {k: sb.game_state[k] for k in before} == before
     assert sb.game_state['away']['score'] == {'R': 0, 'H': 0, 'E': 0}
     arm = sb.game_state['home']['pitchers'][0]
-    assert (arm['strikeouts'], arm['outs_recorded'], arm['pitch_count']) == (3, 7, 40)
+    assert (arm['strikeouts'], arm['outs_recorded'], arm['pitch_count']) == (3, 7, 1)      # the pitch count stays the operator's
+    sb.live_apply(box([line(ab=3, h=2)], [line('Bo Bullpen', outs=7, pitches=40, strikes=25, k=3)]), force=True)
+    assert sb.game_state['home']['pitchers'][0]['pitch_count'] == 40
 
 
 def test_stalled_feed_never_erases_manual_scoring(client):
@@ -991,3 +993,26 @@ def test_next_batter_after_three_outs_changes_sides_once(client):
     g = sb.game_state
     assert (g['top_inning'], g['outs'], g['away']['current_batter_index']) == (False, 0, 1)
     assert sb._advance is None
+
+
+def test_scoring_only_pitches_and_letting_the_cbl_fill_the_line(client):
+    setup_game(client)
+    sb.live_status.update(first_sync=False, version=0, team_hits=True)
+    arm = sb.game_state['home']['pitchers'][0]
+    for p in ('ball', 'strike', 'foul'):
+        play(client, p)
+    on_base(third='Player9')
+    play(client, 'in-play')
+    play(client, 'move-runner', **{'from': 'third', 'to': 'scores'})
+    g = sb.game_state
+    assert (arm['pitch_count'], arm['strikes'], arm['balls'], g['balls'], g['strikes']) == (4, 3, 1, 0, 0)
+    assert g['bases'] == {'first': 'Player1', 'second': None, 'third': None} and g['away']['score']['R'] == 1
+    assert (away(0)['plate_appearances'], away(0)['rbi']) == (0, 0)
+    play(client, 'next-batter')
+    play(client, 'in-play', out=True)
+    assert (g['outs'], arm['pitch_count'], away(1)['plate_appearances']) == (1, 5, 0)
+    sb.live_apply(box([line(ab=1, h=1, rbi=1), line('Away Player2', ab=1)]))
+    assert (away(0)['hits'], away(0)['rbi'], away(1)['at_bats']) == (1, 1, 1)
+    assert (g['away']['score']['H'], g['outs'], arm['pitch_count']) == (1, 1, 5)
+    client.post('/api/undo')
+    assert g['outs'] == 0 and sb.game_state['home']['pitchers'][0]['pitch_count'] == 4
