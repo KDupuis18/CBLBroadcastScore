@@ -1126,3 +1126,42 @@ def test_pitcher_season_lookup_never_takes_another_player_with_the_same_surname(
     monkeypatch.setattr(sb, '_pitching_season_cache_full', {'jake smith': jake})
     assert sb.fetch_pitcher_season_stats('J. Smith') is jake
     assert sb.fetch_pitcher_season_stats('Carl Smith') is None
+
+
+# ── Weather ──────────────────────────────────────────────────────────────────
+def en(v):
+    return {'value': {'en': v}}
+
+
+def forecast_hour(hour, temp, condition='Chance of thunderstorms', speed=20, **more):
+    return {'timestamp': f'2026-07-04T{hour}:00:00Z', 'temperature': en(temp), 'condition': {'en': condition},
+            'lop': en(40), 'iconCode': {'url': 'https://x/19.gif'},
+            'wind': {'speed': en(speed), 'direction': en('SW')}, **more}
+
+
+def test_weather_next_three_hours_roll_forward(monkeypatch):
+    import weather
+    from datetime import datetime, timezone
+    at = lambda h, m=0: datetime(2026, 7, 4, h, m, tzinfo=timezone.utc)
+    monkeypatch.setattr(weather, '_clock', lambda t: f'{t.hour}:{t.minute:02d}')
+    data = {'lastUpdated': '2026-07-04T18:50:00Z',
+            'currentConditions': {'timestamp': {'en': '2026-07-04T19:00:00Z'}, 'temperature': en(27.6), 'humidex': en(35),
+                                  'relativeHumidity': en(72), 'wind': {'speed': en('calm')}},
+            'hourlyForecastGroup': {'hourlyForecasts': [
+                forecast_hour(19, 28), forecast_hour(20, 27, humidex=en(34)), forecast_hour(21, 25), forecast_hour(22, 23, speed='Calm')]},
+            'warnings': [{'type': {'en': 'warning'}, 'description': {'en': 'YELLOW WARNING - HEAT'}, 'expiryTime': {'en': '2026-07-05T00:00:00Z'}},
+                         {'type': {'en': 'ended'}, 'description': {'en': 'RAINFALL ENDED'}, 'expiryTime': {'en': '2026-07-05T00:00:00Z'}}]}
+    f = weather.parse(data, at(19, 20))
+    assert (f['now_temp'], f['now_feels_like'], f['now_condition'], f['now_wind'], f['now_humidity']) == ('28°', '35°', '', 'Calm', '72%')
+    assert [f[f'hour{i}_time'] for i in (1, 2, 3)] == ['20:00', '21:00', '22:00']
+    assert (f['hour1_temp'], f['hour1_feels_like'], f['hour1_rain_chance'], f['hour1_wind']) == ('27°', '34°', '40%', 'SW 20 km/h')
+    assert f['hour3_wind'] == 'Calm' and f['alert'] == 'Yellow Warning - Heat'
+    later = weather.parse(data, at(21, 30))
+    assert (later['hour1_time'], later['hour2_time'], later['hour3_temp'], later['now_temp']) == ('22:00', '', '', '')
+    assert list(weather.parse({}, at(1))) == list(f)         # same rows with nothing to show
+
+
+def test_weather_file_works_with_the_service_down(client):
+    root = ET.fromstring(client.get('/api/weather.xml').data)
+    values = {r.find('Field').text: r.find('Value').text for r in root}
+    assert values['location'] == 'Chatham, ON' and values['hour1_temp'] is None

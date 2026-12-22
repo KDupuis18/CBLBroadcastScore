@@ -19,6 +19,7 @@ from flask import Flask, Response, jsonify, redirect, request
 from flask_cors import CORS
 import requests as http_requests
 
+import weather
 from live_stats import AB_RESULTS, NON_AB_RESULTS, find_line, merge_batter, merge_pitcher, plain, rebuild_log
 import cbl_feed
 from lineup_photo import LineupPhotoError, read_lineup
@@ -4543,6 +4544,14 @@ def starting_pitchers_xml():
     return Response(ET.tostring(root, encoding='utf-8', xml_declaration=True, short_empty_elements=False),
                     mimetype='application/xml')
 
+@app.route('/api/weather.<fmt>')
+def weather_output(fmt):
+    fields = weather.fields()
+    if fmt == 'json': return jsonify(fields)
+    if fmt == 'csv':  return field_csv(fields)
+    if fmt == 'xml':  return field_xml('weather', fields)
+    return jsonify({'error': 'Use .csv, .xml or .json'}), 404
+
 @app.route('/api/cbl-lineups')
 def cbl_lineups():
     """Today's lineups from the CBL. Returns a draft; nothing is applied to the game."""
@@ -4766,6 +4775,7 @@ if __name__ == '__main__':
         find_unfinished_game()
         follow_league_season()
         threading.Thread(target=_watch_vmix, daemon=True).start()
+        weather.refresh()
         for kind in ('batting', 'pitching'):
             career_ready(kind)
         app.run(host='0.0.0.0', port=5000, threaded=True)
