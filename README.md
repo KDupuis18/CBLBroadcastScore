@@ -52,6 +52,7 @@ Open `http://<this PC's IP>:5000/graphics`. Pick a player or team, choose up to 
 - "Whoever is batting", "Whoever is pitching", "Home team" and "Away team" follow the game, and change on screen if the slab is up.
 - Batters' season numbers include today. Pitchers' season and career numbers are coming into today.
 - Sponsor logos are uploaded at the bottom of the page. Add a slot for each place a sponsor appears. New slots go on the end; deleting one moves the slots after it up a row in vMix.
+- **Inning sponsor** is one row whose logo follows the inning: one each for 1 to 9, and one for extra innings. It changes when the scoreboard moves to the next full inning, and is blank for an inning with no logo.
 - Presets are kept in `graphics.json` on this PC. `graphics.html` has to sit beside `index.html`.
 
 ## Schedule sheet

@@ -1,4 +1,4 @@
-"""Sponsor slots, each with a logo saved on this PC.
+"""Sponsor slots, each with a logo saved on this PC. The inning slot has a logo for every inning.
 
     sponsors/sponsors.json
     sponsors/<slot>-<id>.png
@@ -13,6 +13,8 @@ import uuid
 from team_library import slugify
 
 FIRST_SLOTS = ('Player lower third', 'Commentary')
+INNING_ID = 'inning'
+INNINGS = tuple(str(i) for i in range(1, 10)) + ('extra',)       # extra covers the 10th on
 PNG, JPG = b'\x89PNG\r\n\x1a\n', b'\xff\xd8\xff'
 
 
@@ -23,8 +25,7 @@ class Sponsors:
         self._lock = threading.RLock()
         try:
             with open(self.index_path, encoding='utf-8') as f:
-                self._slots = [{'id': str(s['id']), 'name': str(s['name']), 'file': os.path.basename(s.get('file') or '')}
-                               for s in json.load(f)]
+                self._slots = [self._read_slot(s) for s in json.load(f)]
         except FileNotFoundError:
             self._slots = [{'id': slugify(n), 'name': n, 'file': ''} for n in FIRST_SLOTS]
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
@@ -32,6 +33,19 @@ class Sponsors:
             shutil.copyfile(self.index_path, self.index_path + '.unreadable')
             print('[Sponsors] sponsors.json could not be read; copied to sponsors.json.unreadable')
             self._slots = [{'id': slugify(n), 'name': n, 'file': ''} for n in FIRST_SLOTS]
+
+        if not any(s['id'] == INNING_ID for s in self._slots):
+            self._slots.append({'id': INNING_ID, 'name': 'Inning sponsor', 'file': '', 'innings': {}})
+
+    @staticmethod
+    def _read_slot(s):
+        slot = {'id': str(s['id']), 'name': str(s['name']), 'file': os.path.basename(s.get('file') or '')}
+        if slot['id'] == INNING_ID:
+            slot['innings'] = {k: os.path.basename(v) for k, v in (s.get('innings') or {}).items() if k in INNINGS and v}
+        return slot
+
+    def _path(self, name):
+        return os.path.join(self.root, name) if name else ''
 
     def _write(self):
         os.makedirs(self.root, exist_ok=True)
@@ -53,11 +67,19 @@ class Sponsors:
         except OSError:
             pass                    # vMix may still have it open
 
-    def all(self):
-        """Slots in the order they were added, which is the row order in vMix."""
+    def all(self, inning=1):
+        """Slots in the order they were added, which is the row order in vMix. The inning
+        slot's logo is the one for the inning given."""
+        now = str(inning) if str(inning) in INNINGS else 'extra'
         with self._lock:
-            return [{'id': s['id'], 'name': s['name'], 'logo': os.path.join(self.root, s['file']) if s['file'] else ''}
-                    for s in self._slots]
+            out = []
+            for s in self._slots:
+                slot = {'id': s['id'], 'name': s['name'], 'logo': self._path(s['file'])}
+                if s['id'] == INNING_ID:
+                    slot['innings'] = {k: self._path(s['innings'].get(k)) for k in INNINGS}
+                    slot['logo'] = slot['innings'][now]
+                out.append(slot)
+            return out
 
     def save(self, name, slot_id=''):
         """Add a slot at the end, or rename one."""
@@ -73,18 +95,31 @@ class Sponsors:
                 self._slots.append({'id': uuid.uuid4().hex[:8], 'name': name, 'file': ''})
             self._write()
 
-    def set_logo(self, slot_id, data):
+    @staticmethod
+    def _place(slot, inning):
+        """(dict, key) holding the file name: the slot itself, or one of its innings."""
+        if slot['id'] != INNING_ID:
+            return slot, 'file'
+        if inning not in INNINGS:
+            raise ValueError('Choose an inning')
+        return slot['innings'], inning
+
+    def set_logo(self, slot_id, data, inning=''):
         """Save a logo. The file gets a new name each time so vMix loads the new picture."""
         if not data.startswith((PNG, JPG)):
             data = self._to_png(data)
         with self._lock:
             slot = self._find(slot_id)
-            old = slot['file']
-            name = f"{slugify(slot['name']) or 'sponsor'}-{uuid.uuid4().hex[:8]}{'.png' if data.startswith(PNG) else '.jpg'}"
+            place, key = self._place(slot, inning)
+            old = place.get(key)
+            label = slugify(slot['name']) or 'sponsor'
+            if key != 'file':
+                label += f'-{key}'
+            name = f"{label}-{uuid.uuid4().hex[:8]}{'.png' if data.startswith(PNG) else '.jpg'}"
             os.makedirs(self.root, exist_ok=True)
             with open(os.path.join(self.root, name), 'wb') as f:
                 f.write(data)
-            slot['file'] = name
+            place[key] = name
             self._write()
             self._drop_file(old)
 
@@ -99,16 +134,18 @@ class Sponsors:
         except Exception:
             raise ValueError('That file is not a picture the scoreboard can use. Use PNG or JPG.')
 
-    def clear_logo(self, slot_id):
+    def clear_logo(self, slot_id, inning=''):
         with self._lock:
-            slot = self._find(slot_id)
-            old, slot['file'] = slot['file'], ''
+            place, key = self._place(self._find(slot_id), inning)
+            old, place[key] = place.get(key), ''
             self._write()
             self._drop_file(old)
 
     def delete(self, slot_id):
         with self._lock:
             slot = self._find(slot_id)
+            if slot_id == INNING_ID:
+                raise ValueError('The inning slot stays. Remove its logos instead.')
             self._slots.remove(slot)
             self._write()
             self._drop_file(slot['file'])

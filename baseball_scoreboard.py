@@ -4657,7 +4657,7 @@ def schedule_status():
     return jsonify({'linked': bool(link), 'upcoming': len(next_games()), **schedule_sheet.status(link)})
 
 def sponsor_rows():
-    return [{'sponsor_slot': s['name'], 'sponsor_logo': s['logo']} for s in sponsors.all()]
+    return [{'sponsor_slot': s['name'], 'sponsor_logo': s['logo']} for s in sponsors.all(game_state['inning'])]
 
 @app.route('/api/extrastats.xml')
 def extra_stats_xml():
@@ -4892,7 +4892,7 @@ def graphics_state():
     saved = slabs.all()
     live = saved['live']
     return jsonify({'presets': saved['presets'], 'live': live, 'fields': slab_fields(live['slab'] if live else None),
-                    'game': [game_state[s]['name'] for s in ('home', 'away')]})
+                    'inning': game_state['inning']})
 
 @app.route('/api/graphics/options')
 def graphics_options():
@@ -4968,12 +4968,14 @@ def delete_sponsor_slot(slot_id):
 
 @app.route('/api/sponsors/<slot_id>/logo', methods=['POST', 'DELETE'])
 def sponsor_logo(slot_id):
+    """The inning slot also needs ?inning=1 to 9, or extra."""
+    inning = request.args.get('inning', '')
     if request.method == 'DELETE':
-        return _sponsor_reply(lambda: sponsors.clear_logo(slot_id))
+        return _sponsor_reply(lambda: sponsors.clear_logo(slot_id, inning))
     upload = request.files.get('file')
     if not upload:
         return jsonify({'success': False, 'error': 'Choose a picture first'}), 400
-    return _sponsor_reply(lambda: sponsors.set_logo(slot_id, upload.read()))
+    return _sponsor_reply(lambda: sponsors.set_logo(slot_id, upload.read(), inning))
 
 @app.route('/api/headshots')
 def headshot_status():

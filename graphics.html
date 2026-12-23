@@ -66,6 +66,13 @@
     /* Mid-grey, so white logos and black logos both show up */
     .slot .logo { display:grid; place-items:center; height:110px; padding:8px; background:#7b868c; color:#070a0c; }
     .slot .logo img { max-width:100%; max-height:94px; object-fit:contain; }
+    .slot.innings { grid-column:1 / -1; }
+    .slot.innings > input { max-width:420px; }
+    .tiles { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
+    .tile { display:grid; align-content:start; gap:6px; padding:8px; border:1px solid var(--line); background:var(--plate-2); }
+    .tile .logo { height:76px; } .tile .logo img { max-height:60px; }
+    .tile.on { border-color:var(--up); box-shadow:0 0 0 2px var(--up); }
+    .tile .live { display:none; } .tile.on .live { display:inline; color:#8fd19b; }
     .slot .acts { display:flex; flex-wrap:wrap; gap:8px; } .slot .acts button { padding:0 12px; }
 
     /* The slab, close to how it is laid out in vMix */
@@ -335,20 +342,33 @@
 
     /* ── Sponsors ────────────────────────────────────────────────────────── */
     let slots = [], slotFor = '';
+    const inningName = k => k === 'extra' ? 'Extra innings' : 'Inning ' + k;
     function paintSlots(d, done) {
         if (d.slots) slots = d.slots;
         say(d.success ? done || '' : d.error, !d.success, 'slot-msg');
-        byId('slots').innerHTML = slots.map(s => `<div class="slot" data-slot="${s.id}">
+        byId('slots').innerHTML = slots.map(s => s.innings ? `<div class="slot innings" data-slot="${s.id}">
+            <input value="${esc(s.name)}" maxlength="60" aria-label="Slot name">
+            <p class="note">One row in vMix. The logo changes when the scoreboard moves to a new inning.</p>
+            <div class="tiles">${Object.entries(s.innings).map(([k, logo]) => `<div class="tile" data-inning="${k}"><b>${inningName(k)}<span class="live"> (now)</span></b>
+                <div class="logo">${logo ? `<img src="${esc(pic(logo))}" alt="${inningName(k)} logo">` : 'No logo yet'}</div>
+                <div class="acts"><button data-do="upload" aria-label="${logo ? 'Replace' : 'Upload'} the ${inningName(k)} logo">${logo ? 'Replace' : 'Upload'}</button>${logo ? `<button data-do="clear" aria-label="Remove the ${inningName(k)} logo">Remove</button>` : ''}</div></div>`).join('')}</div></div>`
+        : `<div class="slot" data-slot="${s.id}">
             <input value="${esc(s.name)}" maxlength="60" aria-label="Slot name">
             <div class="logo">${s.logo ? `<img src="${esc(pic(s.logo))}" alt="${esc(s.name)} logo">` : 'No logo yet'}</div>
             <div class="acts"><button data-do="upload">${s.logo ? 'Replace logo' : 'Upload logo'}</button>${s.logo ? '<button data-do="clear">Remove logo</button>' : ''}<button data-do="delete">Delete slot</button></div></div>`).join('');
+        markInning();
+    }
+    function markInning() {
+        const now = state.inning > 9 ? 'extra' : String(state.inning);
+        document.querySelectorAll('.tile').forEach(t => t.classList.toggle('on', t.dataset.inning === now));
     }
     byId('slots').onclick = async e => {
         const todo = e.target.dataset.do, id = todo && e.target.closest('.slot').dataset.slot;
         if (!todo) return;
         const slot = slots.find(s => s.id === id), last = slots[slots.length - 1] === slot;
-        if (todo === 'upload') { slotFor = id; byId('slot-file').value = ''; byId('slot-file').click(); }
-        if (todo === 'clear' && confirm(`Remove the logo from ${slot.name}? The slot stays.`)) paintSlots(await api(`/api/sponsors/${id}/logo`, null, 'DELETE'), 'Logo removed');
+        const tile = e.target.closest('.tile'), inning = tile ? tile.dataset.inning : '', path = `/api/sponsors/${id}/logo` + (inning && '?inning=' + inning);
+        if (todo === 'upload') { slotFor = path; byId('slot-file').value = ''; byId('slot-file').click(); }
+        if (todo === 'clear' && confirm(inning ? `Remove the ${inningName(inning)} logo?` : `Remove the logo from ${slot.name}? The slot stays.`)) paintSlots(await api(path, null, 'DELETE'), 'Logo removed');
         if (todo === 'delete' && confirm(`Delete the ${slot.name} slot and its logo?` + (last ? '' : ' The slots after it move up a row, so check those titles in vMix. To keep the rows as they are, remove only the logo.')))
             paintSlots(await api('/api/sponsors/' + id, null, 'DELETE'), 'Slot deleted');
     };
@@ -359,7 +379,7 @@
         say('Uploading…', false, 'slot-msg');
         const form = new FormData();
         form.append('file', file);
-        try { paintSlots(await (await fetch(`/api/sponsors/${slotFor}/logo`, {method: 'POST', body: form})).json(), 'Logo saved'); }
+        try { paintSlots(await (await fetch(slotFor, {method: 'POST', body: form})).json(), 'Logo saved'); }
         catch (err) { say('The logo did not upload. Try again.', true, 'slot-msg'); }
     };
     byId('add-slot').onsubmit = async e => {
@@ -374,7 +394,7 @@
     async function refresh() {
         const d = await api('/api/graphics');
         if (!d.presets) return;
-        heard = Date.now(); state = d; paintState();
+        heard = Date.now(); state = d; paintState(); markInning();
     }
     setInterval(refresh, 1500);
     setInterval(() => byId('offline').hidden = Date.now() - heard < 6000, 1000);

@@ -1464,9 +1464,9 @@ def test_sponsor_slots_and_logos(client, tmp_path, monkeypatch):
         out = io.BytesIO()
         Image.new('RGBA' if kind != 'JPEG' else 'RGB', (20, 10)).save(out, kind)
         return out.getvalue()
-    assert rows() == [('Player lower third', None), ('Commentary', None)]
+    assert rows() == [('Player lower third', None), ('Commentary', None), ('Inning sponsor', None)]
     slots = client.post('/api/sponsors', json={'name': 'Starting lineups'}).get_json()['slots']
-    assert [s['name'] for s in slots] == ['Player lower third', 'Commentary', 'Starting lineups']
+    assert [s['name'] for s in slots] == ['Player lower third', 'Commentary', 'Inning sponsor', 'Starting lineups']
     assert upload(slots[1]['id'], image('PNG'))['success']
     first = rows()[1][1]
     assert os.path.isabs(first) and os.path.isfile(first)
@@ -1474,7 +1474,7 @@ def test_sponsor_slots_and_logos(client, tmp_path, monkeypatch):
     upload(slots[1]['id'], image('JPEG'))
     second = rows()[1][1]
     assert second.endswith('.jpg') and second != first and not os.path.exists(first)      # a new name, so vMix reloads it
-    assert upload(slots[2]['id'], image('WEBP'))['success'] and rows()[2][1].endswith('.png')
+    assert upload(slots[3]['id'], image('WEBP'))['success'] and rows()[3][1].endswith('.png')
     assert 'PNG or JPG' in upload(slots[0]['id'], b'<svg/>')['error']
     client.post('/api/sponsors', json={'id': slots[1]['id'], 'name': 'Commentary team'})
     assert client.post('/api/sponsors', json={'name': 'commentary TEAM'}).status_code == 400
@@ -1482,4 +1482,40 @@ def test_sponsor_slots_and_logos(client, tmp_path, monkeypatch):
     client.delete(f"/api/sponsors/{slots[1]['id']}/logo")
     assert rows()[1] == ('Commentary team', None) and not os.path.exists(second)
     client.delete(f"/api/sponsors/{slots[0]['id']}")
-    assert [r[0] for r in rows()] == ['Commentary team', 'Starting lineups']
+    assert [r[0] for r in rows()] == ['Commentary team', 'Inning sponsor', 'Starting lineups']
+
+
+def test_inning_sponsor_follows_the_inning(client, tmp_path, monkeypatch):
+    from PIL import Image
+    from sponsors import Sponsors
+    folder = tmp_path / 'sponsors'
+    folder.mkdir()
+    # Slots saved before there was an inning sponsor: it goes on the end
+    (folder / 'sponsors.json').write_text(json.dumps([{'id': 'a', 'name': 'Commentary', 'file': ''}]))
+    monkeypatch.setattr(sb, 'sponsors', Sponsors(str(folder)))
+    png = io.BytesIO()
+    Image.new('RGBA', (4, 4)).save(png, 'PNG')
+    def upload(inning):
+        return client.post(f'/api/sponsors/inning/logo?inning={inning}', data={'file': (io.BytesIO(png.getvalue()), 'x.png')})
+    def logo():
+        row = ET.fromstring(client.get('/api/extrastats.xml?page=5').data)[1]
+        assert row[0].text == 'Inning sponsor'
+        return os.path.basename(row[1].text or '').rpartition('-')[0]
+    for inning in ('1', '2', 'extra'):
+        assert upload(inning).status_code == 200
+    assert upload('12').status_code == upload('').status_code == 400
+    setup_game(client)
+    assert logo() == 'inning-sponsor-1'
+    play(client, 'change-inning')
+    assert sb.game_state['inning'] == 1 and logo() == 'inning-sponsor-1'        # bottom half: same sponsor
+    play(client, 'change-inning')
+    assert sb.game_state['inning'] == 2 and logo() == 'inning-sponsor-2'
+    play(client, 'undo')
+    assert logo() == 'inning-sponsor-1'
+    for inning, expected in ((3, ''), (10, 'inning-sponsor-extra'), (14, 'inning-sponsor-extra')):
+        sb.game_state['inning'] = inning
+        assert logo() == expected
+    assert Sponsors(str(folder)).all(2) == sb.sponsors.all(2)
+    client.delete('/api/sponsors/inning/logo?inning=2')
+    assert sb.sponsors.all(2)[1]['logo'] == '' and sb.sponsors.all(1)[1]['logo']
+    assert client.delete('/api/sponsors/inning').status_code == 400
