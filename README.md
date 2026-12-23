@@ -11,7 +11,7 @@ python baseball_scoreboard.py
 
 Open `http://<this PC's IP>:5000`. The first run asks for your team name. After that, every new game opens on **Game setup**.
 
-Settings, team files and saved games stay on this PC (`config.json`, `career_history.json`, `team_library/`, `saved_games/`, `headshots/`) and are not committed to git.
+Settings, team files and saved games stay on this PC (`config.json`, `career_history.json`, `team_library/`, `saved_games/`, `headshots/`, `graphics.json`) and are not committed to git.
 
 ## Game day
 
@@ -43,6 +43,15 @@ Logos, backgrounds, headshots and videos are uploaded on the **Teams** tab and c
 Backgrounds are removed on this PC, free, with no account. The first time, it downloads two models (220 MB) in the background. After that each photo takes a few seconds, starting when Game setup is saved, and is kept in `headshots/`. Every finished photo is 1000x1000 pixels, filled by the player from just above the hat, so some shoulder or jersey may be cut off. Until a photo is done, the file gives the original.
 
 Photos come from the Teams tab first, then the CBL. To replace a poor cut-out, upload a photo on the Teams tab with the player's name as its label. One that already has a clear background is left alone.
+
+## Graphics page
+
+Open `http://<this PC's IP>:5000/graphics`. Pick a player or team, choose up to three stats or your own words for each of three lines, and save it as a preset. Tapping a preset sends it to `slab.xml` straight away. It changes what the title says; bringing the title on and off air is still done in vMix.
+
+- A preset keeps the choices, not the numbers, so it always shows the latest stats.
+- "Whoever is batting", "Whoever is pitching", "Home team" and "Away team" follow the game, and change on screen if the slab is up.
+- Batters' season numbers include today. Pitchers' season and career numbers are coming into today.
+- Presets are kept in `graphics.json` on this PC. `graphics.html` has to sit beside `index.html`.
 
 ## Schedule sheet
 
@@ -77,6 +86,7 @@ Each is available as `.xml` or `.csv` at `http://<PC>:5000/api/...`
 | `dueup` | The next three batters, starting with whoever is up. Switches to the other team at the third out. Fields are `team`, colours and `logo`, then `batter1_`, `batter2_` and `batter3_` with `name`, `first_name`, `last_name`, `number`, `position`, `order`, `today`, `avg`, `hr`, `rbi` and `headshot`. |
 | `startingpitchers` | XML only. Two rows, home then away; `?page=1` or `?page=2` for one. Replaces `homepitcher` and `awaypitcher`, which still work. Columns: `pitcher_name`, `first_name`, `last_name`, `pitcher_number`, `headshot`, `team`, `team_abbr`, `team_colour`, `team_colour_2`, `team_logo`; `season_` with `record`, `era`, `whip`, `ip`, `strikeouts`, `walks`, `games`, `starts`; `career_` with `record`, `era`, `ip`, `strikeouts`; `today_` with `ip`, `pitches`, `strikeouts`, `walks`, `hits`, `runs`. Season and career are coming into today. |
 | `extrastats` | XML only, from the CBL about every 45 seconds. `?page=1` is around the league: today's games apart from this one, always six rows, with `away_team`, `away_abbr`, `away_colour`, `away_logo`, `away_score`, the same for `home_`, and `status` (7:05 PM, Top 5th, Final, Final/10, Postponed). `?page=2` is the standings: nine rows with `rank`, `team`, `abbr`, `colour`, `logo`, `wins`, `losses`, `record`, `pct`, `games_back`, `streak`, `last_10`, `home_record`, `away_record`, `run_diff` and `clinched` (`x`). `?page=3` is the next 5 games and `?page=4` the next home game, both from the schedule sheet below. Without `?page` it gives all four |
+| `slab` | The slab sent from the Graphics page. `type` (`player` or `team`), `header`, `name`, `first_name`, `last_name`, `position`, `number`, `headshot` (the logo for a team), `team`, `team_abbr`, `team_colour`, `team_colour_2`, `team_logo`, then for lines 1 to 3: `line_1` (the whole line), `line_1_title` (2027 Season, Career, Today) and `line_1_value_1`, `line_1_label_1` up to `_3`. All blank after Clear |
 | `weather` | Chatham, Ontario, from Environment Canada. `now_`, `hour1_`, `hour2_` and `hour3_` with `temp`, `feels_like`, `condition`, `wind` and `icon`; `now_humidity`; the hours also have `time` and `rain_chance`. The hours are the one first pitch falls in (7 PM for 7:05) and the two after it; with no first pitch time in Game setup, the next three. Forecasts reach 24 hours ahead. Icons are the pictures in `weather_icons/`; swap in your own under the same file names. Then `forecast_line`, `alert` (blank if there is none), `updated` and `credit`. Checked every 10 minutes; the last forecast is kept if the internet drops. Show the credit with it. |
 | `scoreboard`, `homerun`, `milestone`, `linescore` | Same as last year |
 

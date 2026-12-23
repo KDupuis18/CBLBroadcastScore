@@ -15,10 +15,11 @@ import threading
 from urllib.parse import parse_qsl, quote, urlencode
 from xml.sax.saxutils import escape
 
-from flask import Flask, Response, jsonify, redirect, request
+from flask import Flask, Response, jsonify, redirect, request, send_file
 from flask_cors import CORS
 import requests as http_requests
 
+import graphics
 import league
 import schedule_sheet
 import weather
@@ -274,13 +275,19 @@ def _load_pitching_season_stats():
     """Fetch current season pitching stats from CBL API and cache by name and by team."""
     global _pitching_season_cache_full, _pitching_season_cache_loaded
     global _pitching_rosters
+    loaded = _fetch_pitching_season(SUPABASE_SEASON)
+    if loaded:
+        _pitching_rosters, _pitching_season_cache_full = loaded
+        _pitching_season_cache_loaded = True
+
+def _fetch_pitching_season(season):
+    """One season of pitching stats: (rosters by team, stats by name), or None if the CBL could not be read."""
     try:
-        season = SUPABASE_SEASON
         print(f'[Pitching-API] Fetching season pitching stats for {season}...')
         resp = http_requests.get(CBL_PITCHING_API, params={'season': season}, timeout=20)
         if not resp.ok:
             print(f'[Pitching-API] HTTP {resp.status_code}')
-            return
+            return None
         data = resp.json()
         stats_list = data.get('stats', [])
         new_cache_full = {}
@@ -333,12 +340,11 @@ def _load_pitching_season_stats():
                 try: return float(e.get('season_ip') or 0)
                 except: return 0.0
             roster.sort(key=_ip, reverse=True)
-        _pitching_season_cache_full = new_cache_full
-        _pitching_rosters = new_rosters
-        _pitching_season_cache_loaded = True
         print(f'[Pitching-API] Loaded {len(new_cache_full)} pitchers across {len(new_rosters)} teams')
+        return new_rosters, new_cache_full
     except Exception as e:
         print(f'[Pitching-API] EXCEPTION: {type(e).__name__}: {e}')
+    return None
 
 
 def fetch_pitcher_season_stats(full_name):
@@ -904,6 +910,7 @@ def check_pitcher_franchise_records(pitcher):
 
 # Saved teams + uploaded assets live next to config.json
 team_library = TeamLibrary(os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'team_library'))
+slabs = graphics.Presets(os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'graphics.json'))
 headshots = Headshots(os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'headshots'))
 
 # ── Game Line Mode: 'full' includes RBI/Runs, 'simple' is hits only ───────────
@@ -4275,6 +4282,12 @@ UMPIRE_SPOTS = ('home', 'first', 'second', 'third')
 def photo_reader_ready():
     return bool(load_config().get('anthropic_api_key') or os.environ.get('ANTHROPIC_API_KEY'))
 
+BATTER_SEASON_KEYS = ('season_hr', 'season_avg', 'season_ops', 'season_rbi', 'season_obp', 'season_ab', 'season_h',
+                      'season_2b', 'season_3b', 'season_bb', 'season_hbp', 'season_gp', 'season_sb')
+
+def batter_season_fields(st):
+    return {**{k: st[k] for k in BATTER_SEASON_KEYS}, 'season_r': st['season_runs']}
+
 def hydrate_player(p):
     """Fill in season and career numbers for a player known only by name."""
     name = p.get('name')
@@ -4283,10 +4296,7 @@ def hydrate_player(p):
     if not p.get('season_ab'):
         st = fetch_batter_season_stats(name)
         if st:
-            for key in ('season_hr', 'season_avg', 'season_ops', 'season_rbi', 'season_obp', 'season_ab',
-                        'season_h', 'season_2b', 'season_3b', 'season_bb', 'season_hbp', 'season_gp', 'season_sb'):
-                p[key] = st[key]
-            p['season_r'] = st['season_runs']
+            p.update(batter_season_fields(st))
     if not p.get('career_loaded'):
         p.update(find_career('batting', name) or {})
         p['career_loaded'] = 'batting' in _career      # try again later if the CBL was down
@@ -4429,8 +4439,9 @@ _jersey_cache = {}      # (team, season) -> (time, {name: number})
 def team_roster():
     """Names and numbers to suggest while typing a lineup."""
     team_name = request.args.get('team', '').strip()
-    if not team_name:
-        return jsonify({'success': True, 'players': []})
+    return jsonify({'success': True, 'players': roster_players(team_name) if team_name else []})
+
+def roster_players(team_name):
     roster = _team_roster(team_name)
     saved_at, numbers = _jersey_cache.get((team_name, SUPABASE_SEASON), (0, {}))
     if time.time() - saved_at > 600:
@@ -4439,9 +4450,8 @@ def team_roster():
             _jersey_cache[(team_name, SUPABASE_SEASON)] = (time.time(), numbers)
         except cbl_feed.FeedError as e:
             print(f'[Roster] {e}')         # names still work without numbers
-    return jsonify({'success': True, 'players': [
-        {'name': n, 'number': numbers.get(n, ''), 'position': roster.get(n, '')}
-        for n in sorted(set(roster) | set(numbers))]})
+    return [{'name': n, 'number': numbers.get(n, ''), 'position': roster.get(n, '')}
+            for n in sorted(set(roster) | set(numbers))]
 
 def _game_started():
     return (game_state['inning'] > 1 or not game_state['top_inning']
@@ -4670,6 +4680,262 @@ def extra_stats_xml():
     ET.indent(root)
     return Response(ET.tostring(root, encoding='utf-8', xml_declaration=True, short_empty_elements=False),
                     mimetype='application/xml')
+
+# ── Slab graphics (/graphics) ─────────────────────────────────────────────────
+_last_season_arms = {}         # season -> pitching stats by plain name
+_season_tried = {}             # what -> time of last attempt
+
+def _in_background(what, load):
+    """Start a load at most once a minute, so vMix never waits on the network."""
+    if time.time() - _season_tried.get(what, 0) > 60:
+        _season_tried[what] = time.time()
+        threading.Thread(target=load, daemon=True).start()
+
+def last_season_pitching(name):
+    season = LAST_SEASON
+    if season not in _last_season_arms:
+        def load():
+            loaded = _fetch_pitching_season(season)
+            if loaded:
+                _last_season_arms[season] = {plain(n): st for n, st in loaded[1].items()}
+        _in_background(('pitching', season), load)
+        return None
+    return _last_season_arms[season].get(plain(name))
+
+def player_in_game(team_name, name, role):
+    """(team, their record in this game), or (None, None)."""
+    for side in ('away', 'home'):
+        team = game_state[side]
+        if team_name and _norm_team_id(team['name']) != _norm_team_id(team_name):
+            continue
+        listed = team['pitchers'] if role == 'pitch' else team['lineup'] + (team.get('substituted_players') or [])
+        for p in listed:
+            if p.get('name') and plain(p['name']) == plain(name):
+                return team, p
+    return None, None
+
+def player_from_season(name, role):
+    """Someone who isn't in this game, from the numbers already loaded."""
+    p, key = {'name': name}, name.strip().lower()
+    if role == 'bat':
+        if not _batting_season_loaded:
+            _in_background(('batting', SUPABASE_SEASON), _load_batting_season_stats)
+        st = _batting_cache_full.get(key)
+        if st:
+            p.update(batter_season_fields(st))
+    else:
+        if not _pitching_season_cache_loaded:
+            _in_background(('pitching', SUPABASE_SEASON), _load_pitching_season_stats)
+        p.update(_pitching_season_cache_full.get(key) or {})
+    kind = 'batting' if role == 'bat' else 'pitching'
+    if career_ready(kind):
+        p.update(find_career(kind, name) or {})
+    return p
+
+def pitcher_stat_line(p, source):
+    """Season and career are coming into today, as on the commentary page."""
+    def record(w, l): return f'{w or 0}-{l or 0}'
+    if source == 'today':
+        return {'IP': format_ip(p.get('outs_recorded') or 0), 'K': p.get('strikeouts') or 0, 'BB': p.get('walks') or 0,
+                'H': p.get('hits_allowed') or 0, 'R': p.get('runs_allowed') or 0,
+                'Pitches': p.get('pitch_count') or 0, 'Strikes': p.get('strikes') or 0}
+    if source == 'career':
+        return {} if not p.get('career_ip') else {
+            'W-L': record(p.get('career_w'), p.get('career_l')), 'ERA': p.get('career_era'), 'K': p.get('career_k') or 0,
+            'BB': p.get('career_bb') or 0, 'IP': p['career_ip'], 'GS': p.get('career_gs') or 0}
+    st = (last_season_pitching(p.get('name')) or {}) if source == 'last_season' else p
+    return {} if 'season_era' not in st else {
+        'W-L': record(st.get('season_w'), st.get('season_l')), 'ERA': f"{st['season_era'] or 0:.2f}",
+        'WHIP': f"{st.get('season_whip') or 0:.2f}", 'K': st.get('season_k') or 0, 'BB': st.get('season_bb') or 0,
+        'IP': st.get('season_ip') or '0.0', 'G': st.get('season_games') or 0, 'GS': st.get('season_gs') or 0,
+        'SV': st.get('season_saves') or 0}
+
+def team_stat_line(name, source):
+    if source == 'today':
+        team = next((game_state[s] for s in ('away', 'home') if _norm_team_id(game_state[s]['name']) == _norm_team_id(name)), None)
+        return {k: team['score'][k] for k in ('R', 'H', 'E')} if team else {}
+    tid = _match_team(name, CBL_TEAM_NAMES) or _norm_team_id(name)
+    if source == 'last_season':
+        t = league.team(LAST_SEASON, tid, finished=True)
+    else:
+        league.refresh(SUPABASE_SEASON)
+        t = league.team(SUPABASE_SEASON, tid)
+    line = {}
+    if t.get('wins') is not None:
+        back, diff = t.get('gamesBack'), t.get('runDifferential')
+        line.update({'Record': f"{t['wins']}-{t.get('losses') or 0}", 'Pct': strip_leading_zero(f"{t.get('pct') or 0:.3f}"),
+                     'Place': ordinal(t['rank']) if t.get('rank') else None,
+                     'GB': None if back is None else f'{back:g}', 'Streak': t.get('streak'), 'Last 10': t.get('last10'),
+                     'Home': t.get('homeRecord'), 'Away': t.get('roadRecord'), 'Runs': t.get('runsScored'),
+                     'Runs allowed': t.get('runsAgainst'),
+                     'Run diff': None if diff is None else f'{diff:+d}' if diff else '0'})
+    for group, columns in (('batting', {'AVG': 'battingAvg', 'OPS': 'ops', 'HR': 'homeRuns', 'SB': 'stolenBases'}),
+                           ('pitching', {'ERA': 'era', 'WHIP': 'whip', 'Pitching K': 'strikeouts'}),
+                           ('fielding', {'Errors': 'errors', 'Fielding %': 'fieldingPct'})):
+        for pick, column in columns.items():
+            v = (t.get(group) or {}).get(column)
+            if v is not None:
+                line[pick] = (strip_leading_zero(f'{v:.3f}') if pick in ('AVG', 'OPS', 'Fielding %')
+                              else f'{v:.2f}' if pick in ('ERA', 'WHIP') else v)
+    return line
+
+def slab_subject(slab):
+    """(team name, abbreviation, player record or None, whether they are in this game)."""
+    if slab['type'] == 'team':
+        side = slab['team'].lstrip('@') if slab['team'].startswith('@') else ''
+        name = game_state[side]['name'] if side else slab['team']
+        return name, game_state[side]['abbr'] if side else team_abbr(name), None, bool(side)
+    if slab['name'] == '@batter':
+        side, p = current_batter()
+        team = game_state[side]
+    elif slab['name'] == '@pitcher':
+        team, p = fielding_team(), active_pitcher()
+    else:
+        team, p = player_in_game(slab['team'], slab['name'], slab['role'])
+        if not p:
+            return slab['team'], team_abbr(slab['team']) if slab['team'] else '', \
+                {**player_from_season(slab['name'], slab['role']), 'number': slab['number'], 'position': slab['position']}, False
+    return team['name'], team['abbr'], p or {}, True
+
+def slab_fields(slab):
+    """Everything on the slab. The same fields every time, blank when there is nothing to show."""
+    fields = dict.fromkeys(('type', 'header', 'name', 'first_name', 'last_name', 'position', 'number', 'headshot', 'team',
+                            'team_abbr', 'team_colour', 'team_colour_2', 'team_logo'), '')
+    for i in range(1, graphics.LINES + 1):
+        fields.update(dict.fromkeys([f'line_{i}', f'line_{i}_title'] + [
+            f'line_{i}_{part}_{n}' for n in range(1, graphics.STATS_PER_LINE + 1) for part in ('value', 'label')], ''))
+    if not slab:
+        return fields
+    team_name, abbr, p, in_game = slab_subject(slab)
+    brand = get_team_assets(team_name)
+    if p is None:
+        name = team_name
+        first, _, last = name.partition(' ')
+    else:
+        name = str(p.get('name') or '')
+        first, _, last = name.rpartition(' ')
+    if not name:
+        return fields            # following the batter or pitcher, and there isn't one yet
+    logo = vmix_logo(team_name)
+    fields.update({'type': slab['type'], 'name': name, 'first_name': first, 'last_name': last, 'team': team_name,
+                   'team_abbr': abbr, 'team_colour': brand['primary'], 'team_colour_2': brand['secondary'], 'team_logo': logo,
+                   'headshot': logo if p is None else headshot_path({'name': team_name}, name)})
+    role = graphics.role_of(slab)
+    if p is not None:
+        fields.update(position=str(p.get('position') or slab['position'] or ('P' if role == 'pitch' else '')).upper(),
+                      number=str(p.get('number') or slab['number'] or ''))
+    titles = {'season': f'{season_year(SUPABASE_SEASON)} Season', 'last_season': f'{season_year(LAST_SEASON)} Season',
+              'career': 'Career', 'today': 'Today'}
+    used = {line['source'] for line in slab['lines'] if line['kind'] == 'stats' and line['stats']}
+    mixed = len(used) > 1
+    fields['header'] = slab['header'] or ('' if not used else titles[min(used)] if not mixed else
+                                          {'bat': 'Batting', 'pitch': 'Pitching', 'team': 'Team stats'}[role])
+    for i, line in enumerate(slab['lines'], 1):
+        if line['kind'] == 'text':
+            fields[f'line_{i}'] = line['text']
+            continue
+        if not line['stats']:
+            continue
+        source = line['source']
+        if role == 'team':
+            values = team_stat_line(team_name, source)
+        elif source == 'today' and not in_game:
+            values = {}
+        elif role == 'pitch':
+            values = pitcher_stat_line(p, source)
+        elif source == 'season' and 'season_ab' not in p and not p.get('plate_appearances'):
+            values = {}          # nothing from the CBL yet, which is not the same as hitting .000
+        else:
+            values = batter_stat_line(p, source)
+            values.update({'H-AB': f"{values['H']}-{values['AB']}", 'K': (p.get('game_stats') or {}).get('K') or 0})
+        parts = []
+        for n, pick in enumerate(line['stats'], 1):
+            value, label = values.get(pick), graphics.CATALOG[role][source][pick]
+            value = NO_STAT if value is None or value == '' else str(value)
+            fields[f'line_{i}_value_{n}'], fields[f'line_{i}_label_{n}'] = value, label
+            parts.append(f'{value} {label}'.strip())
+        fields[f'line_{i}_title'] = titles[source]
+        # With today, season and career on one slab, each line has to say which it is
+        fields[f'line_{i}'] = (titles[source].removesuffix(' Season') + ': ' if mixed else '') + ', '.join(parts)
+    return fields
+
+@app.route('/graphics')
+def graphics_page():
+    return html_page('graphics.html')
+
+@app.route('/api/slab.<fmt>')
+def slab_output(fmt):
+    fields = slab_fields((slabs.live() or {}).get('slab'))
+    if fmt == 'json': return jsonify(fields)
+    if fmt == 'csv':  return field_csv(fields)
+    if fmt == 'xml':  return field_xml('slab', fields)
+    return jsonify({'error': 'Use .csv, .xml or .json'}), 404
+
+@app.route('/api/graphics/picture')
+def graphics_picture():
+    """A logo or headshot from this PC for the preview. Only from the scoreboard's own picture folders."""
+    path = os.path.realpath(request.args.get('path', ''))
+    folders = [os.path.realpath(f) for f in (team_library.root, headshots.root)]
+    if not any(path.startswith(f + os.sep) for f in folders) or not path.lower().endswith(('.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg')):
+        return jsonify({'error': 'Not found'}), 404
+    return send_file(path) if os.path.isfile(path) else (jsonify({'error': 'Not found'}), 404)
+
+@app.route('/api/graphics')
+def graphics_state():
+    saved = slabs.all()
+    live = saved['live']
+    return jsonify({'presets': saved['presets'], 'live': live, 'fields': slab_fields(live['slab'] if live else None),
+                    'game': [game_state[s]['name'] for s in ('home', 'away')]})
+
+@app.route('/api/graphics/options')
+def graphics_options():
+    names = {name for name, _ in CBL_TEAM_NAMES.values()} | {t['name'] for t in team_library.list()}
+    playing = [game_state[s]['name'] for s in ('home', 'away') if setup_state()['complete'] and game_state[s]['name'] not in ('Home', 'Away', '')]
+    return jsonify({'teams': playing + sorted(names - set(playing)), 'playing': playing,
+                    'catalog': {role: {src: list(picks) for src, picks in sources.items()} for role, sources in graphics.CATALOG.items()},
+                    'years': {'season': season_year(SUPABASE_SEASON), 'last_season': season_year(LAST_SEASON)}})
+
+@app.route('/api/graphics/players')
+def graphics_players():
+    """Everyone for one team: today's players first, then the rest of the roster."""
+    team_name = request.args.get('team', '').strip()
+    players, seen = [], set()
+    team = next((game_state[s] for s in ('away', 'home') if team_name and _norm_team_id(game_state[s]['name']) == _norm_team_id(team_name)), None)
+    if team:
+        for p in team['lineup'] + team['pitchers'] + (team.get('substituted_players') or []):
+            if p.get('name') and plain(p['name']) not in seen:
+                seen.add(plain(p['name']))
+                arm = any(p is x for x in team['pitchers'])
+                players.append({'name': p['name'], 'number': str(p.get('number') or ''), 'today': True,
+                                'position': 'P' if arm else str(p.get('position') or '')})
+    if team_name:
+        players += [{**p, 'today': False} for p in roster_players(team_name) if plain(p['name']) not in seen]
+    return jsonify({'players': players})
+
+def _slab_reply(action):
+    try:
+        return jsonify({'success': True, **(action() or {})})
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+
+@app.route('/api/graphics/preview', methods=['POST'])
+def graphics_preview():
+    return _slab_reply(lambda: {'fields': slab_fields(graphics.clean((request.json or {}).get('slab')))})
+
+@app.route('/api/graphics/live', methods=['POST'])
+def graphics_live():
+    """Put a preset or an unsaved slab on. An empty request clears it."""
+    data = request.json or {}
+    return _slab_reply(lambda: slabs.show(str(data.get('preset') or ''), data.get('slab')))
+
+@app.route('/api/graphics/presets', methods=['POST'])
+def graphics_save_preset():
+    data = request.json or {}
+    return _slab_reply(lambda: {'preset': slabs.save(data.get('name'), data.get('slab'), str(data.get('id') or ''))})
+
+@app.route('/api/graphics/presets/<preset_id>', methods=['DELETE'])
+def graphics_delete_preset(preset_id):
+    return jsonify({'success': slabs.delete(preset_id)})
 
 @app.route('/api/headshots')
 def headshot_status():

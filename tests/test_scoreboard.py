@@ -1359,3 +1359,93 @@ def test_next_games_pages(client, monkeypatch):
     replies[0] = types.SimpleNamespace(ok=True, status_code=200, headers={'Content-Type': 'text/html; charset=utf-8'}, content=b'<html>')
     status = client.get('/api/schedule?refresh=1').get_json()
     assert 'Anyone with the link' in status['message'] and status['games'] == 4
+
+
+# ── Slab graphics ────────────────────────────────────────────────────────────
+@pytest.fixture
+def slabs(client, tmp_path, monkeypatch):
+    import graphics
+    import league
+    monkeypatch.setattr(sb, 'slabs', graphics.Presets(str(tmp_path / 'graphics.json')))
+    monkeypatch.setattr(sb, '_in_background', lambda what, load: None)
+    monkeypatch.setattr(sb, 'career_ready', lambda kind: False)
+    monkeypatch.setattr(league, 'refresh', lambda season: None)
+    setup_game(client)
+    return client
+
+
+def slab(**over):
+    return {'type': 'player', 'team': 'Barnstormers', 'name': 'Home Hitter1', 'role': 'bat',
+            'lines': [{'kind': 'stats', 'source': 'today', 'stats': ['H-AB', 'HR']}], **over}
+
+
+def on_slab(c):
+    return c.get('/api/slab.json').get_json()
+
+
+def test_slab_preset_recalls_fresh_numbers(slabs):
+    import graphics
+    blank = on_slab(slabs)
+    assert not any(blank.values())
+    saved = slabs.post('/api/graphics/presets', json={'name': 'Leadoff', 'slab': slab()}).get_json()['preset']
+    assert not on_slab(slabs)['name']                                     # saving doesn't touch vMix
+    slabs.post('/api/graphics/live', json={'preset': saved['id']})
+    f = on_slab(slabs)
+    assert (f['first_name'], f['last_name'], f['position'], f['number'], f['header']) == ('Home', 'Hitter1', '1B', '1', 'Today')
+    assert f['line_1'] == '0-0, 0 HR'
+    assert list(f) == list(blank)
+    sb.game_state['home']['lineup'][0].update(at_bats=3, hits=2, game_stats={**sb.empty_game_stats(), 'HR': 1})
+    assert on_slab(slabs)['line_1'] == '2-3, 1 HR' and on_slab(slabs)['line_1_value_2'] == '1'
+    again = graphics.Presets(sb.slabs.path).all()                         # survives a restart
+    assert again['presets'][0]['name'] == 'Leadoff' and again['live']['preset'] == saved['id']
+    slabs.post('/api/graphics/live', json={})
+    assert not any(on_slab(slabs).values())
+    assert slabs.delete(f"/api/graphics/presets/{saved['id']}").get_json()['success']
+
+
+def test_slab_mixed_sources_and_follow(slabs):
+    p = sb.game_state['home']['lineup'][0]
+    p.update(season_ab=100, season_h=30, season_hr=5, season_gp=20, season_avg='.300', career_games=80, career_ab=300, career_h=75, career_hr=12)
+    lines = [{'kind': 'stats', 'source': 'season', 'stats': ['AVG', 'HR']}, {'kind': 'stats', 'source': 'career', 'stats': ['HR']}, {'kind': 'text', 'text': ' From  Chatham '}]
+    slabs.post('/api/graphics/live', json={'slab': slab(lines=lines)})
+    f = on_slab(slabs)
+    assert (f['header'], f['line_1'], f['line_2'], f['line_3']) == ('Batting', f'{sb.season_year(sb.SUPABASE_SEASON)}: .300 AVG, 5 HR', 'Career: 12 HR', 'From Chatham')
+    slabs.post('/api/graphics/live', json={'slab': slab(name='@batter')})
+    assert on_slab(slabs)['name'] == 'Away Player1'
+    play(slabs, 'hit', type='single'); play(slabs, 'next-batter')
+    assert on_slab(slabs)['name'] == 'Away Player2'
+    slabs.post('/api/graphics/live', json={'slab': slab(name='@pitcher', lines=[{'kind': 'stats', 'source': 'today', 'stats': ['IP', 'H']}])})
+    assert (on_slab(slabs)['name'], on_slab(slabs)['line_1'], on_slab(slabs)['position']) == ('Bo Bullpen', '0.0 IP, 1 H', 'P')
+
+
+def test_slab_for_a_team_and_for_someone_not_playing(slabs, monkeypatch):
+    import league
+    season = sb.SUPABASE_SEASON
+    monkeypatch.setattr(league, '_teams', {season: {'WELLANDJACKFISH': {'wins': 31, 'losses': 17, 'rank': 3, 'pct': .646, 'runDifferential': 195,
+                                                                         'batting': {'battingAvg': .313, 'homeRuns': 52}, 'pitching': {'era': 4.5}}}})
+    picks = {'lines': [{'kind': 'stats', 'source': 'season', 'stats': ['Record', 'Place', 'Run diff']}, {'kind': 'stats', 'source': 'season', 'stats': ['AVG', 'ERA', 'GB']}]}
+    f = slabs.post('/api/graphics/preview', json={'slab': {'type': 'team', 'team': 'Welland Jackfish', **picks}}).get_json()['fields']
+    assert (f['first_name'], f['last_name'], f['line_1'], f['line_2']) == ('Welland', 'Jackfish', '31-17 W-L, 3rd PLACE, +195 RUN DIFF', '.313 AVG, 4.50 ERA, - GB')
+    f = slabs.post('/api/graphics/preview', json={'slab': {'type': 'team', 'team': '@home', 'lines': [{'kind': 'stats', 'source': 'today', 'stats': ['R']}]}}).get_json()['fields']
+    assert (f['team'], f['line_1']) == ('Barnstormers', '0 R')
+    # No numbers is a dash, never .000
+    f = slabs.post('/api/graphics/preview', json={'slab': slab(team='Guelph Royals', name='Not Playing', number='9', position='c',
+        lines=[{'kind': 'stats', 'source': s, 'stats': ['HR']} for s in ('season', 'today', 'career')])}).get_json()['fields']
+    assert [f[f'line_{i}_value_1'] for i in (1, 2, 3)] == ['-', '-', '-'] and (f['number'], f['position']) == ('9', 'C')
+
+
+def test_slab_mistakes_are_explained(slabs):
+    def error(path, **body):
+        r = slabs.post('/api/graphics/' + path, json=body)
+        assert r.status_code == 400
+        return r.get_json()['error']
+    assert error('live', slab=slab(name='')) == 'Choose a player'
+    assert error('live', slab=slab(lines=[{'kind': 'stats', 'source': 'today', 'stats': ['HR', 'R', 'BB', 'SB']}])) == 'Pick up to 3 stats for each line'
+    assert error('live', slab=slab(role='pitch', lines=[{'kind': 'stats', 'source': 'season', 'stats': ['AVG']}])).startswith('Pick up to')
+    assert error('live', preset='gone') == 'That preset was deleted'
+    assert error('presets', name=' ', slab=slab()) == 'Give the preset a name'
+    slabs.post('/api/graphics/presets', json={'name': 'One', 'slab': slab()})
+    assert 'already a preset' in error('presets', name='ONE', slab=slab())
+    assert slabs.get('/api/graphics/picture?path=/etc/hosts').status_code == 404
+    assert slabs.get('/api/graphics/picture?path=' + sb.CONFIG_PATH).status_code == 404
+    assert b'/api/graphics' in slabs.get('/graphics').data

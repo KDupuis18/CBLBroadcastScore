@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Graphics</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+    /* Same desk as the commentary page: dark plates, and green only ever means "in vMix now" */
+    :root {
+        --bg:#070a0c; --plate:#1c272d; --plate-2:#131b20; --line:#2a373e; --field:#0c1216; --edge:#60727b;
+        --text:#f2f5f6; --muted:#9fb0b8; --up:#2e8b3d; --gold:#f7c948; --bad:#ff9d8a;
+        color-scheme:dark;
+    }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { background:var(--bg); color:var(--text); padding:12px; font:500 18px/1.3 'Barlow Condensed','Arial Narrow',Arial,sans-serif; font-variant-numeric:tabular-nums; }
+    [hidden] { display:none !important; }
+    button, input, select { font:inherit; color:inherit; }
+    button { cursor:pointer; min-height:44px; padding:0 16px; background:var(--plate); border:1px solid var(--edge); border-radius:4px; font-weight:600; }
+    button:disabled { opacity:.5; cursor:default; }
+    button.go { background:var(--up); border-color:var(--up); color:#fff; font-weight:700; }
+    :focus-visible { outline:3px solid var(--gold); outline-offset:2px; }
+    input, select { width:100%; min-width:0; height:44px; padding:0 12px; background:var(--field); border:1px solid var(--edge); border-radius:4px; }
+    h1 { font-size:26px; line-height:1.1; } h2 { font-size:21px; margin-bottom:10px; }
+    .note { color:var(--muted); font-size:16px; }
+    .bad { color:var(--bad); }
+    .offline { padding:8px; margin-bottom:12px; background:#6b1f16; font-weight:700; text-align:center; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
+    header a { color:var(--text); display:inline-flex; align-items:center; min-height:44px; }
+
+    main { display:grid; grid-template-columns:minmax(260px,1fr) minmax(0,2fr); gap:12px; align-items:start; }
+    section { background:var(--plate-2); border:1px solid var(--line); padding:14px; }
+
+    /* Presets: the whole tile recalls it, Edit sits apart so it can't be hit by accident */
+    .presets { display:grid; gap:8px; }
+    .preset { display:grid; grid-template-columns:minmax(0,1fr) auto; }
+    .preset .recall { min-height:60px; padding:6px 12px; text-align:left; border-radius:4px 0 0 4px; }
+    .preset .edit { border-left:0; border-radius:0 4px 4px 0; }
+    .preset b, .preset small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .preset b { font-size:20px; font-weight:700; line-height:1.2; }
+    .preset small { color:var(--muted); font-size:16px; font-weight:500; }
+    .preset.on .recall { background:var(--up); border-color:var(--up); color:#fff; }
+    .preset.on small { color:#fff; }
+    .now { margin-bottom:14px; padding-bottom:14px; border-bottom:1px solid var(--line); }
+    .now p { margin-bottom:10px; }
+
+    .two { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; }
+    .row { margin-bottom:12px; }
+    .row > span, .lab { display:block; margin-bottom:4px; color:var(--muted); font-size:16px; }
+    .seg { display:flex; } .seg button { flex:1; border-radius:0; padding:0 10px; } .seg button + button { border-left:0; }
+    .seg button:first-child { border-radius:4px 0 0 4px; } .seg button:last-child { border-radius:0 4px 4px 0; }
+    [aria-pressed=true] { background:var(--text); border-color:var(--text); color:var(--bg); font-weight:700; }
+    fieldset { border:0; border-top:1px solid var(--line); padding:10px 0 12px; }
+    legend { float:left; width:70px; padding-top:9px; font-weight:700; }
+    fieldset > div { margin-left:70px; }
+    .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+    .chips button { padding:0 12px; min-width:48px; }
+    .save { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; } .save input { flex:1 1 180px; width:auto; }
+    .msg { min-height:24px; margin-top:8px; }
+
+    /* The slab, close to how it is laid out in vMix */
+    .slab { --team:#35506b; --on:#fff; container-type:inline-size; max-width:620px; }
+    .slab > div { display:grid; grid-template-columns:32% minmax(0,1fr); gap:2.4cqw; padding:2.4cqw 4.4cqw; background:var(--team); border-inline:4cqw solid var(--team-2,#a0a9ab); }
+    .slab .pane { background:#eef0f2; color:#1c222b; overflow:hidden; }
+    .slab .face { position:relative; height:19cqw; }
+    .slab .face .logo { position:absolute; left:3%; top:50%; width:34%; height:62%; transform:translateY(-50%); object-fit:contain; }
+    .slab .face .shot { position:absolute; right:0; bottom:0; height:100%; }
+    .slab .face.team .logo { left:15%; width:70%; height:84%; }
+    .slab .who { display:flex; align-items:center; gap:2.4cqw; padding:0 2.6cqw; }
+    .slab .num { flex:none; display:grid; place-items:center; min-width:9cqw; padding:1cqw 1.4cqw; background:var(--team); color:var(--on); font-weight:700; font-size:6cqw; line-height:1; }
+    .slab .names { min-width:0; font-weight:700; font-size:6.6cqw; line-height:1.05; text-transform:uppercase; }
+    .slab .names span { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .slab .info { grid-column:1 / -1; min-height:35cqw; padding:1.6cqw 3cqw 2.4cqw; text-transform:uppercase; }
+    .slab .info i { display:block; min-height:5.6cqw; font-style:normal; font-weight:600; font-size:4.4cqw; line-height:1.27; color:#4a525d; }
+    .slab .info b { display:block; min-height:8.4cqw; font-size:6.2cqw; line-height:1.35; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .slab .empty { display:grid; place-items:center; grid-column:1 / -1; min-height:56cqw; text-transform:none; font-size:4cqw; }
+
+    @media (max-width:860px) { main { grid-template-columns:minmax(0,1fr); } .now .slab { max-width:330px; } .presets { grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); } }
+    @media (max-width:560px) { .two { grid-template-columns:minmax(0,1fr); gap:0; } legend { float:none; } fieldset > div { margin-left:0; } }
+</style>
+</head>
+<body>
+<div class="offline" id="offline" role="alert" hidden>No connection to the scoreboard. Nothing you tap will reach vMix.</div>
+<header><h1>Graphics</h1><a href="/">Scoreboard</a></header>
+<main>
+    <section>
+        <div class="now"><h2>In vMix now</h2><p class="note" id="now-name"></p><div class="slab" id="now"></div>
+            <div class="save"><button id="clear">Clear</button></div></div>
+        <h2>Presets</h2>
+        <div class="presets" id="presets"></div>
+        <p class="msg" id="list-msg" role="status"></p>
+    </section>
+    <section>
+        <h2 id="build-title">New slab</h2>
+        <div class="two">
+            <div>
+                <div class="row"><span>Show</span><div class="seg" id="type"><button data-v="player">Player</button><button data-v="team">Team</button></div></div>
+                <label class="row" style="display:block;"><span class="lab">Team</span><select id="team"></select></label>
+                <label class="row" id="player-row" style="display:block;"><span class="lab">Player</span><select id="player"></select></label>
+                <div class="row" id="role-row"><span>Stats</span><div class="seg" id="role"><button data-v="bat">Batting</button><button data-v="pitch">Pitching</button></div></div>
+                <label class="row" style="display:block;"><span class="lab">Header</span><input id="header" maxlength="80" autocomplete="off"></label>
+            </div>
+            <div><span class="lab">Preview</span><div class="slab" id="preview"></div></div>
+        </div>
+        <div id="lines"></div>
+        <div class="save"><button class="go" id="send">Send to vMix</button></div>
+        <div class="save"><input id="name" maxlength="40" placeholder="Preset name" aria-label="Preset name" autocomplete="off">
+            <button id="update" hidden>Save changes</button><button id="save">Save as preset</button><button id="delete" hidden>Delete</button><button id="new" hidden>Start new</button></div>
+        <p class="msg" id="msg" role="status"></p>
+    </section>
+</main>
+<script>
+    const byId = id => document.getElementById(id);
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const say = (text, bad, id = 'msg') => { byId(id).textContent = text; byId(id).className = 'msg note' + (bad ? ' bad' : ''); };
+    const FOLLOW = {'@batter': 'Whoever is batting', '@pitcher': 'Whoever is pitching', '@home': 'Home team', '@away': 'Away team'};
+    let options = {teams: [], playing: [], catalog: {}, years: {}}, players = [], state = {presets: [], live: null, fields: {}}, editing = '';
+
+    async function api(path, body, method) {
+        const stop = new AbortController(), limit = setTimeout(() => stop.abort(), 15000);
+        try {
+            const res = await fetch(path, {signal: stop.signal, method: method || (body ? 'POST' : 'GET'),
+                ...(body ? {headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {})});
+            return await res.json();
+        } catch (e) { return {success: false, error: 'No answer from the scoreboard'}; }
+        finally { clearTimeout(limit); }
+    }
+
+    /* Black or white, whichever reads better on the team's colour */
+    function onColour(hex) {
+        const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
+        if (!m) return '#fff';
+        const [r, g, b] = m.slice(1).map(h => { const c = parseInt(h, 16) / 255; return c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; });
+        return .2126 * r + .7152 * g + .0722 * b > .3 ? '#000' : '#fff';
+    }
+    /* vMix gets a file on this PC; a browser needs the scoreboard to serve it */
+    const pic = src => /^https?:/.test(src || '') ? src : src ? '/api/graphics/picture?path=' + encodeURIComponent(src) : '';
+    const img = (src, cls) => src ? `<img class="${cls}" src="${esc(pic(src))}" alt="" onerror="this.remove()">` : '';
+    function slab(id, f, empty) {
+        const box = byId(id), html = !f || !f.name ? `<div><div class="pane empty">${esc(empty)}</div></div>` :
+            `<div><div class="pane face ${f.type}">${img(f.team_logo, 'logo')}${f.type === 'player' ? img(f.headshot, 'shot') : ''}</div>
+             <div class="pane who">${f.position || f.number ? `<div class="num"><span>${esc(f.position)}</span><span>${esc(f.number)}</span></div>` : ''}
+                <div class="names"><span>${esc(f.first_name)}</span><span>${esc(f.last_name)}</span></div></div>
+             <div class="pane info"><i>${esc(f.header)}</i><b>${esc(f.line_1)}</b><b>${esc(f.line_2)}</b><b>${esc(f.line_3)}</b></div></div>`;
+        box.style.setProperty('--team', f && f.team_colour || '#35506b');
+        box.style.setProperty('--team-2', f && f.team_colour_2 || '#a0a9ab');
+        box.style.setProperty('--on', onColour(f && f.team_colour));
+        if (box.shown === html) return;
+        box.innerHTML = box.shown = html;
+        squeeze(box);
+    }
+    /* Shrink a long line to fit instead of cutting it off */
+    function squeeze(box) {
+        box.querySelectorAll('.info b, .names span').forEach(t => {
+            t.style.fontSize = '';
+            if (t.scrollWidth > t.clientWidth) t.style.fontSize = parseFloat(getComputedStyle(t).fontSize) * t.clientWidth / t.scrollWidth * .98 + 'px';
+        });
+    }
+    window.addEventListener('resize', () => document.querySelectorAll('.slab').forEach(squeeze));
+    if (document.fonts) document.fonts.ready.then(() => document.querySelectorAll('.slab').forEach(squeeze));
+
+    /* ── What is being built ─────────────────────────────────────────────── */
+    const blank = () => ({type: 'player', team: options.playing[0] || options.teams[0] || '', name: '', number: '', position: '', role: 'bat', header: '',
+        lines: [{kind: 'stats', source: 'season', stats: []}, {kind: 'stats', source: 'season', stats: []}, {kind: 'text', text: ''}]});
+    let draft = blank();
+    const role = () => draft.type === 'team' ? 'team' : draft.role;
+    const sourceName = s => ({season: `${options.years.season} season`, last_season: `${options.years.last_season} season`, career: 'Career', today: 'Today'}[s]);
+
+    /* Drop picks that the new player, team or season doesn't have */
+    function fit() {
+        const cat = options.catalog[role()] || {};
+        for (const l of draft.lines) {
+            if (l.kind !== 'stats') continue;
+            if (!cat[l.source]) l.source = 'season';
+            l.stats = l.stats.filter(s => (cat[l.source] || []).includes(s));
+        }
+    }
+    const opt = (v, label, now) => `<option value="${esc(v)}"${v === now ? ' selected' : ''}>${esc(label)}</option>`;
+    function paint() {
+        const team = draft.type === 'team';
+        document.querySelectorAll('#type button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === draft.type));
+        document.querySelectorAll('#role button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === draft.role));
+        const names = options.teams.includes(draft.team) || !draft.team || draft.team[0] === '@' ? options.teams : [draft.team, ...options.teams];
+        byId('team').innerHTML = (team ? opt('@home', 'Home team (changes with each game)', draft.team) + opt('@away', 'Away team (changes with each game)', draft.team) : '')
+            + names.map(t => opt(t, t, draft.team)).join('');
+        byId('player-row').hidden = team;
+        byId('role-row').hidden = team || draft.name[0] === '@';
+        const label = p => `${p.number ? '#' + p.number + ' ' : ''}${p.name}${p.position ? ', ' + p.position : ''}`;
+        const group = (title, list) => list.length ? `<optgroup label="${title}">${list.map(p => opt(p.name, label(p), draft.name)).join('')}</optgroup>` : '';
+        const known = !draft.name || draft.name[0] === '@' || players.some(p => p.name === draft.name);
+        byId('player').innerHTML = opt('', 'Choose a player', draft.name) + `<optgroup label="Changes with the game">${opt('@batter', FOLLOW['@batter'], draft.name)}${opt('@pitcher', FOLLOW['@pitcher'], draft.name)}</optgroup>`
+            + (known ? '' : opt(draft.name, draft.name, draft.name)) + group("Today's lineup", players.filter(p => p.today)) + group('Roster', players.filter(p => !p.today));
+        if (byId('header') !== document.activeElement) byId('header').value = draft.header;
+        paintLines();
+        preview();
+    }
+    function paintLines() {
+        const cat = options.catalog[role()] || {};
+        byId('lines').innerHTML = draft.lines.map((l, i) => `<fieldset data-i="${i}"><legend>Line ${i + 1}</legend><div>
+            <select data-source aria-label="Line ${i + 1} shows">${Object.keys(cat).map(s => opt(s, sourceName(s), l.kind === 'stats' ? l.source : '')).join('')}${opt('text', 'Your own words', l.kind === 'text' ? 'text' : '')}</select>
+            ${l.kind === 'text' ? `<input data-text maxlength="80" style="margin-top:8px;" value="${esc(l.text)}" placeholder="Leave blank for no line" aria-label="Line ${i + 1} text">`
+            : `<div class="chips">${(cat[l.source] || []).map(s => `<button data-stat="${esc(s)}" aria-pressed="${l.stats.includes(s)}">${esc(s)}</button>`).join('')}</div>`}</div></fieldset>`).join('');
+    }
+
+    let wait, asked = 0;
+    function preview() {
+        clearTimeout(wait);
+        wait = setTimeout(async () => {
+            const turn = ++asked, ready = draft.type === 'team' || draft.name;
+            byId('send').disabled = byId('save').disabled = byId('update').disabled = !ready;
+            if (!ready) return slab('preview', null, 'Choose a player to start');
+            const d = await api('/api/graphics/preview', {slab: draft});
+            if (turn !== asked) return;
+            if (!d.success) return say(d.error, true);
+            const auto = {...d.fields};
+            byId('header').placeholder = draft.header ? '' : auto.header || 'Automatic';
+            slab('preview', d.fields, draft.name[0] === '@' ? 'Nobody is up yet. This fills in during the game.' : 'Nothing to show yet');
+        }, 120);
+    }
+    async function loadPlayers() {
+        const team = draft.team;
+        if (draft.type !== 'player' || !team) return;
+        const d = await api('/api/graphics/players?team=' + encodeURIComponent(team));
+        if (team !== draft.team) return;
+        players = d.players || [];
+        paint();
+    }
+
+    byId('type').onclick = e => {
+        const v = e.target.dataset.v;
+        if (!v || v === draft.type) return;
+        draft.type = v;
+        if (v === 'player' && draft.team[0] === '@') draft.team = options.playing[0] || options.teams[0];
+        fit(); paint(); loadPlayers();
+    };
+    byId('team').onchange = e => { draft.team = e.target.value; if (draft.type === 'player' && draft.name[0] !== '@') draft.name = ''; players = []; paint(); loadPlayers(); };
+    byId('player').onchange = e => {
+        draft.name = e.target.value;
+        const p = players.find(x => x.name === draft.name) || {};
+        draft.number = p.number || ''; draft.position = p.position || '';
+        if (draft.name) draft.role = draft.name === '@pitcher' || p.position === 'P' ? 'pitch' : 'bat';
+        fit(); paint();
+    };
+    byId('role').onclick = e => { if (e.target.dataset.v) { draft.role = e.target.dataset.v; fit(); paint(); } };
+    byId('header').oninput = e => { draft.header = e.target.value; preview(); };
+    byId('lines').onchange = e => {
+        if (!('source' in e.target.dataset)) return;
+        const i = +e.target.closest('fieldset').dataset.i, was = draft.lines[i], v = e.target.value;
+        draft.lines[i] = v === 'text' ? {kind: 'text', text: ''} : {kind: 'stats', source: v, stats: was.stats || []};
+        fit(); paint();
+        byId('lines').children[i].querySelector('select').focus();
+    };
+    byId('lines').oninput = e => { if ('text' in e.target.dataset) { draft.lines[+e.target.closest('fieldset').dataset.i].text = e.target.value; preview(); } };
+    byId('lines').onclick = e => {
+        const pick = e.target.dataset.stat;
+        if (!pick) return;
+        const l = draft.lines[+e.target.closest('fieldset').dataset.i], on = l.stats.includes(pick);
+        if (!on && l.stats.length === 3) return say('Three stats fit on a line. Turn one off first.', true);
+        l.stats = on ? l.stats.filter(s => s !== pick) : [...l.stats, pick];
+        e.target.setAttribute('aria-pressed', !on);
+        say(''); preview();
+    };
+
+    /* ── Presets ─────────────────────────────────────────────────────────── */
+    const subject = s => s.type === 'team' ? FOLLOW[s.team] || s.team : FOLLOW[s.name] || s.name;
+    function paintState() {
+        const live = state.live, on = live && live.preset;
+        slab('now', state.fields, live ? 'Waiting for the game' : 'Nothing');
+        const preset = state.presets.find(p => p.id === on);
+        byId('now-name').textContent = !live ? 'The slab is empty.' : preset ? preset.name : 'Not saved as a preset: ' + subject(live.slab);
+        byId('clear').disabled = !live;
+        const html = state.presets.map(p => `<div class="preset ${p.id === on ? 'on' : ''}"><button class="recall" data-id="${p.id}"><b>${esc(p.name)}</b><small>${esc(subject(p.slab))}${p.id === on ? ', in vMix now' : ''}</small></button><button class="edit" data-edit="${p.id}" aria-label="Edit ${esc(p.name)}">Edit</button></div>`).join('')
+            || '<p class="note">None yet. Build a slab, give it a name and save it. Then one tap here sends it to vMix.</p>';
+        const box = byId('presets');
+        if (box.shown !== html) box.innerHTML = box.shown = html;
+    }
+    function edit(preset) {
+        editing = preset ? preset.id : '';
+        draft = preset ? {...blank(), ...JSON.parse(JSON.stringify(preset.slab))} : blank();
+        byId('name').value = preset ? preset.name : '';
+        byId('build-title').textContent = preset ? 'Editing ' + preset.name : 'New slab';
+        byId('update').hidden = byId('delete').hidden = byId('new').hidden = !preset;
+        byId('save').textContent = preset ? 'Save as a new preset' : 'Save as preset';
+        if (!draft.team) draft.team = options.playing[0] || options.teams[0] || '';
+        players = [];
+        say(''); paint(); loadPlayers();
+    }
+    byId('presets').onclick = async e => {
+        const recall = e.target.closest('[data-id]'), pencil = e.target.closest('[data-edit]');
+        if (pencil) { edit(state.presets.find(p => p.id === pencil.dataset.edit)); byId('build-title').scrollIntoView({block: 'nearest'}); }
+        if (recall) {
+            const d = await api('/api/graphics/live', {preset: recall.dataset.id});
+            say(d.success ? '' : d.error, true, 'list-msg');
+            refresh();
+        }
+    };
+    byId('clear').onclick = async () => { const d = await api('/api/graphics/live', {}); if (!d.success) say(d.error, true, 'list-msg'); refresh(); };
+    byId('send').onclick = async () => {
+        const d = await api('/api/graphics/live', {slab: draft});
+        say(d.success ? 'Sent to vMix' : d.error, !d.success); refresh();
+    };
+    async function store(id) {
+        const d = await api('/api/graphics/presets', {id, name: byId('name').value, slab: draft});
+        if (!d.success) return say(d.error, true);
+        await refresh(); edit(d.preset);
+        say(`Saved. Tap ${d.preset.name} in the list to send it to vMix.`);
+    }
+    byId('save').onclick = () => store('');
+    byId('update').onclick = () => store(editing);
+    byId('new').onclick = () => edit(null);
+    byId('delete').onclick = async () => {
+        if (!confirm(`Delete ${byId('name').value}?`)) return;
+        const d = await api('/api/graphics/presets/' + editing, null, 'DELETE');
+        if (!d.success) say(d.error || 'It was already deleted', true); else edit(null);
+        refresh();
+    };
+
+    let heard = Date.now();
+    async function refresh() {
+        const d = await api('/api/graphics');
+        if (!d.presets) return;
+        heard = Date.now(); state = d; paintState();
+    }
+    setInterval(refresh, 1500);
+    setInterval(() => byId('offline').hidden = Date.now() - heard < 6000, 1000);
+    (async () => { options = {...options, ...await api('/api/graphics/options')}; await refresh(); edit(null); })();
+</script>
+</body>
+</html>

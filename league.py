@@ -12,6 +12,8 @@ _lock = threading.Lock()
 _next_try = 0
 _games = ('', [])               # (day, games)
 _standings = ('', [])           # (season, teams)
+_teams = {}                     # season -> {team id: standings and team stats together}
+_old_tried = {}
 
 
 def game_day(now=None):
@@ -81,6 +83,30 @@ def _fetch(season):
         _standings = (season, cbl_feed.league('standings', 'standings', season=season))
     except cbl_feed.FeedError as e:
         print(f'[League] standings: {e}')
+    _fetch_teams(season)
+
+
+def _fetch_teams(season):
+    global _teams
+    try:
+        table = _standings[1] if _standings[0] == season else cbl_feed.league('standings', 'standings', season=season)
+        stats = cbl_feed.league('stats/teams', 'teams', season=season)
+    except cbl_feed.FeedError as e:
+        print(f'[League] team stats: {e}')
+        return
+    teams = {t['teamId']: dict(t) for t in table if t.get('teamId')}
+    for t in stats:
+        if t.get('teamId'):
+            teams.setdefault(t['teamId'], {}).update({k: t.get(k) or {} for k in ('batting', 'pitching', 'fielding')})
+    _teams = {**_teams, season: teams}
+
+
+def team(season, team_id, finished=False):
+    """Everything the CBL has for one team, or {}. A finished season is fetched once, in the background."""
+    if finished and season not in _teams and time.time() - _old_tried.get(season, 0) > 60:
+        _old_tried[season] = time.time()
+        threading.Thread(target=_fetch_teams, args=(season,), daemon=True).start()
+    return _teams.get(season, {}).get(team_id, {})
 
 
 def refresh(season):
