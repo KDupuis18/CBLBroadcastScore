@@ -1,3 +1,4 @@
+import contextlib
 import io
 import json
 import os
@@ -582,7 +583,8 @@ def saves(client):
     def clean():
         sb.unfinished_game = None
         for f in os.listdir(sb.GAMES_DIR):
-            os.remove(os.path.join(sb.GAMES_DIR, f))
+            with contextlib.suppress(FileNotFoundError):        # an autosave can still be renaming its file
+                os.remove(os.path.join(sb.GAMES_DIR, f))
     clean()
     yield lambda: [f for f in os.listdir(sb.GAMES_DIR) if f.endswith('.json')]
     clean()
@@ -1689,7 +1691,8 @@ def test_matchup_and_starting_pitchers(slabs):
     assert (g['away_last'], g['home_last']) == ('Arm', 'Bullpen') and [r['label'] for r in g['rows']] == ['ERA', 'IP', 'K', 'BB', 'WHIP', 'GS']
     play(slabs, 'change-inning')
     assert preview(slabs, 'pitchers')['graphic']['away_last'] == 'Arm'
-    setup_game(slabs)
+    slabs.post('/api/reset')
+    setup_game(slabs)                   # once a game starts, its starter is remembered
     sb.game_state['home']['pitchers'] = []
     assert 'no starting pitcher' in preview(slabs, 'pitchers')['why']
 
@@ -1746,3 +1749,17 @@ def test_on_air_page_ids_are_unique():
     ids = re.findall(r'\bid="([^"]+)"', open(os.path.join(os.path.dirname(sb.__file__), 'onair.html'), encoding='utf-8').read())
     assert len(ids) == len(set(ids))
     assert {'air-' + d for d in graphics.DESIGNS if d != 'text_slab'} <= set(ids)
+
+
+def test_matchup_logo_loses_its_clear_border(slabs, monkeypatch, tmp_path):
+    from PIL import Image
+    logo = Image.new('RGBA', (1000, 1000))
+    logo.paste('red', (200, 300, 800, 700))
+    logo.save(tmp_path / 'logo.png')
+    monkeypatch.setattr(sb, 'GRAPHIC_IMAGES', str(tmp_path / 'images'))
+    monkeypatch.setattr(sb, 'vmix_logo', lambda team: str(tmp_path / 'logo.png') if team == 'Barnstormers' else '')
+    address = lambda: preview(slabs, 'matchup')['graphic']['home_logo']
+    address()
+    assert wait_for(lambda: 'images' in address())
+    assert Image.open(io.BytesIO(slabs.get(address()).data)).size == (600, 400)
+    assert preview(slabs, 'series')['graphic']['away_logo'] == ''

@@ -79,6 +79,7 @@ Anything typed replaces the automatic words. One graphic is up at a time: showin
 - The slab has room for three rows: the first three stats or lines of words picked, in order.
 - Changing pitcher while the slab is up takes it out and brings the new one in. It never comes on by itself: it starts hidden, and hides if there is nobody to show or the scoreboard stops for 8 seconds.
 - Each graphic has its own sponsor slot. With no logo the sponsor box is left off and the rest closes up.
+- On the matchup graphics a team logo fills its circle: the longest side spans it and the circle cuts off the corners.
 - A photo is used once its background has been removed. Until then the team logo fills in.
 - `slab.xml` still carries whatever is loaded, for a vMix title.
 - A preset keeps the choices, not the numbers, so it always shows the latest stats.

@@ -1,6 +1,7 @@
 from collections import Counter
 from contextlib import contextmanager
 import copy
+import hashlib
 import csv
 import io
 import os
@@ -4893,6 +4894,43 @@ def web_picture(source):
 
 GRAPHIC_IMAGES = os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'graphic_images')
 
+_circle_logos = {}              # logo -> when it may be tried again, for ones that failed or are being made
+
+def trim_logo(source, path):
+    """Save a logo without its see-through border, which would leave it small inside a circle."""
+    from PIL import Image
+    if source.startswith(('http://', 'https://')):
+        reply = http_requests.get(source, timeout=15)
+        reply.raise_for_status()
+        source = io.BytesIO(reply.content)
+    picture = Image.open(source).convert('RGBA')
+    box = picture.getchannel('A').point(lambda a: 255 if a > 8 else 0).getbbox()
+    picture = picture.crop(box) if box else picture
+    picture.thumbnail((800, 800))
+    os.makedirs(GRAPHIC_IMAGES, exist_ok=True)
+    part = f'{path}.{uuid.uuid4().hex[:6]}.part'
+    picture.save(part, 'PNG')
+    os.replace(part, path)
+
+def circle_logo(team_name):
+    """A team's logo for a white circle. The original stands in until the trimmed one is made."""
+    source = vmix_logo(team_name)
+    if not source:
+        return ''
+    stamp = os.path.getmtime(source) if os.path.isfile(source) else ''
+    path = os.path.join(GRAPHIC_IMAGES, f'logo-{hashlib.sha1(f"{source} {stamp}".encode()).hexdigest()[:12]}.png')
+    if os.path.isfile(path):
+        return web_picture(path)
+    if time.time() > _circle_logos.get(path, 0):
+        _circle_logos[path] = time.time() + 60
+        def make():
+            try:
+                trim_logo(source, path)
+            except Exception as e:
+                print(f'[Graphics] The {team_name} logo could not be trimmed: {type(e).__name__}: {e}')
+        threading.Thread(target=make, daemon=True).start()
+    return web_picture(source)
+
 _bullpens = None               # the two teams whose pitchers' photos have been asked for
 
 def prepare_bullpens():
@@ -5025,6 +5063,7 @@ def matchup_graphic(slab):
     for side, team_name in names.items():
         out.update(side_card(side, team_name, *split_team(team_name)))
         out[f'{side}_record'] = team_record(team_name)
+        out[f'{side}_logo'] = circle_logo(team_name)
     stadium, city = people.stadium(names['home'])
     out.update(title=text['title'] or 'Barnstormers TV', venue=text['venue'] or stadium,
                city=text['city'] or ('Chatham, ON' if city == 'Chatham-Kent' else f'{city}, ON' if city else ''),
@@ -5058,6 +5097,7 @@ def series_graphic(slab):
     for side, team_name in names.items():
         out.update(side_card(side, team_name, *split_team(team_name)))
         out[f'{side}_record'] = team_record(team_name)
+        out[f'{side}_logo'] = circle_logo(team_name)
     automatic = series_lines(names) + ['', '', '']
     out['title'] = text['title'] or 'Series Matchup'
     out.update({f'line{i}': text[f'line{i}'] or automatic[i - 1] for i in (1, 2, 3)})
@@ -5107,6 +5147,8 @@ def on_air():
     people.details(''), people.stadium('')      # loaded ahead of the first time they're wanted
     if setup_state()['complete']:
         people.meetings(int(season_year(SUPABASE_SEASON)), game_state['away']['name'], game_state['home']['name'])
+        for side in ('away', 'home'):
+            circle_logo(game_state[side]['name'])
     live = slabs.live()
     graphic, why = None, ''
     try:
