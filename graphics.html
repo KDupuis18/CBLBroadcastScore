@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
-    /* Same desk as the commentary page: dark plates, and green only ever means "in vMix now" */
+    /* Same desk as the commentary page: dark plates, and green only ever means on air */
     :root {
         --bg:#070a0c; --plate:#1c272d; --plate-2:#131b20; --line:#2a373e; --field:#0c1216; --edge:#60727b;
         --text:#f2f5f6; --muted:#9fb0b8; --up:#2e8b3d; --gold:#f7c948; --bad:#ff9d8a;
@@ -40,8 +40,9 @@
     .preset b, .preset small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .preset b { font-size:20px; font-weight:700; line-height:1.2; }
     .preset small { color:var(--muted); font-size:16px; font-weight:500; }
-    .preset.on .recall { background:var(--up); border-color:var(--up); color:#fff; }
-    .preset.on small { color:#fff; }
+    .preset.on .recall { border-color:var(--text); box-shadow:inset 0 0 0 2px var(--text); }
+    .preset.air .recall { background:var(--up); border-color:var(--up); box-shadow:none; color:#fff; }
+    .preset.air small { color:#fff; }
     .now { margin-bottom:14px; padding-bottom:14px; border-bottom:1px solid var(--line); }
     .now p { margin-bottom:10px; }
 
@@ -75,34 +76,30 @@
     .tile .live { display:none; } .tile.on .live { display:inline; color:#8fd19b; }
     .slot .acts { display:flex; flex-wrap:wrap; gap:8px; } .slot .acts button { padding:0 12px; }
 
-    /* The slab, close to how it is laid out in vMix */
-    .slab { --team:#35506b; --on:#fff; container-type:inline-size; max-width:620px; }
-    .slab > div { display:grid; grid-template-columns:32% minmax(0,1fr); gap:2.4cqw; padding:2.4cqw 4.4cqw; background:var(--team); border-inline:4cqw solid var(--team-2,#a0a9ab); }
-    .slab .pane { background:#eef0f2; color:#1c222b; overflow:hidden; }
-    .slab .face { position:relative; height:19cqw; }
-    .slab .face .logo { position:absolute; left:3%; top:50%; width:34%; height:62%; transform:translateY(-50%); object-fit:contain; }
-    .slab .face .shot { position:absolute; right:0; bottom:0; height:100%; }
-    .slab .face.team .logo { left:15%; width:70%; height:84%; }
-    .slab .who { display:flex; align-items:center; gap:2.4cqw; padding:0 2.6cqw; }
-    .slab .num { flex:none; display:grid; place-items:center; min-width:9cqw; padding:1cqw 1.4cqw; background:var(--team); color:var(--on); font-weight:700; font-size:6cqw; line-height:1; }
-    .slab .names { min-width:0; font-weight:700; font-size:6.6cqw; line-height:1.05; text-transform:uppercase; }
-    .slab .names span { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    .slab .info { grid-column:1 / -1; min-height:35cqw; padding:1.6cqw 3cqw 2.4cqw; text-transform:uppercase; }
-    .slab .info i { display:block; min-height:5.6cqw; font-style:normal; font-weight:600; font-size:4.4cqw; line-height:1.27; color:#4a525d; }
-    .slab .info b { display:block; min-height:8.4cqw; font-size:6.2cqw; line-height:1.35; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    .slab .empty { display:grid; place-items:center; grid-column:1 / -1; min-height:56cqw; text-transform:none; font-size:4cqw; }
+    /* The slab, drawn by the on-air page itself, so this is exactly what vMix shows */
+    .slab { position:relative; max-width:620px; aspect-ratio:510/428; background:#46584a; overflow:hidden; }
+    .slab iframe { color-scheme:light;      /* matches the page inside, or it gets a white background */
+        width:100%; height:100%; border:0; display:block; }
+    .slab p { position:absolute; inset:0; display:grid; place-items:center; padding:16px; text-align:center; }
+    .now h2 { display:flex; justify-content:space-between; align-items:center; }
+    .tag { padding:2px 10px; background:var(--up); color:#fff; font-size:17px; border-radius:3px; }
+    .now .save button { flex:1; }
+    .now label { display:block; margin-top:12px; }
+    .deck { display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:10px 14px; margin-top:12px; }
+    .deck input { font-size:16px; }
 
     @media (max-width:860px) { main { grid-template-columns:minmax(0,1fr); } .now .slab { max-width:330px; } .presets { grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); } }
     @media (max-width:560px) { .two { grid-template-columns:minmax(0,1fr); gap:0; } legend { float:none; } fieldset > div { margin-left:0; } }
 </style>
 </head>
 <body>
-<div class="offline" id="offline" role="alert" hidden>No connection to the scoreboard. Nothing you tap will reach vMix.</div>
+<div class="offline" id="offline" role="alert" hidden>No connection to the scoreboard. Nothing you tap will go on air.</div>
 <header><h1>Graphics</h1><a href="/">Scoreboard</a></header>
 <main>
     <section>
-        <div class="now"><h2>In vMix now</h2><p class="note" id="now-name"></p><div class="slab" id="now"></div>
-            <div class="save"><button id="clear">Clear</button></div></div>
+        <div class="now"><h2>Slab<span class="tag" id="tag" hidden>On air</span></h2><p class="note" id="now-name"></p><div class="slab" id="now"><iframe src="/onair?preview" title="Loaded slab"></iframe><p class="note"></p></div>
+            <div class="save"><button class="go" id="air">Show</button><button id="clear">Clear</button></div>
+            <label><span class="lab">Sponsor logo from</span><select id="sponsor"></select></label></div>
         <h2>Presets</h2>
         <div class="presets" id="presets"></div>
         <p class="msg" id="list-msg" role="status"></p>
@@ -117,13 +114,18 @@
                 <div class="row" id="role-row"><span>Stats</span><div class="seg" id="role"><button data-v="bat">Batting</button><button data-v="pitch">Pitching</button></div></div>
                 <label class="row" style="display:block;"><span class="lab">Header</span><input id="header" maxlength="80" autocomplete="off"></label>
             </div>
-            <div><span class="lab">Preview</span><div class="slab" id="preview"></div></div>
+            <div><span class="lab">Preview</span><div class="slab" id="preview"><iframe src="/onair?preview" title="Preview"></iframe><p class="note"></p></div></div>
         </div>
         <div id="lines"></div>
-        <div class="save"><button class="go" id="send">Send to vMix</button></div>
+        <div class="save"><button id="send">Use without saving</button></div>
         <div class="save"><input id="name" maxlength="40" placeholder="Preset name" aria-label="Preset name" autocomplete="off">
             <button id="update" hidden>Save changes</button><button id="save">Save as preset</button><button id="delete" hidden>Delete</button><button id="new" hidden>Start new</button></div>
         <p class="msg" id="msg" role="status"></p>
+    </section>
+    <section class="sponsors">
+        <h2>Stream Deck</h2>
+        <p class="note">Add a Website action, paste an address and tick "GET request in background". Press once to show, again to hide. If the Stream Deck is on another PC, change localhost to this PC's address.</p>
+        <div class="deck" id="deck"></div>
     </section>
     <section class="sponsors">
         <h2>Sponsors</h2>
@@ -151,38 +153,24 @@
         finally { clearTimeout(limit); }
     }
 
-    /* Black or white, whichever reads better on the team's colour */
-    function onColour(hex) {
-        const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
-        if (!m) return '#fff';
-        const [r, g, b] = m.slice(1).map(h => { const c = parseInt(h, 16) / 255; return c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; });
-        return .2126 * r + .7152 * g + .0722 * b > .3 ? '#000' : '#fff';
-    }
     /* vMix gets a file on this PC; a browser needs the scoreboard to serve it */
     const pic = src => /^https?:/.test(src || '') ? src : src ? '/api/graphics/picture?path=' + encodeURIComponent(src) : '';
-    const img = (src, cls) => src ? `<img class="${cls}" src="${esc(pic(src))}" alt="" onerror="this.remove()">` : '';
-    function slab(id, f, empty) {
-        const box = byId(id), html = !f || !f.name ? `<div><div class="pane empty">${esc(empty)}</div></div>` :
-            `<div><div class="pane face ${f.type}">${img(f.team_logo, 'logo')}${f.type === 'player' ? img(f.headshot, 'shot') : ''}</div>
-             <div class="pane who">${f.position || f.number ? `<div class="num"><span>${esc(f.position)}</span><span>${esc(f.number)}</span></div>` : ''}
-                <div class="names"><span>${esc(f.first_name)}</span><span>${esc(f.last_name)}</span></div></div>
-             <div class="pane info"><i>${esc(f.header)}</i><b>${esc(f.line_1)}</b><b>${esc(f.line_2)}</b><b>${esc(f.line_3)}</b></div></div>`;
-        box.style.setProperty('--team', f && f.team_colour || '#35506b');
-        box.style.setProperty('--team-2', f && f.team_colour_2 || '#a0a9ab');
-        box.style.setProperty('--on', onColour(f && f.team_colour));
-        if (box.shown === html) return;
-        box.innerHTML = box.shown = html;
-        squeeze(box);
+    const drawn = {};
+    function slab(id, graphic, empty) {
+        const box = byId(id), next = JSON.stringify(graphic || null);
+        box.querySelector('p').textContent = graphic ? '' : empty;
+        if (drawn[id] === next) return;
+        drawn[id] = next;
+        box.querySelector('iframe').contentWindow.postMessage({graphic: graphic || null}, location.origin);
     }
-    /* Shrink a long line to fit instead of cutting it off */
-    function squeeze(box) {
-        box.querySelectorAll('.info b, .names span').forEach(t => {
-            t.style.fontSize = '';
-            if (t.scrollWidth > t.clientWidth) t.style.fontSize = parseFloat(getComputedStyle(t).fontSize) * t.clientWidth / t.scrollWidth * .98 + 'px';
-        });
-    }
-    window.addEventListener('resize', () => document.querySelectorAll('.slab').forEach(squeeze));
-    if (document.fonts) document.fonts.ready.then(() => document.querySelectorAll('.slab').forEach(squeeze));
+    /* A preview that finishes loading after its slab was sent gets it again */
+    window.addEventListener('message', e => {
+        if (e.origin !== location.origin || e.data !== 'slab ready') return;
+        for (const id of ['now', 'preview']) {
+            const frame = byId(id).querySelector('iframe').contentWindow;
+            if (frame === e.source && drawn[id]) frame.postMessage({graphic: JSON.parse(drawn[id])}, location.origin);
+        }
+    });
 
     /* ── What is being built ─────────────────────────────────────────────── */
     const blank = () => ({type: 'player', team: options.playing[0] || options.teams[0] || '', name: '', number: '', position: '', role: 'bat', header: '',
@@ -237,9 +225,8 @@
             const d = await api('/api/graphics/preview', {slab: draft});
             if (turn !== asked) return;
             if (!d.success) return say(d.error, true);
-            const auto = {...d.fields};
-            byId('header').placeholder = draft.header ? '' : auto.header || 'Automatic';
-            slab('preview', d.fields, draft.name[0] === '@' ? 'Nobody is up yet. This fills in during the game.' : 'Nothing to show yet');
+            byId('header').placeholder = !draft.header && d.graphic ? d.graphic.heading : 'Automatic';
+            slab('preview', d.graphic, draft.name[0] === '@' ? 'Nobody is up yet. This fills in during the game.' : 'Nothing to show yet');
         }, 120);
     }
     async function loadPlayers() {
@@ -289,15 +276,20 @@
     /* ── Presets ─────────────────────────────────────────────────────────── */
     const subject = s => s.type === 'team' ? FOLLOW[s.team] || s.team : FOLLOW[s.name] || s.name;
     function paintState() {
-        const live = state.live, on = live && live.preset;
-        slab('now', state.fields, live ? 'Waiting for the game' : 'Nothing');
+        const live = state.live, on = live && live.preset, air = state.air || {};
+        slab('now', air.graphic, live ? 'Nobody to show yet. This fills in during the game.' : 'Nothing loaded');
+        byId('tag').hidden = !air.on;
+        byId('air').textContent = air.on ? 'Hide' : 'Show';
+        byId('air').className = air.on ? '' : 'go';
+        byId('air').disabled = !air.graphic;
         const preset = state.presets.find(p => p.id === on);
-        byId('now-name').textContent = !live ? 'The slab is empty.' : preset ? preset.name : 'Not saved as a preset: ' + subject(live.slab);
+        byId('now-name').textContent = !live ? 'Tap a preset to load it.' : preset ? preset.name : 'Not saved as a preset: ' + subject(live.slab);
         byId('clear').disabled = !live;
-        const html = state.presets.map(p => `<div class="preset ${p.id === on ? 'on' : ''}"><button class="recall" data-id="${p.id}"><b>${esc(p.name)}</b><small>${esc(subject(p.slab))}${p.id === on ? ', in vMix now' : ''}</small></button><button class="edit" data-edit="${p.id}" aria-label="Edit ${esc(p.name)}">Edit</button></div>`).join('')
-            || '<p class="note">None yet. Build a slab, give it a name and save it. Then one tap here sends it to vMix.</p>';
+        const html = state.presets.map(p => `<div class="preset ${p.id === on ? air.on ? 'on air' : 'on' : ''}"><button class="recall" data-id="${p.id}"><b>${esc(p.name)}</b><small>${esc(subject(p.slab))}${p.id === on ? air.on ? ', on air' : ', loaded' : ''}</small></button><button class="edit" data-edit="${p.id}" aria-label="Edit ${esc(p.name)}">Edit</button></div>`).join('')
+            || '<p class="note">None yet. Build a slab, give it a name and save it. Then one tap here loads it.</p>';
         const box = byId('presets');
         if (box.shown !== html) box.innerHTML = box.shown = html;
+        paintDeck();
     }
     function edit(preset) {
         editing = preset ? preset.id : '';
@@ -319,16 +311,31 @@
             refresh();
         }
     };
+    byId('air').onclick = async () => {
+        const d = await api('/api/slab/' + (state.air.on ? 'hide' : 'show'), {});
+        say(d.success ? '' : d.error, true, 'list-msg'); refresh();
+    };
+    byId('sponsor').onchange = async e => { await api('/api/graphics/sponsor', {slot: e.target.value}); refresh(); };
+    function paintDeck() {
+        const base = 'http://localhost:' + (location.port || 80) + '/api/slab/';
+        const links = [...state.presets.map(p => [p.name, base + 'toggle?preset=' + encodeURIComponent(p.id)]), ['Show or hide whatever is loaded', base + 'toggle'], ['Hide', base + 'hide'],
+            ['vMix Web Browser input, 1920 x 1080', base.replace('api/slab/', 'onair')]];
+        const html = links.map(([name, url]) => `<label><span class="lab">${esc(name)}</span><input readonly value="${esc(url)}"></label>`).join('');
+        if (byId('deck').shown !== html) byId('deck').innerHTML = byId('deck').shown = html;
+        const pick = byId('sponsor'), choices = opt('', 'No sponsor', state.sponsor) + slots.map(s => opt(s.id, s.name, state.sponsor)).join('');
+        if (pick.shown !== choices && pick !== document.activeElement) pick.innerHTML = pick.shown = choices;
+    }
+    byId('deck').onclick = e => { if (e.target.select) e.target.select(); };
     byId('clear').onclick = async () => { const d = await api('/api/graphics/live', {}); if (!d.success) say(d.error, true, 'list-msg'); refresh(); };
     byId('send').onclick = async () => {
         const d = await api('/api/graphics/live', {slab: draft});
-        say(d.success ? 'Sent to vMix' : d.error, !d.success); refresh();
+        say(d.success ? 'Loaded. Tap Show to put it on air.' : d.error, !d.success); refresh();
     };
     async function store(id) {
         const d = await api('/api/graphics/presets', {id, name: byId('name').value, slab: draft});
         if (!d.success) return say(d.error, true);
         await refresh(); edit(d.preset);
-        say(`Saved. Tap ${d.preset.name} in the list to send it to vMix.`);
+        say(`Saved. Tap ${d.preset.name} in the list to load it.`);
     }
     byId('save').onclick = () => store('');
     byId('update').onclick = () => store(editing);
@@ -345,7 +352,7 @@
     const inningName = k => k === 'extra' ? 'Extra innings' : 'Inning ' + k;
     function paintSlots(d, done) {
         if (d.slots) slots = d.slots;
-        say(d.success ? done || '' : d.error, !d.success, 'slot-msg');
+        say(d.success ? d.warning || done || '' : d.error, !d.success || !!d.warning, 'slot-msg');
         byId('slots').innerHTML = slots.map(s => s.innings ? `<div class="slot innings" data-slot="${s.id}">
             <input value="${esc(s.name)}" maxlength="60" aria-label="Slot name">
             <p class="note">One row in vMix. The logo changes when the scoreboard moves to a new inning.</p>

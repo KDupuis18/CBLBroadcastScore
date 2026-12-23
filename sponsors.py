@@ -105,9 +105,11 @@ class Sponsors:
         return slot['innings'], inning
 
     def set_logo(self, slot_id, data, inning=''):
-        """Save a logo. The file gets a new name each time so vMix loads the new picture."""
+        """Save a logo. The file gets a new name each time so vMix loads the new picture.
+        Returns a warning for the operator, or ''."""
         if not data.startswith((PNG, JPG)):
             data = self._to_png(data)
+        data, warning = self._check(data)
         with self._lock:
             slot = self._find(slot_id)
             place, key = self._place(slot, inning)
@@ -122,6 +124,7 @@ class Sponsors:
             place[key] = name
             self._write()
             self._drop_file(old)
+        return warning
 
     @staticmethod
     def _to_png(data):
@@ -133,6 +136,27 @@ class Sponsors:
             return out.getvalue()
         except Exception:
             raise ValueError('That file is not a picture the scoreboard can use. Use PNG or JPG.')
+
+    @staticmethod
+    def _check(data):
+        """Cut off a see-through border, which would make the logo look tiny, and spot small pictures."""
+        try:
+            from PIL import Image
+            image = Image.open(io.BytesIO(data))
+            if data.startswith(PNG):
+                picture = image.convert('RGBA')
+                box = picture.getchannel('A').point(lambda a: 255 if a > 8 else 0).getbbox()
+                if box and box != (0, 0, *picture.size):
+                    image, out = picture.crop(box), io.BytesIO()
+                    image.save(out, 'PNG')
+                    data = out.getvalue()
+        except ImportError:
+            return data, ''
+        except Exception:
+            raise ValueError('That picture is damaged or too big. Try saving it again as a PNG.')
+        wide, high = image.size
+        return data, f'This logo is only {wide} x {high} pixels, so it may look blurry. Ask for one about 800 wide.' \
+            if wide < 400 and high < 150 else ''
 
     def clear_logo(self, slot_id, inning=''):
         with self._lock:

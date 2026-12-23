@@ -29,6 +29,11 @@ CATALOG = {
 }
 
 
+# Follows the game, so it does both starters and every pitching change
+READY_MADE = {'id': 'pitcher', 'name': 'Pitcher on the mound', 'slab': {
+    'type': 'player', 'name': '@pitcher', 'lines': [{'kind': 'stats', 'source': 'season', 'stats': ['ERA', 'W-L', 'K']}]}}
+
+
 def _text(value, limit=80):
     return ' '.join(str(value or '').split())[:limit]
 
@@ -82,7 +87,9 @@ class Presets:
     def __init__(self, path):
         self.path = path
         self._lock = threading.RLock()
-        self._data = {'presets': [], 'live': None}
+        self.on_air = False         # never saved: a restart must not put a graphic up by itself
+        self._data = {'presets': [{**READY_MADE, 'slab': clean(READY_MADE['slab'])}], 'live': None, 'sponsor': 'player-lower-third',
+                      'ready_made': True}
         try:
             with open(path, encoding='utf-8') as f:
                 saved = json.load(f)
@@ -93,6 +100,9 @@ class Presets:
             shutil.copyfile(path, path + '.unreadable')
             print(f'[Graphics] {path} could not be read; copied to {path}.unreadable')
             return
+        if saved.get('ready_made') or any(_text(p.get('name')).lower() == READY_MADE['name'].lower() for p in saved.get('presets') or []):
+            self._data['presets'] = []
+        self._data['sponsor'] = str(saved.get('sponsor', self._data['sponsor']))
         for p in saved.get('presets') or []:
             try:
                 self._data['presets'].append({'id': str(p['id']), 'name': _text(p['name']), 'slab': clean(p['slab'])})
@@ -153,4 +163,19 @@ class Presets:
                     raise ValueError('That preset was deleted')
                 slab = found['slab']
             self._data['live'] = {'preset': preset_id, 'slab': clean(slab)} if slab else None
+            self.on_air = self.on_air and bool(slab)
+            self._write()
+
+    def find(self, wanted):
+        """The id of a preset, from its id or its name."""
+        with self._lock:
+            for key in ('id', 'name'):
+                for p in self._data['presets']:
+                    if p[key].lower() == wanted.strip().lower():
+                        return p['id']
+        raise ValueError(f'There is no preset called {_text(wanted, 40)}')
+
+    def set_sponsor(self, slot_id):
+        with self._lock:
+            self._data['sponsor'] = _text(slot_id)
             self._write()

@@ -46,14 +46,29 @@ Photos come from the Teams tab first, then the CBL. To replace a poor cut-out, u
 
 ## Graphics page
 
-Open `http://<this PC's IP>:5000/graphics`. Pick a player or team, choose up to three stats or your own words for each of three lines, and save it as a preset. Tapping a preset sends it to `slab.xml` straight away. It changes what the title says; bringing the title on and off air is still done in vMix.
+Open `http://<this PC's IP>:5000/graphics`. Pick a player or team, choose stats or your own words, and save it as a preset. Tapping a preset loads it; **Show** and **Hide** put it on and off air. The preview is the real graphic.
 
+**In vMix:** Add Input > Web Browser, `http://localhost:5000/onair`, 1920 x 1080. Leave it on an overlay all game. It is see-through and shows nothing until a slab is on.
+
+**Stream Deck:** add a Website action, paste an address from the Graphics page and tick "GET request in background".
+
+| Address | Does |
+| --- | --- |
+| `/api/slab/toggle?preset=pitcher` | Shows whoever is on the mound, or hides them. Covers both starters and every pitching change |
+| `/api/slab/toggle?preset=<name>` | The same for any preset |
+| `/api/slab/show`, `/hide`, `/toggle` | Whatever is loaded |
+
+- The slab has room for three rows: the first three stats or lines of words picked, in order.
+- Changing pitcher while the slab is up takes it out and brings the new one in. It never comes on by itself: it starts hidden, and hides if there is nobody to show or the scoreboard stops for 8 seconds.
+- The sponsor is whichever slot is chosen under the slab. With no logo the sponsor bar is left off.
+- A photo is used once its background has been removed. Until then the team logo fills in.
+- `slab.xml` still carries whatever is loaded, for a vMix title.
 - A preset keeps the choices, not the numbers, so it always shows the latest stats.
 - "Whoever is batting", "Whoever is pitching", "Home team" and "Away team" follow the game, and change on screen if the slab is up.
 - Batters' season numbers include today. Pitchers' season and career numbers are coming into today.
 - Sponsor logos are uploaded at the bottom of the page. Add a slot for each place a sponsor appears. New slots go on the end; deleting one moves the slots after it up a row in vMix.
 - **Inning sponsor** is one row whose logo follows the inning: one each for 1 to 9, and one for extra innings. It changes when the scoreboard moves to the next full inning, and is blank for an inning with no logo.
-- Presets are kept in `graphics.json` on this PC. `graphics.html` has to sit beside `index.html`.
+- Presets are kept in `graphics.json` on this PC. `graphics.html` and `onair.html` have to sit beside `index.html`.
 
 ## Schedule sheet
 

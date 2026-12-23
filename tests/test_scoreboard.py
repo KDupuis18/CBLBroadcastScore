@@ -1397,7 +1397,7 @@ def test_slab_preset_recalls_fresh_numbers(slabs):
     sb.game_state['home']['lineup'][0].update(at_bats=3, hits=2, game_stats={**sb.empty_game_stats(), 'HR': 1})
     assert on_slab(slabs)['line_1'] == '2-3, 1 HR' and on_slab(slabs)['line_1_value_2'] == '1'
     again = graphics.Presets(sb.slabs.path).all()                         # survives a restart
-    assert again['presets'][0]['name'] == 'Leadoff' and again['live']['preset'] == saved['id']
+    assert [p['name'] for p in again['presets']] == ['Pitcher on the mound', 'Leadoff'] and again['live']['preset'] == saved['id']
     slabs.post('/api/graphics/live', json={})
     assert not any(on_slab(slabs).values())
     assert slabs.delete(f"/api/graphics/presets/{saved['id']}").get_json()['success']
@@ -1519,3 +1519,118 @@ def test_inning_sponsor_follows_the_inning(client, tmp_path, monkeypatch):
     client.delete('/api/sponsors/inning/logo?inning=2')
     assert sb.sponsors.all(2)[1]['logo'] == '' and sb.sponsors.all(1)[1]['logo']
     assert client.delete('/api/sponsors/inning').status_code == 400
+
+
+# ── The slab on air ──────────────────────────────────────────────────────────
+def on_air(c):
+    return c.get('/api/onair').get_json()
+
+
+def test_one_button_shows_each_pitcher(slabs):
+    press = lambda: slabs.get('/api/slab/toggle?preset=pitcher').get_json()
+    assert not on_air(slabs)['on']
+    assert press() == {'success': True, 'on': True}
+    g = on_air(slabs)['graphic']
+    assert (g['last_name'], g['heading'], g['position']) == (sb.game_state['home']['pitchers'][0]['name'].split()[-1], 'Starting Pitcher', 'P')
+    assert [r['label'] for r in g['rows']] == ['ERA', 'W-L', 'K']
+    assert press()['on'] is False and not on_air(slabs)['on']
+    play(slabs, 'change-inning')
+    press()
+    assert on_air(slabs)['graphic']['team'] == sb.game_state['away']['name'] and on_air(slabs)['graphic']['heading'] == 'Starting Pitcher'
+    team = sb.fielding_team()
+    team['pitchers'].append({**sb.copy.deepcopy(team['pitchers'][0]), 'name': 'Rae Lief', 'number': '55'})
+    team['current_pitcher_index'] = len(team['pitchers']) - 1
+    g = on_air(slabs)['graphic']
+    assert (g['last_name'], g['heading'], g['number']) == ('Lief', 'Now Pitching', '55')
+
+
+def test_slab_never_comes_on_by_itself(slabs):
+    import graphics
+    slabs.get('/api/slab/show?preset=Pitcher%20on%20the%20mound')
+    assert on_air(slabs)['on']
+    assert graphics.Presets(sb.slabs.path).on_air is False              # not after a restart
+    pitchers, sb.game_state['home']['pitchers'] = sb.game_state['home']['pitchers'], []
+    assert on_air(slabs) == {'on': False, 'preset': 'pitcher', 'graphic': None}
+    assert slabs.get('/api/slab/show').get_json()['error'] == 'There is nobody to show yet'
+    sb.game_state['home']['pitchers'] = pitchers
+    assert on_air(slabs)['graphic'] and not on_air(slabs)['on']
+    slabs.get('/api/slab/show')
+    slabs.post('/api/graphics/live', json={})
+    assert not on_air(slabs)['on']
+    assert slabs.get('/api/slab/toggle').status_code == 400             # nothing loaded
+    assert 'no preset called' in slabs.get('/api/slab/toggle?preset=nope').get_json()['error']
+    assert slabs.get('/api/slab/explode').status_code == 404
+
+
+def test_slab_rows_and_tab(slabs):
+    def graphic(**over):
+        return slabs.post('/api/graphics/preview', json={'slab': slab(**over)}).get_json()['graphic']
+    sb.game_state['home']['lineup'][0].update(season_ab=100, season_h=30, season_hr=5, season_gp=20, season_avg='.300',
+                                              career_games=80, career_ab=300, career_h=75, career_hr=12)
+    year = sb.season_year(sb.SUPABASE_SEASON)
+    one = lambda source, *stats: {'kind': 'stats', 'source': source, 'stats': list(stats)}
+    g = graphic(lines=[one('season', 'AVG', 'HR')])
+    assert g['tab'] == f'{year} Season (20 Games)' and g['rows'] == [{'label': 'AVG', 'value': '.300'}, {'label': 'HR', 'value': '5'}]
+    g = graphic(lines=[one('season', 'AVG'), one('career', 'HR'), {'kind': 'text', 'text': 'From Chatham'}], header='vs. London')
+    assert (g['tab'], g['heading']) == ('', 'vs. London')
+    assert g['rows'] == [{'label': f'{year} AVG', 'value': '.300'}, {'label': 'CAREER HR', 'value': '12'}, {'text': 'From Chatham'}]
+    assert graphic()['tab'] == 'Today' and graphic()['rows'][0]['label'] == 'H-AB'
+
+
+def test_ready_made_preset_can_be_deleted_for_good(slabs):
+    import graphics
+    slabs.delete('/api/graphics/presets/pitcher')
+    assert graphics.Presets(sb.slabs.path).all()['presets'] == []
+
+
+def test_older_presets_file_gains_the_pitcher(tmp_path):
+    import graphics
+    path = tmp_path / 'graphics.json'
+    path.write_text(json.dumps({'presets': [{'id': 'a', 'name': 'Mine', 'slab': slab()}], 'live': None}))
+    assert [p['name'] for p in graphics.Presets(str(path)).all()['presets']] == ['Pitcher on the mound', 'Mine']
+
+
+def test_slab_sponsor_and_logo_trimming(slabs, tmp_path, monkeypatch):
+    from PIL import Image
+    from sponsors import Sponsors
+    monkeypatch.setattr(sb, 'sponsors', Sponsors(str(tmp_path / 'sponsors')))
+    def upload(slot, image):
+        out = io.BytesIO()
+        image.save(out, 'PNG')
+        return slabs.post(f'/api/sponsors/{slot}/logo', data={'file': (io.BytesIO(out.getvalue()), 'x.png')}).get_json()
+    slabs.get('/api/slab/show?preset=pitcher')
+    assert on_air(slabs)['graphic']['sponsor'] == ''
+    bordered = Image.new('RGBA', (1000, 800))
+    bordered.paste('red', (100, 300, 900, 500))
+    r = upload('player-lower-third', bordered)
+    assert r['warning'] == '' and Image.open(r['slots'][0]['logo']).size == (800, 200)
+    address = on_air(slabs)['graphic']['sponsor']
+    assert slabs.get(address).status_code == 200
+    assert '60 x 20' in upload('commentary', Image.new('RGBA', (60, 20), 'blue'))['warning']
+    assert upload('commentary', Image.new('RGBA', (900, 300)))['success']             # fully see-through: left alone
+    slabs.post('/api/graphics/sponsor', json={'slot': ''})
+    assert on_air(slabs)['graphic']['sponsor'] == ''
+
+
+def test_on_air_page_is_served(slabs):
+    page = slabs.get('/onair').data
+    assert b'/api/onair' in page and b'background:transparent' in page
+
+
+def test_reliever_has_season_stats_on_the_slab(slabs, monkeypatch):
+    monkeypatch.setattr(sb, 'fetch_pitcher_season_stats', lambda name: {
+        'fullName': name, 'season_w': 2, 'season_l': 1, 'season_era': 1.5, 'season_k': 30, 'season_games': 12})
+    slabs.get('/api/slab/show?preset=pitcher')
+    play(slabs, 'add-player-entry', team='home', role='pitcher', name='Rae Lief', number='55')
+    wait_for(lambda: on_air(slabs)['graphic']['rows'][0]['value'] == '1.50')
+    g = on_air(slabs)['graphic']
+    assert (g['last_name'], g['tab'].split(' ', 1)[1], [r['value'] for r in g['rows']]) == ('Lief', 'Season (12 Games)', ['1.50', '2-1', '30'])
+
+
+def test_slab_only_uses_cut_out_photos(slabs, monkeypatch):
+    done = os.path.join(sb.headshots.root, 'x-1000.png')
+    slabs.post('/api/graphics/live', json={'preset': 'pitcher'})
+    monkeypatch.setattr(sb, 'headshot_path', lambda team, name: 'https://example.com/raw.jpg')
+    assert on_air(slabs)['graphic']['headshot'] == ''
+    monkeypatch.setattr(sb, 'headshot_path', lambda team, name: done)
+    assert on_air(slabs)['graphic']['headshot'].startswith('/api/graphics/picture?path=')

@@ -7,6 +7,7 @@ import os
 import re
 import sys
 import json
+import logging
 import time
 from datetime import datetime
 import uuid
@@ -1189,6 +1190,13 @@ def autosave():
         except Exception as e:
             autosave_error = f'{type(e).__name__}: {e}'
             print(f'[Auto-save] {autosave_error}')
+
+class _NotOnAirChecks(logging.Filter):
+    """The on-air page asks several times a second, which would bury everything else in the window."""
+    def filter(self, record):
+        return '/api/onair ' not in record.getMessage()
+
+logging.getLogger('werkzeug').addFilter(_NotOnAirChecks())
 
 @app.after_request
 def autosave_after_change(response):
@@ -3385,6 +3393,7 @@ def add_player_entry():
     if data.get('role') == 'pitcher':
         team['pitchers'].append({**init_pitcher(), **who})
         team['current_pitcher_index'] = len(team['pitchers']) - 1
+        threading.Thread(target=hydrate_pitcher, args=(team['pitchers'][-1],), daemon=True).start()
         clear_count()
     elif data.get('role') == 'batter':
         idx = team['current_batter_index']
@@ -4866,6 +4875,110 @@ def slab_fields(slab):
         fields[f'line_{i}'] = (titles[source].removesuffix(' Season') + ': ' if mixed else '') + ', '.join(parts)
     return fields
 
+# The designs use a darker red than the scoreboard. A colour picked in Settings wins over this.
+SLAB_COLOURS = {'#c8102e': '#890000'}
+
+def web_picture(source):
+    """A picture on this PC, or on the web, as an address a browser can load."""
+    return source if not source or source.startswith(('http://', 'https://')) else '/api/graphics/picture?path=' + quote(source, safe='')
+
+_bullpens = None               # the two teams whose pitchers' photos have been asked for
+
+def prepare_bullpens():
+    """Cut out every pitcher's photo before the game reaches them, so a reliever's is ready when they come in."""
+    global _bullpens
+    teams = tuple(game_state[s]['name'] for s in ('away', 'home'))
+    if teams == _bullpens or not _pitching_season_cache_loaded:
+        return
+    _bullpens = teams
+    for name in teams:
+        for entry in _pitching_rosters.get(_match_team(name, _pitching_rosters)) or []:
+            headshot_path({'name': name}, entry['fullName'])
+
+def cut_out(path):
+    """A headshot only once its background is gone. A photo with sky behind it looks wrong on the slab, so the logo fills in."""
+    return path if path and os.path.realpath(path).startswith(os.path.realpath(headshots.root) + os.sep) else ''
+
+def slab_graphic(slab):
+    """The slab as the on-air page draws it: up to three rows, each a stat or a line of words. None when there is nobody to show."""
+    fields = slab_fields(slab)
+    if not fields['name']:
+        return None
+    role = graphics.role_of(slab)
+    sources = {line['source'] for line in slab['lines'] if line['kind'] == 'stats' and line['stats']}
+    rows, tab = [], ''
+    for i, line in enumerate(slab['lines'], 1):
+        if line['kind'] == 'text':
+            rows += [{'text': line['text']}] if line['text'] else []
+            continue
+        for n, pick in enumerate(line['stats'], 1):
+            label = fields[f'line_{i}_label_{n}'] or pick
+            if len(sources) > 1:
+                label = fields[f'line_{i}_title'].removesuffix(' Season') + ' ' + label
+            rows.append({'label': label.upper(), 'value': fields[f'line_{i}_value_{n}']})
+        if line['stats'] and len(sources) == 1:
+            tab = fields[f'line_{i}_title']
+    if len(sources) == 1:
+        source = min(sources)
+        if source != 'today' and role != 'team' and 'G' in graphics.CATALOG[role][source]:
+            games = slab_fields({**slab, 'lines': [{'kind': 'stats', 'source': source, 'stats': ['G']}]})['line_1_value_1']
+            if games.isdigit() and int(games):
+                tab += f" ({games} Game{'' if games == '1' else 's'})"
+    heading = {'bat': 'Batting', 'pitch': 'Pitching', 'team': 'Team Stats'}[role]
+    if role == 'pitch':
+        _, _, p, in_game = slab_subject(slab)
+        if in_game and any(t['pitchers'] and t['pitchers'][0] is p for t in (game_state['away'], game_state['home'])):
+            heading = 'Starting Pitcher'
+        elif in_game and p is active_pitcher():
+            heading = 'Now Pitching'
+    slot = slabs.all()['sponsor']
+    logo = next((s['logo'] for s in sponsors.all(game_state['inning']) if s['id'] == slot), '')
+    team = slab['type'] == 'team'
+    return {'type': slab['type'], 'team': fields['team'], 'first_name': fields['first_name'], 'last_name': fields['last_name'],
+            'position': fields['position'], 'number': fields['number'], 'tab': tab, 'heading': slab['header'] or heading, 'rows': rows[:3],
+            'colour': SLAB_COLOURS.get(fields['team_colour'].lower(), fields['team_colour']), 'logo': web_picture(fields['team_logo']),
+            'headshot': '' if team else web_picture(cut_out(fields['headshot'])), 'sponsor': web_picture(logo)}
+
+def on_air():
+    """What the on-air page should be showing. Goes off by itself once there is nobody to show, so it can't pop back up later."""
+    prepare_bullpens()
+    live = slabs.live()
+    graphic = slab_graphic(live['slab']) if live else None
+    if not graphic:
+        slabs.on_air = False
+    return {'on': slabs.on_air, 'preset': live['preset'] if live else '', 'graphic': graphic}
+
+@app.route('/onair')
+def on_air_page():
+    """The see-through page vMix shows as a Web Browser input."""
+    return html_page('onair.html')
+
+@app.route('/api/onair')
+def on_air_state():
+    return jsonify(on_air())
+
+@app.route('/api/slab/<action>', methods=['GET', 'POST'])
+def slab_button(action):
+    """Stream Deck buttons: show, hide or toggle. ?preset= loads that one first. These are GET so a plain web address works."""
+    def press():
+        preset = slabs.find(request.args['preset']) if request.args.get('preset') else ''
+        live = slabs.live()
+        same = not preset or bool(live) and live['preset'] == preset
+        if action == 'hide' or action == 'toggle' and slabs.on_air and same:
+            slabs.on_air = False
+            return {'on': False}
+        if preset:
+            slabs.show(preset)
+        elif not live:
+            raise ValueError('Choose a slab first')
+        if not on_air()['graphic']:
+            raise ValueError('There is nobody to show yet')
+        slabs.on_air = True
+        return {'on': True}
+    if action not in ('show', 'hide', 'toggle'):
+        return jsonify({'success': False, 'error': 'Use show, hide or toggle'}), 404
+    return _slab_reply(press)
+
 @app.route('/graphics')
 def graphics_page():
     return html_page('graphics.html')
@@ -4892,7 +5005,7 @@ def graphics_state():
     saved = slabs.all()
     live = saved['live']
     return jsonify({'presets': saved['presets'], 'live': live, 'fields': slab_fields(live['slab'] if live else None),
-                    'inning': game_state['inning']})
+                    'inning': game_state['inning'], 'sponsor': saved['sponsor'], 'air': on_air()})
 
 @app.route('/api/graphics/options')
 def graphics_options():
@@ -4927,7 +5040,15 @@ def _slab_reply(action):
 
 @app.route('/api/graphics/preview', methods=['POST'])
 def graphics_preview():
-    return _slab_reply(lambda: {'fields': slab_fields(graphics.clean((request.json or {}).get('slab')))})
+    def look():
+        slab = graphics.clean((request.json or {}).get('slab'))
+        return {'fields': slab_fields(slab), 'graphic': slab_graphic(slab)}
+    return _slab_reply(look)
+
+@app.route('/api/graphics/sponsor', methods=['POST'])
+def graphics_sponsor():
+    """Which sponsor slot's logo goes on the slab. Blank for none."""
+    return _slab_reply(lambda: slabs.set_sponsor((request.json or {}).get('slot')))
 
 @app.route('/api/graphics/live', methods=['POST'])
 def graphics_live():
@@ -4947,10 +5068,10 @@ def graphics_delete_preset(preset_id):
 # ── Sponsors (on the Graphics page) ───────────────────────────────────────────
 def _sponsor_reply(action):
     try:
-        action()
+        warning = action()
     except ValueError as e:
         return jsonify({'success': False, 'error': str(e)}), 400
-    return jsonify({'success': True, 'slots': sponsors.all()})
+    return jsonify({'success': True, 'slots': sponsors.all(), 'warning': warning or ''})
 
 @app.route('/api/sponsors', methods=['GET'])
 def list_sponsors():
