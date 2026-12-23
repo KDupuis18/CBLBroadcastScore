@@ -1598,7 +1598,7 @@ def test_older_presets_file_gains_the_new_graphics(tmp_path):
     path.write_text(json.dumps({'presets': [{'id': 'a', 'name': 'Mine', 'slab': slab()}], 'live': None, 'sponsor': 'commentary', 'ready_made': True}))
     presets = graphics.Presets(str(path)).all()['presets']
     # The pitcher was deleted from this one, so it stays gone
-    assert [p['name'] for p in presets] == ['Mine'] + [p['name'] for p in graphics.READY_MADE[1:]]
+    assert [p['name'] for p in presets] == ['Mine'] + [p['name'] for p in graphics.READY_MADE if p['id'] != 'pitcher']
     assert (presets[0]['slab']['design'], presets[0]['slab']['sponsor']) == ('slab', 'commentary')
 
 
@@ -1798,3 +1798,22 @@ def test_preset_moved_to_the_other_screen_is_not_up_twice(slabs):
     assert slabs.get('/api/slab/toggle?preset=matchup').get_json()['on'] is False
     assert not on_air(slabs, 2)['on']
     assert all(slabs.get(page).status_code == 200 for page in ('/onair', '/onair1', '/onair2'))
+
+
+def test_every_game_graphics_and_extras(slabs):
+    import graphics
+    main = lambda: [p['id'] for p in slabs.get('/api/graphics').get_json()['presets'] if p['every_game']]
+    assert main() == ['matchup', 'pitchers', 'pitcher', 'crew', 'batter']
+    save = lambda **over: slabs.post('/api/graphics/presets', json={'id': 'series', 'name': 'Series', 'slab': {'design': 'series'}, **over})
+    save()
+    assert 'series' not in main()                                       # not mentioned, so left as it was
+    save(every_game=True)
+    save()
+    assert 'series' in main()
+    assert [p['id'] for p in graphics.Presets(sb.slabs.path).all()['presets'] if p['every_game']] == main()
+    # A file from before this existed sorts itself out
+    data = json.load(open(sb.slabs.path))
+    for p in data['presets']:
+        del p['every_game']
+    json.dump(data, open(sb.slabs.path, 'w'))
+    assert [p['id'] for p in graphics.Presets(sb.slabs.path).all()['presets'] if p['every_game']] == ['matchup', 'pitchers', 'pitcher', 'crew', 'batter']

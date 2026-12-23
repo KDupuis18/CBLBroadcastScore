@@ -46,7 +46,7 @@ Photos come from the Teams tab first, then the CBL. To replace a poor cut-out, u
 
 ## Graphics page
 
-Open `http://<this PC's IP>:5000/graphics`. Pick a graphic, fill in what it asks for, and save it as a preset. Tapping a preset loads it; **Show** and **Hide** put it on and off air. The preview is the real graphic.
+Open `http://<this PC's IP>:5000/graphics`. Pick a graphic, fill in what it asks for, and save it as a preset. The graphics used every game are buttons on the left; the rest are in the **Extra graphics** list. Tick **Use every game** on a preset to move it. Tapping a button, or **Load** for an extra, loads it; **Show** and **Hide** put it on and off air. The preview is the real graphic.
 
 | Graphic | Fills in by itself |
 | --- | --- |

@@ -48,18 +48,20 @@ MOST_STATS = {'stats': 4}
 
 # These follow the game, so they work every night without editing
 READY_MADE = [
+    {'id': 'matchup', 'name': 'Matchup', 'slab': {'design': 'matchup'}},
+    {'id': 'pitchers', 'name': 'Starting pitchers', 'slab': {'design': 'pitchers'}},
     {'id': 'pitcher', 'name': 'Pitcher on the mound', 'slab': {
         'type': 'player', 'name': '@pitcher', 'lines': [{'kind': 'stats', 'source': 'season', 'stats': ['ERA', 'W-L', 'K']}]}},
-    {'id': 'batter', 'name': 'Batter stats', 'slab': {
+    {'id': 'crew', 'name': 'Commentary', 'slab': {'design': 'crew'}},
+    {'id': 'batter', 'name': 'Current batter', 'slab': {
         'design': 'stats', 'type': 'player', 'name': '@batter',
         'lines': [{'kind': 'stats', 'source': 'season', 'stats': ['AVG', 'HR', 'RBI', 'OPS']}]}},
     {'id': 'batter-info', 'name': 'Batter info', 'slab': {'design': 'info', 'type': 'player', 'name': '@batter'}},
-    {'id': 'matchup', 'name': 'Matchup', 'slab': {'design': 'matchup'}},
     {'id': 'series', 'name': 'Series matchup', 'slab': {'design': 'series'}},
-    {'id': 'pitchers', 'name': 'Starting pitchers', 'slab': {'design': 'pitchers'}},
-    {'id': 'crew', 'name': 'Commentary', 'slab': {'design': 'crew'}},
     {'id': 'event', 'name': 'Next home game', 'slab': {'design': 'event'}},
 ]
+# Used every game, so these are buttons on the Graphics page. The rest are in its Extra graphics list.
+EVERY_GAME = ('matchup', 'pitchers', 'pitcher', 'crew', 'batter')
 
 
 def _text(value, limit=80):
@@ -144,7 +146,7 @@ class Presets:
             if p['id'] not in self._data['given']:
                 self._data['given'].append(p['id'])
                 if not any(q['name'].lower() == p['name'].lower() for q in self._data['presets']):
-                    self._data['presets'].append({**p, 'slab': clean(p['slab'])})
+                    self._data['presets'].append({**p, 'slab': clean(p['slab']), 'every_game': p['id'] in EVERY_GAME})
 
     def _read(self):
         path = self.path
@@ -163,7 +165,8 @@ class Presets:
             try:
                 # Before each graphic had its own sponsor there was one choice for all
                 slab = {**({'sponsor': saved['sponsor']} if 'sponsor' in saved else {}), **p['slab']}
-                self._data['presets'].append({'id': str(p['id']), 'name': _text(p['name']), 'slab': clean(slab)})
+                self._data['presets'].append({'id': str(p['id']), 'name': _text(p['name']), 'slab': clean(slab),
+                                              'every_game': bool(p.get('every_game', str(p['id']) in EVERY_GAME))})
             except (KeyError, TypeError, ValueError):
                 print('[Graphics] Skipped a preset that could not be read')
         for screen in SCREENS:
@@ -196,7 +199,8 @@ class Presets:
         with self._lock:
             return [n for n in SCREENS if (self._data[self._key(n)] or {}).get('preset') == preset_id]
 
-    def save(self, name, slab, preset_id=''):
+    def save(self, name, slab, preset_id='', every_game=None):
+        """every_game=None leaves it as it was."""
         name, slab = _text(name, 40), clean(slab)
         if not name:
             raise ValueError('Give the preset a name')
@@ -207,9 +211,9 @@ class Presets:
             if preset_id and not found:
                 raise ValueError('That preset was deleted. Save it as a new one.')
             if found:
-                found.update(name=name, slab=slab)
+                found.update(name=name, slab=slab, every_game=found['every_game'] if every_game is None else bool(every_game))
             else:
-                found = {'id': uuid.uuid4().hex[:8], 'name': name, 'slab': slab}
+                found = {'id': uuid.uuid4().hex[:8], 'name': name, 'slab': slab, 'every_game': bool(every_game)}
                 self._data['presets'].append(found)
             self._write()
             return dict(found)

@@ -45,6 +45,8 @@
     .preset.air small { color:#fff; }
     .now { margin-bottom:14px; padding-bottom:14px; border-bottom:1px solid var(--line); }
     .now p { margin-bottom:10px; }
+    .gap { margin-top:18px; } .pair button { flex:1; }
+    .tick { display:flex; align-items:center; gap:10px; min-height:44px; margin-top:8px; } .tick input { width:22px; height:22px; accent-color:var(--up); }
 
     .two.wide { grid-template-columns:minmax(0,1fr); gap:0; } .two.wide #preview { margin-bottom:12px; order:-1; } .two.wide > div:last-child { order:-1; }
     .fields { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:0 14px; }
@@ -106,8 +108,11 @@
         <div class="now" data-screen="2" hidden><h2>Screen 2<span class="tag" hidden>On air</span></h2><p class="note name"></p><div class="slab" id="now2"><iframe src="/onair?preview" title="Loaded on screen 2"></iframe><p class="note"></p></div>
             <div class="save"><button class="air go">Show</button><button class="clear">Clear</button></div>
         </div>
-        <h2>Presets</h2>
+        <h2>Every game</h2>
         <div class="presets" id="presets"></div>
+        <h2 class="gap"><label for="extra">Extra graphics</label></h2>
+        <select id="extra"></select>
+        <div class="save pair"><button id="extra-load" disabled>Load</button><button id="extra-edit" disabled>Edit</button></div>
         <p class="msg" id="list-msg" role="status"></p>
     </section>
     <section>
@@ -132,6 +137,7 @@
         </div>
         <div id="lines"></div>
         <div class="save"><button id="send">Use without saving</button></div>
+        <label class="tick"><input type="checkbox" id="every">Use every game (a button on the left, not in the extras list)</label>
         <div class="save"><input id="name" maxlength="40" placeholder="Preset name" aria-label="Preset name" autocomplete="off">
             <button id="update" hidden>Save changes</button><button id="save">Save as preset</button><button id="delete" hidden>Delete</button><button id="new" hidden>Start new</button></div>
         <p class="msg" id="msg" role="status"></p>
@@ -193,6 +199,7 @@
     });
 
     /* ── What is being built ─────────────────────────────────────────────── */
+    const MAIN = ['matchup', 'pitchers', 'slab', 'crew', 'stats'];
     const ABOUT = {
         pitchers: 'Both starters, with their photos and season numbers.', matchup: 'Teams, logos, records, stadium and date fill in from tonight\'s game.',
         series: 'Teams and records fill in from tonight\'s game. Lines left blank fill in from CBL results.', week: 'Choose the two players. The CBL does not publish these awards.',
@@ -221,7 +228,8 @@
     const opt = (v, label, now) => `<option value="${esc(v)}"${v === now ? ' selected' : ''}>${esc(label)}</option>`;
     function paint() {
         const d = options.designs[draft.design] || {text: []}, team = draft.type === 'team';
-        byId('design').innerHTML = Object.entries(options.designs).map(([k, v]) => opt(k, v.name, draft.design)).join('');
+        byId('design').innerHTML = [['Every game', true], ['Extras', false]].map(([title, main]) =>
+            `<optgroup label="${title}">${Object.entries(options.designs).filter(([k]) => MAIN.includes(k) === main).map(([k, v]) => opt(k, v.name, draft.design)).join('')}</optgroup>`).join('');
         byId('sponsor').innerHTML = opt('', 'No sponsor', draft.sponsor) + slots.map(s => opt(s.id, s.name, draft.sponsor)).join('');
         byId('screen').value = draft.screen;
         byId('two').classList.toggle('wide', !['slab', 'text_slab'].includes(draft.design));
@@ -379,16 +387,23 @@
             pane.querySelector('.name').textContent = !live ? 'Tap a preset to load it.' : preset ? preset.name : 'Not saved as a preset: ' + subject(live.slab);
             pane.querySelector('.clear').disabled = !live;
         });
-        const html = state.presets.map(p => `<div class="preset ${loaded[p.id] === 'on air' ? 'on air' : loaded[p.id] ? 'on' : ''}"><button class="recall" data-id="${p.id}"><b>${esc(p.name)}</b><small>${esc(subject(p.slab))}${p.slab.screen === 2 ? ', screen 2' : ''}${loaded[p.id] ? ', ' + loaded[p.id] : ''}</small></button><button class="edit" data-edit="${p.id}" aria-label="Edit ${esc(p.name)}">Edit</button></div>`).join('')
-            || '<p class="note">None yet. Build a graphic, give it a name and save it. Then one tap here loads it.</p>';
+        const html = state.presets.filter(p => p.every_game).map(p => `<div class="preset ${loaded[p.id] === 'on air' ? 'on air' : loaded[p.id] ? 'on' : ''}"><button class="recall" data-id="${p.id}"><b>${esc(p.name)}</b><small>${esc(subject(p.slab))}${p.slab.screen === 2 ? ', screen 2' : ''}${loaded[p.id] ? ', ' + loaded[p.id] : ''}</small></button><button class="edit" data-edit="${p.id}" aria-label="Edit ${esc(p.name)}">Edit</button></div>`).join('')
+            || '<p class="note">None yet. Edit a preset and tick "Use every game" to put it here.</p>';
         const box = byId('presets');
         if (box.shown !== html) box.innerHTML = box.shown = html;
+        const list = byId('extra'), now = list.value, saved = state.presets.filter(p => !p.every_game);
+        const choices = '<option value="">Choose a graphic</option>'
+            + (saved.length ? `<optgroup label="Ready to use">${saved.map(p => opt(p.id, p.name + (p.slab.screen === 2 ? ', screen 2' : '') + (loaded[p.id] ? ` (${loaded[p.id]})` : ''), '')).join('')}</optgroup>` : '')
+            + `<optgroup label="Set up a new one">${Object.entries(options.designs).filter(([k]) => !MAIN.includes(k)).map(([k, v]) => opt('new:' + k, v.name, '')).join('')}</optgroup>`;
+        if (list.shown !== choices && list !== document.activeElement) { list.innerHTML = list.shown = choices; list.value = now; if (list.selectedIndex < 0) list.value = ''; }
+        byId('extra-load').disabled = byId('extra-edit').disabled = !list.value;
         paintDeck();
     }
     function edit(preset) {
         editing = preset ? preset.id : '';
         draft = preset ? {...blank(), ...JSON.parse(JSON.stringify(preset.slab))} : blank();
         byId('name').value = preset ? preset.name : '';
+        byId('every').checked = !!preset && preset.every_game;
         byId('build-title').textContent = preset ? 'Editing ' + preset.name : 'New graphic';
         byId('update').hidden = byId('delete').hidden = byId('new').hidden = !preset;
         byId('save').textContent = preset ? 'Save as a new preset' : 'Save as preset';
@@ -396,15 +411,31 @@
         players = [];
         say(''); paint(); loadPlayers(); loadRosters();
     }
-    byId('presets').onclick = async e => {
+    async function load(id) {
+        const d = await api('/api/graphics/live', {preset: id});
+        say(d.success ? '' : d.error, true, 'list-msg');
+        refresh();
+    }
+    function openPreset(preset) { edit(preset); byId('build-title').scrollIntoView({block: 'nearest'}); }
+    byId('presets').onclick = e => {
         const recall = e.target.closest('[data-id]'), pencil = e.target.closest('[data-edit]');
-        if (pencil) { edit(state.presets.find(p => p.id === pencil.dataset.edit)); byId('build-title').scrollIntoView({block: 'nearest'}); }
-        if (recall) {
-            const d = await api('/api/graphics/live', {preset: recall.dataset.id});
-            say(d.success ? '' : d.error, true, 'list-msg');
-            refresh();
-        }
+        if (pencil) openPreset(state.presets.find(p => p.id === pencil.dataset.edit));
+        if (recall) load(recall.dataset.id);
     };
+    /* Choosing from the list never changes what is on air. Load does. */
+    byId('extra').onchange = e => {
+        const pick = e.target.value;
+        e.target.blur();
+        if (pick.startsWith('new:')) {
+            e.target.value = '';
+            openPreset(null);
+            byId('design').value = pick.slice(4);
+            byId('design').onchange({target: byId('design')});
+        }
+        byId('extra-load').disabled = byId('extra-edit').disabled = !e.target.value;
+    };
+    byId('extra-load').onclick = () => load(byId('extra').value);
+    byId('extra-edit').onclick = () => openPreset(state.presets.find(p => p.id === byId('extra').value));
     document.querySelectorAll('.now').forEach(pane => {
         const screen = +pane.dataset.screen;
         pane.querySelector('.air').onclick = async () => {
@@ -415,7 +446,7 @@
     });
     function paintDeck() {
         const base = 'http://localhost:' + (location.port || 80) + '/api/slab/';
-        const links = [...state.presets.map(p => [p.name, base + 'toggle?preset=' + encodeURIComponent(p.id)]), ['Show or hide whatever is loaded on screen 1', base + 'toggle'], ['Show or hide whatever is loaded on screen 2', base + 'toggle?screen=2'], ['Hide both screens', base + 'hide'],
+        const links = [...[...state.presets].sort((a, b) => b.every_game - a.every_game).map(p => [p.name, base + 'toggle?preset=' + encodeURIComponent(p.id)]), ['Show or hide whatever is loaded on screen 1', base + 'toggle'], ['Show or hide whatever is loaded on screen 2', base + 'toggle?screen=2'], ['Hide both screens', base + 'hide'],
             ['vMix Web Browser input for screen 1, 1920 x 1080', base.replace('api/slab/', 'onair1')], ['vMix Web Browser input for screen 2, 1920 x 1080', base.replace('api/slab/', 'onair2')]];
         const html = links.map(([name, url]) => `<label><span class="lab">${esc(name)}</span><input readonly value="${esc(url)}"></label>`).join('');
         if (byId('deck').shown !== html) byId('deck').innerHTML = byId('deck').shown = html;
@@ -426,10 +457,10 @@
         say(d.success ? 'Loaded. Tap Show to put it on air.' : d.error, !d.success); refresh();
     };
     async function store(id) {
-        const d = await api('/api/graphics/presets', {id, name: byId('name').value, slab: draft});
+        const d = await api('/api/graphics/presets', {id, name: byId('name').value, slab: draft, every_game: byId('every').checked});
         if (!d.success) return say(d.error, true);
         await refresh(); edit(d.preset);
-        say(`Saved. Tap ${d.preset.name} in the list to load it.`);
+        say(`Saved. ${d.preset.name} is ${d.preset.every_game ? 'a button on the left' : 'under Extra graphics'}.`);
     }
     byId('save').onclick = () => store('');
     byId('update').onclick = () => store(editing);

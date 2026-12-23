@@ -5303,7 +5303,7 @@ def graphics_live():
 @app.route('/api/graphics/presets', methods=['POST'])
 def graphics_save_preset():
     data = request.json or {}
-    return _slab_reply(lambda: {'preset': slabs.save(data.get('name'), data.get('slab'), str(data.get('id') or ''))})
+    return _slab_reply(lambda: {'preset': slabs.save(data.get('name'), data.get('slab'), str(data.get('id') or ''), data.get('every_game'))})
 
 @app.route('/api/graphics/presets/<preset_id>', methods=['DELETE'])
 def graphics_delete_preset(preset_id):
