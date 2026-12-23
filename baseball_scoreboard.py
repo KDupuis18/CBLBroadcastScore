@@ -4850,7 +4850,7 @@ def slab_fields(slab):
         first, _, last = name.partition(' ')
     else:
         name = str(p.get('name') or '')
-        first, _, last = name.rpartition(' ')
+        first, last = split_name(name)
     if not name:
         return fields            # following the batter or pitcher, and there isn't one yet
     logo = vmix_logo(team_name)
@@ -4961,8 +4961,14 @@ def split_team(name):
     return (first, rest) if rest else ('', first)
 
 def split_name(name):
-    first, _, last = (name or '').rpartition(' ')
-    return first, last
+    """('Eduardo', 'De Oleo')"""
+    words = (name or '').split()
+    at = len(words) - 1
+    while at > 1 and words[at - 1].lower() in ('de', 'del', 'la', 'las', 'los', 'da', 'dos', 'van', 'von', 'der', 'den', 'st.'):
+        at -= 1
+    if at > 1 and words[at].rstrip('.').lower() in ('jr', 'sr', 'ii', 'iii', 'iv'):
+        at -= 1
+    return ' '.join(words[:max(at, 0)]), ' '.join(words[max(at, 0):])
 
 def team_record(name):
     return str(team_stat_line(name, 'season').get('Record') or '')
@@ -4979,7 +4985,7 @@ def build_graphic(slab):
     """What the on-air page draws. Raises NothingToShow with the reason when it would be empty."""
     design = slab['design']
     graphic = {'slab': slab_graphic, 'text_slab': slab_graphic, 'stats': slab_graphic, 'info': slab_graphic, 'pitchers': pitchers_graphic,
-               'matchup': matchup_graphic, 'series': series_graphic, 'week': week_graphic, 'event': event_graphic, 'crew': crew_graphic}[design](slab)
+               'matchup': matchup_graphic, 'lineup': lineup_graphic, 'series': series_graphic, 'week': week_graphic, 'event': event_graphic, 'crew': crew_graphic}[design](slab)
     graphic.update(design=design, sponsor=sponsor_picture(slab))
     return graphic
 
@@ -5055,6 +5061,28 @@ def pitchers_graphic(slab):
         out['key'].append(p['name'])
     out['title'] = slab['text']['title'] or 'Starting Pitchers'
     out['note'] = f'{season_year(SUPABASE_SEASON if source == "season" else LAST_SEASON)} Regular Season'
+    return out
+
+def lineup_graphic(slab):
+    """The batting order, and whoever starts at each position on the field. A position nobody is listed at has no card."""
+    side = slab['side']
+    team_name = both_teams()[side]
+    batters = [p for p in starting_lineup(side) if p['name']]
+    if not batters:
+        raise NothingToShow(f'{team_name} has no lineup yet')
+    out = {'team': team_name, 'colour': on_air_colour(team_name), 'logo': circle_logo(team_name), 'head1': 'STARTING', 'head2': 'LINEUP',
+           'title': 'DEFENSIVE LINEUP', 'rows': [{k: p[k].upper() if k == 'position' else p[k] for k in ('number', 'name', 'position')} for p in batters]}
+    pitcher = starting_pitcher_row(side)
+    cards = {p['position'].upper(): p for p in reversed(batters)}       # the first one listed wins
+    if pitcher['name']:
+        cards['P'] = pitcher
+    for spot in ('P', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'DH'):
+        p = cards.get(spot)
+        if p:
+            first, last = split_name(p['name'])
+            out.update({f'f{spot.lower()}_{k}': v for k, v in (('first', first), ('last', last), ('number', p['number']), (
+                'shot', web_picture(cut_out(headshot_path({'name': team_name}, p['name'])))))})
+    out['key'] = [team_name, *(p['name'] for p in batters)]
     return out
 
 def matchup_graphic(slab):

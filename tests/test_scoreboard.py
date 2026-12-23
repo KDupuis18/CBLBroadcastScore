@@ -1803,7 +1803,7 @@ def test_preset_moved_to_the_other_screen_is_not_up_twice(slabs):
 def test_every_game_graphics_and_extras(slabs):
     import graphics
     main = lambda: [p['id'] for p in slabs.get('/api/graphics').get_json()['presets'] if p['every_game']]
-    assert main() == ['matchup', 'pitchers', 'pitcher', 'crew', 'batter']
+    assert main() == ['matchup', 'lineup-away', 'lineup-home', 'pitchers', 'pitcher', 'crew', 'batter']
     save = lambda **over: slabs.post('/api/graphics/presets', json={'id': 'series', 'name': 'Series', 'slab': {'design': 'series'}, **over})
     save()
     assert 'series' not in main()                                       # not mentioned, so left as it was
@@ -1816,4 +1816,28 @@ def test_every_game_graphics_and_extras(slabs):
     for p in data['presets']:
         del p['every_game']
     json.dump(data, open(sb.slabs.path, 'w'))
-    assert [p['id'] for p in graphics.Presets(sb.slabs.path).all()['presets'] if p['every_game']] == ['matchup', 'pitchers', 'pitcher', 'crew', 'batter']
+    assert [p['id'] for p in graphics.Presets(sb.slabs.path).all()['presets'] if p['every_game']] == ['matchup', 'lineup-away', 'lineup-home', 'pitchers', 'pitcher', 'crew', 'batter']
+
+
+def test_starting_lineup_graphic(slabs):
+    spots = ['cf', 'SS', '1B', 'DH', '3B', 'LF', 'RF', 'C', 'RF']         # RF twice, nobody at 2B
+    sides = {'away': {'name': 'London Majors', 'abbr': 'LDN', 'pitcher': {'name': 'Al Arm', 'number': '30'},
+                      'lineup': [{'name': f'Away Player{i}', 'number': i, 'position': s} for i, s in enumerate(spots, 1)]}}
+    setup_game(slabs, **sides)
+    look = lambda side: preview(slabs, 'lineup', side=side)['graphic']
+    g = look('away')
+    assert [r['position'] for r in g['rows']] == ['CF', 'SS', '1B', 'DH', '3B', 'LF', 'RF', 'C', 'RF']
+    assert (g['fcf_last'], g['fdh_last'], g['frf_last'], g['fp_last'], g['fp_number']) == ('Player1', 'Player4', 'Player7', 'Arm', '30')
+    assert 'f2b_last' not in g and g['team'] == 'London Majors'
+    assert look('home')['team'] == 'Barnstormers' and look('home')['f1b_last'] == 'Hitter1'
+    play(slabs, 'change-inning')
+    play(slabs, 'change-inning')                                         # later changes don't rewrite the starters
+    sb.game_state['away']['lineup'][0]['name'] = 'Pinch Runner'
+    assert look('away')['rows'][0]['name'] == 'Away Player1'
+    sb.game_state['home']['name'] = 'Home'                               # no team chosen yet
+    assert 'Set up the game' in preview(slabs, 'lineup')['why']
+
+
+def test_on_air_names_split_at_the_surname():
+    assert [sb.split_name(n) for n in ('Eduardo De Oleo', 'Juan De La Cruz', 'Sam Lee Jr.', 'Ann Marie Roy', 'Ichiro', '', 'De Roy')] == [
+        ('Eduardo', 'De Oleo'), ('Juan', 'De La Cruz'), ('Sam', 'Lee Jr.'), ('Ann Marie', 'Roy'), ('', 'Ichiro'), ('', ''), ('De', 'Roy')]

@@ -40,6 +40,7 @@ DESIGNS = {
     'series': ('Series matchup', ('title', 'line1', 'line2', 'line3'), ''),
     'week': ('Players of the week', ('title1', 'title2'), ''),
     'event': ('Event', ('headline', 'date', 'details', 'link'), ''),
+    'lineup': ('Starting lineup', (), ''),
     'crew': ('Commentary lower third', ('sub1', 'sub2'), 'commentary'),
 }
 SCREENS = (1, 2)            # each is its own page and its own vMix input, so two graphics can be up together
@@ -49,6 +50,8 @@ MOST_STATS = {'stats': 4}
 # These follow the game, so they work every night without editing
 READY_MADE = [
     {'id': 'matchup', 'name': 'Matchup', 'slab': {'design': 'matchup'}},
+    {'id': 'lineup-away', 'name': 'Away starting lineup', 'slab': {'design': 'lineup', 'side': 'away'}},
+    {'id': 'lineup-home', 'name': 'Home starting lineup', 'slab': {'design': 'lineup', 'side': 'home'}},
     {'id': 'pitchers', 'name': 'Starting pitchers', 'slab': {'design': 'pitchers'}},
     {'id': 'pitcher', 'name': 'Pitcher on the mound', 'slab': {
         'type': 'player', 'name': '@pitcher', 'lines': [{'kind': 'stats', 'source': 'season', 'stats': ['ERA', 'W-L', 'K']}]}},
@@ -61,7 +64,7 @@ READY_MADE = [
     {'id': 'event', 'name': 'Next home game', 'slab': {'design': 'event'}},
 ]
 # Used every game, so these are buttons on the Graphics page. The rest are in its Extra graphics list.
-EVERY_GAME = ('matchup', 'pitchers', 'pitcher', 'crew', 'batter')
+EVERY_GAME = ('matchup', 'lineup-away', 'lineup-home', 'pitchers', 'pitcher', 'crew', 'batter')
 
 
 def _text(value, limit=80):
@@ -81,6 +84,8 @@ def clean(spec):
         out = {'design': design, 'screen': screen, 'sponsor': sponsor, 'text': {k: _text(typed.get(k)) for k in DESIGNS[design][1]}}
         if design == 'pitchers':
             out['source'] = 'last_season' if spec.get('source') == 'last_season' else 'season'
+        if design == 'lineup':
+            out['side'] = 'away' if spec.get('side') == 'away' else 'home'
         if design == 'event':
             out['image'] = os.path.basename(_text(spec.get('image')))
         if design == 'week':

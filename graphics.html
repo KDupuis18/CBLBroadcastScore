@@ -177,7 +177,7 @@
     const pic = src => /^https?:/.test(src || '') ? src : src ? '/api/graphics/picture?path=' + encodeURIComponent(src) : '';
     /* The part of the 1920x1080 screen each graphic covers: x, y, width, height */
     const VIEWS = {slab: [83, 608, 510, 428], text_slab: [83, 608, 510, 428], stats: [200, 830, 1540, 240], info: [200, 830, 1540, 240], crew: [340, 865, 1240, 182],
-        event: [350, 745, 1224, 300], series: [180, 585, 1560, 430], matchup: [180, 585, 1560, 465], pitchers: [180, 60, 1560, 955], week: [180, 60, 1560, 955]};
+        event: [350, 745, 1224, 300], series: [180, 585, 1560, 430], matchup: [180, 585, 1560, 465], lineup: [0, 30, 1920, 1023], pitchers: [180, 60, 1560, 955], week: [180, 60, 1560, 955]};
     const message = g => ({graphic: g || null, view: g ? VIEWS[g.design] : undefined});
     const drawn = {};
     function slab(id, graphic, empty, design) {
@@ -199,18 +199,19 @@
     });
 
     /* ── What is being built ─────────────────────────────────────────────── */
-    const MAIN = ['matchup', 'pitchers', 'slab', 'crew', 'stats'];
+    const MAIN = ['matchup', 'lineup', 'pitchers', 'slab', 'crew', 'stats'];
     const ABOUT = {
         pitchers: 'Both starters, with their photos and season numbers.', matchup: 'Teams, logos, records, stadium and date fill in from tonight\'s game.',
         series: 'Teams and records fill in from tonight\'s game. Lines left blank fill in from CBL results.', week: 'Choose the two players. The CBL does not publish these awards.',
         event: 'Leave the headline blank to use the next home game from your schedule sheet.', crew: 'Names and roles come from Game setup. A second line that starts with @ gets the Instagram mark.',
+        lineup: 'The batting order and fielders come from Game setup. Each player goes to the position they are listed at.',
         info: 'Height, weight and hometown come from the CBL.'};
     const FIELD = {title: 'Title', title1: 'Title, first line', title2: 'Title, second line', venue: 'Stadium', city: 'City', date: 'Date', headline: 'Headline', details: 'Details', link: 'Web address',
         line1: 'Line 1', line2: 'Line 2', line3: 'Line 3', sub1: 'Under the first name', sub2: 'Under the second name'};
     const one = () => ['slab', 'text_slab', 'stats', 'info'].includes(draft.design);
     const words = () => ({kind: 'text', text: ''}), picks = () => ({kind: 'stats', source: 'season', stats: []});
     const linesFor = design => design === 'stats' ? [picks()] : design === 'info' ? [] : design === 'text_slab' ? [words(), words(), words()] : [picks(), picks(), words()];
-    const blank = () => ({design: 'slab', screen: 1, sponsor: 'player-lower-third', text: {}, people: [{team: options.playing[0] || '', name: ''}, {team: options.playing[1] || '', name: ''}], image: '', source: 'season', type: 'player', team: options.playing[0] || options.teams[0] || '', name: '', number: '', position: '', role: 'bat', header: '',
+    const blank = () => ({design: 'slab', screen: 1, sponsor: 'player-lower-third', text: {}, people: [{team: options.playing[0] || '', name: ''}, {team: options.playing[1] || '', name: ''}], image: '', source: 'season', side: 'home', type: 'player', team: options.playing[0] || options.teams[0] || '', name: '', number: '', position: '', role: 'bat', header: '',
         lines: linesFor('slab')});
     let draft = blank();
     const role = () => draft.type === 'team' ? 'team' : draft.role;
@@ -259,6 +260,7 @@
     function paintFields(d) {
         let html = '';
         if (draft.design === 'pitchers') html += `<label><span class="lab">Numbers from</span><select data-pick="source">${opt('season', sourceName('season'), draft.source)}${opt('last_season', sourceName('last_season'), draft.source)}</select></label>`;
+        if (draft.design === 'lineup') html += `<label><span class="lab">Team</span><select data-pick="side">${opt('away', 'Away team', draft.side)}${opt('home', 'Home team', draft.side)}</select></label>`;
         if (draft.design === 'week') html += draft.people.map((p, i) => {
             const list = rosters[p.team] || [], side = i ? 'Right' : 'Left';
             return `<div><span class="lab">${side} side</span><select data-team="${i}" aria-label="${side} side team">${opt('', 'Choose a team', p.team)}${options.teams.map(t => opt(t, t, p.team)).join('')}</select>
@@ -285,7 +287,7 @@
     byId('fields').oninput = e => { const k = e.target.dataset.word; if (k) { draft.text[k] = e.target.value; preview(); } };
     byId('fields').onchange = e => {
         const d = e.target.dataset;
-        if (d.pick) draft.source = e.target.value;
+        if (d.pick) draft[d.pick] = e.target.value;
         if (d.team) draft.people[+d.team] = {team: e.target.value, name: ''};
         if (d.person) draft.people[+d.person].name = e.target.value;
         if (d.team) { paint(); loadRosters(); } else preview();

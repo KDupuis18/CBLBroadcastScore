@@ -55,6 +55,7 @@ Open `http://<this PC's IP>:5000/graphics`. Pick a graphic, fill in what it asks
 | Player stats lower third | Four stats for the batter, pitcher or anyone you pick |
 | Player info lower third | Height, weight and hometown from the CBL. It won't show for a player the CBL has none for |
 | Starting pitchers | Both starters from Game setup, with ERA, IP, K, BB, WHIP and GS |
+| Starting lineup | The batting order and each starter on the field at their position, from Game setup. One preset for each team |
 | Matchup | Teams, records, stadium, city and date |
 | Series matchup | Teams, records, the season series, the last meeting and each team's last 10 |
 | Players of the week | Nothing: choose the two players |
@@ -74,7 +75,7 @@ Anything typed replaces the automatic words. Showing a graphic takes out the one
 | Address | Does |
 | --- | --- |
 | `/api/slab/toggle?preset=pitcher` | Shows whoever is on the mound, or hides them. Covers both starters and every pitching change |
-| `/api/slab/toggle?preset=batter`, `batter-info`, `pitchers`, `matchup`, `series`, `crew`, `event` | The ready-made presets |
+| `/api/slab/toggle?preset=batter`, `batter-info`, `pitchers`, `lineup-away`, `lineup-home`, `matchup`, `series`, `crew`, `event` | The ready-made presets |
 | `/api/slab/toggle?preset=<name>` | The same for any preset |
 | `/api/slab/show`, `/toggle` | Whatever is loaded on screen 1. Add `?screen=2` for screen 2 |
 | `/api/slab/hide` | Hides both screens. Add `?screen=1` or `?screen=2` for just one |
