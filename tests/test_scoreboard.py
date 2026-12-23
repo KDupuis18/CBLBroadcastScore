@@ -1302,7 +1302,7 @@ def test_extra_stats_pages(client, monkeypatch):
     team = {'rank': 1, 'teamName': 'Welland Jackfish', 'wins': 31, 'losses': 17, 'pct': .646, 'gamesBack': 0, 'streak': 'W2', 'runDifferential': 195}
     monkeypatch.setattr(league, '_standings', (sb.SUPABASE_SEASON, [team, {**team, 'rank': 2, 'teamName': 'Barrie Baycats', 'gamesBack': 4.5, 'runDifferential': -3}]))
     root = ET.fromstring(client.get('/api/extrastats.xml').data)
-    assert [len(p) for p in root] == [6, 9, 5, 1]
+    assert [len(p) for p in root] == [6, 9, 5, 1, len(sb.sponsors.all())]
     first = {x.tag: x.text or '' for x in root[0][0]}
     assert (first['away_team'], first['away_score'], first['home_score'], first['status']) == ('Guelph Royals', '0', '3', 'Final')
     assert not any(x.text for x in root[0][1])                        # our own game is left out
@@ -1310,7 +1310,7 @@ def test_extra_stats_pages(client, monkeypatch):
     assert (top['team'], top['record'], top['pct'], top['games_back'], top['run_diff']) == ('Welland Jackfish', '31-17', '.646', '-', '+195')
     assert (second['games_back'], second['run_diff']) == ('4.5', '-3')
     assert len(ET.fromstring(client.get('/api/extrastats.xml?page=2').data)) == 9
-    assert client.get('/api/extrastats.xml?page=5').status_code == 400
+    assert client.get('/api/extrastats.xml?page=6').status_code == 400
 
 
 # ── Schedule sheet ───────────────────────────────────────────────────────────
@@ -1449,3 +1449,37 @@ def test_slab_mistakes_are_explained(slabs):
     assert slabs.get('/api/graphics/picture?path=/etc/hosts').status_code == 404
     assert slabs.get('/api/graphics/picture?path=' + sb.CONFIG_PATH).status_code == 404
     assert b'/api/graphics' in slabs.get('/graphics').data
+
+
+# ── Sponsors ─────────────────────────────────────────────────────────────────
+def test_sponsor_slots_and_logos(client, tmp_path, monkeypatch):
+    from PIL import Image
+    from sponsors import Sponsors
+    monkeypatch.setattr(sb, 'sponsors', Sponsors(str(tmp_path / 'sponsors')))
+    def rows():
+        return [(r.find('sponsor_slot').text, r.find('sponsor_logo').text) for r in ET.fromstring(client.get('/api/extrastats.xml?page=5').data)]
+    def upload(slot, data):
+        return client.post(f'/api/sponsors/{slot}/logo', data={'file': (io.BytesIO(data), 'x.png')}).get_json()
+    def image(kind):
+        out = io.BytesIO()
+        Image.new('RGBA' if kind != 'JPEG' else 'RGB', (20, 10)).save(out, kind)
+        return out.getvalue()
+    assert rows() == [('Player lower third', None), ('Commentary', None)]
+    slots = client.post('/api/sponsors', json={'name': 'Starting lineups'}).get_json()['slots']
+    assert [s['name'] for s in slots] == ['Player lower third', 'Commentary', 'Starting lineups']
+    assert upload(slots[1]['id'], image('PNG'))['success']
+    first = rows()[1][1]
+    assert os.path.isabs(first) and os.path.isfile(first)
+    assert client.get('/api/graphics/picture', query_string={'path': first}).status_code == 200
+    upload(slots[1]['id'], image('JPEG'))
+    second = rows()[1][1]
+    assert second.endswith('.jpg') and second != first and not os.path.exists(first)      # a new name, so vMix reloads it
+    assert upload(slots[2]['id'], image('WEBP'))['success'] and rows()[2][1].endswith('.png')
+    assert 'PNG or JPG' in upload(slots[0]['id'], b'<svg/>')['error']
+    client.post('/api/sponsors', json={'id': slots[1]['id'], 'name': 'Commentary team'})
+    assert client.post('/api/sponsors', json={'name': 'commentary TEAM'}).status_code == 400
+    assert Sponsors(str(tmp_path / 'sponsors')).all() == sb.sponsors.all()                # survives a restart
+    client.delete(f"/api/sponsors/{slots[1]['id']}/logo")
+    assert rows()[1] == ('Commentary team', None) and not os.path.exists(second)
+    client.delete(f"/api/sponsors/{slots[0]['id']}")
+    assert [r[0] for r in rows()] == ['Commentary team', 'Starting lineups']

@@ -59,6 +59,15 @@
     .save { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; } .save input { flex:1 1 180px; width:auto; }
     .msg { min-height:24px; margin-top:8px; }
 
+    /* Sponsors */
+    .sponsors { grid-column:1 / -1; }
+    .slots { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:12px; margin:12px 0; }
+    .slot { display:grid; align-content:start; gap:8px; padding:12px; background:var(--plate); border:1px solid var(--line); }
+    /* Mid-grey, so white logos and black logos both show up */
+    .slot .logo { display:grid; place-items:center; height:110px; padding:8px; background:#7b868c; color:#070a0c; }
+    .slot .logo img { max-width:100%; max-height:94px; object-fit:contain; }
+    .slot .acts { display:flex; flex-wrap:wrap; gap:8px; } .slot .acts button { padding:0 12px; }
+
     /* The slab, close to how it is laid out in vMix */
     .slab { --team:#35506b; --on:#fff; container-type:inline-size; max-width:620px; }
     .slab > div { display:grid; grid-template-columns:32% minmax(0,1fr); gap:2.4cqw; padding:2.4cqw 4.4cqw; background:var(--team); border-inline:4cqw solid var(--team-2,#a0a9ab); }
@@ -108,6 +117,14 @@
         <div class="save"><input id="name" maxlength="40" placeholder="Preset name" aria-label="Preset name" autocomplete="off">
             <button id="update" hidden>Save changes</button><button id="save">Save as preset</button><button id="delete" hidden>Delete</button><button id="new" hidden>Start new</button></div>
         <p class="msg" id="msg" role="status"></p>
+    </section>
+    <section class="sponsors">
+        <h2>Sponsors</h2>
+        <p class="note">Logos are saved on the broadcast PC. Each slot is a row on the sponsors page of extra stats, in this order. PNG with a clear background works best.</p>
+        <div class="slots" id="slots"></div>
+        <form class="save" id="add-slot" style="max-width:560px;"><input id="slot-name" maxlength="60" placeholder="New slot, such as Starting lineups" aria-label="New sponsor slot name" autocomplete="off"><button>Add slot</button></form>
+        <input type="file" id="slot-file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+        <p class="msg" id="slot-msg" role="status"></p>
     </section>
 </main>
 <script>
@@ -315,6 +332,43 @@
         if (!d.success) say(d.error || 'It was already deleted', true); else edit(null);
         refresh();
     };
+
+    /* ── Sponsors ────────────────────────────────────────────────────────── */
+    let slots = [], slotFor = '';
+    function paintSlots(d, done) {
+        if (d.slots) slots = d.slots;
+        say(d.success ? done || '' : d.error, !d.success, 'slot-msg');
+        byId('slots').innerHTML = slots.map(s => `<div class="slot" data-slot="${s.id}">
+            <input value="${esc(s.name)}" maxlength="60" aria-label="Slot name">
+            <div class="logo">${s.logo ? `<img src="${esc(pic(s.logo))}" alt="${esc(s.name)} logo">` : 'No logo yet'}</div>
+            <div class="acts"><button data-do="upload">${s.logo ? 'Replace logo' : 'Upload logo'}</button>${s.logo ? '<button data-do="clear">Remove logo</button>' : ''}<button data-do="delete">Delete slot</button></div></div>`).join('');
+    }
+    byId('slots').onclick = async e => {
+        const todo = e.target.dataset.do, id = todo && e.target.closest('.slot').dataset.slot;
+        if (!todo) return;
+        const slot = slots.find(s => s.id === id), last = slots[slots.length - 1] === slot;
+        if (todo === 'upload') { slotFor = id; byId('slot-file').value = ''; byId('slot-file').click(); }
+        if (todo === 'clear' && confirm(`Remove the logo from ${slot.name}? The slot stays.`)) paintSlots(await api(`/api/sponsors/${id}/logo`, null, 'DELETE'), 'Logo removed');
+        if (todo === 'delete' && confirm(`Delete the ${slot.name} slot and its logo?` + (last ? '' : ' The slots after it move up a row, so check those titles in vMix. To keep the rows as they are, remove only the logo.')))
+            paintSlots(await api('/api/sponsors/' + id, null, 'DELETE'), 'Slot deleted');
+    };
+    byId('slots').onchange = async e => paintSlots(await api('/api/sponsors', {id: e.target.closest('.slot').dataset.slot, name: e.target.value}), 'Name saved');
+    byId('slot-file').onchange = async e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        say('Uploading…', false, 'slot-msg');
+        const form = new FormData();
+        form.append('file', file);
+        try { paintSlots(await (await fetch(`/api/sponsors/${slotFor}/logo`, {method: 'POST', body: form})).json(), 'Logo saved'); }
+        catch (err) { say('The logo did not upload. Try again.', true, 'slot-msg'); }
+    };
+    byId('add-slot').onsubmit = async e => {
+        e.preventDefault();
+        const d = await api('/api/sponsors', {name: byId('slot-name').value});
+        if (d.success) byId('slot-name').value = '';
+        paintSlots(d, 'Slot added');
+    };
+    api('/api/sponsors').then(d => paintSlots(d));
 
     let heard = Date.now();
     async function refresh() {

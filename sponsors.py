@@ -1,0 +1,114 @@
+"""Sponsor slots, each with a logo saved on this PC.
+
+    sponsors/sponsors.json
+    sponsors/<slot>-<id>.png
+"""
+import io
+import json
+import os
+import shutil
+import threading
+import uuid
+
+from team_library import slugify
+
+FIRST_SLOTS = ('Player lower third', 'Commentary')
+PNG, JPG = b'\x89PNG\r\n\x1a\n', b'\xff\xd8\xff'
+
+
+class Sponsors:
+    def __init__(self, root):
+        self.root = os.path.abspath(root)
+        self.index_path = os.path.join(self.root, 'sponsors.json')
+        self._lock = threading.RLock()
+        try:
+            with open(self.index_path, encoding='utf-8') as f:
+                self._slots = [{'id': str(s['id']), 'name': str(s['name']), 'file': os.path.basename(s.get('file') or '')}
+                               for s in json.load(f)]
+        except FileNotFoundError:
+            self._slots = [{'id': slugify(n), 'name': n, 'file': ''} for n in FIRST_SLOTS]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            # Keep the unreadable file rather than overwriting it on the next save
+            shutil.copyfile(self.index_path, self.index_path + '.unreadable')
+            print('[Sponsors] sponsors.json could not be read; copied to sponsors.json.unreadable')
+            self._slots = [{'id': slugify(n), 'name': n, 'file': ''} for n in FIRST_SLOTS]
+
+    def _write(self):
+        os.makedirs(self.root, exist_ok=True)
+        part = self.index_path + '.part'
+        with open(part, 'w', encoding='utf-8') as f:
+            json.dump(self._slots, f, indent=1)
+        os.replace(part, self.index_path)
+
+    def _find(self, slot_id):
+        slot = next((s for s in self._slots if s['id'] == slot_id), None)
+        if not slot:
+            raise ValueError('That sponsor slot was removed')
+        return slot
+
+    def _drop_file(self, name):
+        try:
+            if name:
+                os.remove(os.path.join(self.root, name))
+        except OSError:
+            pass                    # vMix may still have it open
+
+    def all(self):
+        """Slots in the order they were added, which is the row order in vMix."""
+        with self._lock:
+            return [{'id': s['id'], 'name': s['name'], 'logo': os.path.join(self.root, s['file']) if s['file'] else ''}
+                    for s in self._slots]
+
+    def save(self, name, slot_id=''):
+        """Add a slot at the end, or rename one."""
+        name = ' '.join(str(name or '').split())[:60]
+        if not name:
+            raise ValueError('Give the slot a name')
+        with self._lock:
+            if any(s['name'].lower() == name.lower() and s['id'] != slot_id for s in self._slots):
+                raise ValueError(f'There is already a slot called {name}')
+            if slot_id:
+                self._find(slot_id)['name'] = name
+            else:
+                self._slots.append({'id': uuid.uuid4().hex[:8], 'name': name, 'file': ''})
+            self._write()
+
+    def set_logo(self, slot_id, data):
+        """Save a logo. The file gets a new name each time so vMix loads the new picture."""
+        if not data.startswith((PNG, JPG)):
+            data = self._to_png(data)
+        with self._lock:
+            slot = self._find(slot_id)
+            old = slot['file']
+            name = f"{slugify(slot['name']) or 'sponsor'}-{uuid.uuid4().hex[:8]}{'.png' if data.startswith(PNG) else '.jpg'}"
+            os.makedirs(self.root, exist_ok=True)
+            with open(os.path.join(self.root, name), 'wb') as f:
+                f.write(data)
+            slot['file'] = name
+            self._write()
+            self._drop_file(old)
+
+    @staticmethod
+    def _to_png(data):
+        """vMix is happiest with PNG, so WEBP and GIF are changed to it."""
+        try:
+            from PIL import Image
+            out = io.BytesIO()
+            Image.open(io.BytesIO(data)).convert('RGBA').save(out, 'PNG')
+            return out.getvalue()
+        except Exception:
+            raise ValueError('That file is not a picture the scoreboard can use. Use PNG or JPG.')
+
+    def clear_logo(self, slot_id):
+        with self._lock:
+            slot = self._find(slot_id)
+            old, slot['file'] = slot['file'], ''
+            self._write()
+            self._drop_file(old)
+
+    def delete(self, slot_id):
+        with self._lock:
+            slot = self._find(slot_id)
+            self._slots.remove(slot)
+            self._write()
+            self._drop_file(slot['file'])

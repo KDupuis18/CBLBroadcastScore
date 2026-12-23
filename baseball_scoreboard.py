@@ -24,6 +24,7 @@ import league
 import schedule_sheet
 import weather
 from headshots import Headshots
+from sponsors import Sponsors
 from live_stats import AB_RESULTS, NON_AB_RESULTS, find_line, merge_batter, merge_pitcher, plain, rebuild_log
 import cbl_feed
 from lineup_photo import LineupPhotoError, read_lineup
@@ -911,6 +912,7 @@ def check_pitcher_franchise_records(pitcher):
 # Saved teams + uploaded assets live next to config.json
 team_library = TeamLibrary(os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'team_library'))
 slabs = graphics.Presets(os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'graphics.json'))
+sponsors = Sponsors(os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'sponsors'))
 headshots = Headshots(os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'headshots'))
 
 # ── Game Line Mode: 'full' includes RBI/Runs, 'simple' is hits only ───────────
@@ -4654,12 +4656,16 @@ def schedule_status():
     schedule_sheet.refresh(link, now=request.args.get('refresh') == '1')
     return jsonify({'linked': bool(link), 'upcoming': len(next_games()), **schedule_sheet.status(link)})
 
+def sponsor_rows():
+    return [{'sponsor_slot': s['name'], 'sponsor_logo': s['logo']} for s in sponsors.all()]
+
 @app.route('/api/extrastats.xml')
 def extra_stats_xml():
-    """Page 1: around the league. 2: standings. 3: next five games. 4: next home game. ?page=1 returns just that page."""
+    """Page 1: around the league. 2: standings. 3: next five games. 4: next home game.
+    5: sponsors. ?page=1 returns just that page."""
     page = request.args.get('page', '')
-    if page not in ('', '1', '2', '3', '4'):
-        return Response('page must be 1 (around the league), 2 (standings), 3 (next 5 games) or 4 (next home game)',
+    if page not in ('', '1', '2', '3', '4', '5'):
+        return Response('page must be 1 (around the league), 2 (standings), 3 (next 5 games), 4 (next home game) or 5 (sponsors)',
                         status=400, mimetype='text/plain')
     if page in ('', '1', '2'):
         league.refresh(SUPABASE_SEASON)
@@ -4669,7 +4675,8 @@ def extra_stats_xml():
     for number, title, tag, rows in (('1', 'Around the league', 'game', around_the_league),
                                      ('2', 'Standings', 'standing', standings_rows),
                                      ('3', 'Next 5 games', 'game', next_games_rows),
-                                     ('4', 'Next home game', 'game', next_home_game_rows)):
+                                     ('4', 'Next home game', 'game', next_home_game_rows),
+                                     ('5', 'Sponsors', 'sponsor', sponsor_rows)):
         if page and page != number:
             continue
         parent = root if page else ET.SubElement(root, 'page', number=number, name=title)
@@ -4875,7 +4882,7 @@ def slab_output(fmt):
 def graphics_picture():
     """A logo or headshot from this PC for the preview. Only from the scoreboard's own picture folders."""
     path = os.path.realpath(request.args.get('path', ''))
-    folders = [os.path.realpath(f) for f in (team_library.root, headshots.root)]
+    folders = [os.path.realpath(f) for f in (team_library.root, headshots.root, sponsors.root)]
     if not any(path.startswith(f + os.sep) for f in folders) or not path.lower().endswith(('.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg')):
         return jsonify({'error': 'Not found'}), 404
     return send_file(path) if os.path.isfile(path) else (jsonify({'error': 'Not found'}), 404)
@@ -4936,6 +4943,37 @@ def graphics_save_preset():
 @app.route('/api/graphics/presets/<preset_id>', methods=['DELETE'])
 def graphics_delete_preset(preset_id):
     return jsonify({'success': slabs.delete(preset_id)})
+
+# ── Sponsors (on the Graphics page) ───────────────────────────────────────────
+def _sponsor_reply(action):
+    try:
+        action()
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    return jsonify({'success': True, 'slots': sponsors.all()})
+
+@app.route('/api/sponsors', methods=['GET'])
+def list_sponsors():
+    return jsonify({'success': True, 'slots': sponsors.all()})
+
+@app.route('/api/sponsors', methods=['POST'])
+def save_sponsor_slot():
+    """Add a slot, or rename the one with this id."""
+    data = request.json or {}
+    return _sponsor_reply(lambda: sponsors.save(data.get('name'), str(data.get('id') or '')))
+
+@app.route('/api/sponsors/<slot_id>', methods=['DELETE'])
+def delete_sponsor_slot(slot_id):
+    return _sponsor_reply(lambda: sponsors.delete(slot_id))
+
+@app.route('/api/sponsors/<slot_id>/logo', methods=['POST', 'DELETE'])
+def sponsor_logo(slot_id):
+    if request.method == 'DELETE':
+        return _sponsor_reply(lambda: sponsors.clear_logo(slot_id))
+    upload = request.files.get('file')
+    if not upload:
+        return jsonify({'success': False, 'error': 'Choose a picture first'}), 400
+    return _sponsor_reply(lambda: sponsors.set_logo(slot_id, upload.read()))
 
 @app.route('/api/headshots')
 def headshot_status():

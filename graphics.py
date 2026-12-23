@@ -5,6 +5,7 @@ A preset holds the choices, not the numbers, so recalling one always shows the l
 import copy
 import json
 import os
+import shutil
 import threading
 import uuid
 
@@ -85,7 +86,12 @@ class Presets:
         try:
             with open(path, encoding='utf-8') as f:
                 saved = json.load(f)
-        except (OSError, ValueError):
+        except OSError:
+            return
+        except ValueError:
+            # Keep the unreadable file rather than overwriting it on the next save
+            shutil.copyfile(path, path + '.unreadable')
+            print(f'[Graphics] {path} could not be read; copied to {path}.unreadable')
             return
         for p in saved.get('presets') or []:
             try:
