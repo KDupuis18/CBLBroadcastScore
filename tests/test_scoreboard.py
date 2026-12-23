@@ -1530,8 +1530,8 @@ def test_inning_sponsor_follows_the_inning(client, tmp_path, monkeypatch):
 
 
 # ── The slab on air ──────────────────────────────────────────────────────────
-def on_air(c):
-    return c.get('/api/onair').get_json()
+def on_air(c, screen=1):
+    return c.get(f'/api/onair?screen={screen}').get_json()
 
 
 def test_one_button_shows_each_pitcher(slabs):
@@ -1556,7 +1556,7 @@ def test_slab_never_comes_on_by_itself(slabs):
     import graphics
     slabs.get('/api/slab/show?preset=Pitcher%20on%20the%20mound')
     assert on_air(slabs)['on']
-    assert graphics.Presets(sb.slabs.path).on_air is False              # not after a restart
+    assert graphics.Presets(sb.slabs.path).on_air == set()              # not after a restart
     pitchers, sb.game_state['home']['pitchers'] = sb.game_state['home']['pitchers'], []
     assert on_air(slabs) == {'on': False, 'preset': 'pitcher', 'graphic': None, 'why': 'There is nobody to show yet'}
     assert slabs.get('/api/slab/show').get_json()['error'] == 'There is nobody to show yet'
@@ -1763,3 +1763,38 @@ def test_matchup_logo_loses_its_clear_border(slabs, monkeypatch, tmp_path):
     assert wait_for(lambda: 'images' in address())
     assert Image.open(io.BytesIO(slabs.get(address()).data)).size == (600, 400)
     assert preview(slabs, 'series')['graphic']['away_logo'] == ''
+
+
+def test_two_screens(slabs):
+    import graphics
+    press = lambda action, **query: slabs.get(f'/api/slab/{action}', query_string=query).get_json()
+    crew = {'design': 'crew', 'screen': 2}
+    slabs.post('/api/graphics/presets', json={'name': 'Crew 2', 'slab': crew})
+    press('toggle', preset='pitcher')
+    press('toggle', preset='Crew 2')
+    up = lambda: [on_air(slabs, n)['graphic']['design'] if on_air(slabs, n)['on'] else '' for n in (1, 2)]
+    assert up() == ['slab', 'crew']
+    assert on_slab(slabs)['name'] == 'Bo Bullpen'                       # the vMix title data follows screen 1
+    press('toggle', preset='Crew 2')
+    assert up() == ['slab', '']                                         # the other one is left alone
+    press('toggle', screen=2)
+    press('hide', screen=1)
+    assert up() == ['', 'crew']
+    press('show', preset='matchup')
+    press('hide')
+    assert up() == ['', '']
+    again = graphics.Presets(sb.slabs.path)                             # both still loaded after a restart, neither on
+    assert (again.live(1)['preset'], again.live(2)['slab']['design'], again.on_air) == ('matchup', 'crew', set())
+    slabs.post('/api/graphics/live', json={'screen': 2})
+    assert sb.slabs.live(2) is None and sb.slabs.live(1)
+    assert not press('show', screen=2)['success']
+
+
+def test_preset_moved_to_the_other_screen_is_not_up_twice(slabs):
+    slabs.get('/api/slab/show?preset=matchup')
+    slabs.post('/api/graphics/presets', json={'id': 'matchup', 'name': 'Matchup', 'slab': {'design': 'matchup', 'screen': 2}})
+    slabs.get('/api/slab/show?preset=matchup')
+    assert not on_air(slabs)['on'] and on_air(slabs, 2)['on']
+    assert slabs.get('/api/slab/toggle?preset=matchup').get_json()['on'] is False
+    assert not on_air(slabs, 2)['on']
+    assert all(slabs.get(page).status_code == 200 for page in ('/onair', '/onair1', '/onair2'))

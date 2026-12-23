@@ -100,8 +100,11 @@
 <header><h1>Graphics</h1><a href="/">Scoreboard</a></header>
 <main>
     <section>
-        <div class="now"><h2>Loaded<span class="tag" id="tag" hidden>On air</span></h2><p class="note" id="now-name"></p><div class="slab" id="now"><iframe src="/onair?preview" title="Loaded graphic"></iframe><p class="note"></p></div>
-            <div class="save"><button class="go" id="air">Show</button><button id="clear">Clear</button></div>
+        <div class="now" data-screen="1"><h2>Screen 1<span class="tag" hidden>On air</span></h2><p class="note name"></p><div class="slab" id="now1"><iframe src="/onair?preview" title="Loaded on screen 1"></iframe><p class="note"></p></div>
+            <div class="save"><button class="air go">Show</button><button class="clear">Clear</button></div>
+        </div>
+        <div class="now" data-screen="2" hidden><h2>Screen 2<span class="tag" hidden>On air</span></h2><p class="note name"></p><div class="slab" id="now2"><iframe src="/onair?preview" title="Loaded on screen 2"></iframe><p class="note"></p></div>
+            <div class="save"><button class="air go">Show</button><button class="clear">Clear</button></div>
         </div>
         <h2>Presets</h2>
         <div class="presets" id="presets"></div>
@@ -112,7 +115,8 @@
         <div class="two" id="two">
             <div>
                 <div class="fields"><label><span class="lab">Graphic</span><select id="design"></select></label>
-                    <label><span class="lab">Sponsor logo from</span><select id="sponsor"></select></label></div>
+                    <label><span class="lab">Sponsor logo from</span><select id="sponsor"></select></label>
+                    <label><span class="lab">Screen</span><select id="screen"><option value="1">1, the usual one</option><option value="2">2, to go up alongside another</option></select></label></div>
                 <div id="one">
                 <div class="row" id="type-row"><span>Show</span><div class="seg" id="type"><button data-v="player">Player</button><button data-v="team">Team</button></div></div>
                 <label class="row" style="display:block;"><span class="lab">Team</span><select id="team"></select></label>
@@ -151,7 +155,7 @@
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const say = (text, bad, id = 'msg') => { byId(id).textContent = text; byId(id).className = 'msg note' + (bad ? ' bad' : ''); };
     const FOLLOW = {'@batter': 'Whoever is batting', '@pitcher': 'Whoever is pitching', '@home': 'Home team', '@away': 'Away team'};
-    let options = {teams: [], playing: [], catalog: {}, years: {}, designs: {}}, players = [], state = {presets: [], live: null, fields: {}}, editing = '';
+    let options = {teams: [], playing: [], catalog: {}, years: {}, designs: {}}, players = [], state = {presets: [], screens: []}, editing = '';
 
     async function api(path, body, method) {
         const stop = new AbortController(), limit = setTimeout(() => stop.abort(), 15000);
@@ -182,7 +186,7 @@
     /* A preview that finishes loading after its slab was sent gets it again */
     window.addEventListener('message', e => {
         if (e.origin !== location.origin || e.data !== 'slab ready') return;
-        for (const id of ['now', 'preview']) {
+        for (const id of ['now1', 'now2', 'preview']) {
             const frame = byId(id).querySelector('iframe').contentWindow;
             if (frame === e.source && drawn[id]) frame.postMessage(message(JSON.parse(drawn[id])), location.origin);
         }
@@ -199,7 +203,7 @@
     const one = () => ['slab', 'text_slab', 'stats', 'info'].includes(draft.design);
     const words = () => ({kind: 'text', text: ''}), picks = () => ({kind: 'stats', source: 'season', stats: []});
     const linesFor = design => design === 'stats' ? [picks()] : design === 'info' ? [] : design === 'text_slab' ? [words(), words(), words()] : [picks(), picks(), words()];
-    const blank = () => ({design: 'slab', sponsor: 'player-lower-third', text: {}, people: [{team: options.playing[0] || '', name: ''}, {team: options.playing[1] || '', name: ''}], image: '', source: 'season', type: 'player', team: options.playing[0] || options.teams[0] || '', name: '', number: '', position: '', role: 'bat', header: '',
+    const blank = () => ({design: 'slab', screen: 1, sponsor: 'player-lower-third', text: {}, people: [{team: options.playing[0] || '', name: ''}, {team: options.playing[1] || '', name: ''}], image: '', source: 'season', type: 'player', team: options.playing[0] || options.teams[0] || '', name: '', number: '', position: '', role: 'bat', header: '',
         lines: linesFor('slab')});
     let draft = blank();
     const role = () => draft.type === 'team' ? 'team' : draft.role;
@@ -219,6 +223,7 @@
         const d = options.designs[draft.design] || {text: []}, team = draft.type === 'team';
         byId('design').innerHTML = Object.entries(options.designs).map(([k, v]) => opt(k, v.name, draft.design)).join('');
         byId('sponsor').innerHTML = opt('', 'No sponsor', draft.sponsor) + slots.map(s => opt(s.id, s.name, draft.sponsor)).join('');
+        byId('screen').value = draft.screen;
         byId('two').classList.toggle('wide', !['slab', 'text_slab'].includes(draft.design));
         byId('one').hidden = !one();
         byId('about').textContent = ABOUT[draft.design] || '';
@@ -267,6 +272,7 @@
         if (['stats', 'info'].includes(draft.design)) { draft.type = 'player'; if (draft.team[0] === '@') draft.team = options.playing[0] || options.teams[0]; }
         say(''); fit(); paint(); loadPlayers(); loadRosters();
     };
+    byId('screen').onchange = e => { draft.screen = +e.target.value; };
     byId('sponsor').onchange = e => { draft.sponsor = e.target.value; preview(); };
     byId('fields').oninput = e => { const k = e.target.dataset.word; if (k) { draft.text[k] = e.target.value; preview(); } };
     byId('fields').onchange = e => {
@@ -359,16 +365,21 @@
     const design = s => (options.designs[s.design] || {}).name || '';
     const subject = s => s.people ? s.people.map(p => p.name).join(' and ') : !s.type ? design(s) : (s.type === 'team' ? FOLLOW[s.team] || s.team : FOLLOW[s.name] || s.name);
     function paintState() {
-        const live = state.live, on = live && live.preset, air = state.air || {};
-        slab('now', air.graphic, live ? air.why : 'Nothing loaded', live ? live.slab.design : 'slab');
-        byId('tag').hidden = !air.on;
-        byId('air').textContent = air.on ? 'Hide' : 'Show';
-        byId('air').className = air.on ? '' : 'go';
-        byId('air').disabled = !air.graphic;
-        const preset = state.presets.find(p => p.id === on);
-        byId('now-name').textContent = !live ? 'Tap a preset to load it.' : preset ? preset.name : 'Not saved as a preset: ' + subject(live.slab);
-        byId('clear').disabled = !live;
-        const html = state.presets.map(p => `<div class="preset ${p.id === on ? air.on ? 'on air' : 'on' : ''}"><button class="recall" data-id="${p.id}"><b>${esc(p.name)}</b><small>${esc(subject(p.slab))}${p.id === on ? air.on ? ', on air' : ', loaded' : ''}</small></button><button class="edit" data-edit="${p.id}" aria-label="Edit ${esc(p.name)}">Edit</button></div>`).join('')
+        const loaded = {};
+        state.screens.forEach(({live, air}, i) => {
+            const pane = document.querySelector(`.now[data-screen="${i + 1}"]`), button = pane.querySelector('.air');
+            pane.hidden = i > 0 && !live;           // the second screen only takes up room when it is in use
+            slab('now' + (i + 1), air.graphic, live ? air.why : 'Nothing loaded', live ? live.slab.design : 'slab');
+            pane.querySelector('.tag').hidden = !air.on;
+            button.textContent = air.on ? 'Hide' : 'Show';
+            button.classList.toggle('go', !air.on);
+            button.disabled = !air.graphic;
+            const preset = live && state.presets.find(p => p.id === live.preset);
+            if (preset) loaded[preset.id] = air.on ? 'on air' : 'loaded';
+            pane.querySelector('.name').textContent = !live ? 'Tap a preset to load it.' : preset ? preset.name : 'Not saved as a preset: ' + subject(live.slab);
+            pane.querySelector('.clear').disabled = !live;
+        });
+        const html = state.presets.map(p => `<div class="preset ${loaded[p.id] === 'on air' ? 'on air' : loaded[p.id] ? 'on' : ''}"><button class="recall" data-id="${p.id}"><b>${esc(p.name)}</b><small>${esc(subject(p.slab))}${p.slab.screen === 2 ? ', screen 2' : ''}${loaded[p.id] ? ', ' + loaded[p.id] : ''}</small></button><button class="edit" data-edit="${p.id}" aria-label="Edit ${esc(p.name)}">Edit</button></div>`).join('')
             || '<p class="note">None yet. Build a graphic, give it a name and save it. Then one tap here loads it.</p>';
         const box = byId('presets');
         if (box.shown !== html) box.innerHTML = box.shown = html;
@@ -394,19 +405,22 @@
             refresh();
         }
     };
-    byId('air').onclick = async () => {
-        const d = await api('/api/slab/' + (state.air.on ? 'hide' : 'show'), {});
-        say(d.success ? '' : d.error, true, 'list-msg'); refresh();
-    };
+    document.querySelectorAll('.now').forEach(pane => {
+        const screen = +pane.dataset.screen;
+        pane.querySelector('.air').onclick = async () => {
+            const d = await api(`/api/slab/${state.screens[screen - 1].air.on ? 'hide' : 'show'}?screen=${screen}`, {});
+            say(d.success ? '' : d.error, true, 'list-msg'); refresh();
+        };
+        pane.querySelector('.clear').onclick = async () => { const d = await api('/api/graphics/live', {screen}); if (!d.success) say(d.error, true, 'list-msg'); refresh(); };
+    });
     function paintDeck() {
         const base = 'http://localhost:' + (location.port || 80) + '/api/slab/';
-        const links = [...state.presets.map(p => [p.name, base + 'toggle?preset=' + encodeURIComponent(p.id)]), ['Show or hide whatever is loaded', base + 'toggle'], ['Hide', base + 'hide'],
-            ['vMix Web Browser input, 1920 x 1080', base.replace('api/slab/', 'onair')]];
+        const links = [...state.presets.map(p => [p.name, base + 'toggle?preset=' + encodeURIComponent(p.id)]), ['Show or hide whatever is loaded on screen 1', base + 'toggle'], ['Show or hide whatever is loaded on screen 2', base + 'toggle?screen=2'], ['Hide both screens', base + 'hide'],
+            ['vMix Web Browser input for screen 1, 1920 x 1080', base.replace('api/slab/', 'onair1')], ['vMix Web Browser input for screen 2, 1920 x 1080', base.replace('api/slab/', 'onair2')]];
         const html = links.map(([name, url]) => `<label><span class="lab">${esc(name)}</span><input readonly value="${esc(url)}"></label>`).join('');
         if (byId('deck').shown !== html) byId('deck').innerHTML = byId('deck').shown = html;
     }
     byId('deck').onclick = e => { if (e.target.select) e.target.select(); };
-    byId('clear').onclick = async () => { const d = await api('/api/graphics/live', {}); if (!d.success) say(d.error, true, 'list-msg'); refresh(); };
     byId('send').onclick = async () => {
         const d = await api('/api/graphics/live', {slab: draft});
         say(d.success ? 'Loaded. Tap Show to put it on air.' : d.error, !d.success); refresh();

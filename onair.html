@@ -416,7 +416,7 @@
         for (;;) {
             const stop = new AbortController(), limit = setTimeout(() => stop.abort(), 3000);
             try {
-                const state = await (await fetch('/api/onair', {signal: stop.signal, cache: 'no-store'})).json();
+                const state = await (await fetch('/api/onair' + (location.pathname.endsWith('2') ? '?screen=2' : ''), {signal: stop.signal, cache: 'no-store'})).json();
                 heard = Date.now();
                 want = state.on ? state.graphic : null;
                 if (state.graphic) ready(state.graphic);        // pictures are waiting before the button is pressed

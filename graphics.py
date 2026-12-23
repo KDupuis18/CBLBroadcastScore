@@ -42,6 +42,7 @@ DESIGNS = {
     'event': ('Event', ('headline', 'date', 'details', 'link'), ''),
     'crew': ('Commentary lower third', ('sub1', 'sub2'), 'commentary'),
 }
+SCREENS = (1, 2)            # each is its own page and its own vMix input, so two graphics can be up together
 ONE_SUBJECT = ('slab', 'text_slab', 'stats', 'info')
 MOST_STATS = {'stats': 4}
 
@@ -72,9 +73,10 @@ def clean(spec):
     if design not in DESIGNS:
         raise ValueError('Choose a graphic')
     sponsor = _text(spec.get('sponsor', DESIGNS[design][2]))
+    screen = 2 if str(spec.get('screen')) == '2' else 1
     if design not in ONE_SUBJECT:
         typed = spec.get('text') if isinstance(spec.get('text'), dict) else {}
-        out = {'design': design, 'sponsor': sponsor, 'text': {k: _text(typed.get(k)) for k in DESIGNS[design][1]}}
+        out = {'design': design, 'screen': screen, 'sponsor': sponsor, 'text': {k: _text(typed.get(k)) for k in DESIGNS[design][1]}}
         if design == 'pitchers':
             out['source'] = 'last_season' if spec.get('source') == 'last_season' else 'season'
         if design == 'event':
@@ -90,7 +92,7 @@ def clean(spec):
         raise ValueError('Choose a player')
     if kind not in FOLLOW:
         raise ValueError('Choose a player or a team')
-    out = {'design': design, 'sponsor': sponsor, 'type': kind, 'team': _text(spec.get('team')), 'header': _text(spec.get('header'))}
+    out = {'design': design, 'screen': screen, 'sponsor': sponsor, 'type': kind, 'team': _text(spec.get('team')), 'header': _text(spec.get('header'))}
     if kind == 'player':
         name = _text(spec.get('name'))
         if not name:
@@ -134,8 +136,8 @@ class Presets:
     def __init__(self, path):
         self.path = path
         self._lock = threading.RLock()
-        self.on_air = False         # never saved: a restart must not put a graphic up by itself
-        self._data = {'presets': [], 'live': None, 'given': []}
+        self.on_air = set()         # the screens with a graphic up; never saved: a restart must not put a graphic up by itself
+        self._data = {'presets': [], 'live': None, 'live_2': None, 'given': []}
         self._read()
         # Each ready-made one is added once, so deleting it is for good
         for p in READY_MADE:
@@ -164,11 +166,17 @@ class Presets:
                 self._data['presets'].append({'id': str(p['id']), 'name': _text(p['name']), 'slab': clean(slab)})
             except (KeyError, TypeError, ValueError):
                 print('[Graphics] Skipped a preset that could not be read')
-        try:
-            live = saved.get('live')
-            self._data['live'] = {'preset': str(live.get('preset') or ''), 'slab': clean(live['slab'])} if live else None
-        except (AttributeError, KeyError, ValueError):
-            pass
+        for screen in SCREENS:
+            try:
+                live = saved.get(self._key(screen))
+                if live:
+                    self._data[self._key(screen)] = {'preset': str(live.get('preset') or ''), 'slab': clean({**live['slab'], 'screen': screen})}
+            except (AttributeError, KeyError, TypeError, ValueError):
+                pass
+
+    @staticmethod
+    def _key(screen):
+        return 'live' if screen == 1 else 'live_2'
 
     def _write(self):
         part = self.path + '.part'
@@ -180,9 +188,13 @@ class Presets:
         with self._lock:
             return copy.deepcopy(self._data)
 
-    def live(self):
+    def live(self, screen=1):
         with self._lock:
-            return copy.deepcopy(self._data['live'])
+            return copy.deepcopy(self._data[self._key(screen)])
+
+    def screens_with(self, preset_id):
+        with self._lock:
+            return [n for n in SCREENS if (self._data[self._key(n)] or {}).get('preset') == preset_id]
 
     def save(self, name, slab, preset_id=''):
         name, slab = _text(name, 40), clean(slab)
@@ -210,17 +222,26 @@ class Presets:
             self._write()
             return gone
 
-    def show(self, preset_id='', slab=None):
-        """Put a preset, or an unsaved slab, on. Neither clears it."""
+    def show(self, preset_id='', slab=None, screen=1):
+        """Load a preset, or an unsaved slab, on the screen it is set to. Neither clears the given screen."""
         with self._lock:
             if preset_id:
                 found = next((p for p in self._data['presets'] if p['id'] == preset_id), None)
                 if not found:
                     raise ValueError('That preset was deleted')
                 slab = found['slab']
-            self._data['live'] = {'preset': preset_id, 'slab': clean(slab)} if slab else None
-            self.on_air = self.on_air and bool(slab)
+            slab = clean(slab) if slab else None
+            screen = slab['screen'] if slab else screen
+            # A preset moved to the other screen doesn't stay up on both
+            for old in self.screens_with(preset_id) if preset_id else []:
+                if old != screen:
+                    self._data[self._key(old)] = None
+                    self.on_air.discard(old)
+            self._data[self._key(screen)] = {'preset': preset_id, 'slab': slab} if slab else None
+            if not slab:
+                self.on_air.discard(screen)
             self._write()
+            return screen
 
     def find(self, wanted):
         """The id of a preset, from its id or its name."""

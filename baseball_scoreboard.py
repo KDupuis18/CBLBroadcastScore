@@ -1196,7 +1196,7 @@ def autosave():
 class _NotOnAirChecks(logging.Filter):
     """The on-air page asks several times a second, which would bury everything else in the window."""
     def filter(self, record):
-        return '/api/onair ' not in record.getMessage()
+        return '/api/onair' not in record.getMessage()
 
 logging.getLogger('werkzeug').addFilter(_NotOnAirChecks())
 
@@ -5141,7 +5141,7 @@ def crew_graphic(slab):
         out[f'sub{i}'] = slab['text'][f'sub{i}'] or (c.get('role') or '').strip()
     return out
 
-def on_air():
+def on_air(screen=1):
     """What the on-air page should be showing. Goes off by itself once there is nobody to show, so it can't pop back up later."""
     prepare_bullpens()
     people.details(''), people.stadium('')      # loaded ahead of the first time they're wanted
@@ -5149,43 +5149,53 @@ def on_air():
         people.meetings(int(season_year(SUPABASE_SEASON)), game_state['away']['name'], game_state['home']['name'])
         for side in ('away', 'home'):
             circle_logo(game_state[side]['name'])
-    live = slabs.live()
+    live = slabs.live(screen)
     graphic, why = None, ''
     try:
         graphic = build_graphic(live['slab']) if live else None
     except NothingToShow as e:
         why = str(e)
     if not graphic:
-        slabs.on_air = False
-    return {'on': slabs.on_air, 'preset': live['preset'] if live else '', 'graphic': graphic, 'why': why}
+        slabs.on_air.discard(screen)
+    return {'on': screen in slabs.on_air, 'preset': live['preset'] if live else '', 'graphic': graphic, 'why': why}
 
 @app.route('/onair')
+@app.route('/onair1')
+@app.route('/onair2')
 def on_air_page():
-    """The see-through page vMix shows as a Web Browser input."""
+    """The see-through pages vMix shows as Web Browser inputs, one for each screen. /onair is screen 1."""
     return html_page('onair.html')
 
 @app.route('/api/onair')
 def on_air_state():
-    return jsonify(on_air())
+    return jsonify(on_air(asked_screen()))
+
+def asked_screen():
+    return 2 if request.args.get('screen') == '2' else 1
 
 @app.route('/api/slab/<action>', methods=['GET', 'POST'])
 def slab_button(action):
-    """Stream Deck buttons: show, hide or toggle. ?preset= loads that one first. These are GET so a plain web address works."""
+    """Stream Deck buttons: show, hide or toggle. ?preset= loads that one first, on the screen it is set to.
+    Without a preset, show and toggle are for ?screen= (1 if not given), and hide clears both screens.
+    These are GET so a plain web address works."""
     def press():
         preset = slabs.find(request.args['preset']) if request.args.get('preset') else ''
-        live = slabs.live()
-        same = not preset or bool(live) and live['preset'] == preset
-        if action == 'hide' or action == 'toggle' and slabs.on_air and same:
-            slabs.on_air = False
+        screens = slabs.screens_with(preset) if preset else [asked_screen()]
+        if action == 'hide' and not preset and not request.args.get('screen'):
+            screens = graphics.SCREENS
+        if action == 'hide' or action == 'toggle' and slabs.on_air.intersection(screens):
+            slabs.on_air.difference_update(screens)
             return {'on': False}
         if preset:
-            slabs.show(preset)
-        elif not live:
-            raise ValueError('Choose a graphic first')
-        now = on_air()
+            screen = slabs.show(preset)
+        else:
+            screen = asked_screen()
+            if not slabs.live(screen):
+                raise ValueError('Choose a graphic first')
+        now = on_air(screen)
         if not now['graphic']:
             raise ValueError(now['why'])
-        slabs.on_air = True
+        slabs.on_air.add(screen)
         return {'on': True}
     if action not in ('show', 'hide', 'toggle'):
         return jsonify({'success': False, 'error': 'Use show, hide or toggle'}), 404
@@ -5197,7 +5207,7 @@ def graphics_page():
 
 @app.route('/api/slab.<fmt>')
 def slab_output(fmt):
-    fields = slab_fields((slabs.live() or {}).get('slab'))
+    fields = slab_fields((slabs.live(asked_screen()) or {}).get('slab'))
     if fmt == 'json': return jsonify(fields)
     if fmt == 'csv':  return field_csv(fields)
     if fmt == 'xml':  return field_xml('slab', fields)
@@ -5216,8 +5226,8 @@ def graphics_picture():
 def graphics_state():
     saved = slabs.all()
     live = saved['live']
-    return jsonify({'presets': saved['presets'], 'live': live, 'fields': slab_fields(live['slab'] if live else None),
-                    'inning': game_state['inning'], 'air': on_air()})
+    return jsonify({'presets': saved['presets'], 'live': live, 'screens': [{'live': slabs.live(n), 'air': on_air(n)} for n in graphics.SCREENS], 'fields': slab_fields(live['slab'] if live else None),
+                    'inning': game_state['inning']})
 
 @app.route('/api/graphics/options')
 def graphics_options():
@@ -5288,7 +5298,7 @@ def graphics_image():
 def graphics_live():
     """Put a preset or an unsaved slab on. An empty request clears it."""
     data = request.json or {}
-    return _slab_reply(lambda: slabs.show(str(data.get('preset') or ''), data.get('slab')))
+    return _slab_reply(lambda: slabs.show(str(data.get('preset') or ''), data.get('slab'), 2 if data.get('screen') == 2 else 1) and None)
 
 @app.route('/api/graphics/presets', methods=['POST'])
 def graphics_save_preset():

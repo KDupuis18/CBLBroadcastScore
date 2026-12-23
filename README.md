@@ -61,11 +61,13 @@ Open `http://<this PC's IP>:5000/graphics`. Pick a graphic, fill in what it asks
 | Event | The next home game and its theme from the schedule sheet, until you type a headline |
 | Commentary lower third | The names and roles in Game setup. Type an Instagram name starting with @ as the role to get the icon |
 
-Anything typed replaces the automatic words. One graphic is up at a time: showing another takes the first one out.
+Anything typed replaces the automatic words. Showing a graphic takes out the one already on that screen.
 
-**To try it without vMix**, open `http://localhost:5000/onair` in a browser and press F11. It is blank until something is on air.
+**To try it without vMix**, open `http://localhost:5000/onair1` in a browser and press F11. It is blank until something is on air.
 
-**In vMix:** Add Input > Web Browser, `http://localhost:5000/onair`, 1920 x 1080. Leave it on an overlay all game. It is see-through and shows nothing until a graphic is on.
+**In vMix:** Add Input > Web Browser, `http://localhost:5000/onair1`, 1920 x 1080. Leave it on an overlay all game. It is see-through and shows nothing until a graphic is on.
+
+**Two graphics at once:** add `http://localhost:5000/onair2` as a second Web Browser input on another overlay, and set one of the two presets to **Screen 2**. Its Stream Deck address stays the same. Whichever overlay is higher in vMix covers the other where they overlap.
 
 **Stream Deck:** add a Website action, paste an address from the Graphics page and tick "GET request in background".
 
@@ -74,14 +76,15 @@ Anything typed replaces the automatic words. One graphic is up at a time: showin
 | `/api/slab/toggle?preset=pitcher` | Shows whoever is on the mound, or hides them. Covers both starters and every pitching change |
 | `/api/slab/toggle?preset=batter`, `batter-info`, `pitchers`, `matchup`, `series`, `crew`, `event` | The ready-made presets |
 | `/api/slab/toggle?preset=<name>` | The same for any preset |
-| `/api/slab/show`, `/hide`, `/toggle` | Whatever is loaded |
+| `/api/slab/show`, `/toggle` | Whatever is loaded on screen 1. Add `?screen=2` for screen 2 |
+| `/api/slab/hide` | Hides both screens. Add `?screen=1` or `?screen=2` for just one |
 
 - The slab has room for three rows: the first three stats or lines of words picked, in order.
 - Changing pitcher while the slab is up takes it out and brings the new one in. It never comes on by itself: it starts hidden, and hides if there is nobody to show or the scoreboard stops for 8 seconds.
 - Each graphic has its own sponsor slot. With no logo the sponsor box is left off and the rest closes up.
 - On the matchup graphics a team logo fills its circle: the longest side spans it and the circle cuts off the corners.
 - A photo is used once its background has been removed. Until then the team logo fills in.
-- `slab.xml` still carries whatever is loaded, for a vMix title.
+- `slab.xml` still carries whatever is loaded on screen 1, for a vMix title. `slab.xml?screen=2` is the other one.
 - A preset keeps the choices, not the numbers, so it always shows the latest stats.
 - "Whoever is batting", "Whoever is pitching", "Home team" and "Away team" follow the game, and change on screen if the slab is up.
 - Batters' season numbers include today. Pitchers' season and career numbers are coming into today.
