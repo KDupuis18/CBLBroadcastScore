@@ -1,4 +1,4 @@
-"""Saved slab graphics: which player or team, and what each line shows.
+"""Saved graphics: which design, who is on it, and what it says.
 
 A preset holds the choices, not the numbers, so recalling one always shows the latest stats.
 """
@@ -29,9 +29,36 @@ CATALOG = {
 }
 
 
-# Follows the game, so it does both starters and every pitching change
-READY_MADE = {'id': 'pitcher', 'name': 'Pitcher on the mound', 'slab': {
-    'type': 'player', 'name': '@pitcher', 'lines': [{'kind': 'stats', 'source': 'season', 'stats': ['ERA', 'W-L', 'K']}]}}
+# design: what the operator sees, the words that can be typed over the automatic ones, and the usual sponsor slot
+DESIGNS = {
+    'slab': ('Player or team slab', (), 'player-lower-third'),
+    'text_slab': ('Slab with your own words', (), ''),
+    'stats': ('Player stats lower third', (), 'player-lower-third'),
+    'info': ('Player info lower third', (), 'player-lower-third'),
+    'pitchers': ('Starting pitchers', ('title',), ''),
+    'matchup': ('Matchup', ('title', 'venue', 'city', 'date'), ''),
+    'series': ('Series matchup', ('title', 'line1', 'line2', 'line3'), ''),
+    'week': ('Players of the week', ('title1', 'title2'), ''),
+    'event': ('Event', ('headline', 'date', 'details', 'link'), ''),
+    'crew': ('Commentary lower third', ('sub1', 'sub2'), 'commentary'),
+}
+ONE_SUBJECT = ('slab', 'text_slab', 'stats', 'info')
+MOST_STATS = {'stats': 4}
+
+# These follow the game, so they work every night without editing
+READY_MADE = [
+    {'id': 'pitcher', 'name': 'Pitcher on the mound', 'slab': {
+        'type': 'player', 'name': '@pitcher', 'lines': [{'kind': 'stats', 'source': 'season', 'stats': ['ERA', 'W-L', 'K']}]}},
+    {'id': 'batter', 'name': 'Batter stats', 'slab': {
+        'design': 'stats', 'type': 'player', 'name': '@batter',
+        'lines': [{'kind': 'stats', 'source': 'season', 'stats': ['AVG', 'HR', 'RBI', 'OPS']}]}},
+    {'id': 'batter-info', 'name': 'Batter info', 'slab': {'design': 'info', 'type': 'player', 'name': '@batter'}},
+    {'id': 'matchup', 'name': 'Matchup', 'slab': {'design': 'matchup'}},
+    {'id': 'series', 'name': 'Series matchup', 'slab': {'design': 'series'}},
+    {'id': 'pitchers', 'name': 'Starting pitchers', 'slab': {'design': 'pitchers'}},
+    {'id': 'crew', 'name': 'Commentary', 'slab': {'design': 'crew'}},
+    {'id': 'event', 'name': 'Next home game', 'slab': {'design': 'event'}},
+]
 
 
 def _text(value, limit=80):
@@ -41,10 +68,29 @@ def _text(value, limit=80):
 def clean(spec):
     """A slab with only the parts we know. Raises ValueError with a message for the operator."""
     spec = spec if isinstance(spec, dict) else {}
+    design = spec.get('design') or 'slab'
+    if design not in DESIGNS:
+        raise ValueError('Choose a graphic')
+    sponsor = _text(spec.get('sponsor', DESIGNS[design][2]))
+    if design not in ONE_SUBJECT:
+        typed = spec.get('text') if isinstance(spec.get('text'), dict) else {}
+        out = {'design': design, 'sponsor': sponsor, 'text': {k: _text(typed.get(k)) for k in DESIGNS[design][1]}}
+        if design == 'pitchers':
+            out['source'] = 'last_season' if spec.get('source') == 'last_season' else 'season'
+        if design == 'event':
+            out['image'] = os.path.basename(_text(spec.get('image')))
+        if design == 'week':
+            people = [p if isinstance(p, dict) else {} for p in spec.get('people') or []][:2]
+            out['people'] = [{'team': _text(p.get('team')), 'name': _text(p.get('name'))} for p in people]
+            if len(people) < 2 or not all(p['name'] for p in out['people']):
+                raise ValueError('Choose both players')
+        return out
     kind = spec.get('type')
+    if design in ('stats', 'info') and kind != 'player':
+        raise ValueError('Choose a player')
     if kind not in FOLLOW:
         raise ValueError('Choose a player or a team')
-    out = {'type': kind, 'team': _text(spec.get('team')), 'header': _text(spec.get('header'))}
+    out = {'design': design, 'sponsor': sponsor, 'type': kind, 'team': _text(spec.get('team')), 'header': _text(spec.get('header'))}
     if kind == 'player':
         name = _text(spec.get('name'))
         if not name:
@@ -72,8 +118,9 @@ def clean(spec):
         if source not in CATALOG[role]:
             raise ValueError('Those stats are not available here')
         stats = line.get('stats') if isinstance(line.get('stats'), list) else []
-        if len(stats) > STATS_PER_LINE or any(s not in CATALOG[role][source] for s in stats):
-            raise ValueError(f'Pick up to {STATS_PER_LINE} stats for each line')
+        most = MOST_STATS.get(design, STATS_PER_LINE)
+        if len(stats) > most or any(s not in CATALOG[role][source] for s in stats):
+            raise ValueError(f'Pick up to {most} stats for each line')
         out['lines'].append({'kind': 'stats', 'source': source, 'stats': list(dict.fromkeys(stats))})
     return out
 
@@ -88,8 +135,17 @@ class Presets:
         self.path = path
         self._lock = threading.RLock()
         self.on_air = False         # never saved: a restart must not put a graphic up by itself
-        self._data = {'presets': [{**READY_MADE, 'slab': clean(READY_MADE['slab'])}], 'live': None, 'sponsor': 'player-lower-third',
-                      'ready_made': True}
+        self._data = {'presets': [], 'live': None, 'given': []}
+        self._read()
+        # Each ready-made one is added once, so deleting it is for good
+        for p in READY_MADE:
+            if p['id'] not in self._data['given']:
+                self._data['given'].append(p['id'])
+                if not any(q['name'].lower() == p['name'].lower() for q in self._data['presets']):
+                    self._data['presets'].append({**p, 'slab': clean(p['slab'])})
+
+    def _read(self):
+        path = self.path
         try:
             with open(path, encoding='utf-8') as f:
                 saved = json.load(f)
@@ -100,12 +156,12 @@ class Presets:
             shutil.copyfile(path, path + '.unreadable')
             print(f'[Graphics] {path} could not be read; copied to {path}.unreadable')
             return
-        if saved.get('ready_made') or any(_text(p.get('name')).lower() == READY_MADE['name'].lower() for p in saved.get('presets') or []):
-            self._data['presets'] = []
-        self._data['sponsor'] = str(saved.get('sponsor', self._data['sponsor']))
+        self._data['given'] = [str(g) for g in saved.get('given') or (['pitcher'] if saved.get('ready_made') else [])]
         for p in saved.get('presets') or []:
             try:
-                self._data['presets'].append({'id': str(p['id']), 'name': _text(p['name']), 'slab': clean(p['slab'])})
+                # Before each graphic had its own sponsor there was one choice for all
+                slab = {**({'sponsor': saved['sponsor']} if 'sponsor' in saved else {}), **p['slab']}
+                self._data['presets'].append({'id': str(p['id']), 'name': _text(p['name']), 'slab': clean(slab)})
             except (KeyError, TypeError, ValueError):
                 print('[Graphics] Skipped a preset that could not be read')
         try:
@@ -174,8 +230,3 @@ class Presets:
                     if p[key].lower() == wanted.strip().lower():
                         return p['id']
         raise ValueError(f'There is no preset called {_text(wanted, 40)}')
-
-    def set_sponsor(self, slot_id):
-        with self._lock:
-            self._data['sponsor'] = _text(slot_id)
-            self._write()

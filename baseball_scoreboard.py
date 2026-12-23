@@ -22,6 +22,7 @@ import requests as http_requests
 
 import graphics
 import league
+import people
 import schedule_sheet
 import weather
 from headshots import Headshots
@@ -4813,6 +4814,25 @@ def slab_subject(slab):
                 {**player_from_season(slab['name'], slab['role']), 'number': slab['number'], 'position': slab['position']}, False
     return team['name'], team['abbr'], p or {}, True
 
+def source_titles():
+    return {'season': f'{season_year(SUPABASE_SEASON)} Season', 'last_season': f'{season_year(LAST_SEASON)} Season',
+            'career': 'Career', 'today': 'Today'}
+
+def slab_values(slab, source, subject):
+    """{pick: value} for whoever is on it."""
+    team_name, _, p, in_game = subject
+    role = graphics.role_of(slab)
+    if role == 'team':
+        return team_stat_line(team_name, source)
+    if source == 'today' and not in_game:
+        return {}
+    if role == 'pitch':
+        return pitcher_stat_line(p, source)
+    if source == 'season' and 'season_ab' not in p and not p.get('plate_appearances'):
+        return {}               # nothing from the CBL yet, which is not the same as hitting .000
+    values = batter_stat_line(p, source)
+    return {**values, 'H-AB': f"{values['H']}-{values['AB']}", 'K': (p.get('game_stats') or {}).get('K') or 0}
+
 def slab_fields(slab):
     """Everything on the slab. The same fields every time, blank when there is nothing to show."""
     fields = dict.fromkeys(('type', 'header', 'name', 'first_name', 'last_name', 'position', 'number', 'headshot', 'team',
@@ -4820,7 +4840,7 @@ def slab_fields(slab):
     for i in range(1, graphics.LINES + 1):
         fields.update(dict.fromkeys([f'line_{i}', f'line_{i}_title'] + [
             f'line_{i}_{part}_{n}' for n in range(1, graphics.STATS_PER_LINE + 1) for part in ('value', 'label')], ''))
-    if not slab:
+    if not slab or slab['design'] not in graphics.ONE_SUBJECT:
         return fields
     team_name, abbr, p, in_game = slab_subject(slab)
     brand = get_team_assets(team_name)
@@ -4840,8 +4860,7 @@ def slab_fields(slab):
     if p is not None:
         fields.update(position=str(p.get('position') or slab['position'] or ('P' if role == 'pitch' else '')).upper(),
                       number=str(p.get('number') or slab['number'] or ''))
-    titles = {'season': f'{season_year(SUPABASE_SEASON)} Season', 'last_season': f'{season_year(LAST_SEASON)} Season',
-              'career': 'Career', 'today': 'Today'}
+    titles = source_titles()
     used = {line['source'] for line in slab['lines'] if line['kind'] == 'stats' and line['stats']}
     mixed = len(used) > 1
     fields['header'] = slab['header'] or ('' if not used else titles[min(used)] if not mixed else
@@ -4853,19 +4872,9 @@ def slab_fields(slab):
         if not line['stats']:
             continue
         source = line['source']
-        if role == 'team':
-            values = team_stat_line(team_name, source)
-        elif source == 'today' and not in_game:
-            values = {}
-        elif role == 'pitch':
-            values = pitcher_stat_line(p, source)
-        elif source == 'season' and 'season_ab' not in p and not p.get('plate_appearances'):
-            values = {}          # nothing from the CBL yet, which is not the same as hitting .000
-        else:
-            values = batter_stat_line(p, source)
-            values.update({'H-AB': f"{values['H']}-{values['AB']}", 'K': (p.get('game_stats') or {}).get('K') or 0})
+        values = slab_values(slab, source, (team_name, abbr, p, in_game))
         parts = []
-        for n, pick in enumerate(line['stats'], 1):
+        for n, pick in enumerate(line['stats'][:graphics.STATS_PER_LINE], 1):
             value, label = values.get(pick), graphics.CATALOG[role][source][pick]
             value = NO_STAT if value is None or value == '' else str(value)
             fields[f'line_{i}_value_{n}'], fields[f'line_{i}_label_{n}'] = value, label
@@ -4881,6 +4890,8 @@ SLAB_COLOURS = {'#c8102e': '#890000'}
 def web_picture(source):
     """A picture on this PC, or on the web, as an address a browser can load."""
     return source if not source or source.startswith(('http://', 'https://')) else '/api/graphics/picture?path=' + quote(source, safe='')
+
+GRAPHIC_IMAGES = os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'graphic_images')
 
 _bullpens = None               # the two teams whose pitchers' photos have been asked for
 
@@ -4899,54 +4910,212 @@ def cut_out(path):
     """A headshot only once its background is gone. A photo with sky behind it looks wrong on the slab, so the logo fills in."""
     return path if path and os.path.realpath(path).startswith(os.path.realpath(headshots.root) + os.sep) else ''
 
+def sponsor_picture(slab):
+    return web_picture(next((s['logo'] for s in sponsors.all(game_state['inning']) if s['id'] == slab['sponsor']), ''))
+
+def on_air_colour(team_name):
+    colour = get_team_assets(team_name)['primary'] or '#242432'
+    return SLAB_COLOURS.get(colour.lower(), colour)
+
+def split_team(name):
+    """('Chatham-Kent', 'Barnstormers')"""
+    first, _, rest = (name or '').partition(' ')
+    return (first, rest) if rest else ('', first)
+
+def split_name(name):
+    first, _, last = (name or '').rpartition(' ')
+    return first, last
+
+def team_record(name):
+    return str(team_stat_line(name, 'season').get('Record') or '')
+
+def nice_date(text):
+    """Friday, May 14th, 2027 from the game date, or '' if it can't be read."""
+    day = schedule_sheet.read_date(str(text or ''), datetime.now().date())
+    return f'{schedule_sheet.date_text(day)}, {day.year}' if day else ''
+
+class NothingToShow(ValueError):
+    """Why a graphic can't go up yet, for the operator."""
+
+def build_graphic(slab):
+    """What the on-air page draws. Raises NothingToShow with the reason when it would be empty."""
+    design = slab['design']
+    graphic = {'slab': slab_graphic, 'text_slab': slab_graphic, 'stats': slab_graphic, 'info': slab_graphic, 'pitchers': pitchers_graphic,
+               'matchup': matchup_graphic, 'series': series_graphic, 'week': week_graphic, 'event': event_graphic, 'crew': crew_graphic}[design](slab)
+    graphic.update(design=design, sponsor=sponsor_picture(slab))
+    return graphic
+
 def slab_graphic(slab):
-    """The slab as the on-air page draws it: up to three rows, each a stat or a line of words. None when there is nobody to show."""
+    """One player or team: up to three rows (four on the lower third), each a stat or a line of words."""
     fields = slab_fields(slab)
     if not fields['name']:
-        return None
-    role = graphics.role_of(slab)
+        raise NothingToShow('There is nobody to show yet')
+    role, most = graphics.role_of(slab), graphics.MOST_STATS.get(slab['design'], graphics.LINES)
     sources = {line['source'] for line in slab['lines'] if line['kind'] == 'stats' and line['stats']}
-    rows, tab = [], ''
-    for i, line in enumerate(slab['lines'], 1):
+    titles = source_titles()
+    rows, tab, seen = [], '', slab_subject(slab)
+    for line in slab['lines']:
         if line['kind'] == 'text':
             rows += [{'text': line['text']}] if line['text'] else []
             continue
-        for n, pick in enumerate(line['stats'], 1):
-            label = fields[f'line_{i}_label_{n}'] or pick
+        values = slab_values(slab, line['source'], seen) if line['stats'] else {}
+        for pick in line['stats']:
+            value, label = values.get(pick), graphics.CATALOG[role][line['source']][pick] or pick
             if len(sources) > 1:
-                label = fields[f'line_{i}_title'].removesuffix(' Season') + ' ' + label
-            rows.append({'label': label.upper(), 'value': fields[f'line_{i}_value_{n}']})
-        if line['stats'] and len(sources) == 1:
-            tab = fields[f'line_{i}_title']
+                label = titles[line['source']].removesuffix(' Season') + ' ' + label
+            rows.append({'label': label.upper(), 'value': NO_STAT if value is None or value == '' else str(value)})
     if len(sources) == 1:
         source = min(sources)
-        if source != 'today' and role != 'team' and 'G' in graphics.CATALOG[role][source]:
-            games = slab_fields({**slab, 'lines': [{'kind': 'stats', 'source': source, 'stats': ['G']}]})['line_1_value_1']
-            if games.isdigit() and int(games):
-                tab += f" ({games} Game{'' if games == '1' else 's'})"
-    heading = {'bat': 'Batting', 'pitch': 'Pitching', 'team': 'Team Stats'}[role]
+        tab = titles[source]
+        games = slab_values(slab, source, seen).get('G') if source != 'today' and role != 'team' else 0
+        if games:
+            tab += f" ({games} Game{'' if games == 1 else 's'})"
+    heading = {'bat': 'Batting', 'pitch': 'Pitching', 'team': 'Team Stats'}[role] if sources else ''
     if role == 'pitch':
-        _, _, p, in_game = slab_subject(slab)
+        _, _, p, in_game = seen
         if in_game and any(t['pitchers'] and t['pitchers'][0] is p for t in (game_state['away'], game_state['home'])):
             heading = 'Starting Pitcher'
         elif in_game and p is active_pitcher():
             heading = 'Now Pitching'
-    slot = slabs.all()['sponsor']
-    logo = next((s['logo'] for s in sponsors.all(game_state['inning']) if s['id'] == slot), '')
     team = slab['type'] == 'team'
-    return {'type': slab['type'], 'team': fields['team'], 'first_name': fields['first_name'], 'last_name': fields['last_name'],
-            'position': fields['position'], 'number': fields['number'], 'tab': tab, 'heading': slab['header'] or heading, 'rows': rows[:3],
-            'colour': SLAB_COLOURS.get(fields['team_colour'].lower(), fields['team_colour']), 'logo': web_picture(fields['team_logo']),
-            'headshot': '' if team else web_picture(cut_out(fields['headshot'])), 'sponsor': web_picture(logo)}
+    out = {'type': slab['type'], 'team': fields['team'], 'first_name': fields['first_name'], 'last_name': fields['last_name'],
+           'position': fields['position'], 'number': fields['number'], 'tab': tab, 'heading': slab['header'] or heading, 'rows': rows[:most],
+           'colour': SLAB_COLOURS.get(fields['team_colour'].lower(), fields['team_colour']), 'logo': web_picture(fields['team_logo']),
+           'headshot': '' if team else web_picture(cut_out(fields['headshot']))}
+    if slab['design'] == 'info':
+        found = people.details(fields['name'], fields['team'])
+        if not found:
+            raise NothingToShow(f"The CBL has no height, weight or hometown for {fields['name']}")
+        out['line1'] = '     '.join(x for x in (found['height'], found['weight']) if x)
+        out['line2'] = f"Hometown: {found['hometown']}" if found['hometown'] else ''
+    out['key'] = [out['team'], fields['name'], *(r.get('label') or r['text'] for r in out['rows'])]
+    return out
+
+def both_teams():
+    names = {side: game_state[side]['name'] for side in ('away', 'home')}
+    if any(n in ('', 'Home', 'Away') for n in names.values()):
+        raise NothingToShow('Set up the game first, so both teams are known')
+    return names
+
+def side_card(side, team_name, first, last):
+    """One half of a two-sided graphic."""
+    return {f'{side}_first': first, f'{side}_last': last, f'{side}_logo': web_picture(vmix_logo(team_name)), f'{side}_colour': on_air_colour(team_name)}
+
+def pitchers_graphic(slab):
+    names, source = both_teams(), slab['source']
+    out = {'rows': [{'label': k} for k in ('ERA', 'IP', 'K', 'BB', 'WHIP', 'GS')], 'key': [source]}
+    for side, team_name in names.items():
+        p = starting_pitcher(side)
+        if not p.get('name'):
+            raise NothingToShow(f'{team_name} has no starting pitcher yet')
+        values = pitcher_stat_line(p, source)
+        for row in out['rows']:
+            value = values.get(row['label'])
+            row[side] = NO_STAT if value is None else str(value)
+        out.update(side_card(side, team_name, *split_name(p['name'])))
+        out[f'{side}_shot'] = web_picture(cut_out(headshot_path({'name': team_name}, p['name'])))
+        out['key'].append(p['name'])
+    out['title'] = slab['text']['title'] or 'Starting Pitchers'
+    out['note'] = f'{season_year(SUPABASE_SEASON if source == "season" else LAST_SEASON)} Regular Season'
+    return out
+
+def matchup_graphic(slab):
+    names, text = both_teams(), slab['text']
+    out = {'key': list(names.values())}
+    for side, team_name in names.items():
+        out.update(side_card(side, team_name, *split_team(team_name)))
+        out[f'{side}_record'] = team_record(team_name)
+    stadium, city = people.stadium(names['home'])
+    out.update(title=text['title'] or 'Barnstormers TV', venue=text['venue'] or stadium,
+               city=text['city'] or ('Chatham, ON' if city == 'Chatham-Kent' else f'{city}, ON' if city else ''),
+               date=text['date'] or nice_date(game_state['game_date']))
+    return out
+
+def series_lines(names):
+    """Three facts about the two teams, best first."""
+    short = {n: split_team(n)[1] for n in names.values()}
+    met = people.meetings(int(season_year(SUPABASE_SEASON)), *names.values())
+    lines = []
+    if met:
+        def winner(g): return g['away_team_name'] if g['away_score'] > g['home_score'] else g['home_team_name']
+        won = Counter(winner(g) for g in met)
+        a, b = sorted(names.values(), key=lambda n: -won[n])
+        lines.append(f'Season series tied {won[a]}-{won[b]}' if won[a] == won[b] else f'{short[a]} lead the season series {won[a]}-{won[b]}')
+        last = met[0]
+        high, low = max(last['away_score'], last['home_score']), min(last['away_score'], last['home_score'])
+        day = schedule_sheet.read_date(str(last.get('game_date') or ''), datetime.now().date())
+        lines.append(f"Last meeting: {short.get(winner(last), winner(last))} {high}-{low}" + (f', {day:%B} {day.day}' if day else ''))
+    elif met is not None:
+        lines.append('First meeting of the season')
+    recent = [(short[n], team_stat_line(n, 'season').get('Last 10')) for n in names.values()]
+    if all(r for _, r in recent):
+        lines.append('Last 10: ' + ', '.join(f'{n} {r}' for n, r in recent))
+    return lines
+
+def series_graphic(slab):
+    names, text = both_teams(), slab['text']
+    out = {'key': list(names.values())}
+    for side, team_name in names.items():
+        out.update(side_card(side, team_name, *split_team(team_name)))
+        out[f'{side}_record'] = team_record(team_name)
+    automatic = series_lines(names) + ['', '', '']
+    out['title'] = text['title'] or 'Series Matchup'
+    out.update({f'line{i}': text[f'line{i}'] or automatic[i - 1] for i in (1, 2, 3)})
+    return out
+
+def week_graphic(slab):
+    text, out = slab['text'], {'key': [p['name'] for p in slab['people']]}
+    for side, p in zip(('away', 'home'), slab['people']):
+        out.update(side_card(side, p['team'], *split_name(p['name'])))
+        out[f'{side}_shot'] = web_picture(cut_out(headshot_path({'name': p['team']}, p['name'])))
+    typed = text['title1'] or text['title2']
+    out.update(title1=text['title1'] if typed else 'Player & Pitcher', title2=text['title2'] if typed else 'of the Week')
+    return out
+
+def event_graphic(slab):
+    """An event, or the next home game from the schedule sheet for anything left blank."""
+    text = slab['text']
+    us = get_team_assets(load_config().get('team_name') or 'Chatham-Kent Barnstormers')['teamName']
+    schedule_sheet.refresh(schedule_link())
+    game = next((g for g in next_games() if g['home']), None)
+    if not text['headline'] and not game:
+        raise NothingToShow('Type a headline, or add the schedule sheet in Settings')
+    out = {'headline': text['headline'], 'date': text['date'], 'details': text['details'], 'link': text['link'] or 'ckbarnstormers.com/single-game-tickets'}
+    if game and not text['headline']:
+        stadium = people.stadium(us)[0] or 'Fergie Jenkins Field'
+        when = f"{game['day']:%a, %b} {game['day'].day}" + (f" | {schedule_sheet.time_text(game['time'])[:-2]} {schedule_sheet.time_text(game['time'])[-2:].upper()}" if game['time'] else '')
+        out['headline'] = game['theme'] or f"Next home game vs. {split_team(game['opponent'])[1]}"
+        out['date'] = text['date'] or f'{when} - {stadium}'
+    image = os.path.join(GRAPHIC_IMAGES, slab['image']) if slab['image'] else ''
+    out.update(image=web_picture(image) if os.path.isfile(image) else '', colour=on_air_colour(us))
+    out['key'] = [out['headline'], out['date']]
+    return out
+
+def crew_graphic(slab):
+    crew = [c for c in setup_state()['broadcasters'][:2] if (c.get('name') or '').strip()]
+    if not crew:
+        raise NothingToShow('Add the broadcast crew in Game setup')
+    out = {'key': [c['name'] for c in crew]}
+    for i, c in enumerate(crew, 1):
+        out[f'name{i}'] = c['name'].strip()
+        out[f'sub{i}'] = slab['text'][f'sub{i}'] or (c.get('role') or '').strip()
+    return out
 
 def on_air():
     """What the on-air page should be showing. Goes off by itself once there is nobody to show, so it can't pop back up later."""
     prepare_bullpens()
+    people.details(''), people.stadium('')      # loaded ahead of the first time they're wanted
+    if setup_state()['complete']:
+        people.meetings(int(season_year(SUPABASE_SEASON)), game_state['away']['name'], game_state['home']['name'])
     live = slabs.live()
-    graphic = slab_graphic(live['slab']) if live else None
+    graphic, why = None, ''
+    try:
+        graphic = build_graphic(live['slab']) if live else None
+    except NothingToShow as e:
+        why = str(e)
     if not graphic:
         slabs.on_air = False
-    return {'on': slabs.on_air, 'preset': live['preset'] if live else '', 'graphic': graphic}
+    return {'on': slabs.on_air, 'preset': live['preset'] if live else '', 'graphic': graphic, 'why': why}
 
 @app.route('/onair')
 def on_air_page():
@@ -4970,9 +5139,10 @@ def slab_button(action):
         if preset:
             slabs.show(preset)
         elif not live:
-            raise ValueError('Choose a slab first')
-        if not on_air()['graphic']:
-            raise ValueError('There is nobody to show yet')
+            raise ValueError('Choose a graphic first')
+        now = on_air()
+        if not now['graphic']:
+            raise ValueError(now['why'])
         slabs.on_air = True
         return {'on': True}
     if action not in ('show', 'hide', 'toggle'):
@@ -4995,7 +5165,7 @@ def slab_output(fmt):
 def graphics_picture():
     """A logo or headshot from this PC for the preview. Only from the scoreboard's own picture folders."""
     path = os.path.realpath(request.args.get('path', ''))
-    folders = [os.path.realpath(f) for f in (team_library.root, headshots.root, sponsors.root)]
+    folders = [os.path.realpath(f) for f in (team_library.root, headshots.root, sponsors.root, GRAPHIC_IMAGES)]
     if not any(path.startswith(f + os.sep) for f in folders) or not path.lower().endswith(('.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg')):
         return jsonify({'error': 'Not found'}), 404
     return send_file(path) if os.path.isfile(path) else (jsonify({'error': 'Not found'}), 404)
@@ -5005,13 +5175,15 @@ def graphics_state():
     saved = slabs.all()
     live = saved['live']
     return jsonify({'presets': saved['presets'], 'live': live, 'fields': slab_fields(live['slab'] if live else None),
-                    'inning': game_state['inning'], 'sponsor': saved['sponsor'], 'air': on_air()})
+                    'inning': game_state['inning'], 'air': on_air()})
 
 @app.route('/api/graphics/options')
 def graphics_options():
     names = {name for name, _ in CBL_TEAM_NAMES.values()} | {t['name'] for t in team_library.list()}
     playing = [game_state[s]['name'] for s in ('home', 'away') if setup_state()['complete'] and game_state[s]['name'] not in ('Home', 'Away', '')]
     return jsonify({'teams': playing + sorted(names - set(playing)), 'playing': playing,
+                    'designs': {k: {'name': name, 'text': list(text), 'sponsor': slot, 'most': graphics.MOST_STATS.get(k, graphics.STATS_PER_LINE)}
+                                for k, (name, text, slot) in graphics.DESIGNS.items()},
                     'catalog': {role: {src: list(picks) for src, picks in sources.items()} for role, sources in graphics.CATALOG.items()},
                     'years': {'season': season_year(SUPABASE_SEASON), 'last_season': season_year(LAST_SEASON)}})
 
@@ -5042,13 +5214,33 @@ def _slab_reply(action):
 def graphics_preview():
     def look():
         slab = graphics.clean((request.json or {}).get('slab'))
-        return {'fields': slab_fields(slab), 'graphic': slab_graphic(slab)}
+        try:
+            return {'fields': slab_fields(slab), 'graphic': build_graphic(slab), 'why': ''}
+        except NothingToShow as e:
+            return {'fields': slab_fields(slab), 'graphic': None, 'why': str(e)}
     return _slab_reply(look)
 
-@app.route('/api/graphics/sponsor', methods=['POST'])
-def graphics_sponsor():
-    """Which sponsor slot's logo goes on the slab. Blank for none."""
-    return _slab_reply(lambda: slabs.set_sponsor((request.json or {}).get('slot')))
+@app.route('/api/graphics/image', methods=['POST'])
+def graphics_image():
+    """A photo for an event graphic, kept on this PC."""
+    upload = request.files.get('file')
+    if not upload:
+        return jsonify({'success': False, 'error': 'Choose a picture first'}), 400
+    try:
+        from PIL import Image, ImageOps
+        picture = ImageOps.exif_transpose(Image.open(upload.stream))
+        picture.thumbnail((1600, 1600))
+        name = f'event-{uuid.uuid4().hex[:8]}.jpg'
+        os.makedirs(GRAPHIC_IMAGES, exist_ok=True)
+        flat = Image.new('RGB', picture.size, 'white')
+        picture = picture.convert('RGBA')
+        flat.paste(picture, mask=picture)
+        flat.save(os.path.join(GRAPHIC_IMAGES, name), quality=90)
+    except ImportError:
+        return jsonify({'success': False, 'error': 'Pictures need Pillow installed on this PC'}), 400
+    except Exception:
+        return jsonify({'success': False, 'error': 'That file is not a picture the scoreboard can use. Use PNG or JPG.'}), 400
+    return jsonify({'success': True, 'image': name})
 
 @app.route('/api/graphics/live', methods=['POST'])
 def graphics_live():

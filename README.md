@@ -46,21 +46,39 @@ Photos come from the Teams tab first, then the CBL. To replace a poor cut-out, u
 
 ## Graphics page
 
-Open `http://<this PC's IP>:5000/graphics`. Pick a player or team, choose stats or your own words, and save it as a preset. Tapping a preset loads it; **Show** and **Hide** put it on and off air. The preview is the real graphic.
+Open `http://<this PC's IP>:5000/graphics`. Pick a graphic, fill in what it asks for, and save it as a preset. Tapping a preset loads it; **Show** and **Hide** put it on and off air. The preview is the real graphic.
 
-**In vMix:** Add Input > Web Browser, `http://localhost:5000/onair`, 1920 x 1080. Leave it on an overlay all game. It is see-through and shows nothing until a slab is on.
+| Graphic | Fills in by itself |
+| --- | --- |
+| Player or team slab | Whoever is batting or pitching, or anyone you pick, with their stats |
+| Slab with your own words | The player or team; you type the lines |
+| Player stats lower third | Four stats for the batter, pitcher or anyone you pick |
+| Player info lower third | Height, weight and hometown from the CBL. It won't show for a player the CBL has none for |
+| Starting pitchers | Both starters from Game setup, with ERA, IP, K, BB, WHIP and GS |
+| Matchup | Teams, records, stadium, city and date |
+| Series matchup | Teams, records, the season series, the last meeting and each team's last 10 |
+| Players of the week | Nothing: choose the two players |
+| Event | The next home game and its theme from the schedule sheet, until you type a headline |
+| Commentary lower third | The names and roles in Game setup. Type an Instagram name starting with @ as the role to get the icon |
+
+Anything typed replaces the automatic words. One graphic is up at a time: showing another takes the first one out.
+
+**To try it without vMix**, open `http://localhost:5000/onair` in a browser and press F11. It is blank until something is on air.
+
+**In vMix:** Add Input > Web Browser, `http://localhost:5000/onair`, 1920 x 1080. Leave it on an overlay all game. It is see-through and shows nothing until a graphic is on.
 
 **Stream Deck:** add a Website action, paste an address from the Graphics page and tick "GET request in background".
 
 | Address | Does |
 | --- | --- |
 | `/api/slab/toggle?preset=pitcher` | Shows whoever is on the mound, or hides them. Covers both starters and every pitching change |
+| `/api/slab/toggle?preset=batter`, `batter-info`, `pitchers`, `matchup`, `series`, `crew`, `event` | The ready-made presets |
 | `/api/slab/toggle?preset=<name>` | The same for any preset |
 | `/api/slab/show`, `/hide`, `/toggle` | Whatever is loaded |
 
 - The slab has room for three rows: the first three stats or lines of words picked, in order.
 - Changing pitcher while the slab is up takes it out and brings the new one in. It never comes on by itself: it starts hidden, and hides if there is nobody to show or the scoreboard stops for 8 seconds.
-- The sponsor is whichever slot is chosen under the slab. With no logo the sponsor bar is left off.
+- Each graphic has its own sponsor slot. With no logo the sponsor box is left off and the rest closes up.
 - A photo is used once its background has been removed. Until then the team logo fills in.
 - `slab.xml` still carries whatever is loaded, for a vMix title.
 - A preset keeps the choices, not the numbers, so it always shows the latest stats.
@@ -68,7 +86,7 @@ Open `http://<this PC's IP>:5000/graphics`. Pick a player or team, choose stats 
 - Batters' season numbers include today. Pitchers' season and career numbers are coming into today.
 - Sponsor logos are uploaded at the bottom of the page. Add a slot for each place a sponsor appears. New slots go on the end; deleting one moves the slots after it up a row in vMix.
 - **Inning sponsor** is one row whose logo follows the inning: one each for 1 to 9, and one for extra innings. It changes when the scoreboard moves to the next full inning, and is blank for an inning with no logo.
-- Presets are kept in `graphics.json` on this PC. `graphics.html` and `onair.html` have to sit beside `index.html`.
+- Presets are kept in `graphics.json` and event photos in `graphic_images/` on this PC. `graphics.html` and `onair.html` have to sit beside `index.html`.
 
 ## Schedule sheet
 
@@ -103,7 +121,7 @@ Each is available as `.xml` or `.csv` at `http://<PC>:5000/api/...`
 | `dueup` | The next three batters, starting with whoever is up. Switches to the other team at the third out. Fields are `team`, colours and `logo`, then `batter1_`, `batter2_` and `batter3_` with `name`, `first_name`, `last_name`, `number`, `position`, `order`, `today`, `avg`, `hr`, `rbi` and `headshot`. |
 | `startingpitchers` | XML only. Two rows, home then away; `?page=1` or `?page=2` for one. Replaces `homepitcher` and `awaypitcher`, which still work. Columns: `pitcher_name`, `first_name`, `last_name`, `pitcher_number`, `headshot`, `team`, `team_abbr`, `team_colour`, `team_colour_2`, `team_logo`; `season_` with `record`, `era`, `whip`, `ip`, `strikeouts`, `walks`, `games`, `starts`; `career_` with `record`, `era`, `ip`, `strikeouts`; `today_` with `ip`, `pitches`, `strikeouts`, `walks`, `hits`, `runs`. Season and career are coming into today. |
 | `extrastats` | XML only, from the CBL about every 45 seconds. `?page=1` is around the league: today's games apart from this one, always six rows, with `away_team`, `away_abbr`, `away_colour`, `away_logo`, `away_score`, the same for `home_`, and `status` (7:05 PM, Top 5th, Final, Final/10, Postponed). `?page=2` is the standings: nine rows with `rank`, `team`, `abbr`, `colour`, `logo`, `wins`, `losses`, `record`, `pct`, `games_back`, `streak`, `last_10`, `home_record`, `away_record`, `run_diff` and `clinched` (`x`). `?page=3` is the next 5 games and `?page=4` the next home game, both from the schedule sheet below. `?page=5` is the sponsors: a row for each slot with `sponsor_slot` and `sponsor_logo` (a file on this PC). Without `?page` it gives all five |
-| `slab` | The slab sent from the Graphics page. `type` (`player` or `team`), `header`, `name`, `first_name`, `last_name`, `position`, `number`, `headshot` (the logo for a team), `team`, `team_abbr`, `team_colour`, `team_colour_2`, `team_logo`, then for lines 1 to 3: `line_1` (the whole line), `line_1_title` (2027 Season, Career, Today) and `line_1_value_1`, `line_1_label_1` up to `_3`. All blank after Clear |
+| `slab` | The player or team graphic sent from the Graphics page. `type` (`player` or `team`), `header`, `name`, `first_name`, `last_name`, `position`, `number`, `headshot` (the logo for a team), `team`, `team_abbr`, `team_colour`, `team_colour_2`, `team_logo`, then for lines 1 to 3: `line_1` (the whole line), `line_1_title` (2027 Season, Career, Today) and `line_1_value_1`, `line_1_label_1` up to `_3`. All blank after Clear |
 | `weather` | Chatham, Ontario, from Environment Canada. `now_`, `hour1_`, `hour2_` and `hour3_` with `temp`, `feels_like`, `condition`, `wind` and `icon`; `now_humidity`; the hours also have `time` and `rain_chance`. The hours are the one first pitch falls in (7 PM for 7:05) and the two after it; with no first pitch time in Game setup, the next three. Forecasts reach 24 hours ahead. Icons are the pictures in `weather_icons/`; swap in your own under the same file names. Then `forecast_line`, `alert` (blank if there is none), `updated` and `credit`. Checked every 10 minutes; the last forecast is kept if the internet drops. Show the credit with it. |
 | `scoreboard`, `homerun`, `milestone`, `linescore` | Same as last year |
 

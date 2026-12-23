@@ -1,0 +1,97 @@
+"""Player details, stadiums and head-to-head results from the CBL. Loaded in the background,
+so nothing that asks ever waits on the network."""
+import re
+import threading
+import time
+
+import cbl_feed
+from live_stats import plain
+
+KEEP_SECONDS = 3600
+RETRY_SECONDS = 60
+PLACES = {'ON': 'Ontario', 'QC': 'Quebec', 'BC': 'British Columbia', 'AB': 'Alberta', 'SK': 'Saskatchewan', 'MB': 'Manitoba',
+          'NB': 'New Brunswick', 'NS': 'Nova Scotia', 'PE': 'PEI', 'PEI': 'PEI', 'NL': 'Newfoundland', 'DR': 'Dominican Republic'}
+COUNTRIES = {'DO': 'Dominican Republic', 'JP': 'Japan', 'CU': 'Cuba', 'VE': 'Venezuela', 'PA': 'Panama', 'KR': 'South Korea',
+             'MX': 'Mexico', 'US': 'USA', 'CA': '', 'Canada': ''}
+
+_lock = threading.Lock()
+_kept = {}                  # what -> (when it may be asked for again, the reply)
+
+
+def _cached(what, load, empty):
+    with _lock:
+        due, value = _kept.get(what, (0, empty))
+        if time.time() < due:
+            return value
+        _kept[what] = (time.time() + RETRY_SECONDS, value)
+
+    def run():
+        try:
+            found = load()
+        except cbl_feed.FeedError as e:
+            print(f'[CBL] {what[0]}: {e}')
+            return
+        with _lock:
+            _kept[what] = (time.time() + KEEP_SECONDS, found)
+    threading.Thread(target=run, daemon=True).start()
+    return value
+
+
+def height(text):
+    """6'2" from any of the ways the CBL writes it: 6'2", 6-2 or 6.02."""
+    m = re.match(r'\s*(\d)\D+(\d{1,2})', str(text or ''))
+    return f"{m[1]}'{int(m[2])}\"" if m and int(m[2]) < 12 else ''
+
+
+def weight(text):
+    m = re.match(r'\s*(\d{3})', str(text or ''))
+    return f'{m[1]} lbs' if m else ''
+
+
+def hometown(row):
+    place = ' '.join(str(row.get('birthplace') or '').split()).strip(' ,')
+    if not place:
+        return ''
+    city, comma, region = place.rpartition(', ')
+    if comma:
+        return f'{city}, {PLACES.get(region, region)}'
+    region = str(row.get('home_state_province') or '').strip()
+    country = str(row.get('home_country') or '').strip()
+    region = PLACES.get(region, region) or COUNTRIES.get(country, country)
+    return f'{place}, {region}' if region and region != place else place
+
+
+def _load_players():
+    found = {}
+    for row in cbl_feed.league('feed/public-players', 'players'):
+        name = plain(f"{row.get('first_name') or ''} {row.get('last_name') or ''}")
+        details = {'height': height(row.get('height')), 'weight': weight(row.get('weight')), 'hometown': hometown(row)}
+        if name and any(details.values()):
+            found.setdefault(name, []).append((str(row.get('current_team_name') or ''), details))
+    return found
+
+
+def details(name, team=''):
+    """{height, weight, hometown}, or {} when the CBL has none or two players share the name."""
+    fits = _cached(('player details',), _load_players, {}).get(plain(name), [])
+    if len(fits) > 1:
+        fits = [f for f in fits if plain(f[0]) == plain(team)]
+    return fits[0][1] if len(fits) == 1 else {}
+
+
+def stadium(team):
+    """(stadium, city), either of them blank."""
+    rows = _cached(('teams',), lambda: cbl_feed.league('teams', 'teams'), [])
+    row = next((r for r in rows if plain(r.get('teamName')) == plain(team)), {})
+    return row.get('stadiumName') or '', row.get('city') or ''
+
+
+def meetings(year, team1, team2):
+    """This year's finished games between two teams, latest first. None until the CBL has answered."""
+    rows = _cached(('head to head', year, *sorted((team1, team2))),
+                   lambda: cbl_feed.league('feed/head-to-head', 'games', seasonYear=year, team1=team1, team2=team2), None)
+    if rows is None:
+        return None
+    done = [r for r in rows if isinstance(r.get('away_score'), int) and isinstance(r.get('home_score'), int)
+            and r['away_score'] != r['home_score']]
+    return sorted(done, key=lambda r: str(r.get('game_date') or ''), reverse=True)

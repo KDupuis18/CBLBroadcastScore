@@ -1366,12 +1366,18 @@ def test_next_games_pages(client, monkeypatch):
 def slabs(client, tmp_path, monkeypatch):
     import graphics
     import league
+    import people
     monkeypatch.setattr(sb, 'slabs', graphics.Presets(str(tmp_path / 'graphics.json')))
     monkeypatch.setattr(sb, '_in_background', lambda what, load: None)
     monkeypatch.setattr(sb, 'career_ready', lambda kind: False)
     monkeypatch.setattr(league, 'refresh', lambda season: None)
+    monkeypatch.setattr(people, '_cached', lambda what, load, empty: CBL.get(what[0], empty))
+    CBL.clear()
     setup_game(client)
     return client
+
+
+CBL = {}                # what the CBL has answered so far, by name
 
 
 def slab(**over):
@@ -1397,7 +1403,7 @@ def test_slab_preset_recalls_fresh_numbers(slabs):
     sb.game_state['home']['lineup'][0].update(at_bats=3, hits=2, game_stats={**sb.empty_game_stats(), 'HR': 1})
     assert on_slab(slabs)['line_1'] == '2-3, 1 HR' and on_slab(slabs)['line_1_value_2'] == '1'
     again = graphics.Presets(sb.slabs.path).all()                         # survives a restart
-    assert [p['name'] for p in again['presets']] == ['Pitcher on the mound', 'Leadoff'] and again['live']['preset'] == saved['id']
+    assert [p['name'] for p in again['presets']] == [p['name'] for p in graphics.READY_MADE] + ['Leadoff'] and again['live']['preset'] == saved['id']
     slabs.post('/api/graphics/live', json={})
     assert not any(on_slab(slabs).values())
     assert slabs.delete(f"/api/graphics/presets/{saved['id']}").get_json()['success']
@@ -1550,7 +1556,7 @@ def test_slab_never_comes_on_by_itself(slabs):
     assert on_air(slabs)['on']
     assert graphics.Presets(sb.slabs.path).on_air is False              # not after a restart
     pitchers, sb.game_state['home']['pitchers'] = sb.game_state['home']['pitchers'], []
-    assert on_air(slabs) == {'on': False, 'preset': 'pitcher', 'graphic': None}
+    assert on_air(slabs) == {'on': False, 'preset': 'pitcher', 'graphic': None, 'why': 'There is nobody to show yet'}
     assert slabs.get('/api/slab/show').get_json()['error'] == 'There is nobody to show yet'
     sb.game_state['home']['pitchers'] = pitchers
     assert on_air(slabs)['graphic'] and not on_air(slabs)['on']
@@ -1580,14 +1586,18 @@ def test_slab_rows_and_tab(slabs):
 def test_ready_made_preset_can_be_deleted_for_good(slabs):
     import graphics
     slabs.delete('/api/graphics/presets/pitcher')
-    assert graphics.Presets(sb.slabs.path).all()['presets'] == []
+    left = [p['id'] for p in graphics.Presets(sb.slabs.path).all()['presets']]
+    assert 'pitcher' not in left and 'matchup' in left
 
 
-def test_older_presets_file_gains_the_pitcher(tmp_path):
+def test_older_presets_file_gains_the_new_graphics(tmp_path):
     import graphics
     path = tmp_path / 'graphics.json'
-    path.write_text(json.dumps({'presets': [{'id': 'a', 'name': 'Mine', 'slab': slab()}], 'live': None}))
-    assert [p['name'] for p in graphics.Presets(str(path)).all()['presets']] == ['Pitcher on the mound', 'Mine']
+    path.write_text(json.dumps({'presets': [{'id': 'a', 'name': 'Mine', 'slab': slab()}], 'live': None, 'sponsor': 'commentary', 'ready_made': True}))
+    presets = graphics.Presets(str(path)).all()['presets']
+    # The pitcher was deleted from this one, so it stays gone
+    assert [p['name'] for p in presets] == ['Mine'] + [p['name'] for p in graphics.READY_MADE[1:]]
+    assert (presets[0]['slab']['design'], presets[0]['slab']['sponsor']) == ('slab', 'commentary')
 
 
 def test_slab_sponsor_and_logo_trimming(slabs, tmp_path, monkeypatch):
@@ -1608,7 +1618,7 @@ def test_slab_sponsor_and_logo_trimming(slabs, tmp_path, monkeypatch):
     assert slabs.get(address).status_code == 200
     assert '60 x 20' in upload('commentary', Image.new('RGBA', (60, 20), 'blue'))['warning']
     assert upload('commentary', Image.new('RGBA', (900, 300)))['success']             # fully see-through: left alone
-    slabs.post('/api/graphics/sponsor', json={'slot': ''})
+    slabs.post('/api/graphics/live', json={'slab': slab(sponsor='')})
     assert on_air(slabs)['graphic']['sponsor'] == ''
 
 
@@ -1634,3 +1644,105 @@ def test_slab_only_uses_cut_out_photos(slabs, monkeypatch):
     assert on_air(slabs)['graphic']['headshot'] == ''
     monkeypatch.setattr(sb, 'headshot_path', lambda team, name: done)
     assert on_air(slabs)['graphic']['headshot'].startswith('/api/graphics/picture?path=')
+
+
+def preview(c, design, **over):
+    return c.post('/api/graphics/preview', json={'slab': {'design': design, **over}}).get_json()
+
+
+def test_player_details_from_every_way_the_cbl_writes_them():
+    import people
+    assert [people.height(h) for h in ('6\'2"', '6-2', '6.02', "6'0", '6.00', '5.11', None, 'tall')] == ['6\'2"'] * 3 + ['6\'0"'] * 2 + ['5\'11"', '', '']
+    assert people.weight('196 lbs.') == people.weight(196) == '196 lbs' and people.weight(None) == ''
+    town = lambda place, region=None, country=None: people.hometown({'birthplace': place, 'home_state_province': region, 'home_country': country})
+    assert town('Trail, BC', None, 'Canada') == 'Trail, British Columbia'
+    assert town('Barrie', 'ON', 'CA') == 'Barrie, Ontario' and town('Chatham', None, 'CA') == 'Chatham'
+    assert town('Nagua', None, 'DO') == 'Nagua, Dominican Republic' and town(None, 'ON') == ''
+
+
+def test_two_players_with_one_name_are_told_apart(slabs):
+    import people
+    CBL['player details'] = {'sam lee': [('London Majors', {'height': '6\'0"'}), ('Barrie Baycats', {'height': '5\'9"'})]}
+    assert people.details('Sam Lee', 'Barrie Baycats') == {'height': '5\'9"'} and people.details('Sam Lee') == {}
+
+
+def test_batter_lower_thirds(slabs):
+    sb.game_state['away']['lineup'][0].update(season_ab=100, season_h=30, season_hr=5, season_rbi=20, season_gp=20, season_avg='.300')
+    slabs.get('/api/slab/show?preset=batter')
+    g = on_air(slabs)['graphic']
+    assert (g['design'], g['last_name'], [r['label'] for r in g['rows']]) == ('stats', 'Player1', ['AVG', 'HR', 'RBI', 'OPS'])
+    assert not slabs.get('/api/slab/show?preset=batter-info').get_json()['success']      # the CBL has nothing on them
+    CBL['player details'] = {'away player1': [('London Majors', {'height': '6\'0"', 'weight': '', 'hometown': 'Lasalle, Ontario'})]}
+    slabs.get('/api/slab/show?preset=batter-info')
+    g = on_air(slabs)['graphic']
+    assert (g['line1'], g['line2']) == ('6\'0"', 'Hometown: Lasalle, Ontario')
+    assert not preview(slabs, 'stats', type='team', team='@home')['success']
+
+
+def test_matchup_and_starting_pitchers(slabs):
+    CBL['teams'] = [{'teamName': 'Barnstormers', 'stadiumName': 'Fergie Jenkins Field', 'city': 'Chatham-Kent'}]
+    sb.game_state['game_date'] = '2027-05-15'
+    g = preview(slabs, 'matchup')['graphic']
+    assert (g['venue'], g['city'], g['date'], g['away_last']) == ('Fergie Jenkins Field', 'Chatham, ON', 'Saturday, May 15th, 2027', 'Majors')
+    assert preview(slabs, 'matchup', text={'venue': 'Rotary Park'})['graphic']['venue'] == 'Rotary Park'
+    g = preview(slabs, 'pitchers')['graphic']
+    assert (g['away_last'], g['home_last']) == ('Arm', 'Bullpen') and [r['label'] for r in g['rows']] == ['ERA', 'IP', 'K', 'BB', 'WHIP', 'GS']
+    play(slabs, 'change-inning')
+    assert preview(slabs, 'pitchers')['graphic']['away_last'] == 'Arm'
+    setup_game(slabs)
+    sb.game_state['home']['pitchers'] = []
+    assert 'no starting pitcher' in preview(slabs, 'pitchers')['why']
+
+
+def test_series_lines(slabs):
+    lines = lambda **text: [preview(slabs, 'series', text=text)['graphic'][f'line{i}'] for i in (1, 2, 3)]
+    assert lines() == ['', '', '']                                          # says nothing until the CBL has answered
+    CBL['head to head'] = []
+    assert lines()[0] == 'First meeting of the season'
+    game = lambda day, away, home: {'game_date': day, 'away_team_name': 'London Majors', 'home_team_name': 'Barnstormers', 'away_score': away, 'home_score': home}
+    CBL['head to head'] = [game('2026-06-01', 3, 2), game('2026-07-04', 1, 9), game('2026-08-01', None, None)]
+    assert lines()[:2] == ['Season series tied 1-1', 'Last meeting: Barnstormers 9-1, July 4']
+    CBL['head to head'].append(game('2026-07-09', 6, 2))
+    assert lines(line2='My own')[:2] == ['Majors lead the season series 2-1', 'My own']
+
+
+def test_event_uses_the_next_home_game(slabs, monkeypatch, tmp_path):
+    from datetime import date
+    from PIL import Image
+    game = {'day': date(2027, 8, 29), 'time': (19, 5), 'opponent': 'Barrie Baycats', 'home': True, 'theme': ''}
+    monkeypatch.setattr(sb, 'next_games', lambda: [{**game, 'home': False}])
+    monkeypatch.setattr(sb, 'GRAPHIC_IMAGES', str(tmp_path / 'images'))
+    assert 'Type a headline' in preview(slabs, 'event')['why']
+    monkeypatch.setattr(sb, 'next_games', lambda: [{**game, 'home': False}, game])
+    g = preview(slabs, 'event')['graphic']
+    assert (g['headline'], g['date']) == ('Next home game vs. Baycats', 'Sun, Aug 29 | 7:05 PM - Fergie Jenkins Field')
+    game['theme'] = 'Fan Appreciation Night'
+    assert preview(slabs, 'event')['graphic']['headline'] == 'Fan Appreciation Night'
+    assert preview(slabs, 'event', text={'headline': 'Camp'})['graphic']['date'] == ''   # not the date of some other event
+    out = io.BytesIO()
+    Image.new('RGBA', (3000, 2000), 'red').save(out, 'PNG')
+    name = slabs.post('/api/graphics/image', data={'file': (io.BytesIO(out.getvalue()), 'x.png')}).get_json()['image']
+    g = preview(slabs, 'event', image=name)['graphic']
+    assert slabs.get(g['image']).status_code == 200
+    assert preview(slabs, 'event', image='../../config.json')['graphic']['image'] == ''
+    assert slabs.post('/api/graphics/image', data={'file': (io.BytesIO(b'no'), 'x.png')}).status_code == 400
+
+
+def test_week_and_crew(slabs):
+    who = [{'team': 'London Majors', 'name': 'Al Arm'}, {'team': 'Barnstormers', 'name': 'Home Hitter1'}]
+    g = preview(slabs, 'week', people=who)['graphic']
+    assert (g['away_last'], g['home_last'], g['title1']) == ('Arm', 'Hitter1', 'Player & Pitcher')
+    assert preview(slabs, 'week', people=who[:1])['error'] == 'Choose both players'
+    g = preview(slabs, 'crew', text={'sub2': '@bob'})['graphic']
+    assert (g['name1'], g['sub1'], g['name2'], g['sub2']) == ('Ann', 'Play-by-Play', 'Bob', '@bob')
+    setup_game(slabs, broadcasters=[])
+    assert 'Game setup' in preview(slabs, 'crew')['why']
+
+
+def test_on_air_page_ids_are_unique():
+    """A graphic that shares an id with a colour gradient never shows."""
+    import re
+    import graphics
+    ids = re.findall(r'\bid="([^"]+)"', open(os.path.join(os.path.dirname(sb.__file__), 'onair.html'), encoding='utf-8').read())
+    assert len(ids) == len(set(ids))
+    assert {'air-' + d for d in graphics.DESIGNS if d != 'text_slab'} <= set(ids)

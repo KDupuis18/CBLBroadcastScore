@@ -46,6 +46,9 @@
     .now { margin-bottom:14px; padding-bottom:14px; border-bottom:1px solid var(--line); }
     .now p { margin-bottom:10px; }
 
+    .two.wide { grid-template-columns:minmax(0,1fr); gap:0; } .two.wide #preview { margin-bottom:12px; order:-1; } .two.wide > div:last-child { order:-1; }
+    .fields { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:0 14px; }
+    .fields label, .fields > div { display:block; margin-bottom:12px; }
     .two { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; }
     .row { margin-bottom:12px; }
     .row > span, .lab { display:block; margin-bottom:4px; color:var(--muted); font-size:16px; }
@@ -77,7 +80,7 @@
     .slot .acts { display:flex; flex-wrap:wrap; gap:8px; } .slot .acts button { padding:0 12px; }
 
     /* The slab, drawn by the on-air page itself, so this is exactly what vMix shows */
-    .slab { position:relative; max-width:620px; aspect-ratio:510/428; background:#46584a; overflow:hidden; }
+    .slab { position:relative; max-width:900px; aspect-ratio:510/428; background:#46584a; overflow:hidden; }
     .slab iframe { color-scheme:light;      /* matches the page inside, or it gets a white background */
         width:100%; height:100%; border:0; display:block; }
     .slab p { position:absolute; inset:0; display:grid; place-items:center; padding:16px; text-align:center; }
@@ -97,22 +100,29 @@
 <header><h1>Graphics</h1><a href="/">Scoreboard</a></header>
 <main>
     <section>
-        <div class="now"><h2>Slab<span class="tag" id="tag" hidden>On air</span></h2><p class="note" id="now-name"></p><div class="slab" id="now"><iframe src="/onair?preview" title="Loaded slab"></iframe><p class="note"></p></div>
+        <div class="now"><h2>Loaded<span class="tag" id="tag" hidden>On air</span></h2><p class="note" id="now-name"></p><div class="slab" id="now"><iframe src="/onair?preview" title="Loaded graphic"></iframe><p class="note"></p></div>
             <div class="save"><button class="go" id="air">Show</button><button id="clear">Clear</button></div>
-            <label><span class="lab">Sponsor logo from</span><select id="sponsor"></select></label></div>
+        </div>
         <h2>Presets</h2>
         <div class="presets" id="presets"></div>
         <p class="msg" id="list-msg" role="status"></p>
     </section>
     <section>
-        <h2 id="build-title">New slab</h2>
-        <div class="two">
+        <h2 id="build-title">New graphic</h2>
+        <div class="two" id="two">
             <div>
-                <div class="row"><span>Show</span><div class="seg" id="type"><button data-v="player">Player</button><button data-v="team">Team</button></div></div>
+                <div class="fields"><label><span class="lab">Graphic</span><select id="design"></select></label>
+                    <label><span class="lab">Sponsor logo from</span><select id="sponsor"></select></label></div>
+                <div id="one">
+                <div class="row" id="type-row"><span>Show</span><div class="seg" id="type"><button data-v="player">Player</button><button data-v="team">Team</button></div></div>
                 <label class="row" style="display:block;"><span class="lab">Team</span><select id="team"></select></label>
                 <label class="row" id="player-row" style="display:block;"><span class="lab">Player</span><select id="player"></select></label>
                 <div class="row" id="role-row"><span>Stats</span><div class="seg" id="role"><button data-v="bat">Batting</button><button data-v="pitch">Pitching</button></div></div>
-                <label class="row" style="display:block;"><span class="lab">Header</span><input id="header" maxlength="80" autocomplete="off"></label>
+                <label class="row" id="header-row" style="display:block;"><span class="lab">Header</span><input id="header" maxlength="80" autocomplete="off"></label>
+                </div>
+                <p class="note" id="about" style="margin-bottom:12px;"></p>
+                <div class="fields" id="fields"></div>
+                <input type="file" id="photo" accept="image/png,image/jpeg,image/webp" hidden>
             </div>
             <div><span class="lab">Preview</span><div class="slab" id="preview"><iframe src="/onair?preview" title="Preview"></iframe><p class="note"></p></div></div>
         </div>
@@ -141,7 +151,7 @@
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const say = (text, bad, id = 'msg') => { byId(id).textContent = text; byId(id).className = 'msg note' + (bad ? ' bad' : ''); };
     const FOLLOW = {'@batter': 'Whoever is batting', '@pitcher': 'Whoever is pitching', '@home': 'Home team', '@away': 'Away team'};
-    let options = {teams: [], playing: [], catalog: {}, years: {}}, players = [], state = {presets: [], live: null, fields: {}}, editing = '';
+    let options = {teams: [], playing: [], catalog: {}, years: {}, designs: {}}, players = [], state = {presets: [], live: null, fields: {}}, editing = '';
 
     async function api(path, body, method) {
         const stop = new AbortController(), limit = setTimeout(() => stop.abort(), 15000);
@@ -155,26 +165,42 @@
 
     /* vMix gets a file on this PC; a browser needs the scoreboard to serve it */
     const pic = src => /^https?:/.test(src || '') ? src : src ? '/api/graphics/picture?path=' + encodeURIComponent(src) : '';
+    /* The part of the 1920x1080 screen each graphic covers: x, y, width, height */
+    const VIEWS = {slab: [83, 608, 510, 428], text_slab: [83, 608, 510, 428], stats: [200, 830, 1540, 240], info: [200, 830, 1540, 240], crew: [340, 865, 1240, 182],
+        event: [350, 745, 1224, 300], series: [180, 585, 1560, 430], matchup: [180, 585, 1560, 465], pitchers: [180, 60, 1560, 955], week: [180, 60, 1560, 955]};
+    const message = g => ({graphic: g || null, view: g ? VIEWS[g.design] : undefined});
     const drawn = {};
-    function slab(id, graphic, empty) {
+    function slab(id, graphic, empty, design) {
         const box = byId(id), next = JSON.stringify(graphic || null);
         box.querySelector('p').textContent = graphic ? '' : empty;
         if (drawn[id] === next) return;
         drawn[id] = next;
-        box.querySelector('iframe').contentWindow.postMessage({graphic: graphic || null}, location.origin);
+        const view = VIEWS[graphic ? graphic.design : design || 'slab'];
+        box.style.aspectRatio = view[2] + '/' + view[3];
+        box.querySelector('iframe').contentWindow.postMessage(message(graphic), location.origin);
     }
     /* A preview that finishes loading after its slab was sent gets it again */
     window.addEventListener('message', e => {
         if (e.origin !== location.origin || e.data !== 'slab ready') return;
         for (const id of ['now', 'preview']) {
             const frame = byId(id).querySelector('iframe').contentWindow;
-            if (frame === e.source && drawn[id]) frame.postMessage({graphic: JSON.parse(drawn[id])}, location.origin);
+            if (frame === e.source && drawn[id]) frame.postMessage(message(JSON.parse(drawn[id])), location.origin);
         }
     });
 
     /* ── What is being built ─────────────────────────────────────────────── */
-    const blank = () => ({type: 'player', team: options.playing[0] || options.teams[0] || '', name: '', number: '', position: '', role: 'bat', header: '',
-        lines: [{kind: 'stats', source: 'season', stats: []}, {kind: 'stats', source: 'season', stats: []}, {kind: 'text', text: ''}]});
+    const ABOUT = {
+        pitchers: 'Both starters, with their photos and season numbers.', matchup: 'Teams, logos, records, stadium and date fill in from tonight\'s game.',
+        series: 'Teams and records fill in from tonight\'s game. Lines left blank fill in from CBL results.', week: 'Choose the two players. The CBL does not publish these awards.',
+        event: 'Leave the headline blank to use the next home game from your schedule sheet.', crew: 'Names and roles come from Game setup. A second line that starts with @ gets the Instagram mark.',
+        info: 'Height, weight and hometown come from the CBL.'};
+    const FIELD = {title: 'Title', title1: 'Title, first line', title2: 'Title, second line', venue: 'Stadium', city: 'City', date: 'Date', headline: 'Headline', details: 'Details', link: 'Web address',
+        line1: 'Line 1', line2: 'Line 2', line3: 'Line 3', sub1: 'Under the first name', sub2: 'Under the second name'};
+    const one = () => ['slab', 'text_slab', 'stats', 'info'].includes(draft.design);
+    const words = () => ({kind: 'text', text: ''}), picks = () => ({kind: 'stats', source: 'season', stats: []});
+    const linesFor = design => design === 'stats' ? [picks()] : design === 'info' ? [] : design === 'text_slab' ? [words(), words(), words()] : [picks(), picks(), words()];
+    const blank = () => ({design: 'slab', sponsor: 'player-lower-third', text: {}, people: [{team: options.playing[0] || '', name: ''}, {team: options.playing[1] || '', name: ''}], image: '', source: 'season', type: 'player', team: options.playing[0] || options.teams[0] || '', name: '', number: '', position: '', role: 'bat', header: '',
+        lines: linesFor('slab')});
     let draft = blank();
     const role = () => draft.type === 'team' ? 'team' : draft.role;
     const sourceName = s => ({season: `${options.years.season} season`, last_season: `${options.years.last_season} season`, career: 'Career', today: 'Today'}[s]);
@@ -190,14 +216,23 @@
     }
     const opt = (v, label, now) => `<option value="${esc(v)}"${v === now ? ' selected' : ''}>${esc(label)}</option>`;
     function paint() {
-        const team = draft.type === 'team';
+        const d = options.designs[draft.design] || {text: []}, team = draft.type === 'team';
+        byId('design').innerHTML = Object.entries(options.designs).map(([k, v]) => opt(k, v.name, draft.design)).join('');
+        byId('sponsor').innerHTML = opt('', 'No sponsor', draft.sponsor) + slots.map(s => opt(s.id, s.name, draft.sponsor)).join('');
+        byId('two').classList.toggle('wide', !['slab', 'text_slab'].includes(draft.design));
+        byId('one').hidden = !one();
+        byId('about').textContent = ABOUT[draft.design] || '';
+        byId('type-row').hidden = !['slab', 'text_slab'].includes(draft.design);
+        byId('header-row').hidden = byId('type-row').hidden;
+        paintFields(d);
+        if (!one()) { byId('lines').innerHTML = ''; return preview(); }
         document.querySelectorAll('#type button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === draft.type));
         document.querySelectorAll('#role button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === draft.role));
         const names = options.teams.includes(draft.team) || !draft.team || draft.team[0] === '@' ? options.teams : [draft.team, ...options.teams];
         byId('team').innerHTML = (team ? opt('@home', 'Home team (changes with each game)', draft.team) + opt('@away', 'Away team (changes with each game)', draft.team) : '')
             + names.map(t => opt(t, t, draft.team)).join('');
         byId('player-row').hidden = team;
-        byId('role-row').hidden = team || draft.name[0] === '@';
+        byId('role-row').hidden = team || draft.name[0] === '@' || !draft.lines.length;
         const label = p => `${p.number ? '#' + p.number + ' ' : ''}${p.name}${p.position ? ', ' + p.position : ''}`;
         const group = (title, list) => list.length ? `<optgroup label="${title}">${list.map(p => opt(p.name, label(p), draft.name)).join('')}</optgroup>` : '';
         const known = !draft.name || draft.name[0] === '@' || players.some(p => p.name === draft.name);
@@ -207,10 +242,56 @@
         paintLines();
         preview();
     }
+    const rosters = {};
+    function paintFields(d) {
+        let html = '';
+        if (draft.design === 'pitchers') html += `<label><span class="lab">Numbers from</span><select data-pick="source">${opt('season', sourceName('season'), draft.source)}${opt('last_season', sourceName('last_season'), draft.source)}</select></label>`;
+        if (draft.design === 'week') html += draft.people.map((p, i) => {
+            const list = rosters[p.team] || [], side = i ? 'Right' : 'Left';
+            return `<div><span class="lab">${side} side</span><select data-team="${i}" aria-label="${side} side team">${opt('', 'Choose a team', p.team)}${options.teams.map(t => opt(t, t, p.team)).join('')}</select>
+                <select data-person="${i}" style="margin-top:8px;" aria-label="${side} side player">${opt('', 'Choose a player', p.name)}${p.name && !list.some(x => x.name === p.name) ? opt(p.name, p.name, p.name) : ''}${list.map(x => opt(x.name, x.name, p.name)).join('')}</select></div>`;
+        }).join('');
+        html += d.text.map(k => `<label><span class="lab">${FIELD[k]}</span><input data-word="${k}" maxlength="80" autocomplete="off" value="${esc(draft.text[k])}"></label>`).join('');
+        if (draft.design === 'event') html += `<div><span class="lab">Photo</span><button data-photo="add">${draft.image ? 'Replace photo' : 'Upload photo'}</button>${draft.image ? ' <button data-photo="remove">Remove photo</button>' : ''}</div>`;
+        byId('fields').innerHTML = html;
+    }
+    async function loadRosters() {
+        if (draft.design !== 'week') return;
+        const missing = draft.people.map(p => p.team).filter(t => t && !rosters[t]);
+        for (const t of missing) rosters[t] = (await api('/api/graphics/players?team=' + encodeURIComponent(t))).players || [];
+        if (missing.length && draft.design === 'week') paint();
+    }
+    byId('design').onchange = e => {
+        draft.design = e.target.value;
+        draft.sponsor = options.designs[draft.design].sponsor; draft.text = {}; draft.lines = linesFor(draft.design);
+        if (['stats', 'info'].includes(draft.design)) { draft.type = 'player'; if (draft.team[0] === '@') draft.team = options.playing[0] || options.teams[0]; }
+        say(''); fit(); paint(); loadPlayers(); loadRosters();
+    };
+    byId('sponsor').onchange = e => { draft.sponsor = e.target.value; preview(); };
+    byId('fields').oninput = e => { const k = e.target.dataset.word; if (k) { draft.text[k] = e.target.value; preview(); } };
+    byId('fields').onchange = e => {
+        const d = e.target.dataset;
+        if (d.pick) draft.source = e.target.value;
+        if (d.team) draft.people[+d.team] = {team: e.target.value, name: ''};
+        if (d.person) draft.people[+d.person].name = e.target.value;
+        if (d.team) { paint(); loadRosters(); } else preview();
+    };
+    byId('fields').onclick = e => {
+        if (e.target.dataset.photo === 'add') { byId('photo').value = ''; byId('photo').click(); }
+        if (e.target.dataset.photo === 'remove') { draft.image = ''; paint(); }
+    };
+    byId('photo').onchange = async e => {
+        const form = new FormData();
+        if (!e.target.files[0]) return;
+        form.append('file', e.target.files[0]);
+        say('Uploading…');
+        const d = await fetch('/api/graphics/image', {method: 'POST', body: form}).then(r => r.json()).catch(() => ({error: 'The photo did not upload. Try again.'}));
+        if (d.success) { draft.image = d.image; say(''); paint(); } else say(d.error, true);
+    };
     function paintLines() {
         const cat = options.catalog[role()] || {};
-        byId('lines').innerHTML = draft.lines.map((l, i) => `<fieldset data-i="${i}"><legend>Line ${i + 1}</legend><div>
-            <select data-source aria-label="Line ${i + 1} shows">${Object.keys(cat).map(s => opt(s, sourceName(s), l.kind === 'stats' ? l.source : '')).join('')}${opt('text', 'Your own words', l.kind === 'text' ? 'text' : '')}</select>
+        byId('lines').innerHTML = draft.lines.map((l, i) => `<fieldset data-i="${i}"><legend>${draft.design === 'stats' ? 'Stats' : 'Line ' + (i + 1)}</legend><div>
+            <select data-source aria-label="Line ${i + 1} shows">${Object.keys(cat).map(s => opt(s, sourceName(s), l.kind === 'stats' ? l.source : '')).join('')}${draft.design === 'stats' ? '' : opt('text', 'Your own words', l.kind === 'text' ? 'text' : '')}</select>
             ${l.kind === 'text' ? `<input data-text maxlength="80" style="margin-top:8px;" value="${esc(l.text)}" placeholder="Leave blank for no line" aria-label="Line ${i + 1} text">`
             : `<div class="chips">${(cat[l.source] || []).map(s => `<button data-stat="${esc(s)}" aria-pressed="${l.stats.includes(s)}">${esc(s)}</button>`).join('')}</div>`}</div></fieldset>`).join('');
     }
@@ -219,19 +300,20 @@
     function preview() {
         clearTimeout(wait);
         wait = setTimeout(async () => {
-            const turn = ++asked, ready = draft.type === 'team' || draft.name;
+            const turn = ++asked, ready = one() ? draft.type === 'team' || draft.name : draft.design !== 'week' || draft.people.every(p => p.name);
             byId('send').disabled = byId('save').disabled = byId('update').disabled = !ready;
-            if (!ready) return slab('preview', null, 'Choose a player to start');
+            if (!ready) return slab('preview', null, draft.design === 'week' ? 'Choose both players to start' : 'Choose a player to start', draft.design);
             const d = await api('/api/graphics/preview', {slab: draft});
             if (turn !== asked) return;
             if (!d.success) return say(d.error, true);
             byId('header').placeholder = !draft.header && d.graphic ? d.graphic.heading : 'Automatic';
-            slab('preview', d.graphic, draft.name[0] === '@' ? 'Nobody is up yet. This fills in during the game.' : 'Nothing to show yet');
+            byId('fields').querySelectorAll('[data-word]').forEach(x => { if (!x.value) x.placeholder = d.graphic && d.graphic[x.dataset.word] || ''; });
+            slab('preview', d.graphic, one() && draft.name[0] === '@' && draft.design !== 'info' ? 'Nobody is up yet. This fills in during the game.' : d.why, draft.design);
         }, 120);
     }
     async function loadPlayers() {
         const team = draft.team;
-        if (draft.type !== 'player' || !team) return;
+        if (!one() || draft.type !== 'player' || !team) return;
         const d = await api('/api/graphics/players?team=' + encodeURIComponent(team));
         if (team !== draft.team) return;
         players = d.players || [];
@@ -267,17 +349,18 @@
         const pick = e.target.dataset.stat;
         if (!pick) return;
         const l = draft.lines[+e.target.closest('fieldset').dataset.i], on = l.stats.includes(pick);
-        if (!on && l.stats.length === 3) return say('Three stats fit on a line. Turn one off first.', true);
+        if (!on && l.stats.length === options.designs[draft.design].most) return say(`${draft.design === 'stats' ? 'Four stats fit' : 'Three stats fit on a line'}. Turn one off first.`, true);
         l.stats = on ? l.stats.filter(s => s !== pick) : [...l.stats, pick];
         e.target.setAttribute('aria-pressed', !on);
         say(''); preview();
     };
 
     /* ── Presets ─────────────────────────────────────────────────────────── */
-    const subject = s => s.type === 'team' ? FOLLOW[s.team] || s.team : FOLLOW[s.name] || s.name;
+    const design = s => (options.designs[s.design] || {}).name || '';
+    const subject = s => s.people ? s.people.map(p => p.name).join(' and ') : !s.type ? design(s) : (s.type === 'team' ? FOLLOW[s.team] || s.team : FOLLOW[s.name] || s.name);
     function paintState() {
         const live = state.live, on = live && live.preset, air = state.air || {};
-        slab('now', air.graphic, live ? 'Nobody to show yet. This fills in during the game.' : 'Nothing loaded');
+        slab('now', air.graphic, live ? air.why : 'Nothing loaded', live ? live.slab.design : 'slab');
         byId('tag').hidden = !air.on;
         byId('air').textContent = air.on ? 'Hide' : 'Show';
         byId('air').className = air.on ? '' : 'go';
@@ -286,7 +369,7 @@
         byId('now-name').textContent = !live ? 'Tap a preset to load it.' : preset ? preset.name : 'Not saved as a preset: ' + subject(live.slab);
         byId('clear').disabled = !live;
         const html = state.presets.map(p => `<div class="preset ${p.id === on ? air.on ? 'on air' : 'on' : ''}"><button class="recall" data-id="${p.id}"><b>${esc(p.name)}</b><small>${esc(subject(p.slab))}${p.id === on ? air.on ? ', on air' : ', loaded' : ''}</small></button><button class="edit" data-edit="${p.id}" aria-label="Edit ${esc(p.name)}">Edit</button></div>`).join('')
-            || '<p class="note">None yet. Build a slab, give it a name and save it. Then one tap here loads it.</p>';
+            || '<p class="note">None yet. Build a graphic, give it a name and save it. Then one tap here loads it.</p>';
         const box = byId('presets');
         if (box.shown !== html) box.innerHTML = box.shown = html;
         paintDeck();
@@ -295,12 +378,12 @@
         editing = preset ? preset.id : '';
         draft = preset ? {...blank(), ...JSON.parse(JSON.stringify(preset.slab))} : blank();
         byId('name').value = preset ? preset.name : '';
-        byId('build-title').textContent = preset ? 'Editing ' + preset.name : 'New slab';
+        byId('build-title').textContent = preset ? 'Editing ' + preset.name : 'New graphic';
         byId('update').hidden = byId('delete').hidden = byId('new').hidden = !preset;
         byId('save').textContent = preset ? 'Save as a new preset' : 'Save as preset';
         if (!draft.team) draft.team = options.playing[0] || options.teams[0] || '';
         players = [];
-        say(''); paint(); loadPlayers();
+        say(''); paint(); loadPlayers(); loadRosters();
     }
     byId('presets').onclick = async e => {
         const recall = e.target.closest('[data-id]'), pencil = e.target.closest('[data-edit]');
@@ -315,15 +398,12 @@
         const d = await api('/api/slab/' + (state.air.on ? 'hide' : 'show'), {});
         say(d.success ? '' : d.error, true, 'list-msg'); refresh();
     };
-    byId('sponsor').onchange = async e => { await api('/api/graphics/sponsor', {slot: e.target.value}); refresh(); };
     function paintDeck() {
         const base = 'http://localhost:' + (location.port || 80) + '/api/slab/';
         const links = [...state.presets.map(p => [p.name, base + 'toggle?preset=' + encodeURIComponent(p.id)]), ['Show or hide whatever is loaded', base + 'toggle'], ['Hide', base + 'hide'],
             ['vMix Web Browser input, 1920 x 1080', base.replace('api/slab/', 'onair')]];
         const html = links.map(([name, url]) => `<label><span class="lab">${esc(name)}</span><input readonly value="${esc(url)}"></label>`).join('');
         if (byId('deck').shown !== html) byId('deck').innerHTML = byId('deck').shown = html;
-        const pick = byId('sponsor'), choices = opt('', 'No sponsor', state.sponsor) + slots.map(s => opt(s.id, s.name, state.sponsor)).join('');
-        if (pick.shown !== choices && pick !== document.activeElement) pick.innerHTML = pick.shown = choices;
     }
     byId('deck').onclick = e => { if (e.target.select) e.target.select(); };
     byId('clear').onclick = async () => { const d = await api('/api/graphics/live', {}); if (!d.success) say(d.error, true, 'list-msg'); refresh(); };
@@ -352,6 +432,7 @@
     const inningName = k => k === 'extra' ? 'Extra innings' : 'Inning ' + k;
     function paintSlots(d, done) {
         if (d.slots) slots = d.slots;
+        byId('sponsor').innerHTML = opt('', 'No sponsor', draft.sponsor) + slots.map(s => opt(s.id, s.name, draft.sponsor)).join('');
         say(d.success ? d.warning || done || '' : d.error, !d.success || !!d.warning, 'slot-msg');
         byId('slots').innerHTML = slots.map(s => s.innings ? `<div class="slot innings" data-slot="${s.id}">
             <input value="${esc(s.name)}" maxlength="60" aria-label="Slot name">
