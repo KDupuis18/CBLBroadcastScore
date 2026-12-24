@@ -2709,3 +2709,33 @@ def test_rundown_order_and_restart(plan, tmp_path):
     assert plan.do('add', design='event')['success'] and plan.names() == [['Event']]
     (tmp_path / 'rundown.json').write_text('{broken')
     assert rundown.Rundown(str(tmp_path / 'rundown.json')).all()['sections'] and (tmp_path / 'rundown.json.unreadable').exists()
+
+
+def test_usual_sections_and_renaming(plan, tmp_path):
+    import rundown
+    usual = lambda: [(u['name'], u['count']) for u in plan.look()['usual']]
+    assert usual() == [('Pre-show', 9), ('Post-show', 6)]
+    alpha = ids(plan)['Alpha']
+    plan.do('change', id=alpha, name='Opening')
+    assert plan.cued() == 'Opening' and not plan.look()['cued']['changed']
+    # Saving takes the place of the one with that name, and later changes don't touch it
+    plan.do('save-usual', id=plan.pre)
+    plan.do('change', id=alpha, name='Tonight')
+    assert usual() == [('Pre-show', 3), ('Post-show', 6)]
+    pre, post_show = [u['id'] for u in plan.look()['usual']]
+    first, second = plan.do('load-usual', id=pre)['id'], plan.do('load-usual', id=pre)['id']
+    assert first != second and plan.names()[2:] == [['Opening', 'Beta', 'Gamma']] * 2
+    every = [i['id'] for s in plan.look()['sections'] for i in s['items']]
+    assert len(set(every)) == len(every)
+    # Start again with them all: what is on air stays there
+    plan.press('take')
+    plan.do('remove-usual', id=post_show)
+    plan.do('load-all-usual')
+    assert plan.names() == [['Opening', 'Beta', 'Gamma']] and plan.cued() == 'Opening' and plan.look()['screens'][0]['on']
+    assert [s['name'] for s in rundown.Rundown(str(tmp_path / 'rundown.json')).all()['usual']] == ['Pre-show']
+    plan.do('remove-usual', id=pre)
+    assert 'no usual' in plan.do('load-all-usual')['error'] and plan.names() and 'deleted' in plan.do('load-usual', id=pre)['error']
+    # A rundown saved before there were usual sections gets the ones it starts with
+    (tmp_path / 'rundown.json').write_text('{"cue": "", "sections": []}')
+    old = rundown.Rundown(str(tmp_path / 'rundown.json')).all()
+    assert old['sections'] == [] and [s['name'] for s in old['usual']] == ['Pre-show', 'Post-show']

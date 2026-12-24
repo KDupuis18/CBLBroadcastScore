@@ -5528,7 +5528,8 @@ def rundown_state():
                          'design_name': graphics.DESIGNS[row['design']][0], 'content': graphic_words(graphic) if graphic else ''})
         section['items'] = rows
     screens = [on_air(n) for n in graphics.SCREENS]
-    return {**plan, 'cued': cued, 'screens': [{'on': s['on'], 'graphic': s['graphic'] if s['on'] else None} for s in screens],
+    usual = [{'id': s['id'], 'name': s['name'], 'count': len(s['items'])} for s in plan['usual']]
+    return {**plan, 'usual': usual, 'cued': cued, 'screens': [{'on': s['on'], 'graphic': s['graphic'] if s['on'] else None} for s in screens],
             'note': _rundown_note['text'] if time.time() - _rundown_note['at'] < 8 else ''}
 
 @app.route('/rundown')
@@ -5596,7 +5597,9 @@ def rundown_edit():
                 'change': lambda: running_order.change(text('id'), base(), data.get('slab'), data.get('name')), 'revert': lambda: running_order.revert(text('id')),
                 'advance': lambda: running_order.advance(data.get('on') is True), 'restart': running_order.restart,
                 'add-section': lambda: running_order.add_section(text('name'))['id'], 'name-section': lambda: running_order.name_section(text('id'), text('name')),
-                'move-section': lambda: running_order.move_section(text('id'), -1 if data.get('by') == -1 else 1), 'remove-section': lambda: running_order.remove_section(text('id'))}
+                'move-section': lambda: running_order.move_section(text('id'), -1 if data.get('by') == -1 else 1), 'remove-section': lambda: running_order.remove_section(text('id')),
+                'save-usual': lambda: running_order.save_usual(text('id')), 'remove-usual': lambda: running_order.remove_usual(text('id')),
+                'load-usual': lambda: running_order.load_usual(text('id')), 'load-all-usual': running_order.load_all_usual}
         if text('do') not in todo:
             raise ValueError('The scoreboard does not know that change')
         made = todo[text('do')]()

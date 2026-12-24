@@ -12,7 +12,7 @@ import uuid
 
 from graphics import DESIGNS, READY_MADE, clean
 
-# What a new rundown starts with. All of it can be changed or deleted
+# The usual sections to begin with, which are also what a new rundown starts with. All of it can be changed or deleted
 START = (('Pre-show', ('matchup', 'series', 'schedule', 'weather', 'pitchers', 'lineup-away', 'lineup-home', 'umpires', 'crew')),
          ('Post-show', ('game-summary', 'player-of-the-game', 'leaders-hr', 'leaders-avg', 'schedule', 'event')))
 
@@ -31,29 +31,33 @@ class Rundown:
         self._lock = threading.RLock()
         self.taken = set()          # shown since the rundown was started over; not kept through a restart
         design = {p['id']: p['slab'].get('design', 'slab') for p in READY_MADE}
-        self._data = {'cue': '', 'advance': False, 'sections': [
-            {'id': _new_id(), 'name': name, 'items': [self._item(p, design[p]) for p in presets]} for name, presets in START]}
+        start = lambda: [{'id': _new_id(), 'name': name, 'items': [self._item(p, design[p]) for p in presets]} for name, presets in START]
+        self._data = {'cue': '', 'advance': False, 'sections': start(), 'usual': start()}
         self._read()
 
     @staticmethod
     def _item(preset='', design='', slab=None, name='', item_id=''):
         return {'id': item_id or _new_id(), 'preset': preset, 'design': design, 'slab': slab, 'name': _text(name)}
 
+    def _sections(self, saved):
+        sections = []
+        for s in saved:
+            items = []
+            for i in s['items']:
+                try:
+                    if i['design'] in DESIGNS:
+                        items.append(self._item(str(i['preset']), i['design'], clean(i['slab']) if i.get('slab') else None, i.get('name'), str(i['id'])))
+                except (KeyError, TypeError, ValueError):
+                    print('[Rundown] Skipped an item that could not be read')
+            sections.append({'id': str(s['id']), 'name': _text(s['name']), 'items': items})
+        return sections
+
     def _read(self):
         try:
             with open(self.path, encoding='utf-8') as f:
                 saved = json.load(f)
-            sections = []
-            for s in saved['sections']:
-                items = []
-                for i in s['items']:
-                    try:
-                        if i['design'] in DESIGNS:
-                            items.append(self._item(str(i['preset']), i['design'], clean(i['slab']) if i.get('slab') else None, i.get('name'), str(i['id'])))
-                    except (KeyError, TypeError, ValueError):
-                        print('[Rundown] Skipped an item that could not be read')
-                sections.append({'id': str(s['id']), 'name': _text(s['name']), 'items': items})
-            self._data = {'cue': str(saved.get('cue') or ''), 'advance': saved.get('advance') is True, 'sections': sections}
+            usual = self._sections(saved['usual']) if 'usual' in saved else self._data['usual']
+            self._data = {'cue': str(saved.get('cue') or ''), 'advance': saved.get('advance') is True, 'sections': self._sections(saved['sections']), 'usual': usual}
         except FileNotFoundError:
             pass
         except (OSError, ValueError, KeyError, TypeError):
@@ -230,3 +234,43 @@ class Rundown:
         with self._lock:
             self._data['sections'].remove(self._section(section_id))
             self._write()
+
+    # The usual sections: layouts kept to load into any game's rundown
+    @staticmethod
+    def _again(section):
+        return {**copy.deepcopy(section), 'id': _new_id(), 'items': [{**copy.deepcopy(i), 'id': _new_id()} for i in section['items']]}
+
+    def _usual(self, usual_id):
+        found = next((s for s in self._data['usual'] if s['id'] == usual_id), None)
+        if not found:
+            raise ValueError('That usual section was deleted')
+        return found
+
+    def save_usual(self, section_id):
+        """Keep a section as it is now, in place of the usual one with the same name."""
+        with self._lock:
+            new, usual = self._again(self._section(section_id)), self._data['usual']
+            at = next((n for n, s in enumerate(usual) if s['name'].casefold() == new['name'].casefold()), len(usual))
+            usual[at:at + 1] = [new]
+            self._write()
+
+    def remove_usual(self, usual_id):
+        with self._lock:
+            self._data['usual'].remove(self._usual(usual_id))
+            self._write()
+
+    def load_usual(self, usual_id):
+        """Add one usual section at the end."""
+        with self._lock:
+            section = self._again(self._usual(usual_id))
+            self._data['sections'].append(section)
+            self._write()
+            return section['id']
+
+    def load_all_usual(self):
+        """Put the usual sections in place of the whole rundown."""
+        with self._lock:
+            if not self._data['usual']:
+                raise ValueError('There are no usual sections to load')
+            self._data['sections'] = [self._again(s) for s in self._data['usual']]
+            self.restart()

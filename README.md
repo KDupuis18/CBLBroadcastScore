@@ -108,6 +108,8 @@ Anything typed replaces the automatic words. Showing a graphic takes out the one
 
 - **Take** puts the selected item on air, on the screen it is set to. **Next** and **Last** only move the selection. Tick **Move on after each take** to run a section with one button.
 - An item follows its preset. Changing it in the rundown changes only that item, marked with a *, until **Go back to the preset** is pressed.
+- **Rename** changes the selected item's name in the rundown. Clear it to go back to the preset's name.
+- **Sections** holds the usual sections, kept from game to game. Add one to the rundown, save a section you have set up as a usual one, or start again with all of them.
 - If an item can't be shown yet, its row says why, and taking it leaves whatever is on air alone.
 - The rundown is kept from game to game. A new game goes back to the top.
 - Everything fits on one screen, on the PC and the iPad. Rows and forms shrink to the room they have, and in a very long rundown the sections you aren't in close by themselves. Tap a section's arrow to open it.

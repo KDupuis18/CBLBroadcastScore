@@ -69,6 +69,8 @@
     #cued { padding:6px; }
     #editor { flex:1; width:100%; border:0; background:var(--plate-2); }
     dialog { margin:auto; width:min(680px,94vw); padding:16px; background:var(--plate-2); color:var(--text); border:1px solid var(--edge); } dialog::backdrop { background:rgb(0 0 0 / .5); }
+    #sections h3 { margin-top:12px; font-size:17px; } .pick { display:flex; align-items:center; gap:8px; padding:4px 0; border-bottom:1px solid var(--line); } .pick span { flex:1; } .pick small { color:var(--muted); font-size:16px; } #sections .pick button { margin:0; } .ends { display:flex; justify-content:space-between; gap:8px; }
+    tr.item input { width:100%; height:calc(var(--r) - 3px); padding:0 4px; background:var(--field); color:var(--text); border:1px solid var(--edge); font-size:inherit; }
     dialog h2 { font-size:22px; margin-bottom:6px; } dialog label { display:block; margin-top:10px; } dialog input { width:100%; height:40px; padding:0 10px; background:var(--field); border:1px solid var(--edge); border-radius:4px; } dialog button { margin-top:14px; }
 
     @media (max-width:1300px) { .words { display:none; } .c-graphic { width:38%; } .c-name { width:auto; } body { grid-template-columns:180px minmax(0,1fr) 250px; } .tools { gap:5px; } .tools h1 { margin:0; } .tools .gap { width:2px; } .tools button { padding:0 8px; font-size:16px; } button.take { min-width:84px; } .tools nav { gap:9px; font-size:15px; } .tools label { padding:0 2px; } .acts { gap:4px; } .acts button { padding:0 6px; font-size:15px; } #right h2 { font-size:15px; } .tools label { font-size:15px; } }
@@ -90,7 +92,7 @@
     <nav><button id="deck-open">Stream Deck</button><a href="/graphics">Graphics</a><a href="/">Scoreboard</a></nav>
 </header>
     <section class="panel" id="library"><h2>Add to the rundown</h2><div class="tabs" id="tabs"><button data-tab="presets" aria-pressed="true">Presets</button><button data-tab="designs" aria-pressed="false">Templates</button></div><input type="search" id="search" placeholder="Search" aria-label="Search presets and templates"><div class="fit" id="shelf"></div></section>
-    <section class="panel" id="plan"><h2><span>Running order</span><span class="acts" id="acts"><button class="small" data-act="up" aria-label="Move the selected item up">&#9650; Up</button><button class="small" data-act="down" aria-label="Move the selected item down">&#9660; Down</button><button class="small" data-act="copy">Copy</button><button class="small" data-act="drop">Remove</button><button class="small" id="add-section">Add section</button></span></h2>
+    <section class="panel" id="plan"><h2><span>Running order</span><span class="acts" id="acts"><button class="small" data-act="up" aria-label="Move the selected item up">&#9650; Up</button><button class="small" data-act="down" aria-label="Move the selected item down">&#9660; Down</button><button class="small" data-act="rename">Rename</button><button class="small" data-act="copy">Copy</button><button class="small" data-act="drop">Remove</button><button class="small" id="sections-open">Sections</button></span></h2>
         <div class="fit" id="list"><table><colgroup><col style="width:52px"><col style="width:92px"><col class="c-graphic"><col class="c-name"><col class="words"><col style="width:58px"></colgroup>
             <thead><tr><th>Take</th><th>State</th><th>Graphic</th><th>Name</th><th class="words">Content</th><th>Screen</th></tr></thead><tbody id="rows"></tbody></table></div></section>
 <section class="panel" id="edit"><h2><span id="edit-title">Template data</span><button class="small" id="revert" hidden>Go back to the preset</button></h2><iframe id="editor" src="/graphics?item" title="Template data"></iframe></section>
@@ -98,6 +100,10 @@
     <section class="panel"><h2><span>Preview</span><span id="cued-name"></span></h2><div id="cued"><div class="screen"><iframe src="/onair?preview" title="Preview of the selected item"></iframe><p></p></div></div></section>
     <section class="panel"><h2>Outputs</h2><div class="outs" id="outs"></div></section>
 </div>
+<dialog id="sections"><h2>Sections</h2><p id="sections-msg" role="status"></p>
+    <h3>Add to the end of this rundown</h3><div id="usual"></div>
+    <h3>Save a section from this rundown as a usual one</h3><div id="keep"></div>
+    <div class="ends"><button id="load-all">Start again with all the usual sections</button><button id="sections-close">Close</button></div></dialog>
 <dialog id="deck"><h2>Stream Deck</h2><p>Add a Website action, paste an address and tick "GET request in background". If the Stream Deck is on another PC, change localhost to this PC's address.</p><div id="links"></div><button id="deck-close">Close</button></dialog>
 <script>
     const byId = id => document.getElementById(id);
@@ -165,7 +171,7 @@
                     return `<tr class="item${i.id === state.cue ? ' cue' : ''}${i.on ? ' on' : ''}${i.why && !i.on ? ' stuck' : ''}${i.done ? ' done' : ''}" data-id="${i.id}" draggable="true"${i.id === state.cue ? ' aria-current="true"' : ''}>
                         <td>${String(take).padStart(3, '0')}</td><td class="state">${state_of}</td><td class="kind">${esc(i.design_name)}</td><td title="${esc(i.name)}">${esc(i.name)}${i.changed ? ' *' : ''}</td><td class="words" title="${esc(i.why || i.content)}">${esc(i.why || i.content)}</td><td>${i.screen}</td></tr>`;
                 }).join('') + (s.items.length || shut ? '' : `<tr class="empty"><td colspan="${wide}">Nothing here yet. Tap a preset to add it, or drag one in.</td></tr>`);
-        }).join('') || `<tr class="empty"><td colspan="${wide}">The rundown is empty. Add a section to start.</td></tr>`;
+        }).join('') || `<tr class="empty"><td colspan="${wide}">The rundown is empty. Tap Sections to load the usual ones.</td></tr>`;
         const rows = byId('rows'), busy = dragging || rows.contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
         if (rows.shown !== html && !busy) {
             const had = rows.contains(document.activeElement) && document.activeElement.closest('tr'), what = had && document.activeElement.dataset.do;
@@ -188,6 +194,7 @@
         byId('revert').hidden = !(cued && cued.changed);
         draw(document.querySelector('#cued .screen'), cued && cued.graphic, cued ? cued.why || 'Nobody is up yet. This fills in during the game.' : 'Add a graphic to the rundown');
         state.screens.forEach((s, i) => { const box = byId('out' + (i + 1)); draw(box, s.graphic, 'Clear'); box.parentNode.querySelector('.tag').hidden = !s.on; });
+        paintSections();
         openEditor();
     }
     /* Share out the height, so neither list has to scroll. A row stops shrinking at 15px, and only then does a list scroll. */
@@ -211,7 +218,7 @@
     }
     byId('rows').onclick = e => {
         const what = e.target.dataset.do, row = e.target.closest('tr'), id = row.dataset.id, section = row.dataset.section;
-        if (id) return edit({do: 'cue', id});
+        if (id) return e.target.tagName !== 'INPUT' && edit({do: 'cue', id});
         if (!section || !what) return;
         const s = state.sections.find(x => x.id === section);
         if (what === 'fold') { folded.set(section, e.target.getAttribute('aria-expanded') === 'true'); return paint(); }
@@ -221,12 +228,28 @@
     byId('acts').onclick = e => {
         const what = e.target.dataset.act, id = state && state.cue, item = id && every().find(i => i.id === id);
         if (!what || !item) return;
+        if (what === 'rename') return rename(item);
         if (what === 'copy') return edit({do: 'copy', id});
         if (what === 'drop') return (!item.changed && item.preset || confirm(`Remove ${item.name}? What you filled in here goes with it.`)) && edit({do: 'remove', id});
         nudge(id, what === 'up' ? -1 : 1);
     };
-    byId('rows').onchange = e => { if (e.target.tagName === 'INPUT') edit({do: 'name-section', id: e.target.closest('tr').dataset.section, name: e.target.value}); };
-    byId('rows').onkeydown = e => { if (e.target.tagName === 'INPUT' && e.key === 'Enter') e.target.blur(); };
+    byId('rows').onchange = async e => {
+        const row = e.target.closest('tr').dataset, name = e.target.value;
+        if (row.section) return edit({do: 'name-section', id: row.section, name});
+        await edit({do: 'change', id: row.id, name});
+        openEditor(true);
+    };
+    byId('rows').onkeydown = e => {
+        if (e.target.tagName !== 'INPUT') return;
+        if (e.key === 'Escape') e.target.value = e.target.defaultValue;
+        if (e.key === 'Enter' || e.key === 'Escape') e.target.blur();
+    };
+    byId('rows').addEventListener('focusout', e => { if (e.target.closest('tr.item')) { byId('rows').shown = ''; setTimeout(paint); } });
+    function rename(item) {
+        const cell = byId('rows').querySelector(`[data-id="${item.id}"]`).children[3];
+        cell.innerHTML = `<input value="${esc(item.name)}" maxlength="40" aria-label="Name in the rundown">`;
+        cell.firstChild.focus(); cell.firstChild.select();
+    }
 
     /* Dragging rows, or presets in from the left */
     const clearOver = () => document.querySelectorAll('.over').forEach(x => x.classList.remove('over'));
@@ -289,11 +312,37 @@
     document.querySelectorAll('[data-clear]').forEach(b => b.onclick = () => press('/api/slab/hide?screen=' + b.dataset.clear));
     byId('advance').onchange = e => { const on = e.target.checked; e.target.blur(); edit({do: 'advance', on}); };
     byId('restart').onclick = () => edit({do: 'restart'});
-    byId('add-section').onclick = async () => {
-        const d = await edit({do: 'add-section', name: 'New section'});
-        const name = d.success && byId('rows').querySelector(`[data-section="${d.id}"] input`);
-        if (name) { name.focus(); name.select(); }
+    /* The usual sections, kept from game to game */
+    function paintSections() {
+        const count = n => `<small>${n} item${n === 1 ? '' : 's'}</small>`, put = (box, html) => { if (byId(box).shown !== html) byId(box).innerHTML = byId(box).shown = html; };
+        put('usual', state.usual.map(u => `<div class="pick"><span>${esc(u.name)} ${count(u.count)}</span><button data-load="${u.id}" aria-label="Add ${esc(u.name)}">Add</button><button data-forget="${u.id}" aria-label="Delete the usual ${esc(u.name)}">Delete</button></div>`).join('')
+            + '<div class="pick"><span>Blank section</span><button data-load="" aria-label="Add a blank section">Add</button></div>');
+        put('keep', state.sections.map(s => `<div class="pick"><span>${esc(s.name)} ${count(s.items.length)}</span><button data-keep="${s.id}" aria-label="Save ${esc(s.name)} as a usual section">Save</button></div>`).join('') || '<p>The rundown is empty.</p>');
+        byId('load-all').disabled = !state.usual.length;
+    }
+    const tell = (d, text) => { byId('sections-msg').textContent = d.success ? text : d.error; };
+    byId('sections').onclick = async e => {
+        const {load, forget, keep} = e.target.dataset, usual = state && state.usual.find(u => u.id === (load || forget));
+        if (load === '') {
+            const d = await edit({do: 'add-section', name: 'New section'});
+            if (!d.success) return tell(d);
+            byId('sections').close();
+            const name = byId('rows').querySelector(`[data-section="${d.id}"] input`);
+            if (name) { name.focus(); name.select(); }
+        } else if (load) tell(await edit({do: 'load-usual', id: load}), `${usual.name} was added.`);
+        else if (forget) { if (confirm(`Delete the usual ${usual.name}? This rundown keeps its own.`)) tell(await edit({do: 'remove-usual', id: forget}), `The usual ${usual.name} was deleted.`); }
+        else if (keep) {
+            const name = state.sections.find(s => s.id === keep).name, old = state.usual.some(u => u.name.toLowerCase() === name.toLowerCase());
+            if (!old || confirm(`Replace the usual ${name} with this one?`)) tell(await edit({do: 'save-usual', id: keep}), `${name} was saved as a usual section.`);
+        }
     };
+    byId('load-all').onclick = async () => {
+        if (every().length && !confirm('Replace this whole rundown with the usual sections? Anything on air stays on air.')) return;
+        const d = await edit({do: 'load-all-usual'});
+        if (d.success) byId('sections').close(); else tell(d);
+    };
+    byId('sections-open').onclick = () => { byId('sections-msg').textContent = ''; byId('sections').showModal(); };
+    byId('sections-close').onclick = () => byId('sections').close();
     byId('revert').onclick = async () => { await edit({do: 'revert', id: state.cue}); openEditor(true); };
     addEventListener('keydown', e => {
         if (e.target !== document.body || !state) return;

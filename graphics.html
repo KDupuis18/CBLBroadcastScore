@@ -94,6 +94,7 @@
     .deck { display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:10px 14px; margin-top:12px; }
     .deck input { font-size:16px; }
 
+    .named { display:none; } .item-only .named { display:block; align-self:center; margin:0; }
     /* Inside the Rundown page: only the form */
     .item-only { background:var(--plate-2); padding:0; overflow:hidden auto; } .item-only #builder { padding:8px 12px; }
     .item-only #one:not([hidden]) { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:0 14px; }
@@ -175,7 +176,7 @@
         <div id="lines"></div>
         <div class="save"><button id="send">Use without saving</button></div>
         <label class="tick"><input type="checkbox" id="every">Use every game (a button on the left, not in the extras list)</label>
-        <div class="save"><input id="name" maxlength="40" placeholder="Preset name" aria-label="Preset name" autocomplete="off">
+        <div class="save"><span class="lab named">Name</span><input id="name" maxlength="40" placeholder="Preset name" aria-label="Preset name" autocomplete="off">
             <button id="update" hidden>Save changes</button><button id="save">Save as preset</button><button id="delete" hidden>Delete</button><button id="new" hidden>Start new</button></div>
         <p class="msg" id="msg" role="status"></p>
     </section>
