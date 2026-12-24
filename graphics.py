@@ -48,6 +48,10 @@ DESIGNS = {
     'coach': ('Head coach lower third', ('role',), 'player-lower-third'),
     'bar': ('Specialty bar lower third', ('headline',), 'player-lower-third'),
     'standings': ('CBL standings full screen', ('title',), 'player-lower-third'),
+    'soon': ('Starting soon or rain delay', ('title', 'time', 'line'), 'player-lower-third'),
+    'guest': ('Interview lower third', ('name', 'line1', 'line2'), 'player-lower-third'),
+    'versus': ('Team comparison full screen', ('title',), 'player-lower-third'),
+    'keys': ('Keys to the game full screen', ('title', *(f'{side}{n}' for side in ('away', 'home') for n in (1, 2, 3))), 'player-lower-third'),
     'crew': ('Commentary lower third', ('sub1', 'sub2'), 'commentary'),
     'due': ('Due up', (), 'player-lower-third'),
     'change': ('Pitching change', (), 'player-lower-third'),
@@ -69,7 +73,8 @@ VIEWS = {
     'matchup': (180, 585, 1560, 465), 'lineup': (0, 30, 1920, 1023), 'pitchers': (180, 60, 1560, 955), 'week': (180, 60, 1560, 955),
     'star': (200, 800, 1540, 270), 'change': (200, 760, 1540, 310), 'due': (50, 790, 1820, 290), 'linescore': (200, 780, 1540, 290),
     'warming': (200, 800, 1540, 270), 'player': (160, 90, 1600, 940), 'summary': (160, 90, 1600, 900), 'schedule': (90, 100, 1740, 880),
-    'defense': (110, 665, 1700, 380), 'coach': (160, 850, 1600, 200), 'bar': (195, 850, 1530, 200), 'standings': (160, 90, 1600, 900), 'umpires': (83, 508, 510, 528), 'leaders': (83, 508, 510, 528),
+    'defense': (110, 665, 1700, 380), 'coach': (160, 850, 1600, 200), 'bar': (195, 850, 1530, 200), 'standings': (160, 90, 1600, 900),
+    'soon': (0, 0, 1920, 1080), 'guest': (160, 850, 1600, 200), 'versus': (160, 90, 1600, 900), 'keys': (160, 90, 1600, 900), 'umpires': (83, 508, 510, 528), 'leaders': (83, 508, 510, 528),
 }
 STANDINGS_ROWS = 12         # the CBL has nine teams; this leaves room for more
 SCREENS = (1, 2)            # each is its own page and its own vMix input, so two graphics can be up together
@@ -84,6 +89,7 @@ LEADERS_OF = ('league', 'home', 'away')
 
 # These follow the game, so they work every night without editing
 READY_MADE = [
+    {'id': 'starting-soon', 'name': 'Starting soon', 'slab': {'design': 'soon'}},
     {'id': 'matchup', 'name': 'Matchup', 'slab': {'design': 'matchup'}},
     {'id': 'lineup-away', 'name': 'Away starting lineup', 'slab': {'design': 'lineup', 'side': 'away'}},
     {'id': 'lineup-home', 'name': 'Home starting lineup', 'slab': {'design': 'lineup', 'side': 'home'}},
@@ -116,11 +122,15 @@ READY_MADE = [
     {'id': 'coach-away', 'name': 'Away head coach', 'slab': {'design': 'coach', 'side': 'away'}},
     {'id': 'coach-home', 'name': 'Home head coach', 'slab': {'design': 'coach', 'side': 'home'}},
     {'id': 'schedule', 'name': 'Upcoming schedule', 'slab': {'design': 'schedule'}},
+    {'id': 'interview', 'name': 'Interview', 'slab': {'design': 'guest'}},
+    {'id': 'rain-delay', 'name': 'Rain delay', 'slab': {'design': 'soon', 'source': 'delay'}},
+    {'id': 'team-comparison', 'name': 'Team comparison', 'slab': {'design': 'versus'}},
+    {'id': 'keys', 'name': 'Keys to the game', 'slab': {'design': 'keys'}},
     {'id': 'series', 'name': 'Series matchup', 'slab': {'design': 'series'}},
     {'id': 'event', 'name': 'Next home game', 'slab': {'design': 'event'}},
 ]
 # Used every game, so these are buttons on the Graphics page. The rest are in its Extra graphics list.
-EVERY_GAME = ('matchup', 'lineup-away', 'lineup-home', 'defense-away', 'defense-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'linescore', 'warming-up', 'pitching-change', 'umpires', 'player-of-the-game', 'game-summary', 'schedule')
+EVERY_GAME = ('starting-soon', 'interview', 'matchup', 'lineup-away', 'lineup-home', 'defense-away', 'defense-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'linescore', 'warming-up', 'pitching-change', 'umpires', 'player-of-the-game', 'game-summary', 'schedule')
 
 
 def _text(value, limit=80):
@@ -150,8 +160,11 @@ def _clean(spec):
     if design not in ONE_SUBJECT:
         typed = spec.get('text') if isinstance(spec.get('text'), dict) else {}
         out = {'design': design, 'screen': screen, 'sponsor': sponsor, 'text': {k: _text(typed.get(k)) for k in DESIGNS[design][1]}}
-        if design in ('pitchers', 'standings'):
+        if design in ('pitchers', 'standings', 'versus'):
             out['source'] = 'last_season' if spec.get('source') == 'last_season' else 'season'
+        if design == 'soon':
+            out['source'] = 'delay' if spec.get('source') == 'delay' else 'soon'
+            out['behind'] = 'camera' if spec.get('behind') == 'camera' else 'cover'
         if design == 'weather':
             out['source'] = 'hours' if spec.get('source') == 'hours' else 'now'
         if design == 'schedule':
@@ -161,8 +174,8 @@ def _clean(spec):
             out['source'] = 'last_season' if spec.get('source') == 'last_season' else 'season'
             out['stat'] = spec.get('stat') if spec.get('stat') in LEADERS else 'HR'
             out['of'] = spec.get('of') if spec.get('of') in LEADERS_OF else 'league'
-        if design in ('lineup', 'defense', 'coach', 'bar'):
-            sides = ('home', 'away', 'league') if design == 'bar' else ('home', 'away')
+        if design in ('lineup', 'defense', 'coach', 'bar', 'guest'):
+            sides = ('home', 'away', 'league') if design in ('bar', 'guest') else ('home', 'away')
             out['side'] = spec.get('side') if spec.get('side') in sides else 'home'
         if design == 'event':
             out['image'] = os.path.basename(_text(spec.get('image')))
@@ -272,7 +285,7 @@ class Presets:
     @staticmethod
     def _clean_bug(bug):
         bug = bug if isinstance(bug, dict) else {}
-        return {'on': bug.get('on') is not False, **{k: bug.get(k) is not False for k in ('homeruns', 'strikeouts', 'breaks')},
+        return {'on': bug.get('on') is not False, **{k: bug.get(k) is not False for k in ('homeruns', 'strikeouts', 'milestones', 'breaks')},
                 **{k: _text(bug.get(k)) for k in ('sponsor', 'hr_sponsor', 'k_sponsor')}}
 
     def bug(self, **change):

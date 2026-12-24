@@ -656,7 +656,7 @@
   "rows": [
    {
     "label": "Feels like",
-    "value": "26°"
+    "value": "26\u00b0"
    },
    {
     "label": "Wind",
@@ -668,7 +668,7 @@
    }
   ],
   "tab": "Environment Canada",
-  "temp": "24°"
+  "temp": "24\u00b0"
  },
  "week": {
   "away_colour": "#890000",
@@ -684,8 +684,301 @@
   "title1": "Player & Pitcher",
   "title2": "of the Week"
  },
- "defense": {"team": "Chatham-Kent Barnstormers", "colour": "#890000", "logo": "@home", "title1": "Outfield", "title2": "Infield", "title3": "Battery & DH", "flf_first": "First", "flf_last": "Last", "flf_number": "1", "flf_position": "LF", "flf_shot": "", "fcf_first": "First", "fcf_last": "Last", "fcf_number": "2", "fcf_position": "CF", "fcf_shot": "", "frf_first": "First", "frf_last": "Last", "frf_number": "3", "frf_position": "RF", "frf_shot": "", "f3b_first": "First", "f3b_last": "Last", "f3b_number": "4", "f3b_position": "3B", "f3b_shot": "", "fss_first": "First", "fss_last": "Last", "fss_number": "5", "fss_position": "SS", "fss_shot": "", "f2b_first": "First", "f2b_last": "Last", "f2b_number": "6", "f2b_position": "2B", "f2b_shot": "", "f1b_first": "First", "f1b_last": "Last", "f1b_number": "7", "f1b_position": "1B", "f1b_shot": "", "fc_first": "First", "fc_last": "Last", "fc_number": "8", "fc_position": "C", "fc_shot": "", "fp_first": "First", "fp_last": "Last", "fp_number": "9", "fp_position": "P", "fp_shot": "", "fdh_first": "First", "fdh_last": "Last", "fdh_number": "10", "fdh_position": "DH", "fdh_shot": ""},
-"coach": {"colour": "#890000", "logo": "@home", "first_name": "First", "last_name": "Last", "line1": "4th SEASON AS BARNSTORMERS HEAD COACH", "line2": "0-0 (.000)"},
-"bar": {"colour": "#890000", "logo": "@home", "headline": "Your headline goes here"},
-"standings": {"colour": "#890000", "away_colour": "#0f0f3c", "home_colour": "#890000", "title": "CBL Standings", "heading": "2027 Season", "rows": [{"rank": "1.", "name": "Hamilton Cardinals", "record": "0-0", "pct": ".000", "back": "-", "last10": "0-0", "streak": "-", "icon": "", "away": false, "home": false}, {"rank": "2.", "name": "London Majors", "record": "0-0", "pct": ".000", "back": "-", "last10": "0-0", "streak": "-", "icon": "", "away": false, "home": false}, {"rank": "3.", "name": "Welland Jackfish", "record": "0-0", "pct": ".000", "back": "-", "last10": "0-0", "streak": "-", "icon": "", "away": false, "home": false}, {"rank": "4.", "name": "Guelph Royals", "record": "0-0", "pct": ".000", "back": "-", "last10": "0-0", "streak": "-", "icon": "", "away": false, "home": false}, {"rank": "5.", "name": "Barrie Baycats", "record": "0-0", "pct": ".000", "back": "-", "last10": "0-0", "streak": "-", "icon": "@away", "away": true, "home": false}, {"rank": "6.", "name": "Brantford Red Sox", "record": "0-0", "pct": ".000", "back": "-", "last10": "0-0", "streak": "-", "icon": "", "away": false, "home": false}, {"rank": "7.", "name": "Kitchener Panthers", "record": "0-0", "pct": ".000", "back": "-", "last10": "0-0", "streak": "-", "icon": "", "away": false, "home": false}, {"rank": "8.", "name": "Toronto Maple Leafs", "record": "0-0", "pct": ".000", "back": "-", "last10": "0-0", "streak": "-", "icon": "", "away": false, "home": false}, {"rank": "9.", "name": "Chatham-Kent Barnstormers", "record": "0-0", "pct": ".000", "back": "-", "last10": "0-0", "streak": "-", "icon": "@home", "away": false, "home": true}]}
+ "defense": {
+  "team": "Chatham-Kent Barnstormers",
+  "colour": "#890000",
+  "logo": "@home",
+  "title1": "Outfield",
+  "title2": "Infield",
+  "title3": "Battery & DH",
+  "flf_first": "First",
+  "flf_last": "Last",
+  "flf_number": "1",
+  "flf_position": "LF",
+  "flf_shot": "",
+  "fcf_first": "First",
+  "fcf_last": "Last",
+  "fcf_number": "2",
+  "fcf_position": "CF",
+  "fcf_shot": "",
+  "frf_first": "First",
+  "frf_last": "Last",
+  "frf_number": "3",
+  "frf_position": "RF",
+  "frf_shot": "",
+  "f3b_first": "First",
+  "f3b_last": "Last",
+  "f3b_number": "4",
+  "f3b_position": "3B",
+  "f3b_shot": "",
+  "fss_first": "First",
+  "fss_last": "Last",
+  "fss_number": "5",
+  "fss_position": "SS",
+  "fss_shot": "",
+  "f2b_first": "First",
+  "f2b_last": "Last",
+  "f2b_number": "6",
+  "f2b_position": "2B",
+  "f2b_shot": "",
+  "f1b_first": "First",
+  "f1b_last": "Last",
+  "f1b_number": "7",
+  "f1b_position": "1B",
+  "f1b_shot": "",
+  "fc_first": "First",
+  "fc_last": "Last",
+  "fc_number": "8",
+  "fc_position": "C",
+  "fc_shot": "",
+  "fp_first": "First",
+  "fp_last": "Last",
+  "fp_number": "9",
+  "fp_position": "P",
+  "fp_shot": "",
+  "fdh_first": "First",
+  "fdh_last": "Last",
+  "fdh_number": "10",
+  "fdh_position": "DH",
+  "fdh_shot": ""
+ },
+ "coach": {
+  "colour": "#890000",
+  "logo": "@home",
+  "first_name": "First",
+  "last_name": "Last",
+  "line1": "4th SEASON AS BARNSTORMERS HEAD COACH",
+  "line2": "0-0 (.000)"
+ },
+ "bar": {
+  "colour": "#890000",
+  "logo": "@home",
+  "headline": "Your headline goes here"
+ },
+ "standings": {
+  "colour": "#890000",
+  "away_colour": "#0f0f3c",
+  "home_colour": "#890000",
+  "title": "CBL Standings",
+  "heading": "2027 Season",
+  "rows": [
+   {
+    "rank": "1.",
+    "name": "Hamilton Cardinals",
+    "record": "0-0",
+    "pct": ".000",
+    "back": "-",
+    "last10": "0-0",
+    "streak": "-",
+    "icon": "",
+    "away": false,
+    "home": false
+   },
+   {
+    "rank": "2.",
+    "name": "London Majors",
+    "record": "0-0",
+    "pct": ".000",
+    "back": "-",
+    "last10": "0-0",
+    "streak": "-",
+    "icon": "",
+    "away": false,
+    "home": false
+   },
+   {
+    "rank": "3.",
+    "name": "Welland Jackfish",
+    "record": "0-0",
+    "pct": ".000",
+    "back": "-",
+    "last10": "0-0",
+    "streak": "-",
+    "icon": "",
+    "away": false,
+    "home": false
+   },
+   {
+    "rank": "4.",
+    "name": "Guelph Royals",
+    "record": "0-0",
+    "pct": ".000",
+    "back": "-",
+    "last10": "0-0",
+    "streak": "-",
+    "icon": "",
+    "away": false,
+    "home": false
+   },
+   {
+    "rank": "5.",
+    "name": "Barrie Baycats",
+    "record": "0-0",
+    "pct": ".000",
+    "back": "-",
+    "last10": "0-0",
+    "streak": "-",
+    "icon": "@away",
+    "away": true,
+    "home": false
+   },
+   {
+    "rank": "6.",
+    "name": "Brantford Red Sox",
+    "record": "0-0",
+    "pct": ".000",
+    "back": "-",
+    "last10": "0-0",
+    "streak": "-",
+    "icon": "",
+    "away": false,
+    "home": false
+   },
+   {
+    "rank": "7.",
+    "name": "Kitchener Panthers",
+    "record": "0-0",
+    "pct": ".000",
+    "back": "-",
+    "last10": "0-0",
+    "streak": "-",
+    "icon": "",
+    "away": false,
+    "home": false
+   },
+   {
+    "rank": "8.",
+    "name": "Toronto Maple Leafs",
+    "record": "0-0",
+    "pct": ".000",
+    "back": "-",
+    "last10": "0-0",
+    "streak": "-",
+    "icon": "",
+    "away": false,
+    "home": false
+   },
+   {
+    "rank": "9.",
+    "name": "Chatham-Kent Barnstormers",
+    "record": "0-0",
+    "pct": ".000",
+    "back": "-",
+    "last10": "0-0",
+    "streak": "-",
+    "icon": "@home",
+    "away": false,
+    "home": true
+   }
+  ]
+ },
+ "soon": {
+  "away_first": "Barrie",
+  "away_last": "Baycats",
+  "away_logo": "@away",
+  "away_colour": "#12123c",
+  "home_first": "Chatham-Kent",
+  "home_last": "Barnstormers",
+  "home_logo": "@home",
+  "home_colour": "#890000",
+  "colour": "#890000",
+  "title": "Starting Soon",
+  "caption": "First Pitch in",
+  "big": "12:34",
+  "note": "Friday, May 14th, 2027",
+  "place": "Fergie Jenkins Field, Chatham-Kent",
+  "away_record": "0-0",
+  "home_record": "0-0",
+  "cover": true
+ },
+ "guest": {
+  "colour": "#890000",
+  "logo": "@home",
+  "first_name": "First",
+  "last_name": "Last",
+  "line1": "Who they are",
+  "line2": ""
+ },
+ "versus": {
+  "away_first": "Barrie",
+  "away_last": "Baycats",
+  "away_logo": "@away",
+  "away_colour": "#12123c",
+  "home_first": "Chatham-Kent",
+  "home_last": "Barnstormers",
+  "home_logo": "@home",
+  "home_colour": "#890000",
+  "colour": "#890000",
+  "title": "Team Comparison",
+  "heading": "2027 Season",
+  "rows": [
+   {
+    "label": "Record",
+    "away": "0-0",
+    "home": "0-0",
+    "away_best": false,
+    "home_best": false
+   },
+   {
+    "label": "Last 10",
+    "away": "0-0",
+    "home": "0-0",
+    "away_best": false,
+    "home_best": false
+   },
+   {
+    "label": "Runs per Game",
+    "away": "5.4",
+    "home": "6.1",
+    "away_best": false,
+    "home_best": true
+   },
+   {
+    "label": "Batting Average",
+    "away": ".281",
+    "home": ".274",
+    "away_best": true,
+    "home_best": false
+   },
+   {
+    "label": "Home Runs",
+    "away": "21",
+    "home": "34",
+    "away_best": false,
+    "home_best": true
+   },
+   {
+    "label": "Stolen Bases",
+    "away": "40",
+    "home": "38",
+    "away_best": true,
+    "home_best": false
+   },
+   {
+    "label": "ERA",
+    "away": "5.02",
+    "home": "4.41",
+    "away_best": false,
+    "home_best": true
+   }
+  ]
+ },
+ "keys": {
+  "away_first": "Barrie",
+  "away_last": "Baycats",
+  "away_logo": "@away",
+  "away_colour": "#12123c",
+  "home_first": "Chatham-Kent",
+  "home_last": "Barnstormers",
+  "home_logo": "@home",
+  "home_colour": "#890000",
+  "colour": "#890000",
+  "title": "Keys to the Game",
+  "away1": "Key 1",
+  "away2": "Key 2",
+  "away3": "Key 3",
+  "home1": "Key 1",
+  "home2": "Key 2",
+  "home3": "Key 3"
+ }
 }

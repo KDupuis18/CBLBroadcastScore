@@ -1579,7 +1579,7 @@ def test_slab_never_comes_on_by_itself(slabs):
     assert on_air(slabs)['on']
     assert graphics.Presets(sb.slabs.path).on_air == set()              # not after a restart
     pitchers, sb.game_state['home']['pitchers'] = sb.game_state['home']['pitchers'], []
-    assert on_air(slabs) == {'on': False, 'cut': 0, 'preset': 'pitcher', 'graphic': None, 'why': 'There is nobody to show yet'}
+    assert {k: v for k, v in on_air(slabs).items() if k != 'now'} == {'on': False, 'cut': 0, 'preset': 'pitcher', 'graphic': None, 'why': 'There is nobody to show yet'}
     assert slabs.get('/api/slab/show').get_json()['error'] == 'There is nobody to show yet'
     sb.game_state['home']['pitchers'] = pitchers
     assert on_air(slabs)['graphic'] and not on_air(slabs)['on']
@@ -1929,8 +1929,8 @@ def test_player_of_the_game(slabs):
 def test_every_game_graphics_and_extras(slabs):
     import graphics
     main = lambda: [p['id'] for p in slabs.get('/api/graphics').get_json()['presets'] if p['every_game']]
-    ready = ['matchup', 'lineup-away', 'lineup-home', 'defense-away', 'defense-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'pitching-change',
-             'warming-up', 'linescore', 'player-of-the-game', 'umpires', 'game-summary', 'schedule']
+    ready = ['starting-soon', 'matchup', 'lineup-away', 'lineup-home', 'defense-away', 'defense-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'pitching-change',
+             'warming-up', 'linescore', 'player-of-the-game', 'umpires', 'game-summary', 'schedule', 'interview']
     assert main() == ready
     save = lambda **over: slabs.post('/api/graphics/presets', json={'id': 'series', 'name': 'Series', 'slab': {'design': 'series'}, **over})
     save()
@@ -1994,7 +1994,7 @@ def test_scorebug(slabs, tmp_path):
     assert slabs.get('/api/scorebug/toggle').get_json()['on'] is False and look()['on'] is False
     slabs.post('/api/scorebug/settings', json={'sponsor': 'commentary', 'hr_sponsor': 'inning', 'homeruns': False})
     assert graphics.Presets(str(tmp_path / 'graphics.json')).bug() == {
-        'on': False, 'homeruns': False, 'strikeouts': True, 'breaks': True, 'sponsor': 'commentary', 'hr_sponsor': 'inning', 'k_sponsor': ''}      # kept over a restart
+        'on': False, 'homeruns': False, 'strikeouts': True, 'milestones': True, 'breaks': True, 'sponsor': 'commentary', 'hr_sponsor': 'inning', 'k_sponsor': ''}      # kept over a restart
     assert slabs.get('/api/scorebug/show').get_json()['on'] is True and slabs.get('/api/graphics').get_json()['bug']['on']
     assert slabs.get('/api/scorebug/blink').status_code == 404
 
@@ -2628,7 +2628,7 @@ def ids(plan):
 
 def test_a_new_rundown_is_filled_in(slabs):
     now = slabs.get('/api/rundown').get_json()
-    assert [s['name'] for s in now['sections']] == ['Pre-show', 'Post-show'] and now['cued']['name'] == 'Matchup'
+    assert [s['name'] for s in now['sections']] == ['Pre-show', 'Post-show'] and now['cued']['name'] == 'Starting soon'
     assert not any(i['why'] == 'The preset was deleted' for s in now['sections'] for i in s['items'])
     assert slabs.get('/rundown').status_code == 200
 
@@ -2714,7 +2714,7 @@ def test_rundown_order_and_restart(plan, tmp_path):
 def test_usual_sections_and_renaming(plan, tmp_path):
     import rundown
     usual = lambda: [(u['name'], u['count']) for u in plan.look()['usual']]
-    assert usual() == [('Pre-show', 9), ('Post-show', 6)]
+    assert usual() == [('Pre-show', 10), ('Post-show', 6)]
     alpha = ids(plan)['Alpha']
     plan.do('change', id=alpha, name='Opening')
     assert plan.cued() == 'Opening' and not plan.look()['cued']['changed']
@@ -2920,3 +2920,103 @@ def test_defensive_lineup_goes_off_by_itself(slabs, monkeypatch):
     sb.slabs.on_air.add(1)
     assert up(0) and up(500)
     assert f'const EACH_GROUP = {sb.DEFENSE_SECONDS * 1000};' in open('onair.html', encoding='utf-8').read()
+
+
+def test_clock_times():
+    assert [sb.clock_time(t) for t in ('7:05 PM', '7:05', '19:05', '7pm', '12:30 pm', '12:30 a.m.', '11:00', '1:05')] == ['19:05', '19:05', '19:05', '19:00', '12:30', '00:30', '11:00', '13:05']
+    assert not any(sb.clock_time(t) for t in ('', '7', 'soon', '25:00', '13 pm', '7:75'))
+
+
+def test_starting_soon_and_rain_delay(slabs, monkeypatch):
+    from datetime import datetime, timedelta
+    setup_game(slabs)
+    now = datetime.now().astimezone()
+    first = {'at': now + timedelta(minutes=30)}
+    monkeypatch.setattr(sb.weather, 'first_pitch_time', lambda text, now=None: first['at'] if text else None)
+    look = lambda **over: preview(slabs, 'soon', **over)
+    g = look()['graphic']                                               # no first pitch in Game setup
+    assert (g['title'], g['big'], g['caption']) == ('Starting Soon', 'Moments Away', '') and 'until' not in g and g['cover']
+    sb.setup_state()['first_pitch'] = '19:05'
+    g = look()['graphic']
+    assert g['until'] == first['at'].timestamp() and g['caption'] == 'First Pitch in'
+    assert look(text={'time': '6:45 PM'})['graphic']['caption'] == 'Starting in'
+    assert look(text={'time': 'later'})['why'] == 'Type the time like 7:05 PM'
+    first['at'] = now + timedelta(hours=9)                              # too far off to count
+    g = look(behind='camera')['graphic']
+    assert 'until' not in g and g['caption'] == 'First Pitch' and re.fullmatch(r'\d+:\d\d [AP]M', g['big']) and not g['cover']
+    # A delay before the game, then during it
+    delay = lambda **text: look(source='delay', text=text)['graphic']
+    assert (delay()['title'], delay()['big']) == ('Rain Delay', 'Stand By')
+    assert delay(time='8:15 PM')['caption'] == 'New start time'
+    slabs.post('/api/hit', json={'type': 'hr'})
+    g = delay()
+    assert (g['big'], g['caption'], g['note']) == ('1 - 0', 'Top of the 1st', 'Play will resume as soon as possible') and 'until' not in g
+    assert delay(time='8:15 PM')['note'].startswith('Expected back at ')
+    # The clock runs on a typed graphic too
+    first['at'] = now + timedelta(minutes=5)
+    typed = preview(slabs, 'soon', manual={'title': 'Doors Open', 'time': '7:05 PM'})['graphic']
+    assert typed['until'] and typed['title'] == 'Doors Open'
+
+
+def test_interview_and_keys(slabs):
+    setup_game(slabs)
+    assert preview(slabs, 'guest')['why'] == 'Type the name'
+    g = preview(slabs, 'guest', side='league', text={'name': 'Pat Guest', 'line2': 'Anthem singer'})['graphic']
+    assert (g['first_name'], g['last_name'], g['line1'], g['line2'], g['league']) == ('Pat', 'Guest', 'Anthem singer', '', True)
+    assert preview(slabs, 'keys')['why'] == 'Type at least one key for a team'
+    g = preview(slabs, 'keys', text={'home2': 'Throw strikes'})['graphic']
+    assert (g['home1'], g['home2'], g['away1']) == ('Throw strikes', '', '')
+
+
+def test_team_comparison(slabs, monkeypatch):
+    setup_game(slabs)
+    lines = {'London Majors': {'Record': '31-17', 'Last 10': '4-6', 'Runs': 240, 'AVG': '.281', 'HR': 20, 'ERA': '4.10'},
+             'Barnstormers': {'Record': '14-33', 'Last 10': '6-4', 'Runs': 188, 'AVG': '.281', 'HR': 34, 'ERA': '5.02'}}
+    monkeypatch.setattr(sb, 'team_stat_line', lambda name, source: dict(next(v for k, v in lines.items() if k in name)))
+    rows = {r['label']: (r['away'], r['home'], r['away_best'] - r['home_best']) for r in preview(slabs, 'versus')['graphic']['rows']}
+    assert rows == {'Record': ('31-17', '14-33', 1), 'Last 10': ('4-6', '6-4', -1), 'Runs per Game': ('5.0', '4.0', 1), 'Batting Average': ('.281', '.281', 0),
+                    'Home Runs': ('20', '34', -1), 'ERA': ('4.10', '5.02', 1)}
+    monkeypatch.setattr(sb, 'team_stat_line', lambda name, source: {})
+    assert 'no' in preview(slabs, 'versus')['why']
+
+
+def test_scorebug_milestones(slabs, monkeypatch):
+    monkeypatch.setattr(sb.threading, 'Thread', lambda target, args=(), daemon=None: types.SimpleNamespace(start=lambda: target(*args)))
+    monkeypatch.setattr(sb, '_franchise_records_broken', set())
+    setup_game(slabs)
+    mark = lambda: slabs.get('/api/scorebug').get_json()['milestone']
+    away, home = sb.game_state['away'], sb.game_state['home']
+    assert mark() is None
+    # A strikeout belongs to the pitcher's side, and a small season one doesn't play
+    home['pitchers'][0].update(career_k=99, season_k=0, career_k_loaded=True)
+    play(slabs, 'strikeout')
+    m = mark()
+    assert (m['side'], m['type'], m['name'], m['count'], m['label'], m['fresh']) == ('home', 'Milestone', 'Bo Bullpen', 100, 'Career Strikeouts', True)
+    play(slabs, 'undo')
+    assert mark() is None
+    away, home = sb.game_state['away'], sb.game_state['home']           # undo brings back a copy
+    sb.check_milestone(home['lineup'][0], 'season_sb', 3)
+    assert sb.game_state['last_milestone']['label'] == '3rd Stolen Base this Season' and mark() is None
+    # One play can bring three: the record wins
+    batter = home['lineup'][0]
+    batter.update(career_loaded=True, career_hr=33, season_hr=16, season_rbi=24)
+    sb.game_state['top_inning'] = False
+    home['current_batter_index'] = 0
+    slabs.post('/api/hit', json={'type': 'hr'})
+    m = mark()
+    assert (m['side'], m['type'], m['count'], m['label']) == ('home', 'Franchise record', 17, 'Single-Season Home Runs')
+    # Not again at 18, even after a restart, and never for the other team
+    monkeypatch.setattr(sb, '_franchise_records_broken', set())
+    assert not sb.check_franchise_record(batter, 'HR', 18, 1)
+    assert not sb.check_franchise_record(away['lineup'][0], 'HR', 17, 1)
+    ohta = {**batter, 'name': 'Yushin Ohta'}
+    home['lineup'][1] = ohta
+    assert not sb.check_franchise_record(ohta, 'RBI', 47, 1) and sb.check_franchise_record(ohta, 'RBI', 49, 2)       # the holder can beat their own
+    slabs.post('/api/scorebug/settings', json={'milestones': False})
+    assert mark() is None
+    slabs.post('/api/scorebug/settings', json={'milestones': True})
+    # Set by hand, on the side the player is on
+    slabs.post('/api/milestone/set', json={'player_name': 'Away Player3', 'stat_key': 'season_rbi', 'milestone': 7})
+    assert (mark()['side'], mark()['label']) == ('away', 'RBI this season')
+    slabs.post('/api/milestone/clear')
+    assert mark() is None

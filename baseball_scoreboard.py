@@ -713,7 +713,7 @@ def check_pitcher_milestones(pitcher, delta_k=1):
         for i in range(dk):
             check_milestone(p, 'career_k', career_k - dk + i + 1)
             check_milestone(p, 'season_k', season_k - dk + i + 1)
-        check_franchise_record(p, 'Pitching Strikeouts', season_k)
+        check_franchise_record(p, 'Pitching Strikeouts', season_k, dk)
     threading.Thread(target=_run, daemon=True).start()
 
 
@@ -746,6 +746,27 @@ def ordinal(n):
         return f'{n}th'
     return f'{n}{["th","st","nd","rd","th","th","th","th","th","th"][n % 10]}'
 
+# What the scorebug calls each one, and how often a season one is big enough to play there. Career ones all are.
+MILESTONE_WORDS = {'k': 'Strikeouts', 'hr': 'Home Runs', 'rbi': 'RBI', 'sb': 'Stolen Bases', 'h': 'Hits'}
+BIG_SEASON = {'season_k': 50, 'season_hr': 10, 'season_rbi': 25, 'season_sb': 10}
+
+def side_of(player):
+    """The side a player in this game is on."""
+    for side in ('away', 'home'):
+        team = game_state[side]
+        if any(p is player for p in [*team['lineup'], *team.get('substituted_players', []), *team['pitchers']]):
+            return side
+    return 'away' if game_state['top_inning'] else 'home'
+
+def set_milestone(milestone):
+    """The newest one is kept. When one play brings several, a franchise record beats a career one, which beats a season one."""
+    rank = lambda m: 2 if m.get('is_record') else 1 if str(m.get('stat_key')).startswith('career_') else 0
+    last = game_state.get('last_milestone') or {}
+    milestone['at'] = time.time()
+    if milestone['at'] - (last.get('at') or 0) < 2 and rank(last) > rank(milestone):
+        return
+    game_state['last_milestone'] = milestone
+
 def check_milestone(player, stat_key, new_total):
     """Check if new_total crosses a milestone threshold for stat_key.
     If so, populate game_state['last_milestone'] and return the milestone dict.
@@ -769,9 +790,10 @@ def check_milestone(player, stat_key, new_total):
                 'milestone':     t,
                 'label':         label,
                 'display':       f"{player_name} - {label}",
-                'team':          'away' if game_state['top_inning'] else 'home',
+                'team':          side_of(player),
+                'plays':         t % BIG_SEASON.get(stat_key, 1) == 0,
             }
-            game_state['last_milestone'] = milestone
+            set_milestone(milestone)
             print(f'[Milestone] {milestone["display"]}')
             return milestone
     return None
@@ -800,7 +822,7 @@ def check_milestones_for_player(player, delta_hr=0, delta_rbi=0, delta_sb=0, del
             for i in range(dhr):
                 check_milestone(p, 'career_hr',  total_hr  - dhr + i + 1)
                 check_milestone(p, 'season_hr',  season_hr - dhr + i + 1)
-            check_franchise_record(p, 'HR', season_hr)
+            check_franchise_record(p, 'HR', season_hr, dhr)
 
         if drbi:
             total_rbi  = (p.get('career_rbi', 0) or 0) + p.get('rbi', 0)
@@ -808,7 +830,7 @@ def check_milestones_for_player(player, delta_hr=0, delta_rbi=0, delta_sb=0, del
             for i in range(drbi):
                 check_milestone(p, 'career_rbi', total_rbi  - drbi + i + 1)
                 check_milestone(p, 'season_rbi', season_rbi - drbi + i + 1)
-            check_franchise_record(p, 'RBI', season_rbi)
+            check_franchise_record(p, 'RBI', season_rbi, drbi)
 
         if dsb:
             total_sb  = (p.get('career_sb',  0) or 0) + p.get('sb', 0)
@@ -816,18 +838,18 @@ def check_milestones_for_player(player, delta_hr=0, delta_rbi=0, delta_sb=0, del
             for i in range(dsb):
                 check_milestone(p, 'career_sb',  total_sb  - dsb + i + 1)
                 check_milestone(p, 'season_sb',  season_sb - dsb + i + 1)
-            check_franchise_record(p, 'SB', season_sb)
+            check_franchise_record(p, 'SB', season_sb, dsb)
 
         if dh:
             total_h  = (p.get('career_h', 0) or 0) + p.get('hits', 0)
             season_h = (p.get('season_h', 0) or 0) + p.get('hits', 0)
             for i in range(dh):
                 check_milestone(p, 'career_h', total_h - dh + i + 1)
-            check_franchise_record(p, 'Hits', season_h)
+            check_franchise_record(p, 'Hits', season_h, dh)
 
         if dr:
             season_r = (p.get('season_r', 0) or 0) + p.get('runs', 0)
-            check_franchise_record(p, 'Runs', season_r)
+            check_franchise_record(p, 'Runs', season_r, dr)
 
     threading.Thread(target=_run, daemon=True).start()
 
@@ -844,7 +866,7 @@ FRANCHISE_RECORDS = {
     'Hits':                 {'holder': 'Evan Morrison',    'value': 65, 'label': 'Single-Season Hits'},
     'Runs':                 {'holder': 'Seth Strong',      'value': 40, 'label': 'Single-Season Runs'},
     'HR':                   {'holder': 'Seth Strong',      'value': 16, 'label': 'Single-Season Home Runs'},
-    'RBI':                  {'holder': 'Seth Strong',      'value': 37, 'label': 'Single-Season RBI'},
+    'RBI':                  {'holder': 'Yushin Ohta',      'value': 47, 'label': 'Single-Season RBI'},
     'SB':                   {'holder': 'Evan Morrison',    'value': 12, 'label': 'Single-Season Stolen Bases'},
     'Pitching Wins':        {'holder': 'Mizuki Akatsuka',  'value': 6,  'label': 'Single-Season Pitching Wins'},
     'Pitching Strikeouts':  {'holder': 'Mizuki Akatsuka',  'value': 87, 'label': 'Single-Season Pitching Strikeouts'},
@@ -855,14 +877,18 @@ FRANCHISE_RECORDS = {
 # milestone only fires once even though their total keeps climbing afterward.
 _franchise_records_broken = set()
 
-def check_franchise_record(player_or_pitcher, stat_key, new_total):
+def check_franchise_record(player_or_pitcher, stat_key, new_total, gained=0):
     """Fire a one-time franchise-record milestone if new_total strictly
-    exceeds the current record AND the record isn't already held by this
-    same player (so the incumbent racking up more of their own record
-    doesn't re-trigger the popup every time).
+    exceeds the current record. gained is how many came on this play: only
+    the play that passes the record counts, not the ones after it in later
+    games. The records are ours, so opponents can't break them.
     """
     record = FRANCHISE_RECORDS.get(stat_key)
-    if not record:
+    if not record or gained and new_total - gained > record['value']:
+        return None
+    side = side_of(player_or_pitcher)
+    ours, club = (_match_team(n, CBL_TEAM_NAMES) or _norm_team_id(n) for n in (load_config().get('team_name') or 'Chatham-Kent Barnstormers', game_state[side]['name']))
+    if ours != club:
         return None
 
     name = player_or_pitcher.get('name', '').strip()
@@ -873,8 +899,8 @@ def check_franchise_record(player_or_pitcher, stat_key, new_total):
     if broken_key in _franchise_records_broken:
         return None  # already celebrated this season/session
 
-    if name == record['holder']:
-        return None  # the record holder padding their own total isn't a "new" record
+    if name == record['holder'] and not gained:
+        return None  # just loading the holder's own total isn't a new record; passing it on a play is
 
     if new_total <= record['value']:
         return None  # hasn't passed it yet
@@ -888,12 +914,14 @@ def check_franchise_record(player_or_pitcher, stat_key, new_total):
         'milestone':     new_total,
         'label':         f"NEW FRANCHISE RECORD — {record['label']}",
         'display':       f"{name} - NEW FRANCHISE RECORD: {record['label']} ({new_total}, passing {record['holder']}'s {record['value']})",
-        'team':          'away' if game_state['top_inning'] else 'home',
+        'team':          side,
         'is_record':     True,
+        'plays':         bool(gained),
+        'record_label':  record['label'],
         'previous_holder': record['holder'],
         'previous_value':  record['value'],
     }
-    game_state['last_milestone'] = milestone
+    set_milestone(milestone)
     print(f'[FRANCHISE RECORD] {milestone["display"]}')
     return milestone
 
@@ -1949,7 +1977,10 @@ def milestone_set():
         'milestone':     data.get('milestone', 0),
         'label':         data.get('label', ''),
         'display':       data.get('display', ''),
-        'team':          data.get('team', ''),
+        'team':          data.get('team') or next((s for s in ('away', 'home') for p in [*game_state[s]['lineup'], *game_state[s]['pitchers']]
+                                                   if p.get('name') and plain(p['name']) == plain(data.get('player_name', ''))), 'home'),
+        'at':            time.time(),
+        'plays':         True,
     }
     return jsonify({'success': True})
 
@@ -4425,9 +4456,12 @@ def build_graphic(slab):
         graphic = manual.build(design, slab['manual'])
         if not graphic:
             raise NothingToShow('Nothing is typed in yet')
+        if design == 'soon':
+            graphic.update(countdown(graphic['time']))
         return {**graphic, 'design': design, 'sponsor': sponsor_picture(slab)}
     graphic = {'slab': slab_graphic, 'text_slab': slab_graphic, 'stats': slab_graphic, 'info': slab_graphic, 'player': player_graphic, 'pitchers': pitchers_graphic,
-               'matchup': matchup_graphic, 'lineup': lineup_graphic, 'defense': defense_graphic, 'coach': coach_graphic, 'bar': bar_graphic, 'standings': standings_graphic, 'series': series_graphic, 'week': week_graphic, 'schedule': schedule_graphic, 'event': event_graphic, 'crew': crew_graphic,
+               'matchup': matchup_graphic, 'lineup': lineup_graphic, 'defense': defense_graphic, 'coach': coach_graphic, 'bar': bar_graphic, 'standings': standings_graphic,
+               'soon': soon_graphic, 'guest': guest_graphic, 'versus': versus_graphic, 'keys': keys_graphic, 'series': series_graphic, 'week': week_graphic, 'schedule': schedule_graphic, 'event': event_graphic, 'crew': crew_graphic,
                'due': due_graphic, 'change': change_graphic, 'star': star_graphic, 'linescore': linescore_graphic, 'warming': warming_graphic, 'weather': weather_graphic,
                'umpires': umpires_graphic, 'leaders': leaders_graphic, 'summary': summary_graphic}[design](slab)
     graphic.update(design=design, sponsor=sponsor_picture(slab))
@@ -4605,6 +4639,106 @@ def bar_graphic(slab):
     return {'team': team_name, 'league': not team_name, 'colour': on_air_colour(team_name or names['home']), 'logo': circle_logo(team_name) if team_name else '',
             'headline': text, 'key': [team_name, text]}
 
+def guest_graphic(slab):
+    names, text = both_teams(), slab['text']
+    if not text['name']:
+        raise NothingToShow('Type the name')
+    team_name, (first, last) = names.get(slab['side'], ''), split_name(text['name'])
+    return {'team': team_name, 'league': not team_name, 'colour': on_air_colour(team_name or names['home']), 'logo': circle_logo(team_name) if team_name else '',
+            'first_name': first, 'last_name': last, 'line1': text['line1'] or text['line2'], 'line2': text['line2'] if text['line1'] else '', 'key': [team_name, text['name']]}
+
+def clock_time(text):
+    """'7:05 PM', '7:05' or '19:05' as 19:05. '' if it isn't a time."""
+    m = re.fullmatch(r'(\d{1,2})(?::([0-5]\d))?\s*(?:([ap])\.?m\.?)?', (text or '').strip().lower())
+    if not m or not (m[2] or m[3]):
+        return ''
+    hour = int(m[1])
+    if m[3]:
+        hour = hour % 12 + 12 * (m[3] == 'p') if 0 < hour < 13 else 24
+    elif 0 < hour < 11:
+        hour += 12              # nobody plays at 7 in the morning
+    return f'{hour:02d}:{m[2] or "00"}' if hour < 24 else ''
+
+COUNT_FROM = 6 * 3600           # further ahead than this it shows the time and doesn't count
+
+def time_words(text):
+    at = weather.first_pitch_time(clock_time(text))
+    return f"{at.hour % 12 or 12}:{at:%M} {'AM' if at.hour < 12 else 'PM'}" if at else ''
+
+def countdown(text):
+    """What the page needs to count down to a time: the moment itself, or the time in words when it is still hours away."""
+    at = weather.first_pitch_time(clock_time(text))
+    if not at:
+        return {}
+    return {'until': at.timestamp(), 'big': 'Moments Away'} if at.timestamp() - time.time() < COUNT_FROM else {'big': time_words(text)}
+
+def soon_graphic(slab):
+    """Before the game it counts down to first pitch. In a delay it holds the score, or says to stand by."""
+    names, text, delay = both_teams(), slab['text'], slab['source'] == 'delay'
+    if text['time'] and not clock_time(text['time']):
+        raise NothingToShow('Type the time like 7:05 PM')
+    stadium, city = people.stadium(names['home'])
+    out = {'colour': on_air_colour(names['home']), 'cover': slab['behind'] == 'cover', 'key': [slab['source'], *names.values()], 'time': text['time'],
+           'place': ', '.join(x for x in (stadium, city_words(city)) if x)}
+    for side, team_name in names.items():
+        out.update(side_card(side, team_name, *split_team(team_name)))
+        out[f'{side}_record'], out[f'{side}_logo'] = team_record(team_name), circle_logo(team_name)
+    if not delay:
+        time_set = text['time'] or setup_state()['first_pitch']
+        clock = countdown(time_set)
+        out.update(title=text['title'] or 'Starting Soon', time=time_set, note=text['line'] or nice_date(game_state['game_date']), **{'big': 'Moments Away', **clock},
+                   caption=('Starting' if text['time'] else 'First Pitch') + (' in' if 'until' in clock else '') if clock else '')
+        return out
+    words = time_words(text['time'])
+    out.update(title=text['title'] or 'Rain Delay', time='')
+    ls, runs = linescore_fields(), [game_state[s]['score']['R'] for s in ('away', 'home')]
+    if _game_started():
+        out.update(caption=f"{ls['half']} of the {ordinal(game_state['inning'])}", big=f'{runs[0]} - {runs[1]}',
+                   note=text['line'] or (f'Expected back at {words}' if words else 'Play will resume as soon as possible'))
+    else:
+        out.update(caption='New start time' if words else '', big=words or 'Stand By', note=text['line'] or ('' if words else 'We will start as soon as possible'))
+    return out
+
+def keys_graphic(slab):
+    names, text = both_teams(), slab['text']
+    out = {'title': text['title'] or 'Keys to the Game', 'colour': on_air_colour(names['home']), 'key': list(names.values())}
+    for side, team_name in names.items():
+        out.update(side_card(side, team_name, *split_team(team_name)))
+        out[f'{side}_logo'] = circle_logo(team_name)
+        typed = [text[f'{side}{n}'] for n in (1, 2, 3) if text[f'{side}{n}']] + ['', '', '']
+        out.update({f'{side}{n}': typed[n - 1] for n in (1, 2, 3)})
+    if not out['away1'] and not out['home1']:
+        raise NothingToShow('Type at least one key for a team')
+    return out
+
+def versus_graphic(slab):
+    """Both teams' numbers side by side, with the better one picked out."""
+    names, text = both_teams(), slab['text']
+    season = LAST_SEASON if slab['source'] == 'last_season' else SUPABASE_SEASON
+    out = {'title': text['title'] or 'Team Comparison', 'heading': f'{season_year(season)} Season', 'colour': on_air_colour(names['home']), 'rows': [], 'key': [season, *names.values()]}
+    lines = {}
+    for side, team_name in names.items():
+        out.update(side_card(side, team_name, *split_team(team_name)))
+        out[f'{side}_logo'] = circle_logo(team_name)
+        line = lines[side] = team_stat_line(team_name, slab['source'])
+        games = sum(wins_losses(line.get('Record') or ''))
+        if games and line.get('Runs') is not None:
+            line['Runs a game'] = f"{line['Runs'] / games:.1f}"
+    def worth(value):
+        if '-' in str(value):
+            won, lost = wins_losses(value)
+            return won / ((won + lost) or 1)
+        return float(value)
+    for pick, label in (('Record', 'Record'), ('Last 10', 'Last 10'), ('Runs a game', 'Runs per Game'), ('AVG', 'Batting Average'), ('HR', 'Home Runs'), ('SB', 'Stolen Bases'), ('ERA', 'ERA')):
+        away, home = lines['away'].get(pick), lines['home'].get(pick)
+        if away in (None, '') or home in (None, ''):
+            continue
+        ahead = (worth(away) - worth(home)) * (-1 if pick == 'ERA' else 1)
+        out['rows'].append({'label': label, 'away': str(away), 'home': str(home), 'away_best': ahead > 0, 'home_best': ahead < 0})
+    if not out['rows']:
+        raise NothingToShow(f'The CBL has no {season_year(season)} team stats yet')
+    return out
+
 def standings_graphic(slab):
     names, last = both_teams(), slab['source'] == 'last_season'
     season = LAST_SEASON if last else SUPABASE_SEASON
@@ -4634,6 +4768,9 @@ def lineup_graphic(slab):
     out['key'] = [team_name, *(p['name'] for p in batters)]
     return out
 
+def city_words(city):
+    return 'Chatham, ON' if city == 'Chatham-Kent' else f'{city}, ON' if city else ''
+
 def matchup_graphic(slab):
     names, text = both_teams(), slab['text']
     out = {'key': list(names.values())}
@@ -4643,7 +4780,7 @@ def matchup_graphic(slab):
         out[f'{side}_logo'] = circle_logo(team_name)
     stadium, city = people.stadium(names['home'])
     out.update(title=text['title'] or 'Barnstormers TV', venue=text['venue'] or stadium,
-               city=text['city'] or ('Chatham, ON' if city == 'Chatham-Kent' else f'{city}, ON' if city else ''),
+               city=text['city'] or city_words(city),
                date=text['date'] or nice_date(game_state['game_date']))
     return out
 
@@ -5221,7 +5358,7 @@ def on_air(screen=1):
     if not graphic or defense_done(screen, graphic):
         slabs.on_air.discard(screen)
         _defense_up.pop(screen, None)
-    return {'on': screen in slabs.on_air, 'cut': cut_at, 'preset': live['preset'] if live else '', 'graphic': graphic, 'why': why}
+    return {'on': screen in slabs.on_air, 'cut': cut_at, 'now': time.time(), 'preset': live['preset'] if live else '', 'graphic': graphic, 'why': why}
 
 @app.route('/onair')
 @app.route('/onair1')
@@ -5311,6 +5448,17 @@ def scorebug_play(bug):
     last = max(plays, key=lambda p: p['id'])
     return {**last, 'fresh': 0 <= time.time() - last['id'] < 5}      # so a page opened later doesn't play it
 
+def scorebug_milestone(bug):
+    """The latest milestone big enough for the scorebug, or one set by hand. It waits for a home run or strikeout to finish."""
+    m = game_state.get('last_milestone') or {}
+    if not m.get('at') or not m.get('plays') or not bug['milestones'] or m.get('team') not in ('away', 'home'):
+        return None
+    span, _, stat = m['stat_key'].partition('_')
+    words = MILESTONE_WORDS.get(stat, stat)
+    label = m['record_label'] if m.get('is_record') else f'Career {words}' if span == 'career' else f'{words} this season'
+    return {'kind': 'm', 'id': m['at'], 'side': m['team'], 'type': 'Franchise record' if m.get('is_record') else 'Milestone', 'name': m['player_name'],
+            'count': int(m['milestone'] or 0), 'label': label, 'fresh': 0 <= time.time() - m['at'] < 5}
+
 SCORE_SECONDS, DUE_SECONDS, LINE_SECONDS = 5, 10, 8       # each out of town game, due up, and hits, errors and left on
 out_of_town = {'id': 0, 'until': 0, 'kind': 'games', 'seconds': SCORE_SECONDS, 'games': []}     # what the last press of a button slid out
 
@@ -5373,7 +5521,7 @@ def scorebug_state():
         out[fielding].update(name=split_name(f['pitcher'])[1], stat=f['pitch_count'])
     for k in ('hr_sponsor', 'k_sponsor'):
         out[k] = sponsor_picture({'sponsor': bug[k]})
-    out['play'] = scorebug_play(bug)
+    out['play'], out['milestone'] = scorebug_play(bug), scorebug_milestone(bug)
     out['scores'] = {k: out_of_town[k] for k in ('id', 'kind', 'seconds', 'games')} if time.time() < out_of_town['until'] else None
     return jsonify(out)
 
@@ -5386,11 +5534,12 @@ def scorebug_button(action):
 @app.route('/api/scorebug/settings', methods=['POST'])
 def scorebug_settings():
     data = request.json or {}
-    return jsonify({'success': True, **slabs.bug(**{k: data[k] for k in ('sponsor', 'hr_sponsor', 'k_sponsor', 'homeruns', 'strikeouts', 'breaks') if k in data})})
+    return jsonify({'success': True, **slabs.bug(**{k: data[k] for k in ('sponsor', 'hr_sponsor', 'k_sponsor', 'homeruns', 'strikeouts', 'milestones', 'breaks') if k in data})})
 
 # ── Going to break ────────────────────────────────────────────────────────────
 BREAK_DELAY = 6                # seconds the scorebug stays up after a half inning ends
 STRIKEOUT_TIME = 7.6           # or this many, so a strikeout that ends it plays to the end
+MILESTONE_TIME = 8.4           # and this many more when that strikeout was a milestone
 BUG_LEAVES = .5                # how long the scorebug takes to go
 
 cut_at = 0                     # when Roll break was last pressed. The pages drop everything at once when this changes.
@@ -5436,6 +5585,11 @@ def start_break():
             coming_up()
         except NothingToShow:
             return                                      # no lineup, so the scorebug stays
+        bug = slabs.bug()
+        m = scorebug_milestone(bug) if bug['on'] else None
+        left = m['id'] + (STRIKEOUT_TIME if playing and m['id'] >= struck - 1 else 0) + MILESTONE_TIME - time.time() if m else 0
+        if left > 0:
+            return later(left, bug_out)
         hide_bug()
         later(BUG_LEAVES, due_in)
     def due_in():

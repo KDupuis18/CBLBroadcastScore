@@ -152,10 +152,12 @@
             <label><span class="lab">Strikeout sponsor from</span><select id="bug-k_sponsor"></select></label>
             <label class="tick"><input type="checkbox" id="bug-homeruns">Play home runs in the scorebug instead of the vMix input</label>
             <label class="tick"><input type="checkbox" id="bug-strikeouts">Play strikeouts in the scorebug instead of the vMix input</label>
+            <label class="tick"><input type="checkbox" id="bug-milestones">Play milestones and franchise records in the scorebug</label>
             <label class="tick"><input type="checkbox" id="bug-breaks">When a half inning ends, take the scorebug off after 6 seconds and bring up Due up</label>
             <div class="save pair"><button class="go" id="bug-air">Show</button><button id="bug-scores">Out of town scores</button></div>
             <div class="save pair"><button id="bug-due">Due up</button><button id="bug-line">H, E, LOB</button></div>
             <div class="save pair"><button id="bug-try">Preview home run</button><button id="bug-try-k">Preview strikeout</button></div>
+            <div class="save"><button id="bug-try-m">Preview milestone</button></div>
         </div>
     </section>
     <section id="builder">
@@ -247,7 +249,7 @@
     });
 
     /* ── What is being built ─────────────────────────────────────────────── */
-    const MAIN = ['matchup', 'lineup', 'defense', 'pitchers', 'slab', 'crew', 'stats', 'due', 'linescore', 'warming', 'change', 'umpires', 'star', 'summary', 'schedule'];
+    const MAIN = ['soon', 'guest', 'matchup', 'lineup', 'defense', 'pitchers', 'slab', 'crew', 'stats', 'due', 'linescore', 'warming', 'change', 'umpires', 'star', 'summary', 'schedule'];
     const ABOUT = {
         pitchers: 'Both starters, with their photos and season numbers.', matchup: 'Teams, logos, records, stadium and date fill in from tonight\'s game.',
         series: 'Teams and records fill in from tonight\'s game. Lines left blank fill in from CBL results.', week: 'Choose the two players. The CBL does not publish these awards.',
@@ -257,6 +259,10 @@
         coach: 'The coach is remembered for each team. The record adds this season to what you type; with nothing typed it shows this season only.',
         bar: 'One line about a team or the league. Type it below.',
         standings: 'From the CBL, with tonight\'s two teams picked out in their colours.',
+        soon: 'Starting soon counts down to first pitch in Game setup, or to a time you type. Rain delay shows the inning and score, or Stand By before the game.',
+        guest: 'Anyone who isn\'t in the lineup: post-game interviews, first pitch guests, anthem singers.',
+        versus: 'Both teams\' season numbers from the CBL. The better one is picked out in the team\'s colour.',
+        keys: 'Up to three points for each team. Leave one team blank to show only the other. Change them for each game.',
         due: 'The next three batters, from the lineup. Between innings it opens with both teams\' runs, hits, errors and left on base, then rolls out.',
         change: 'Fills in when you change pitchers on the scoreboard: season numbers, who they replaced, the score and the runners.',
         star: 'Choose the player on the left, under Every game. Two names switch it to the version for two players.',
@@ -271,6 +277,9 @@
         info: 'Height, weight and hometown come from the CBL.'};
     const FIELD = {title: 'Title', title1: 'Title, first line', title2: 'Title, second line', venue: 'Stadium', city: 'City', date: 'Date', headline: 'Headline', role: 'Job title, if not Head Coach', details: 'Details', link: 'Web address',
         line1: 'Line 1', line2: 'Line 2', line3: 'Line 3', heading: 'Small heading', note: 'Line under the score', sub1: 'Under the first name', sub2: 'Under the second name'};
+    /* Words that mean something else on one graphic */
+    const FIELD_ON = {soon: {time: 'Time, such as 7:05 PM', line: 'Line under the clock'}, guest: {name: 'Name', line1: 'Who they are', line2: 'Second line, if any'},
+        keys: Object.fromEntries(['away', 'home'].flatMap(s => [1, 2, 3].map(n => [s + n, `${s === 'away' ? 'Away' : 'Home'} team key ${n}`])))};
     const one = () => ['slab', 'text_slab', 'stats', 'info', 'player'].includes(draft.design);
     const single = () => ['stats', 'player'].includes(draft.design);         // one row of stats, not three lines
     const words = () => ({kind: 'text', text: ''}), picks = () => ({kind: 'stats', source: 'season', stats: []});
@@ -364,7 +373,9 @@
     const rosters = {};
     function paintFields(d) {
         let html = '';
-        if (['pitchers', 'standings'].includes(draft.design)) html += `<label><span class="lab">Numbers from</span><select data-pick="source">${opt('season', sourceName('season'), draft.source)}${opt('last_season', sourceName('last_season'), draft.source)}</select></label>`;
+        if (['pitchers', 'standings', 'versus'].includes(draft.design)) html += `<label><span class="lab">Numbers from</span><select data-pick="source">${opt('season', sourceName('season'), draft.source)}${opt('last_season', sourceName('last_season'), draft.source)}</select></label>`;
+        if (draft.design === 'soon') html += `<label><span class="lab">Show</span><select data-pick="source">${opt('soon', 'Starting soon', draft.source)}${opt('delay', 'Rain delay', draft.source)}</select></label>
+            <label><span class="lab">Behind it</span><select data-pick="behind">${opt('cover', 'Cover the camera', draft.behind)}${opt('camera', 'Let the camera show', draft.behind)}</select></label>`;
         if (draft.design === 'weather') html += `<label><span class="lab">Show</span><select data-pick="source">${opt('now', 'Right now', draft.source)}${opt('hours', 'Forecast for the game', draft.source)}</select></label>`;
         if (draft.design === 'schedule') html += `<label><span class="lab">Team</span><select data-pick="club">${opt('', 'Your team', draft.club)}${options.teams.map(t => opt(t, t, draft.club)).join('')}</select></label>
             <label><span class="lab">Days</span><select data-pick="source">${opt('week', 'Sunday to Saturday', draft.source)}${opt('days', 'Seven days from today', draft.source)}</select></label>`;
@@ -372,7 +383,7 @@
             <label><span class="lab">From</span><select data-pick="of">${opt('league', 'The whole CBL', draft.of)}${opt('home', 'Home team', draft.of)}${opt('away', 'Away team', draft.of)}</select></label>
             <label><span class="lab">Season</span><select data-pick="source">${opt('season', sourceName('season'), draft.source)}${opt('last_season', sourceName('last_season'), draft.source)}</select></label>`;
         if (draft.design === 'player') html += `<label><span class="lab">Words beside the arrow, if any stat has one</span><input id="mark-note" maxlength="40" autocomplete="off" placeholder="Career Highs" value="${esc(draft.mark_note)}"></label>`;
-        if (['lineup', 'defense', 'coach', 'bar'].includes(draft.design)) html += `<label><span class="lab">Team</span><select data-pick="side">${opt('away', 'Away team', draft.side)}${opt('home', 'Home team', draft.side)}${draft.design === 'bar' ? opt('league', 'The CBL', draft.side) : ''}</select></label>`;
+        if (['lineup', 'defense', 'coach', 'bar', 'guest'].includes(draft.design)) html += `<label><span class="lab">${draft.design === 'guest' ? 'Logo' : 'Team'}</span><select data-pick="side">${opt('away', 'Away team', draft.side)}${opt('home', 'Home team', draft.side)}${['bar', 'guest'].includes(draft.design) ? opt('league', 'The CBL', draft.side) : ''}</select></label>`;
         if (draft.design === 'coach') {
             const c = (state.coaches || {})[draft.side] || {}, box = (k, label, hint) => `<label><span class="lab">${label}</span><input data-coach="${k}" maxlength="60" autocomplete="off" value="${esc(c[k])}" placeholder="${esc(hint)}"></label>`;
             html += box('name', `${esc(c.team)} head coach`, c.found || 'Name') + box('since', 'First season as head coach', 'Year') + box('record', `Record before ${c.season}`, 'Wins-losses');
@@ -382,7 +393,7 @@
             return `<div><span class="lab">${side} side</span><select data-team="${i}" aria-label="${side} side team">${opt('', 'Choose a team', p.team)}${options.teams.map(t => opt(t, t, p.team)).join('')}</select>
                 <select data-person="${i}" style="margin-top:8px;" aria-label="${side} side player">${opt('', 'Choose a player', p.name)}${p.name && !list.some(x => x.name === p.name) ? opt(p.name, p.name, p.name) : ''}${list.map(x => opt(x.name, x.name, p.name)).join('')}</select></div>`;
         }).join('');
-        html += d.text.map(k => `<label><span class="lab">${FIELD[k]}</span><input data-word="${k}" maxlength="80" autocomplete="off" value="${esc(draft.text[k])}"></label>`).join('');
+        html += d.text.map(k => `<label><span class="lab">${(FIELD_ON[draft.design] || {})[k] || FIELD[k]}</span><input data-word="${k}" maxlength="80" autocomplete="off" value="${esc(draft.text[k])}"></label>`).join('');
         if (draft.design === 'event') html += `<div><span class="lab">Photo</span><button data-photo="add">${draft.image ? 'Replace photo' : 'Upload photo'}</button>${draft.image ? ' <button data-photo="remove">Remove photo</button>' : ''}</div>`;
         byId('fields').innerHTML = html;
     }
@@ -394,7 +405,7 @@
     }
     byId('design').onchange = e => {
         draft.design = e.target.value; delete draft.manual;
-        draft.sponsor = options.designs[draft.design].sponsor; draft.text = {}; draft.source = draft.design === 'weather' ? 'now' : 'season'; draft.lines = linesFor(draft.design);
+        draft.sponsor = options.designs[draft.design].sponsor; draft.text = {}; draft.source = {weather: 'now', soon: 'soon'}[draft.design] || 'season'; draft.lines = linesFor(draft.design);
         if (['stats', 'info', 'player'].includes(draft.design)) { draft.type = 'player'; if (draft.team[0] === '@') draft.team = options.playing[0] || options.teams[0]; }
         say(''); fit(); paint(); loadPlayers(); loadRosters();
     };
@@ -771,19 +782,19 @@
         const bug = state.bug || {};
         byId('bug').querySelector('.tag').hidden = !bug.on;
         byId('bug-air').textContent = bug.on ? 'Hide' : 'Show'; byId('bug-air').className = bug.on ? '' : 'go';
-        byId('bug-homeruns').checked = !!bug.homeruns; byId('bug-strikeouts').checked = !!bug.strikeouts; byId('bug-breaks').checked = !!bug.breaks;
+        byId('bug-homeruns').checked = !!bug.homeruns; byId('bug-strikeouts').checked = !!bug.strikeouts; byId('bug-milestones').checked = !!bug.milestones; byId('bug-breaks').checked = !!bug.breaks;
         for (const k of ['sponsor', 'hr_sponsor', 'k_sponsor']) {
             const el = byId('bug-' + k), choices = opt('', 'No sponsor', bug[k]) + slots.map(s => opt(s.id, s.name, bug[k])).join('');
             if (el.shown !== choices && document.activeElement !== el) el.innerHTML = el.shown = choices;
         }
     }
     byId('bug-air').onclick = async () => { const r = await api('/api/scorebug/' + (state.bug && state.bug.on ? 'hide' : 'show'), {}); if (!r.success) say(r.error, true, 'list-msg'); refresh(); };
-    for (const k of ['sponsor', 'hr_sponsor', 'k_sponsor', 'homeruns', 'strikeouts', 'breaks']) byId('bug-' + k).onchange = async e => {
+    for (const k of ['sponsor', 'hr_sponsor', 'k_sponsor', 'homeruns', 'strikeouts', 'milestones', 'breaks']) byId('bug-' + k).onchange = async e => {
         const r = await api('/api/scorebug/settings', {[k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value});
         if (!r.success) say(r.error, true, 'list-msg');
         e.target.blur(); refresh();
     };
-    for (const [id, play] of [['bug-try', 'hr'], ['bug-try-k', 'k']]) byId(id).onclick = () => byId('bug').querySelector('iframe').contentWindow.postMessage({play}, location.origin);
+    for (const [id, play] of [['bug-try', 'hr'], ['bug-try-k', 'k'], ['bug-try-m', 'm']]) byId(id).onclick = () => byId('bug').querySelector('iframe').contentWindow.postMessage({play}, location.origin);
     for (const what of ['scores', 'due', 'line']) byId('bug-' + what).onclick = async () => { const r = await api('/api/scorebug/' + what, {}); if (!r.success) say(r.error, true, 'list-msg'); };
 
     async function refresh() {
