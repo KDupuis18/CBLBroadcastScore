@@ -335,6 +335,8 @@ def test_photo_read_by_gemini(client, monkeypatch):
     def post(url, json=None, headers=None, timeout=None):
         asked.append((url.split('/')[-1], json, headers))
         status, body = replies.pop(0)
+        if status == 'hangs':
+            raise requests.ReadTimeout
         return types.SimpleNamespace(status_code=status, text=str(body), json=lambda: body)
     monkeypatch.setattr(lineup_photo.requests, 'post', post)
     monkeypatch.setattr(sb, 'load_config', lambda: {'gemini_api_key': 'free-key', 'anthropic_api_key': 'paid-key'})
@@ -350,6 +352,8 @@ def test_photo_read_by_gemini(client, monkeypatch):
     assert asked[0][2] == {'x-goog-api-key': 'free-key'} and 'London Majors' in asked[0][1]['contents'][0]['parts'][1]['text']
     # Over the free limit on one model, the other is tried
     assert read((429, {}), (200, good))['success'] and len(asked) == 2 and asked[0][0] != asked[1][0]
+    assert read(('hangs', {}), (200, good))['success'] and len(asked) == 2
+    assert 'busy' in read(('hangs', {}), ('hangs', {}))['error'] and 'busy' in read((503, {}), ('hangs', {}))['error']
     assert 'free limit' in read((429, {}), (429, {}))['error']
     assert 'not accepted' in read((400, {'reason': 'API_KEY_INVALID'}))['error']
     for bad in ({}, {'candidates': []}, {'candidates': [{'finishReason': 'SAFETY'}]},
@@ -3222,8 +3226,9 @@ def test_practice_makes_up_what_each_batter_did(rehearsal):
     assert bat(4)['at_bats'] == 1 and g['top_inning'] is False
     play(client, 'undo')
     assert bat(4)['plate_appearances'] == 0
+    # That went back to before the ball in play. Ending the half by hand still makes it an out
     play(client, 'change-inning'), sb.live_sync()
-    assert g['away']['lineup'][4]['at_bats'] == 1
+    assert g['away']['lineup'][4]['at_bats'] == 1 and g['away']['lineup'][4]['hits'] == 0
     adds_up()
     # Runs put up with the +1 run button still belong to somebody
     play(client, 'team-score', team='home', stat='R', delta=2), play(client, 'next-batter'), sb.live_sync()

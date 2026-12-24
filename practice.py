@@ -77,7 +77,8 @@ def finish_turn(game, base, needs_result, in_play=False, half_over=False):
     charged = sum(p.get('runs_allowed') or 0 for p in field['pitchers']) + sum(w.get('charged', 0) for w in waiting if w['side'] == side)
     loose, crossed = max(0, total - credited), max(0, total - before[side]['runs'])
     if needs_result and batter.get('name'):
-        result = guess(max(0, game['outs'] - before['outs']), loose and crossed, base, game['strikes'], game['balls'], in_play)
+        # A half that is ended by hand ends on an out, even if it wasn't put in
+        result = guess(max(int(half_over), game['outs'] - before['outs']), loose and crossed, base, game['strikes'], game['balls'], in_play)
         rbi = 0 if result in ('GIDP', 'K', 'BB', 'HBP') else min(4, max(0, crossed - max(0, batted_in(game, side) - before[side]['rbi'])))
         waiting.append({'side': side, 'name': batter['name'], 'pitcher': pitcher.get('name', ''), 'result': result, 'rbi': rbi})
         if result == 'HR':

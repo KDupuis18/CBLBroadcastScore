@@ -79,19 +79,22 @@ def _ask_gemini(image_bytes, media_type, prompt, key):
             starting_pitcher=fields(name=text, number=text),
             unsure={'type': 'ARRAY', 'items': text})},
     }
+    reply = None
     for model in GEMINI_MODELS:
         try:
-            reply = requests.post(GEMINI_URL.format(model), json=body, headers={'x-goog-api-key': key}, timeout=60)
+            reply = requests.post(GEMINI_URL.format(model), json=body, headers={'x-goog-api-key': key}, timeout=(10, 30))
+        except requests.ReadTimeout:        # when it is busy it can hang rather than say so
+            continue
         except (requests.RequestException, UnicodeError, ValueError):
             raise LineupPhotoError('Could not reach the photo reader. Check the internet connection.')
         if reply.status_code not in (404, 429, 500, 503):
             break
+    if reply is None or reply.status_code in (500, 503):
+        raise LineupPhotoError("Google's photo reader is busy. Try again in a minute.")
     if reply.status_code == 429:
         raise LineupPhotoError("Google's free limit has been reached. Wait a minute and try again. If it still says this, it resets overnight.")
     if reply.status_code in (401, 403) or reply.status_code == 400 and 'API_KEY_INVALID' in reply.text:
         raise LineupPhotoError('The Google Gemini key was not accepted. Check it in Settings.')
-    if reply.status_code in (500, 503):
-        raise LineupPhotoError("Google's photo reader is busy. Try again in a minute.")
     if reply.status_code != 200:
         raise LineupPhotoError(f'The photo reader returned an error ({reply.status_code}).')
     try:
