@@ -1867,7 +1867,7 @@ def test_scorebug(slabs, tmp_path):
     assert slabs.get('/api/scorebug/toggle').get_json()['on'] is False and look()['on'] is False
     slabs.post('/api/scorebug/settings', json={'sponsor': 'commentary', 'hr_sponsor': 'inning', 'homeruns': False})
     assert graphics.Presets(str(tmp_path / 'graphics.json')).bug() == {
-        'on': False, 'homeruns': False, 'sponsor': 'commentary', 'hr_sponsor': 'inning'}      # kept over a restart
+        'on': False, 'homeruns': False, 'strikeouts': True, 'sponsor': 'commentary', 'hr_sponsor': 'inning', 'k_sponsor': ''}      # kept over a restart
     assert slabs.get('/api/scorebug/show').get_json()['on'] is True and slabs.get('/api/graphics').get_json()['bug']['on']
     assert slabs.get('/api/scorebug/blink').status_code == 404
 
@@ -1876,20 +1876,64 @@ def test_scorebug_home_run(slabs, monkeypatch):
     fired = []
     monkeypatch.setattr(sb, 'trigger_vmix_homerun', fired.append)
     look = lambda: slabs.get('/api/scorebug').get_json()
-    assert look()['homerun'] is None
+    assert look()['play'] is None
     sb.game_state['away']['lineup'][0]['season_hr'] = 3
     play(slabs, 'hit', type='hr')
-    hr = look()['homerun']
+    hr = look()['play']
     assert (hr['side'], hr['type'], hr['label'], hr['fresh']) == ('away', 'SOLO HOME RUN', '4th Home Run of the Season', True)
     assert fired == []                                              # the scorebug has it
     sb.game_state['last_homerun']['at'] -= 60
-    assert look()['homerun']['fresh'] is False                      # a page opened later doesn't play it
+    assert look()['play']['fresh'] is False                      # a page opened later doesn't play it
     slabs.post('/api/undo')
-    assert look()['homerun'] is None
+    assert look()['play'] is None
     for off in ({'homeruns': False}, {'homeruns': True, 'on': False}):
         sb.slabs.bug(**off)
         play(slabs, 'hit', type='hr')
-    assert fired == ['away', 'away'] and sb.slabs.bug(homeruns=False) and look()['homerun'] is None
+    assert fired == ['away', 'away'] and sb.slabs.bug(homeruns=False) and look()['play'] is None
+
+
+def test_scorebug_strikeout(slabs, monkeypatch):
+    fired = []
+    monkeypatch.setattr(sb, 'trigger_vmix_strikeout', lambda: fired.append('K'))
+    look = lambda: slabs.get('/api/scorebug').get_json()['play']
+    play(slabs, 'strikeout')
+    k = look()
+    assert (k['kind'], k['side'], k['count'], k['fresh']) == ('k', 'home', 1, True) and k['name'] == sb.active_pitcher()['name']
+    for _ in range(3):
+        play(slabs, 'strike')
+    assert look()['count'] == 2 and fired == []
+    play(slabs, 'hit', type='hr')
+    assert look()['kind'] == 'hr'                                   # the latest one
+    slabs.post('/api/undo')
+    assert (look()['kind'], look()['count']) == ('k', 2)
+    slabs.post('/api/undo')
+    assert look()['count'] == 1
+    slabs.post('/api/scorebug/settings', json={'strikeouts': False})
+    play(slabs, 'strikeout')
+    assert fired == ['K'] and look() is None
+
+
+def test_scorebug_out_of_town(slabs, monkeypatch):
+    import league
+    def game(away, home, status, runs=(2, 3)):
+        return {'away': away, 'home': home, 'away_score': runs[0], 'home_score': runs[1], 'status': status, 'start': ''}
+    press, look = lambda: slabs.get('/api/scorebug/scores').get_json(), lambda: slabs.get('/api/scorebug').get_json()['scores']
+    monkeypatch.setattr(sb, 'out_of_town', {'id': 0, 'until': 0, 'games': []})
+    ours = game(sb.game_state['away']['name'], sb.game_state['home']['name'], 'Top 1st')
+    waiting = game('Toronto Maple Leafs', 'Hamilton Cardinals', '7:05 PM', ('', ''))
+    monkeypatch.setattr(league, '_games', (league.game_day(), [ours, waiting]))
+    assert press()['success'] is False and look() is None           # nothing else has a score
+    monkeypatch.setattr(league, '_games', (league.game_day(), [
+        ours, game('Guelph Royals', 'Barrie Baycats', 'Final'), waiting, game('London Majors', 'Welland Jackfish', 'Bot 5th', (0, 0))]))
+    assert press()['games'] == 2
+    first, second = look()['games']
+    assert (first['status'], first['away']['runs'], second['status'], second['home']['runs']) == ('Bot 5th', 0, 'Final', 3)
+    assert press()['success'] and look() is None                    # pressed again, it closes
+    press()
+    sb.out_of_town['until'] -= 60
+    assert look() is None                                           # and it closes by itself
+    sb.slabs.bug(on=False)
+    assert press()['success'] is False
 
 
 def test_scorebug_uses_the_logo_for_dark_backgrounds(slabs, monkeypatch):

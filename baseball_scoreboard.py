@@ -2871,9 +2871,13 @@ def strikeout(reached=False):
     if pitcher:
         pitcher['strikeouts'] += 1
         check_pitcher_milestones(pitcher, delta_k=1)
+        game_state['last_strikeout'] = {'at': time.time(), 'side': 'home' if game_state['top_inning'] else 'away',
+                                        'name': pitcher['name'], 'count': pitcher['strikeouts']}
     record_at_bat('K', is_out=not reached)
     clear_count()
-    trigger_vmix_strikeout()
+    bug = slabs.bug()
+    if not (bug['on'] and bug['strikeouts']):      # otherwise the scorebug plays it
+        trigger_vmix_strikeout()
     if reached:
         force_runners(rbi=False)
         return next_batter_reply()
@@ -3211,6 +3215,7 @@ def reset_game():
     game_state['game_date'] = datetime.now().strftime('%Y-%m-%d')
     game_state['game_final'] = False
     game_state['last_homerun'] = {'type': '', 'batter_name': '', 'batter_number': '', 'season_hr': 0, 'team': ''}
+    game_state['last_strikeout'] = None
     
     for team in [game_state['away'], game_state['home']]:
         for player in team['lineup']:
@@ -5249,8 +5254,48 @@ def wordmark(team_name):
     saved = first_asset(team_library.find(team_name), 'wordmark')
     return circle_logo(team_name, saved['path']) if saved else ''
 
+def scorebug_play(bug):
+    """The latest home run or strikeout, whichever came last. Undo puts the one before it back."""
+    hr, k = game_state.get('last_homerun') or {}, game_state.get('last_strikeout') or {}
+    plays = []
+    if hr.get('at') and bug['homeruns']:
+        plays.append({'kind': 'hr', 'id': hr['at'], 'side': hr['team'], 'type': hr['type'], 'name': hr['batter_name'], 'label': hr['season_hr_label']})
+    if k and bug['strikeouts']:
+        plays.append({'kind': 'k', 'id': k['at'], 'side': k['side'], 'name': k['name'], 'count': k['count']})
+    if not plays:
+        return None
+    last = max(plays, key=lambda p: p['id'])
+    return {**last, 'fresh': 0 <= time.time() - last['id'] < 5}      # so a page opened later doesn't play it
+
+SCORE_SECONDS = 5                                    # each out of town game
+out_of_town = {'id': 0, 'until': 0, 'games': []}     # what the last press of the button put up
+
+def other_scores():
+    """Today's other games that have a score: the ones being played, then the finals."""
+    ours = {_norm_team_id(game_state[s]['name']) for s in ('away', 'home')}
+    games = [g for g in league.games() if g['away_score'] != '' and {_norm_team_id(g['away']), _norm_team_id(g['home'])} != ours]
+    return [{'status': g['status'], **{s: {'abbr': team_abbr(g[s]), 'colour': on_air_colour(g[s]), 'logo': bug_logo(g[s]), 'runs': g[f'{s}_score']}
+                                       for s in ('away', 'home')}}
+            for g in sorted(games, key=lambda g: g['status'].startswith('Final'))]
+
+@app.route('/api/scorebug/scores', methods=['GET', 'POST'])
+def scorebug_scores():
+    """Stream Deck button: goes through the other games once and closes. Pressed while it is out, it closes."""
+    now = time.time()
+    if now < out_of_town['until']:
+        out_of_town['until'] = 0
+        return jsonify({'success': True, 'games': 0})
+    if not slabs.bug()['on']:
+        return jsonify({'success': False, 'error': 'The scorebug is hidden. Show it first'})
+    games = other_scores()
+    if not games:
+        return jsonify({'success': False, 'error': 'No other games have a score right now'})
+    out_of_town.update(id=now, until=now + len(games) * SCORE_SECONDS + .5, games=games)
+    return jsonify({'success': True, 'games': len(games)})
+
 @app.route('/api/scorebug')
 def scorebug_state():
+    league.refresh(SUPABASE_SEASON)
     f, bug = scoreboard_fields(), slabs.bug()
     batting, fielding = ('away', 'home') if f['is_top'] else ('home', 'away')
     out = {'on': bug['on'], 'sponsor': sponsor_picture(bug), 'top': bool(f['is_top']), 'final': bool(f['game_final']),
@@ -5263,11 +5308,10 @@ def scorebug_state():
         out[batting].update(name=f"{f['batter_order']}. {split_name(f['batter'])[1]}", stat=f['batter_stat'])
     if f['pitcher']:
         out[fielding].update(name=split_name(f['pitcher'])[1], stat=f['pitch_count'])
-    hr = game_state.get('last_homerun') or {}
-    out['hr_sponsor'] = sponsor_picture({'sponsor': bug['hr_sponsor']})
-    # The page plays a new one while it is fresh. Undo puts the one before it back, which stops it.
-    out['homerun'] = {'id': hr['at'], 'fresh': 0 <= time.time() - hr['at'] < 5, 'side': hr['team'], 'type': hr['type'], 'name': hr['batter_name'],
-                      'label': hr['season_hr_label']} if hr.get('at') and bug['homeruns'] else None
+    for k in ('hr_sponsor', 'k_sponsor'):
+        out[k] = sponsor_picture({'sponsor': bug[k]})
+    out['play'] = scorebug_play(bug)
+    out['scores'] = {'id': out_of_town['id'], 'seconds': SCORE_SECONDS, 'games': out_of_town['games']} if time.time() < out_of_town['until'] else None
     return jsonify(out)
 
 @app.route('/api/scorebug/<any(show, hide, toggle):action>', methods=['GET', 'POST'])
@@ -5279,7 +5323,7 @@ def scorebug_button(action):
 @app.route('/api/scorebug/settings', methods=['POST'])
 def scorebug_settings():
     data = request.json or {}
-    return jsonify({'success': True, **slabs.bug(**{k: data[k] for k in ('sponsor', 'hr_sponsor', 'homeruns') if k in data})})
+    return jsonify({'success': True, **slabs.bug(**{k: data[k] for k in ('sponsor', 'hr_sponsor', 'k_sponsor', 'homeruns', 'strikeouts') if k in data})})
 
 @app.route('/graphics')
 def graphics_page():

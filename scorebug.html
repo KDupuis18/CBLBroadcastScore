@@ -21,6 +21,9 @@
     .hr { font-family:'Bug Caps',sans-serif; font-weight:400; fill:url(#steel); }
     .bevel { filter:url(#bevel); } .bevel.small { filter:url(#bevel-small); }
     .flash { opacity:0; fill:#fff; }
+    #scores { transform:translateX(-240px); visibility:hidden; transition:transform .5s cubic-bezier(.6,0,.8,.3), visibility 0s .5s; }
+    #scores.on { transform:none; visibility:visible; transition:transform .6s cubic-bezier(.16,1,.3,1); }
+    #scores .game { opacity:0; transition:opacity .5s; } #scores .game.on { opacity:1; }
 </style>
 </head>
 <body>
@@ -31,6 +34,7 @@
     <linearGradient id="grey" x2="0" y2="1"><stop stop-color="#4c4c4e"/><stop offset="1" stop-color="#666668"/></linearGradient>
     <clipPath id="in-away"><path d="M72.5 85.7H261V193.3H72.5a7 7 0 0 1-7-7V92.7a7 7 0 0 1 7-7Z"/></clipPath>
     <clipPath id="in-home"><path d="M261 85.7H456V193.3H261Z"/></clipPath>
+    <clipPath id="in-scores"><rect x="753.5" y="60" width="300" height="200"/></clipPath><clipPath id="in-score"><path d="M740 85.7H968a7 7 0 0 1 7 7V186.3a7 7 0 0 1-7 7H740Z"/></clipPath>
     <clipPath id="in-hr"><polygon id="hr-window"/></clipPath>
     <clipPath id="in-panel"><rect x="65.5" y="85.7" width="682.5" height="107.6" rx="7"/></clipPath>
     <linearGradient id="hr-base"><stop class="c-deep"/><stop offset=".12" class="c-main"/><stop offset=".42" class="c-deep"/></linearGradient>
@@ -58,6 +62,8 @@
 <!-- Positions are the ones measured from the original scorebug, scaled to 1920 x 1080 -->
 <g transform="translate(4 0) scale(.916)"><g id="bug" filter="url(#lift)">
     <g id="sponsor" display="none"><rect x="67" y="41.5" width="194" height="43.5" fill="#fff"/><image id="sponsor-logo" x="68" y="42.5" width="192" height="41.5"/></g>
+    <!-- Out of town scores: slides out from behind the right end -->
+    <g clip-path="url(#in-scores)"><g id="scores"><path d="M740 85.7H968a7 7 0 0 1 7 7V186.3a7 7 0 0 1-7 7H740Z" fill="url(#dark)"/><rect x="753.5" y="194.3" width="219.5" height="37.4" fill="url(#grey)"/><g id="scores-games"></g></g></g>
     <rect x="61" y="94" width="691.5" height="91" rx="9" fill="#121314" stroke="#4a4b4d" stroke-width="1.5"/>
     <g clip-path="url(#in-away)">
         <rect id="away-colour" x="65" y="85" width="196" height="109"/><image id="away-ghost" x="186" y="60" width="170" height="170" opacity=".22"/>
@@ -85,7 +91,7 @@
         <g id="away-player"><rect x="67" y="194.3" width="190.6" height="37.4" fill="url(#grey)"/><text id="away-name" x="73" y="220.5" data-w="122"></text><text id="away-stat" x="248" y="220.5" text-anchor="end" data-w="60"></text></g>
         <g id="home-player"><rect x="262" y="194.3" width="192.4" height="37.4" fill="url(#grey)"/><text id="home-name" x="267" y="220.5" data-w="122"></text><text id="home-stat" x="441" y="220.5" text-anchor="end" data-w="60"></text></g>
     </g>
-    <!-- Home run: the whole bar, opened out from the batting team's box -->
+    <!-- Home runs and strikeouts: the whole bar, opened out from the team's box -->
     <g id="hr" clip-path="url(#in-panel)" display="none"><polygon id="hr-stripe-1" class="c-pale"/><polygon id="hr-stripe-2" class="c-deep"/><g clip-path="url(#in-hr)">
         <rect x="65" y="85" width="684" height="109" fill="url(#hr-base)"/>
         <!-- Every team: a slanted block of its second colour, and its logo faded across the bar -->
@@ -100,7 +106,7 @@
         <g id="hr-a"><g id="hr-script"><image id="hr-wordmark" x="95" y="87" width="624" height="105" class="bevel"/><g class="bevel"><text id="hr-nickname" class="hr" x="406.5" y="171" font-size="86" text-anchor="middle" data-w="610"></text></g></g></g>
         <g id="hr-b"><g id="hr-kind"><g class="bevel"><text id="hr-type" class="hr" x="406.5" y="171" font-size="88" text-anchor="middle" data-w="590"></text></g></g></g>
         <g id="hr-c"><g id="hr-left"><image id="hr-sponsor" x="80" y="91" width="230" height="97" filter="url(#ink)"/></g>
-            <g id="hr-one"><g class="bevel small"><text id="hr-name" class="hr" x="732" y="134" font-size="51" text-anchor="end" data-w="400"></text></g></g><g id="hr-two"><g class="bevel small"><text id="hr-label" class="hr" x="732" y="180" font-size="36" text-anchor="end" data-w="400"></text></g></g></g>
+            <g id="hr-one"><g class="bevel small"><text id="hr-name" class="hr" x="732" y="134" font-size="51" text-anchor="end" data-w="400"></text></g></g><g id="hr-two"><g class="bevel small"><text id="hr-label" class="hr" x="732" y="180" font-size="36" text-anchor="end" data-w="400"></text></g></g><g id="hr-big"><g class="bevel"><text id="hr-count" class="hr" x="730" y="173" font-size="92" text-anchor="end" data-w="130"></text></g></g></g>
         <polygon id="hr-wipe-1" class="c-pale"/><polygon id="hr-wipe-2" class="c-deep"/><polygon id="hr-gleam" fill="url(#gleam)"/>
     </g></g>
 </g>
@@ -111,7 +117,7 @@
     const byId = id => document.getElementById(id), preview = location.search.includes('preview');
     const wait = ms => new Promise(done => setTimeout(done, ms));
     /* The preview on the Graphics page is this same page, zoomed in on the scorebug */
-    function size() { if (preview) byId('stage').style.transform = `scale(${innerWidth / 680}) translate(-36px,-26px)`; }
+    function size() { if (preview) byId('stage').style.transform = `scale(${innerWidth / 880}) translate(-36px,-26px)`; }
     addEventListener('resize', size); size();
 
     function light(hex) {
@@ -141,8 +147,10 @@
     }
     const show = (id, yes) => yes ? byId(id).removeAttribute('display') : byId(id).setAttribute('display', 'none');
 
-    /* ── Home run ─────────────────────────────────────────────────────────── */
-    const HR = {wipe: 420, script: 520, kind: 2900, name: 7000, close: 13300, trot: 14050, step: 330};      // when each part starts, in ms
+    /* ── Home runs and strikeouts ─────────────────────────────────────────────────────────── */
+    /* When each part starts, in ms */
+    const TIMES = {hr: {wipe: 420, script: 520, kind: 2900, name: 7000, close: 13300, trot: 14050, step: 330, end: 15370},
+                   k: {wipe: 120, script: 260, name: 2100, tick: 3000, close: 6500, end: 7250}};
     const mix = (a, b, t) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.substr(i, 2), 16) * (1 - t) + parseInt(b.substr(i, 2), 16) * t).toString(16).padStart(2, '0')).join('');
     const part = (t, from, length) => Math.max(0, Math.min(1, (t - from) / length)), out = p => 1 - Math.pow(1 - p, 4), inOut = p => p < .5 ? 4 * p * p * p : 1 - Math.pow(2 - 2 * p, 3) / 2;
     const back = p => 1 + 2.7 * Math.pow(p - 1, 3) + 1.7 * Math.pow(p - 1, 2);           // goes a little past, then settles
@@ -179,7 +187,7 @@
     }
 
     function drawHr(t) {
-        const cell = hr.side === 'away' ? [65, 261] : [261, 456], closing = t >= HR.close;
+        const HR = hr.times, homer = hr.play === 'hr', cell = hr.side === 'away' ? [65, 261] : [261, 456], closing = t >= HR.close;
         /* The bar opens from the team's box behind two stripes, and closes back into it */
         const spread = late => closing ? 1 - inOut(part(t, HR.close + 120 - late / 3, 600)) : out(part(t, HR.wipe + late, 560));
         [['hr-stripe-1', 0], ['hr-stripe-2', 60], ['hr-window', 120]].forEach(([id, late]) => {
@@ -191,30 +199,37 @@
 
         /* The ball leaves over the crowd */
         const u = part(t, 260, 900), at = v => [(cell[0] + cell[1]) / 2 + 1500 * v, 138 - 215 * v + 80 * v * v], [x, y] = at(u), [x0, y0] = at(Math.max(0, u - .2));
-        show('hr-ball', u > 0 && u < 1);
+        show('hr-ball', homer && u > 0 && u < 1);
         byId('hr-ball').style.opacity = 1 - part(u, .8, .2);
         byId('hr-spin').setAttribute('transform', `translate(${x} ${y}) rotate(${t * .9})`);
         byId('hr-trail').setAttribute('d', `M${x0} ${y0}L${x} ${y - 14}L${x} ${y + 14}Z`);
 
         /* A pair of stripes crosses the bar, taking one part off and leaving the next */
-        const second = t >= HR.name, w = part(t, second ? HR.name : HR.kind, 520), edge = -60 + 860 * inOut(w), crossing = w > 0 && w < 1;
+        const second = t >= HR.name, w = part(t, second || !homer ? HR.name : HR.kind, 520), edge = -60 + 860 * inOut(w), crossing = w > 0 && w < 1;
         shape('hr-wipe-1', crossing ? slab(edge, edge + 46) : ''); shape('hr-wipe-2', crossing ? slab(edge - 34, edge) : '');
         shape('hr-old-shape', slab(edge + 20, 900)); shape('hr-new-shape', slab(-60, edge));
         const seen = (id, yes, clip) => { show(id, yes); byId(id).setAttribute('clip-path', crossing ? `url(#${clip})` : ''); };
-        seen('hr-a', t < HR.kind + 520, 'hr-old');
-        seen('hr-b', t >= HR.kind && t < HR.name + 520, second ? 'hr-old' : 'hr-new');
+        seen('hr-a', t < (homer ? HR.kind : HR.name) + 520, 'hr-old');
+        seen('hr-b', homer && t >= HR.kind && t < HR.name + 520, second ? 'hr-old' : 'hr-new');
         seen('hr-c', second, 'hr-new');
 
         place('hr-script', 1, zoom(.97 + t * .00002));
         if (hr.script) slam(hr.script, t - HR.script);
         else { const p = part(t, HR.script, 380); place('hr-script', Math.min(1, p * 3), zoom(1 + .7 * (1 - out(p)) - .03 + t * .00002)); }
-        place('hr-kind', 1, zoom(.97 + Math.max(0, t - HR.kind) * .000014)); slam(hr.kind, t - HR.kind - 130);
+        if (homer) { place('hr-kind', 1, zoom(.97 + Math.max(0, t - HR.kind) * .000014)); slam(hr.kind, t - HR.kind - 130); }
         gleam(t, second ? HR.name + 1500 : t >= HR.kind ? HR.kind + 1300 : HR.script + 900);
 
         const n = t - HR.name, off = Math.pow(part(t, HR.close, 260), 2), slide = (id, from) => { const p = out(part(n, from, 480)); place(id, p * (1 - off), `translate(${90 * (1 - p) + 120 * off} 0)`); };
         const p = part(n, 240, 420);
         place('hr-left', (p > 0 ? 1 : 0) * (1 - off), zoom(Math.max(.01, back(p)) * (1 - .3 * off), 195));
         slide('hr-one', 330); slide('hr-two', 460);
+        if (!homer) {                  // the pitcher's total, going up by one
+            const up = t >= HR.tick, bump = up ? out(part(t, HR.tick, 420)) : 1;
+            slide('hr-big', 560);
+            if (n > 560 && bump < 1) place('hr-big', 1, zoom(1 + .45 * (1 - bump), 728));
+            byId('hr-count').textContent = up ? hr.count : hr.count - 1;
+            return;
+        }
 
         /* Everyone comes around, and the runs go up as they cross the plate */
         const steps = Math.max(0, Math.min(4, Math.floor((t - HR.trot) / HR.step) + 1));
@@ -234,18 +249,23 @@
         ['hr', 'hr-a', 'hr-b', 'hr-c'].forEach(id => show(id, true));      // text can only be measured while it is there
         const write = (id, text) => { byId(id).style.display = ''; byId(id).said = undefined; put(id, text.toUpperCase()); };
         const own = team.nickname === 'Barnstormers';
+        const homer = h.kind === 'hr';
         show('hr-back', own); show('hr-front', own); show('hr-plain', !own); picture('hr-ghost', own ? '' : team.logo);
-        const script = picture('hr-wordmark', team.wordmark);
-        write('hr-nickname', script ? '' : team.nickname); write('hr-type', h.type); write('hr-name', h.name); write('hr-label', h.label);
-        picture('hr-sponsor', g.hr_sponsor || team.logo);
+        const script = picture('hr-wordmark', homer && team.wordmark);
+        write('hr-nickname', script ? '' : homer ? team.nickname : 'Strikeout'); write('hr-type', homer ? h.type : '');
+        write('hr-count', homer ? '' : String(h.count));
+        const edge = homer ? 732 : 712 - byId('hr-count').getComputedTextLength();       // the name and label end beside the number
+        for (const id of ['hr-name', 'hr-label']) { byId(id).setAttribute('x', edge); byId(id).dataset.w = edge - 332; }
+        write('hr-name', h.name); write('hr-label', homer ? h.label : h.count === 1 ? 'Strikeout' : 'Strikeouts');
+        picture('hr-sponsor', (homer ? g.hr_sponsor : g.k_sponsor) || team.logo);
         const runners = [0, ...[1, 2, 3].filter(n => prev.bases[n - 1])];
-        const mine = hr = {side: h.side, id: h.id, before: prev[h.side].runs, runs: prev[h.side].runs, bases: prev.bases, runners, steps: 0, script: letters('hr-nickname'), kind: letters('hr-type')};
+        const mine = hr = {play: h.kind, times: TIMES[h.kind], count: h.count, side: h.side, id: h.id, before: prev[h.side].runs, runs: prev[h.side].runs, bases: prev.bases, runners, steps: 0, script: letters('hr-nickname'), kind: letters('hr-type')};
         if (script) hr.script = null;
         const start = performance.now();
         (function frame() {
             if (hr !== mine) return;
             const t = performance.now() - start;
-            if (t >= HR.trot + 4 * HR.step) return stopHr();
+            if (t >= mine.times.end) return stopHr();
             drawHr(t); requestAnimationFrame(frame);
         })();
     }
@@ -255,26 +275,68 @@
         if (now) fill(now);
     }
     let now = null;                    // the latest from the scoreboard
-    const loaded = {};                 // pictures fetched ahead of the first home run
+    const loaded = {};                 // pictures fetched before they are needed
 
-    function homeRun(g, prev) {
-        for (const src of [g.away.wordmark, g.home.wordmark, g.hr_sponsor]) if (src && !loaded[src]) (loaded[src] = new Image()).src = src;
-        const h = g.homerun, id = h ? h.id : 0;
+    function newPlay(g, prev) {
+        for (const src of [g.away.wordmark, g.home.wordmark, g.hr_sponsor, g.k_sponsor]) if (src && !loaded[src]) (loaded[src] = new Image()).src = src;
+        const h = g.play, id = h ? h.id : 0;
         if (hr && hr.id && hr.id !== id) stopHr();      // undone
         if (lastHr !== undefined && id !== lastHr && h && h.fresh && g.on) playHr(h, g, prev);
         lastHr = id;
     }
     if (preview) addEventListener('message', e => {
-        if (e.origin === location.origin && e.data && e.data.homerun && now) playHr({id: 0, side: now.top ? 'away' : 'home', type: '3-run home run', name: 'Player Name', label: '12th home run of the season'}, now, {...now, bases: [true, true, false]});
+        if (e.origin !== location.origin || !e.data || !now) return;
+        if (e.data.play === 'hr') playHr({kind: 'hr', id: 0, side: now.top ? 'away' : 'home', type: '3-run home run', name: 'Player Name', label: '12th home run of the season'}, now, {...now, bases: [true, true, false]});
+        if (e.data.play === 'k') playHr({kind: 'k', id: 0, side: now.top ? 'home' : 'away', name: 'Player Name', count: 7}, now, now);
     });
+
+    /* ── Out of town scores ───────────────────────────────────────────────── */
+    let board = null, lastBoard = 0;
+    function draw(tag, set, parent, text) {
+        const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+        for (const k in set) el.setAttribute(k, set[k]);
+        if (text !== undefined) el.textContent = text;
+        parent.append(el);
+        return el;
+    }
+    function card(game) {
+        const g = draw('g', {class: 'game'}, byId('scores-games')), rows = draw('g', {'clip-path': 'url(#in-score)'}, g);
+        [['away', 85.7], ['home', 139.5]].forEach(([side, y]) => {
+            const t = game[side], ink = light(t.colour) ? '#1b1c1e' : '#fff';
+            draw('rect', {x: 740, y, width: 240, height: 54, fill: t.colour}, rows);
+            draw('rect', {x: 740, y, width: 240, height: 54, fill: 'url(#shade)'}, rows);
+            if (t.logo) { const logo = draw('image', {x: 762, y: y + 4, width: 56, height: 46, href: t.logo}, rows); logo.onerror = () => logo.remove(); }
+            draw('text', {x: 828, y: y + 38, 'font-size': 32, fill: ink}, rows, t.abbr);
+            draw('text', {x: 958, y: y + 41.5, 'font-size': 42, 'text-anchor': 'end', fill: ink}, rows, t.runs);
+        });
+        draw('text', {class: 'narrow', x: 863, y: 220.5, 'font-size': 23, 'text-anchor': 'middle'}, g, game.status.toUpperCase());
+        return g;
+    }
+    function closeScores() { board = null; byId('scores').classList.remove('on'); }
+    async function scores(s) {
+        if (!s) { if (board) closeScores(); return; }
+        if (s.id === lastBoard) return;
+        lastBoard = s.id;
+        const mine = board = {};
+        byId('scores-games').replaceChildren();
+        const cards = s.games.map(card);
+        byId('scores').classList.add('on');
+        for (const one of cards) {
+            cards.forEach(c => c.classList.toggle('on', c === one));
+            await wait(s.seconds * 1000);
+            if (board !== mine) return;
+        }
+        closeScores();
+    }
 
     function fill(g) {
         const prev = now;
         now = g;
-        if (prev !== g) homeRun(g, prev);
-        const bases = hr ? hr.bases : g.bases;
+        if (prev !== g) newPlay(g, prev);
+        const homer = hr && hr.play === 'hr', bases = homer ? hr.bases : g.bases;
+        scores((g.on || preview) && g.scores);
         for (const side of ['away', 'home']) {
-            const t = g[side], ink = light(t.colour) ? '#1b1c1e' : '#fff', before = +byId(side + '-runs').said, runs = hr && hr.side === side ? hr.runs : t.runs;
+            const t = g[side], ink = light(t.colour) ? '#1b1c1e' : '#fff', before = +byId(side + '-runs').said, runs = homer && hr.side === side ? hr.runs : t.runs;
             byId(side + '-colour').setAttribute('fill', t.colour);
             byId(side + '-runs').setAttribute('fill', ink); byId(side + '-abbr').setAttribute('fill', ink);
             picture(side + '-ghost', t.logo);

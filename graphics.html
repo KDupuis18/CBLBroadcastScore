@@ -115,11 +115,14 @@
         <select id="extra"></select>
         <div class="save pair"><button id="extra-load" disabled>Load</button><button id="extra-edit" disabled>Edit</button></div>
         <p class="msg" id="list-msg" role="status"></p>
-        <div class="now gap" id="bug"><h2>Scorebug<span class="tag" hidden>On air</span></h2><div class="slab" style="aspect-ratio:680/200;"><iframe src="/scorebug?preview" title="Scorebug"></iframe></div>
+        <div class="now gap" id="bug"><h2>Scorebug<span class="tag" hidden>On air</span></h2><div class="slab" style="aspect-ratio:880/200;"><iframe src="/scorebug?preview" title="Scorebug"></iframe></div>
             <label><span class="lab">Sponsor logo from</span><select id="bug-sponsor"></select></label>
             <label><span class="lab">Home run sponsor from</span><select id="bug-hr_sponsor"></select></label>
+            <label><span class="lab">Strikeout sponsor from</span><select id="bug-k_sponsor"></select></label>
             <label class="tick"><input type="checkbox" id="bug-homeruns">Play home runs in the scorebug instead of the vMix input</label>
-            <div class="save"><button class="go" id="bug-air">Show</button><button id="bug-try">Preview home run</button></div>
+            <label class="tick"><input type="checkbox" id="bug-strikeouts">Play strikeouts in the scorebug instead of the vMix input</label>
+            <div class="save pair"><button class="go" id="bug-air">Show</button><button id="bug-scores">Out of town scores</button></div>
+            <div class="save pair"><button id="bug-try">Preview home run</button><button id="bug-try-k">Preview strikeout</button></div>
         </div>
     </section>
     <section>
@@ -455,7 +458,7 @@
     });
     function paintDeck() {
         const base = 'http://localhost:' + (location.port || 80) + '/api/slab/';
-        const links = [...[...state.presets].sort((a, b) => b.every_game - a.every_game).map(p => [p.name, base + 'toggle?preset=' + encodeURIComponent(p.id)]), ['Show or hide the scorebug', base.replace('slab/', 'scorebug/toggle')], ['Show or hide whatever is loaded on screen 1', base + 'toggle'], ['Show or hide whatever is loaded on screen 2', base + 'toggle?screen=2'], ['Hide both screens', base + 'hide'],
+        const links = [...[...state.presets].sort((a, b) => b.every_game - a.every_game).map(p => [p.name, base + 'toggle?preset=' + encodeURIComponent(p.id)]), ['Show or hide the scorebug', base.replace('slab/', 'scorebug/toggle')], ['Out of town scores on the scorebug', base.replace('slab/', 'scorebug/scores')], ['Show or hide whatever is loaded on screen 1', base + 'toggle'], ['Show or hide whatever is loaded on screen 2', base + 'toggle?screen=2'], ['Hide both screens', base + 'hide'],
             ['vMix Web Browser input for the scorebug, 1920 x 1080', base.replace('api/slab/', 'scorebug')], ['vMix Web Browser input for screen 1, 1920 x 1080', base.replace('api/slab/', 'onair1')], ['vMix Web Browser input for screen 2, 1920 x 1080', base.replace('api/slab/', 'onair2')]];
         const html = links.map(([name, url]) => `<label><span class="lab">${esc(name)}</span><input readonly value="${esc(url)}"></label>`).join('');
         if (byId('deck').shown !== html) byId('deck').innerHTML = byId('deck').shown = html;
@@ -538,19 +541,20 @@
         const bug = state.bug || {};
         byId('bug').querySelector('.tag').hidden = !bug.on;
         byId('bug-air').textContent = bug.on ? 'Hide' : 'Show'; byId('bug-air').className = bug.on ? '' : 'go';
-        byId('bug-homeruns').checked = !!bug.homeruns;
-        for (const k of ['sponsor', 'hr_sponsor']) {
+        byId('bug-homeruns').checked = !!bug.homeruns; byId('bug-strikeouts').checked = !!bug.strikeouts;
+        for (const k of ['sponsor', 'hr_sponsor', 'k_sponsor']) {
             const el = byId('bug-' + k), choices = opt('', 'No sponsor', bug[k]) + slots.map(s => opt(s.id, s.name, bug[k])).join('');
             if (el.shown !== choices && document.activeElement !== el) el.innerHTML = el.shown = choices;
         }
     }
     byId('bug-air').onclick = async () => { const r = await api('/api/scorebug/' + (state.bug && state.bug.on ? 'hide' : 'show'), {}); if (!r.success) say(r.error, true, 'list-msg'); refresh(); };
-    for (const k of ['sponsor', 'hr_sponsor', 'homeruns']) byId('bug-' + k).onchange = async e => {
-        const r = await api('/api/scorebug/settings', {[k]: k === 'homeruns' ? e.target.checked : e.target.value});
+    for (const k of ['sponsor', 'hr_sponsor', 'k_sponsor', 'homeruns', 'strikeouts']) byId('bug-' + k).onchange = async e => {
+        const r = await api('/api/scorebug/settings', {[k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value});
         if (!r.success) say(r.error, true, 'list-msg');
         e.target.blur(); refresh();
     };
-    byId('bug-try').onclick = () => byId('bug').querySelector('iframe').contentWindow.postMessage({homerun: true}, location.origin);
+    for (const [id, play] of [['bug-try', 'hr'], ['bug-try-k', 'k']]) byId(id).onclick = () => byId('bug').querySelector('iframe').contentWindow.postMessage({play}, location.origin);
+    byId('bug-scores').onclick = async () => { const r = await api('/api/scorebug/scores', {}); if (!r.success) say(r.error, true, 'list-msg'); };
 
     async function refresh() {
         const d = await api('/api/graphics');

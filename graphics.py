@@ -186,11 +186,11 @@ class Presets:
     @staticmethod
     def _clean_bug(bug):
         bug = bug if isinstance(bug, dict) else {}
-        return {'on': bug.get('on') is not False, 'homeruns': bug.get('homeruns') is not False,
-                'sponsor': _text(bug.get('sponsor')), 'hr_sponsor': _text(bug.get('hr_sponsor'))}
+        return {'on': bug.get('on') is not False, **{k: bug.get(k) is not False for k in ('homeruns', 'strikeouts')},
+                **{k: _text(bug.get(k)) for k in ('sponsor', 'hr_sponsor', 'k_sponsor')}}
 
     def bug(self, **change):
-        """Whether the scorebug is up and plays home runs, and its sponsor slots. Saved, so it is still up after a restart mid-game."""
+        """Whether the scorebug is up, what it plays, and its sponsor slots. Saved, so it is still up after a restart mid-game."""
         with self._lock:
             if change:
                 self._data['bug'] = self._clean_bug({**self._data['bug'], **change})
