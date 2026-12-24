@@ -1067,8 +1067,7 @@ game_state = {
     'batter_done': False,        # the batter has a result and the next one is not up yet
     'batter_leads_off': False,   # a runner made the third out with this batter still up
     'last_play': None,           # {'batter': lineup index, 'result': 'GO'}: who gets the RBI if a runner then scores
-    'half_start': {'inning': 1, 'top': True, 'R': 0, 'H': 0, 'E': 0},   # totals when this half began
-    'last_half': None,           # what the half before this one came to
+    'last_half': None,           # the half that ended last, and who leads off this one
     'linescore_visible': False,  # index of batter who hit most recently — for RBI credit on delayed scores
     'last_milestone': {
         'player_name': '',
@@ -3185,6 +3184,7 @@ def reset_outs():
 def manual_inning():
     save_state_to_history()
     data = request.json
+    game_state['last_half'] = None
     game_state['inning'] = data['inning']
     game_state['top_inning'] = data['top']
     game_state['outs'] = 0
@@ -3228,7 +3228,7 @@ def reset_game():
             player.pop('live_hold', None)
             player['game_stats'] = empty_game_stats()
             player['at_bat_log'] = []
-        team['inning_runs'] = []
+        team['inning_runs'], team['lob'] = [], 0
         team['substituted_players'] = []
         for pitcher in team['pitchers']:
             pitcher.pop('stats_locked', None)
@@ -3242,7 +3242,7 @@ def reset_game():
             pitcher['runs_allowed'] = 0
     
     game_state['last_play'] = None
-    game_state['half_start'], game_state['last_half'] = copy.deepcopy(NEW_GAME['half_start']), None
+    game_state['last_half'] = None
 
     # Next person to open the scoreboard lands on Game Setup; the live feed is
     # disconnected so yesterday's box score can't fill today's stats.
@@ -3576,6 +3576,7 @@ def end_half_inning():
             and game_state['home']['score']['R'] > game_state['away']['score']['R']):
         game_state['game_final'] = True
         finish_batter()
+        count_left_on()
         game_state['outs'] = 0
         clear_count()
         game_state['bases'] = empty_bases()
@@ -3822,25 +3823,16 @@ def build_linescore():
         'home_text':      readable_on_light(h_assets['primary']),
     }
 
-def half_totals():
-    """Hits and runs of the side at bat, and errors of the side in the field."""
-    return {'R': batting_team()['score']['R'], 'H': batting_team()['score']['H'], 'E': fielding_team()['score']['E']}
-
-def half_line():
-    """Runs, hits, errors and left on base in this half so far, or None if its start was not recorded."""
-    start = game_state.get('half_start') or {}
-    if (start.get('inning'), start.get('top')) != (game_state['inning'], game_state['top_inning']):
-        return None
-    line = {k: max(0, v - start[k]) for k, v in half_totals().items()}
-    return {**line, 'LOB': sum(1 for runner in game_state['bases'].values() if runner),
-            'inning': game_state['inning'], 'top': game_state['top_inning']}
+def count_left_on():
+    """Add whoever is still on base to the batting team's left on base, as its half ends."""
+    batting_team()['lob'] = batting_team().get('lob', 0) + sum(1 for runner in game_state['bases'].values() if runner)
 
 def change_inning():
     # Bank the runs from the half-inning that just ended, before anything flips
     _snapshot_inning_runs()
     ended, was_bottom = game_state['inning'], not game_state['top_inning']
 
-    game_state['last_half'] = half_line()
+    count_left_on()
 
     # The team that just hit starts with its next batter when it comes back up
     finish_batter()
@@ -3854,9 +3846,7 @@ def change_inning():
     game_state['top_inning'] = was_bottom
     if was_bottom:
         game_state['inning'] += 1
-    game_state['half_start'] = {'inning': game_state['inning'], 'top': game_state['top_inning'], **half_totals()}
-    if game_state['last_half']:
-        game_state['last_half']['next'] = batting_team()['current_batter_index']
+    game_state['last_half'] = {'inning': ended, 'top': not was_bottom, 'next': batting_team()['current_batter_index']}
 
     away_runs, home_runs = game_state['away']['score']['R'], game_state['home']['score']['R']
     game_state['game_final'] = was_bottom and ended >= 9 and home_runs != away_runs
@@ -5204,18 +5194,25 @@ def side_up():
     """The side at bat, or once the third out is in, the side coming up."""
     return 'away' if game_state['top_inning'] == (game_state['outs'] < 3) else 'home'
 
-def score_line():
-    """'Barnstormers 5, Baycats 4', whoever leads first."""
-    sides = [(split_team(game_state[s]['name'])[1], game_state[s]['score']['R']) for s in ('home', 'away')]
-    return ', '.join(f'{n} {r}' for n, r in sorted(sides, key=lambda t: -t[1]))
-
-def half_just_ended():
-    """The finished half's line, from its third out until the next half gets under way."""
-    if game_state['outs'] > 2:
-        return half_line()
-    last = game_state.get('last_half') if half_line() else None      # not after the inning was moved by hand
-    waiting = not (game_state['outs'] or game_state['balls'] or game_state['strikes'] or game_state.get('batter_done'))
-    return last if last and waiting and batting_team()['current_batter_index'] == last.get('next') else None
+def break_line():
+    """Both teams' runs, hits, errors and left on base, from a third out until the next half gets
+    under way. None the rest of the time."""
+    over, up = game_state['outs'] > 2, 'away' if game_state['top_inning'] else 'home'
+    ended = (game_state['inning'], game_state['top_inning'])
+    if not over:
+        last = game_state.get('last_half')
+        started = game_state['outs'] or game_state['balls'] or game_state['strikes'] or game_state.get('batter_done')
+        if not last or started or batting_team()['current_batter_index'] != last['next']:
+            return None
+        ended = (last['inning'], last['top'])
+    out = {'bug': True, 'bug_title': f"{'Middle' if ended[1] else 'End'} of the {ordinal(ended[0])}"}
+    for side in ('away', 'home'):
+        team = game_state[side]
+        still_on = sum(1 for runner in game_state['bases'].values() if runner) if over and side == up else 0
+        out.update({f'{side}_nick': split_team(team['name'])[1], f'{side}_logo': web_picture(vmix_logo(team['name'])),
+                    f'{side}_colour': on_air_colour(team['name']), f'{side}_L': str(team.get('lob', 0) + still_on),
+                    **{f'{side}_{k}': str(team['score'][k]) for k in ('R', 'H', 'E')}})
+    return out
 
 def due_graphic(slab):
     """The next three batters, with what they have done today, or their season if they haven't been up."""
@@ -5232,12 +5229,9 @@ def due_graphic(slab):
         raise NothingToShow(f"{team['name']} has no lineup yet")
     out = {'colour': on_air_colour(team['name']), 'logo': web_picture(vmix_logo(team['name'])), 'title': 'Due Up',
            'tab': f"{'Top' if side == 'away' else 'Bottom'} of the {ordinal(inning)}", 'key': [team['name'], *(p['name'] for p in coming)]}
-    half = half_just_ended()
-    if half:                                     # going to break: the inning first, then it rolls out
-        hit = game_state['away' if half['top'] else 'home']
-        out.update({'bug': True, 'bug_colour': on_air_colour(hit['name']), 'bug_logo': web_picture(vmix_logo(hit['name'])),
-                    'bug_title': f"{'Middle' if half['top'] else 'End'} of the {ordinal(half['inning'])}", 'bug_score': score_line(),
-                    **{f'bug_{k}': str(half[k]) for k in ('R', 'H', 'E', 'LOB')}})
+    line = break_line()
+    if line:                                     # going to break: the line comes first, then it rolls out
+        out.update(line)
         out['key'].append('break')
     for i, p in enumerate(coming, 1):
         first_name, last = split_name(p['name'])
@@ -5319,7 +5313,8 @@ def star_graphic(slab):
     if missing:
         raise NothingToShow(f"{missing} is not in this game. Choose the player of the game again")
     two = len(chosen['names']) == 2
-    score = ('Final: ' if game_state.get('game_final') else '') + score_line()
+    sides = [(split_team(game_state[s]['name'])[1], game_state[s]['score']['R']) for s in ('home', 'away')]
+    score = ('Final: ' if game_state.get('game_final') else '') + ', '.join(f'{n} {r}' for n, r in sorted(sides, key=lambda t: -t[1]))
     out = {'colour': on_air_colour(team_name), 'logo': web_picture(vmix_logo(team_name)), 'one': not two, 'two': two,
            'title': f"Player{'s' if two else ''} of the Game", 'tab': '  |  '.join(x for x in (score, chosen['note']) if x), 'key': [team_name, *chosen['names']]}
     for spot, name in zip('ab', chosen['names']):

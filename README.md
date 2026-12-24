@@ -48,7 +48,7 @@ Photos come from the Teams tab first, then the CBL. To replace a poor cut-out, u
 
 Open `http://<this PC's IP>:5000/graphics`. Pick a graphic, fill in what it asks for, and save it as a preset. The graphics used every game are buttons on the left; the rest are in the **Extra graphics** list. Tick **Use every game** on a preset to move it. Tapping a button, or **Load** for an extra, loads it; **Show** and **Hide** put it on and off air. The preview is the real graphic.
 
-**Due up** shows the next three batters, and switches to the other team once the third out is in. Between innings it opens with a bug for the half that just ended (runs, hits, errors, left on base) and rolls out into who is due up; once the next half starts it is due up alone. **Pitching change** fills in when you change pitchers on the scoreboard. For **Player of the game**, choose one or two home team players under Every game; the list shows what each did in tonight's game, and the choice clears when a new game starts.
+**Due up** shows the next three batters, and switches to the other team once the third out is in. Between innings it opens with both teams' runs, hits, errors and left on base and rolls out into who is due up; once the next half starts it is due up alone. **Pitching change** fills in when you change pitchers on the scoreboard. For **Player of the game**, choose one or two home team players under Every game; the list shows what each did in tonight's game, and the choice clears when a new game starts.
 
 | Graphic | Fills in by itself |
 | --- | --- |
