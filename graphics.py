@@ -45,6 +45,8 @@ DESIGNS = {
     'due': ('Due up', (), 'player-lower-third'),
     'change': ('Pitching change', (), 'player-lower-third'),
     'star': ('Player of the game', (), 'player-lower-third'),
+    'linescore': ('Linescore', (), 'player-lower-third'),
+    'warming': ('Warming up', (), 'player-lower-third'),
 }
 SCREENS = (1, 2)            # each is its own page and its own vMix input, so two graphics can be up together
 ONE_SUBJECT = ('slab', 'text_slab', 'stats', 'info')
@@ -65,12 +67,14 @@ READY_MADE = [
     {'id': 'batter-info', 'name': 'Batter info', 'slab': {'design': 'info', 'type': 'player', 'name': '@batter'}},
     {'id': 'due-up', 'name': 'Due up', 'slab': {'design': 'due'}},
     {'id': 'pitching-change', 'name': 'Pitching change', 'slab': {'design': 'change'}},
+    {'id': 'warming-up', 'name': 'Warming up', 'slab': {'design': 'warming'}},
+    {'id': 'linescore', 'name': 'Linescore', 'slab': {'design': 'linescore'}},
     {'id': 'player-of-the-game', 'name': 'Player of the game', 'slab': {'design': 'star'}},
     {'id': 'series', 'name': 'Series matchup', 'slab': {'design': 'series'}},
     {'id': 'event', 'name': 'Next home game', 'slab': {'design': 'event'}},
 ]
 # Used every game, so these are buttons on the Graphics page. The rest are in its Extra graphics list.
-EVERY_GAME = ('matchup', 'lineup-away', 'lineup-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'pitching-change', 'player-of-the-game')
+EVERY_GAME = ('matchup', 'lineup-away', 'lineup-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'linescore', 'warming-up', 'pitching-change', 'player-of-the-game')
 
 
 def _text(value, limit=80):
@@ -150,7 +154,7 @@ class Presets:
         self.path = path
         self._lock = threading.RLock()
         self.on_air = set()         # the screens with a graphic up; never saved: a restart must not put a graphic up by itself
-        self._data = {'presets': [], 'live': None, 'live_2': None, 'given': [], 'stars': self._clean_stars(None), 'bug': self._clean_bug(None)}
+        self._data = {'presets': [], 'live': None, 'live_2': None, 'given': [], 'stars': self._clean_stars(None), 'warming': self._clean_warming(None), 'bug': self._clean_bug(None)}
         self._read()
         # Each ready-made one is added once, so deleting it is for good
         for p in READY_MADE:
@@ -182,6 +186,7 @@ class Presets:
                 print('[Graphics] Skipped a preset that could not be read')
         self._data['bug'] = self._clean_bug(saved.get('bug'))
         self._data['stars'] = self._clean_stars(saved.get('stars'))
+        self._data['warming'] = self._clean_warming(saved.get('warming'))
         for screen in SCREENS:
             try:
                 live = saved.get(self._key(screen))
@@ -217,6 +222,19 @@ class Presets:
                 self._data['stars'] = self._clean_stars(change)
                 self._write()
             return copy.deepcopy(self._data['stars'])
+
+    @staticmethod
+    def _clean_warming(who):
+        who = who if isinstance(who, dict) else {}
+        return {'team': _text(who.get('team')), 'name': _text(who.get('name')), 'number': _text(who.get('number'), 4)}
+
+    def warming(self, change=None):
+        """Who is warming up in the bullpen, for the graphic."""
+        with self._lock:
+            if change is not None:
+                self._data['warming'] = self._clean_warming(change)
+                self._write()
+            return dict(self._data['warming'])
 
     @staticmethod
     def _key(screen):

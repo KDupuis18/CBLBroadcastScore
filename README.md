@@ -50,6 +50,12 @@ Open `http://<this PC's IP>:5000/graphics`. Pick a graphic, fill in what it asks
 
 **Due up** shows the next three batters, and switches to the other team once the third out is in. Between innings it opens with both teams' runs, hits, errors and left on base and rolls out into who is due up; once the next half starts it is due up alone. **Pitching change** fills in when you change pitchers on the scoreboard. For **Player of the game**, choose one or two home team players under Every game; the list shows what each did in tonight's game, and the choice clears when a new game starts.
 
+**Linescore** shows runs by inning with runs, hits, errors and left on base. The half inning being played is lit up, and extra innings squeeze in. To fix an inning, open Linescore under Controls on the scoreboard.
+
+**Warming up** shows the pitcher chosen under **Warming up** on the Graphics page, with who is pitching now and the score. It goes off by itself once they come in.
+
+These two replace the old `linescore.html` and `warming-up.html` pages, and the Preshow tab with its `highlight.html` is gone. Take those browser inputs out of vMix.
+
 | Graphic | Fills in by itself |
 | --- | --- |
 | Player or team slab | Whoever is batting or pitching, or anyone you pick, with their stats |

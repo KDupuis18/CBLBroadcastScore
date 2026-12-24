@@ -330,10 +330,9 @@ def test_existing_outputs(client):
     setup_game(client)
     for u in ('state', 'vmix', 'scoreboard.json', 'scoreboard.csv', 'scoreboard.xml', 'homerun.csv', 'homerun.xml',
               'homepitcher.csv', 'awaypitcher.xml', 'linescore.csv', 'linescore.xml', 'milestone.csv', 'config',
-              'highlight/state', 'warming-up/state', 'list-games', 'warming-up-pitchers', 'highlight-batters'):
+              'list-games'):
         assert client.get('/api/' + u).status_code == 200, u
-    for u in ('/setup', '/linescore.html', '/warming-up.html', '/highlight.html'):
-        assert client.get(u).status_code == 200, u
+    assert client.get('/setup').status_code == 200
 
 
 # ── CBL feed ─────────────────────────────────────────────────────────────────
@@ -863,25 +862,6 @@ def test_traded_player_gets_the_whole_season():
     a, b, c = rows
     assert (a['teamId'], b['teamId']) == ('CHATHAMK', 'WELLANDJ') and a['atBats'] == b['atBats'] == 150
     assert (a['battingAvg'], a['slg'], a['hitByPitch'], a['obp']) == (.267, .34, 1, .335) and c['atBats'] == 3
-
-
-def test_preshow_last_season(client, monkeypatch):
-    setup_game(client, home={'name': 'Chatham-Kent Barnstormers', 'abbr': 'CKB',
-                             'lineup': [{'name': 'Old Hand', 'number': 7}, {'name': 'New Kid', 'number': 8}]})
-    old = {**dict.fromkeys(sb.LAST_SEASON_FIELDS, 0), 'season_avg': '.301', 'season_hr': 12, 'fullName': 'Old Hand'}
-    monkeypatch.setattr(sb, '_batting_season_loaded', True)
-    monkeypatch.setattr(sb, '_batting_rosters', {})
-    monkeypatch.setattr(sb, '_last_season_cache', {sb.LAST_SEASON: {'old hand': old}})
-    monkeypatch.setattr(sb, '_last_season_rosters', {sb.LAST_SEASON: {}})
-    d = client.get('/api/highlight-batters?season=last').get_json()
-    a, b = d['home']
-    assert d['season_year'] == sb.season_year(sb.LAST_SEASON)
-    assert (a['season_avg'], a['season_hr'], a['has_stats']) == ('.301', 12, True)
-    assert (b['season_avg'], b['season_hr'], b['has_stats']) == ('\u2014', '\u2014', False)
-    this = client.get('/api/highlight-batters').get_json()
-    assert this['season_year'] == sb.season_year(sb.SUPABASE_SEASON) and this['home'][0]['season_avg'] == '.000'
-    play(client, 'highlight/set', name='Old Hand', season_year='2025')
-    assert client.get('/api/highlight/state').get_json()['season_year'] == '2025'
 
 
 def test_only_the_schedule_uses_a_google_sheet(client):
@@ -1784,7 +1764,7 @@ def test_on_air_page_ids_are_unique():
     import graphics
     ids = re.findall(r'\bid="([^"]+)"', open(os.path.join(os.path.dirname(sb.__file__), 'onair.html'), encoding='utf-8').read())
     assert len(ids) == len(set(ids))
-    assert {'air-' + d for d in graphics.DESIGNS if d != 'text_slab'} <= set(ids)
+    assert {'air-' + d for d in graphics.DESIGNS if d not in ('text_slab', 'warming')} <= set(ids)     # those two share another's
 
 
 def test_matchup_logo_loses_its_clear_border(slabs, monkeypatch, tmp_path):
@@ -1944,7 +1924,9 @@ def test_player_of_the_game(slabs):
 def test_every_game_graphics_and_extras(slabs):
     import graphics
     main = lambda: [p['id'] for p in slabs.get('/api/graphics').get_json()['presets'] if p['every_game']]
-    assert main() == ['matchup', 'lineup-away', 'lineup-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'pitching-change', 'player-of-the-game']
+    ready = ['matchup', 'lineup-away', 'lineup-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'pitching-change',
+             'warming-up', 'linescore', 'player-of-the-game']
+    assert main() == ready
     save = lambda **over: slabs.post('/api/graphics/presets', json={'id': 'series', 'name': 'Series', 'slab': {'design': 'series'}, **over})
     save()
     assert 'series' not in main()                                       # not mentioned, so left as it was
@@ -1957,7 +1939,7 @@ def test_every_game_graphics_and_extras(slabs):
     for p in data['presets']:
         del p['every_game']
     json.dump(data, open(sb.slabs.path, 'w'))
-    assert [p['id'] for p in graphics.Presets(sb.slabs.path).all()['presets'] if p['every_game']] == ['matchup', 'lineup-away', 'lineup-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'pitching-change', 'player-of-the-game']
+    assert [p['id'] for p in graphics.Presets(sb.slabs.path).all()['presets'] if p['every_game']] == ready
 
 
 def test_starting_lineup_graphic(slabs):
@@ -2112,3 +2094,50 @@ def test_scorebug_uses_the_logo_for_dark_backgrounds(slabs, monkeypatch):
     monkeypatch.setattr(sb, 'trim_logo', lambda source, path: None)
     away = slabs.get('/api/scorebug').get_json()['away']
     assert (away['logo'], away['colour']) == ('https://x/white.png', '#000825')
+
+
+def drawn(client, design):
+    return client.post('/api/graphics/preview', json={'slab': {'design': design}}).get_json()
+
+
+def test_linescore_graphic(client):
+    setup_game(client)
+    g = drawn(client, 'linescore')['graphic']
+    assert (g['title'], len(g['innings']), g['away_runs'][:2], g['home_runs'][0], g['batting'], g['now']) == ('Top of the 1st', 9, ['0', ''], '', 'away', 0)
+    play(client, 'team-score', team='away', stat='R', delta=2)
+    play(client, 'change-inning')
+    g = drawn(client, 'linescore')['graphic']
+    assert (g['title'], g['away_runs'][0], g['away_R'], g['home_runs'][0], g['now']) == ('Middle of the 1st', '2', '2', '0', -1)
+    play(client, 'ball')
+    g = drawn(client, 'linescore')['graphic']
+    assert (g['title'], g['batting'], g['now']) == ('Bottom of the 1st', 'home', 0)
+    play(client, 'team-score', team='home', stat='R', delta=3)
+    for _ in range(16):
+        play(client, 'change-inning')
+    g = drawn(client, 'linescore')['graphic']                  # home leads after the top of the 9th
+    assert sb.game_state['game_final'] and (g['title'], g['home_runs'][8], g['home_R'], g['now']) == ('Final', 'X', '3', -1)
+
+
+def test_linescore_keeps_the_last_fifteen_innings(client):
+    setup_game(client)
+    for _ in range(34):
+        play(client, 'change-inning')
+    g = drawn(client, 'linescore')['graphic']
+    assert (g['innings'][0], g['innings'][-1], len(g['away_runs']), len(g['home_runs'])) == ('4', '18', 15, 15)
+
+
+def test_warming_up_goes_off_when_they_come_in(client):
+    setup_game(client)
+    away, home = sb.game_state['away']['name'], sb.game_state['home']['name']
+    assert drawn(client, 'warming')['why'] == 'Choose who is warming up'
+    client.post('/api/graphics/warming', json={'team': home, 'name': 'Rel Iever', 'number': '51'})
+    g = drawn(client, 'warming')['graphic']
+    assert (g['title'], g['last_name'], g['number'], g['team']) == ('Now Warming Up', 'Iever', '51', home) and home != away
+    assert client.get('/api/slab/toggle?preset=warming-up').get_json()['success']
+    assert client.get('/api/onair').get_json()['on']
+    team = sb.game_state['home']
+    team['pitchers'].append({**team['pitchers'][0], 'name': 'Rel Iever'} if team['pitchers'] else {**sb.init_pitcher(), 'name': 'Rel Iever'})
+    team['current_pitcher_index'] = len(team['pitchers']) - 1
+    assert 'in the game now' in drawn(client, 'warming')['why'] and not client.get('/api/onair').get_json()['on']
+    client.post('/api/reset')
+    assert client.get('/api/graphics').get_json()['warming']['name'] == ''

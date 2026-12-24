@@ -89,7 +89,7 @@
     .now h2 { display:flex; justify-content:space-between; align-items:center; }
     .tag { padding:2px 10px; background:var(--up); color:#fff; font-size:17px; border-radius:3px; }
     .now .save button { flex:1; }
-    .now label, #stars label { display:block; margin-top:12px; } #stars .note { margin-top:8px; }
+    .now label, #stars label, #warming label { display:block; margin-top:12px; } #stars .note, #warming .note { margin-top:8px; }
     .now label.tick { display:flex; margin-top:8px; line-height:1.2; } .tick input { flex:none; }
     .deck { display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:10px 14px; margin-top:12px; }
     .deck input { font-size:16px; }
@@ -111,6 +111,10 @@
         </div>
         <h2>Every game</h2>
         <div class="presets" id="presets"></div>
+        <div class="gap" id="warming"><h2>Warming up</h2>
+            <label><span class="lab">Pitcher</span><select id="warm"></select></label>
+            <p class="note" id="warm-splits" hidden></p>
+        </div>
         <div class="gap" id="stars"><h2>Player of the game</h2>
             <label><span class="lab">Player</span><select id="star-0"></select></label>
             <label><span class="lab">Second player, if there are two</span><select id="star-1"></select></label>
@@ -194,7 +198,8 @@
     const pic = src => /^https?:/.test(src || '') ? src : src ? '/api/graphics/picture?path=' + encodeURIComponent(src) : '';
     /* The part of the 1920x1080 screen each graphic covers: x, y, width, height */
     const VIEWS = {slab: [83, 608, 510, 428], text_slab: [83, 608, 510, 428], stats: [200, 830, 1540, 240], info: [200, 830, 1540, 240], crew: [340, 865, 1240, 182],
-        event: [350, 745, 1224, 300], series: [180, 585, 1560, 430], matchup: [180, 585, 1560, 465], lineup: [0, 30, 1920, 1023], pitchers: [180, 60, 1560, 955], week: [180, 60, 1560, 955], star: [200, 800, 1540, 270], change: [200, 760, 1540, 310], due: [50, 790, 1820, 290]};
+        event: [350, 745, 1224, 300], series: [180, 585, 1560, 430], matchup: [180, 585, 1560, 465], lineup: [0, 30, 1920, 1023], pitchers: [180, 60, 1560, 955], week: [180, 60, 1560, 955], star: [200, 800, 1540, 270], change: [200, 760, 1540, 310], due: [50, 790, 1820, 290],
+        linescore: [200, 780, 1540, 290], warming: [200, 760, 1540, 310]};
     const message = g => ({graphic: g || null, view: g ? VIEWS[g.design] : undefined});
     const drawn = {};
     function slab(id, graphic, empty, design) {
@@ -216,7 +221,7 @@
     });
 
     /* ── What is being built ─────────────────────────────────────────────── */
-    const MAIN = ['matchup', 'lineup', 'pitchers', 'slab', 'crew', 'stats', 'due', 'change', 'star'];
+    const MAIN = ['matchup', 'lineup', 'pitchers', 'slab', 'crew', 'stats', 'due', 'linescore', 'warming', 'change', 'star'];
     const ABOUT = {
         pitchers: 'Both starters, with their photos and season numbers.', matchup: 'Teams, logos, records, stadium and date fill in from tonight\'s game.',
         series: 'Teams and records fill in from tonight\'s game. Lines left blank fill in from CBL results.', week: 'Choose the two players. The CBL does not publish these awards.',
@@ -225,6 +230,8 @@
         due: 'The next three batters, from the lineup. Between innings it opens with both teams\' runs, hits, errors and left on base, then rolls out.',
         change: 'Fills in when you change pitchers on the scoreboard: season numbers, who they replaced, the score and the runners.',
         star: 'Choose the player on the left, under Every game. Two names switch it to the version for two players.',
+        linescore: 'Runs by inning, hits, errors and left on base. Fix a wrong inning under Controls on the scoreboard.',
+        warming: 'Choose the pitcher on the left, under Every game. It goes off by itself once they come in.',
         info: 'Height, weight and hometown come from the CBL.'};
     const FIELD = {title: 'Title', title1: 'Title, first line', title2: 'Title, second line', venue: 'Stadium', city: 'City', date: 'Date', headline: 'Headline', details: 'Details', link: 'Web address',
         line1: 'Line 1', line2: 'Line 2', line3: 'Line 3', sub1: 'Under the first name', sub2: 'Under the second name'};
@@ -421,6 +428,7 @@
         byId('extra-load').disabled = byId('extra-edit').disabled = !list.value;
         paintDeck();
         paintStars();
+        paintWarming();
     }
     /* Saved as soon as it is chosen, so the button on the Stream Deck always has tonight's */
     function paintStars() {
@@ -440,6 +448,41 @@
         say(d.success ? '' : d.error, true, 'list-msg');
         await refresh();
         if (draft.design === 'star') preview();
+    };
+    /* Both teams' pitchers, asked for again when the teams change */
+    const bullpens = {teams: '', list: []};
+    async function paintWarming() {
+        const list = byId('warm'), who = state.warming, now = who.name ? who.team + '|' + who.name : '', teams = options.playing.join('|');
+        if (bullpens.teams !== teams) {
+            bullpens.teams = teams;
+            const found = await Promise.all(options.playing.map(t => api('/api/graphics/players?team=' + encodeURIComponent(t))));
+            bullpens.list = options.playing.map((team, i) => ({team, arms: (found[i].players || []).filter(p => /^(P|SP|RP|CP)$/i.test(p.position))}));
+            if (found.some(f => !f.players)) bullpens.teams = '';
+        }
+        const known = bullpens.list.some(b => b.arms.some(p => b.team + '|' + p.name === now));
+        const html = opt('', 'Choose a pitcher', now) + (now && !known ? opt(now, who.name, now) : '')
+            + bullpens.list.map(b => `<optgroup label="${esc(b.team)}">${b.arms.map(p => opt(b.team + '|' + p.name, `${p.number ? '#' + p.number + ' ' : ''}${p.name}`, now)).join('')}</optgroup>`).join('');
+        if (list.shown !== html && list !== document.activeElement) list.innerHTML = list.shown = html;
+        if (paintWarming.splits !== now) { paintWarming.splits = now; splits(who.name); }
+    }
+    /* How left and right-handed batters do against them, when the cbl-stats app is set up */
+    async function splits(name) {
+        const note = byId('warm-splits');
+        note.hidden = true;
+        const found = name ? ((await api('/api/cbl-stats/splits?name=' + encodeURIComponent(name))).payload || {}).splits || {} : {};
+        const side = (label, v) => v ? `${label}: ${v.avg == null ? '-' : Number(v.avg).toFixed(3).replace(/^0/, '')} AVG, ${v.so == null ? '-' : v.so} K` : '';
+        const words = [side('Against lefties', found.pitchingVsLeft), side('Against righties', found.pitchingVsRight)].filter(Boolean).join('. ');
+        if (name !== state.warming.name || !words) return;
+        note.textContent = words;
+        note.hidden = false;
+    }
+    byId('warm').onchange = async e => {
+        e.target.blur();
+        const [team, name] = e.target.value.split('|'), arm = bullpens.list.filter(b => b.team === team).flatMap(b => b.arms).find(p => p.name === name);
+        const d = await api('/api/graphics/warming', {team, name, number: arm ? arm.number : ''});
+        say(d.success ? '' : d.error, true, 'list-msg');
+        await refresh();
+        if (draft.design === 'warming') preview();
     };
     function edit(preset) {
         editing = preset ? preset.id : '';

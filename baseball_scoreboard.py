@@ -1068,7 +1068,6 @@ game_state = {
     'batter_leads_off': False,   # a runner made the third out with this batter still up
     'last_play': None,           # {'batter': lineup index, 'result': 'GO'}: who gets the RBI if a runner then scores
     'last_half': None,           # the half that ended last, and who leads off this one
-    'linescore_visible': False,  # index of batter who hit most recently — for RBI credit on delayed scores
     'last_milestone': {
         'player_name': '',
         'player_number': '',
@@ -1078,38 +1077,6 @@ game_state = {
         'display': '',
         'team': ''
     },
-    'last_warming_up': {
-        'name': '',
-        'number': '',
-        'first_name': '',
-        'last_name': '',
-        'role': '',
-        'team_name': '',
-        'career_p_games': 0,
-        'career_w': 0,
-        'career_l': 0,
-        'career_ip': '0.0',
-        'career_k': 0,
-        'career_era': '0.00',
-        'career_bb': 0,
-        'strikeouts': 0,
-        'outs_recorded': 0,
-        'visible': False,
-    },
-    'last_highlight': {
-        'name': '', 'number': '', 'first_name': '', 'last_name': '',
-        'position': '', 'role': 'Player Spotlight', 'team_name': '',
-        'headshot_url': '', 'accent_color': '#d1a940', 'logo_url': '',
-        # Season batting line
-        'season_gp': 0, 'season_avg': '.000', 'season_obp': '.000',
-        'season_slg': '.000', 'season_ops': '.000', 'season_hr': 0,
-        'season_rbi': 0, 'season_h': 0, 'season_r': 0, 'season_sb': 0,
-        'season_2b': 0, 'season_3b': 0, 'season_bb': 0,
-        # Career batting line
-        'career_seasons': 0, 'career_games': 0, 'career_avg': '.000',
-        'career_hr': 0, 'career_rbi': 0, 'career_h': 0, 'career_sb': 0,
-        'visible': False,
-    }
 }
 
 NEW_GAME = copy.deepcopy(game_state)
@@ -2000,7 +1967,9 @@ def pitcher_career_lookup():
 
 @app.route('/api/career-refresh', methods=['POST'])
 def career_refresh():
-    """Add the career totals up again from the CBL."""
+    """Load this season's stats again, and add the career totals up again."""
+    refresh_batting_season_cache()
+    refresh_pitching_season_cache()
     counts = refresh_career()
     return jsonify({'success': all(kind in _career for kind in counts), **counts})
 
@@ -2044,113 +2013,6 @@ def save_career_history():
             p['career_k_loaded'] = False
             hydrate_pitcher(p)
     return jsonify({'success': True, 'players': count})
-
-@app.route('/api/warming-up-pitchers', methods=['GET'])
-def warming_up_pitchers():
-    """Return the full active pitching staff for each team, straight from the CBL API.
-
-    Rosters are keyed by the CBL teamId resolved from the scoreboard's team names,
-    so relievers who never appear in the lineup are still selectable.
-    Any pitcher currently in tonight's game gets their live stats merged in.
-    """
-    if not _pitching_season_cache_loaded:
-        _load_pitching_season_stats()
-
-    result = {'home': [], 'away': [], 'meta': {}}
-
-    for side in ['home', 'away']:
-        team      = game_state[side]
-        team_name = team.get('name', '')
-        team_id   = _match_team(team_name, _pitching_rosters)
-        roster    = _pitching_rosters.get(team_id, []) if team_id else []
-
-        # Live in-game stats keyed by lowercase name, so we can merge tonight's line
-        live = {}
-        for p in team.get('pitchers', []):
-            nm = (p.get('name') or '').strip().lower()
-            if nm:
-                live[nm] = p
-
-        seen = set()
-        out  = []
-
-        def build(entry, number='', game_p=None):
-            name = entry.get('fullName', '')
-            career = find_career('pitching', name) or {}
-            return {
-                'name':            name,
-                'number':          number or '',
-                'is_starter':      (entry.get('season_gs', 0) or 0) > 0,
-                'in_game':         game_p is not None,
-                # Tonight
-                'strikeouts':      (game_p or {}).get('strikeouts', 0),
-                'outs_recorded':   (game_p or {}).get('outs_recorded', 0),
-                # Season (CBL API)
-                'headshotUrl':     card_photo(team, name, entry),
-                'teamLogoUrl':     entry.get('teamLogoUrl', ''),
-                'season_games':    entry.get('season_games', 0),
-                'season_w':        entry.get('season_w', 0),
-                'season_l':        entry.get('season_l', 0),
-                'season_era':      entry.get('season_era', 0),
-                'season_ip':       entry.get('season_ip', '0.0'),
-                'season_k':        entry.get('season_k', 0),
-                'season_bb':       entry.get('season_bb', 0),
-                'season_whip':     entry.get('season_whip', 0),
-                'season_saves':    entry.get('season_saves', 0),
-                'season_save_opp': entry.get('season_save_opp', 0),
-                'season_gs':       entry.get('season_gs', 0),
-                'season_holds':    entry.get('season_holds', 0),
-                # Career
-                'career_k':        career.get('career_k', 0),
-                'career_p_games':  career.get('career_p_games', 0),
-                'career_w':        career.get('career_w', 0),
-                'career_l':        career.get('career_l', 0),
-                'career_ip':       career.get('career_ip', '0.0'),
-                'career_era':      career.get('career_era', '0.00'),
-                'career_bb':       career.get('career_bb', 0),
-            }
-
-        # 1) Everyone on the CBL roster for this team
-        for entry in roster:
-            nm = entry.get('fullName', '')
-            if not nm or nm.lower() in seen:
-                continue
-            seen.add(nm.lower())
-            game_p = live.get(nm.lower())
-            number = (game_p or {}).get('number', '')
-            out.append(build(entry, number, game_p))
-
-        # 2) Anyone pitching tonight who isn't in the API yet (call-ups, new signings)
-        for p in team.get('pitchers', []):
-            nm = (p.get('name') or '').strip()
-            if not nm or nm.lower() in seen:
-                continue
-            seen.add(nm.lower())
-            entry = fetch_pitcher_season_stats(nm) or {'fullName': nm}
-            out.append(build(entry, p.get('number', ''), p))
-
-        result[side] = out
-        result['meta'][side] = {
-            'team_name':     team_name,
-            'team_id':       team_id or '',
-            'roster_source': 'cbl' if roster else 'game',
-            'count':         len(out),
-        }
-
-    return jsonify(result)
-
-@app.route('/linescore.html')
-def linescore_page():
-    """Live vMix browser source for the linescore. ?debug=1 to always show."""
-    return html_page('linescore.html')
-
-@app.route('/api/team-assets')
-def team_assets_endpoint():
-    """Return resolved logos and brand colours for both teams."""
-    return jsonify({
-        'home': get_team_assets(game_state['home'].get('name', '')),
-        'away': get_team_assets(game_state['away'].get('name', '')),
-    })
 
 @app.route('/api/team-assets-refresh', methods=['POST'])
 def team_assets_refresh():
@@ -2203,22 +2065,6 @@ def linescore_set_inning():
     arr[inning - 1] = runs
     return jsonify({'success': True, 'inning_runs': arr})
 
-@app.route('/api/linescore/show', methods=['POST'])
-def linescore_show():
-    game_state['linescore_visible'] = True
-    return jsonify({'success': True})
-
-@app.route('/api/linescore/hide', methods=['POST'])
-def linescore_hide():
-    game_state['linescore_visible'] = False
-    return jsonify({'success': True})
-
-@app.route('/api/linescore/state')
-def linescore_state():
-    ls = build_linescore()
-    ls['visible'] = game_state.get('linescore_visible', False)
-    return jsonify(ls)
-
 @app.route('/api/cbl-stats/splits')
 def cbl_stats_splits_endpoint():
     """Look up a player's platoon splits from the cbl-stats companion app.
@@ -2234,237 +2080,6 @@ def cbl_stats_splits_endpoint():
                         'error': 'name parameter required'})
     payload = cbl_stats_get_player_by_name(name)
     return jsonify({'available': True, 'found': payload is not None, 'payload': payload})
-
-@app.route('/api/pitching-season-refresh', methods=['POST'])
-def pitching_season_refresh():
-    """Force-reload pitching season stats from CBL API."""
-    refresh_pitching_season_cache()
-    return jsonify({'success': True, 'pitchers_loaded': len(_pitching_season_cache_full)})
-
-@app.route('/api/warming-up/set', methods=['POST'])
-def warming_up_set():
-    """Set the current warming-up pitcher for the live overlay page."""
-    data = request.json or {}
-    name = data.get('name', '')
-    name_parts = name.strip().split(' ')
-    last  = name_parts.pop() if name_parts else ''
-    first = ' '.join(name_parts)
-    game_state['last_warming_up'] = {
-        'name':            name,
-        'number':          data.get('number', ''),
-        'first_name':      first,
-        'last_name':       last,
-        'role':            data.get('role', 'Now Warming Up'),
-        'team_name':       data.get('team_name', ''),
-        'headshotUrl':     data.get('headshotUrl', ''),
-        'accent_color':    data.get('accent_color', '#d1a940'),
-        # Season stats
-        'season_games':    data.get('season_games', 0),
-        'season_w':        data.get('season_w', 0),
-        'season_l':        data.get('season_l', 0),
-        'season_era':      data.get('season_era', 0),
-        'season_ip':       data.get('season_ip', '0.0'),
-        'season_k':        data.get('season_k', 0),
-        'season_bb':       data.get('season_bb', 0),
-        'season_whip':     data.get('season_whip', 0),
-        'season_saves':    data.get('season_saves', 0),
-        'season_save_opp': data.get('season_save_opp', 0),
-        # Tonight
-        'strikeouts':      data.get('strikeouts', 0),
-        'outs_recorded':   data.get('outs_recorded', 0),
-        'visible':         data.get('visible', True),
-    }
-    return jsonify({'success': True})
-
-@app.route('/api/warming-up/hide', methods=['POST'])
-def warming_up_hide():
-    """Hide the warming-up overlay."""
-    game_state['last_warming_up']['visible'] = False
-    return jsonify({'success': True})
-
-@app.route('/api/warming-up/state', methods=['GET'])
-def warming_up_state():
-    """Return current warming-up state for the live overlay page to poll."""
-    return jsonify(game_state.get('last_warming_up', {}))
-
-
-# ── Preshow: player highlight graphics ───────────────────────────────────────
-LAST_SEASON_FIELDS = ('season_gp', 'season_avg', 'season_obp', 'season_slg', 'season_ops', 'season_hr', 'season_rbi',
-                      'season_h', 'season_runs', 'season_sb', 'season_2b', 'season_3b', 'season_bb')
-
-@app.route('/api/highlight-batters', methods=['GET'])
-def highlight_batters():
-    """Return every batter on each team for the Preshow player picker, with
-    their season batting line + headshot. Mirrors /api/warming-up-pitchers but
-    for hitters. Anyone in tonight's lineup is flagged and sorted to the top.
-    With ?season=last the same players carry last season's numbers.
-    """
-    if not _batting_season_loaded:
-        _load_batting_season_stats()
-    last = request.args.get('season') == 'last'
-    if last and not load_last_season():
-        return jsonify({'home': [], 'away': [], 'meta': {}, 'error': "Last season's stats could not be loaded"})
-
-    result = {'home': [], 'away': [], 'meta': {}, 'season_year': season_year(LAST_SEASON if last else SUPABASE_SEASON)}
-    for side in ['home', 'away']:
-        team      = game_state[side]
-        team_name = team.get('name', '')
-        team_id   = _match_team(team_name, _batting_rosters)
-        roster    = _batting_rosters.get(team_id, []) if team_id else []
-        if last and not roster:            # before this season's rosters are out
-            old_id = _match_team(team_name, _last_season_rosters[LAST_SEASON])
-            roster = _last_season_rosters[LAST_SEASON].get(old_id, [])
-
-        # Names in tonight's lineup, so we can flag + float them to the top
-        in_lineup = {}
-        for p in team.get('lineup', []):
-            nm = (p.get('name') or '').strip().lower()
-            if nm:
-                in_lineup[nm] = p
-
-        seen = set()
-        out  = []
-
-        def build(entry, number='', lineup_p=None):
-            name = entry.get('fullName', '')
-            career = find_career('batting', name) or {}
-            if last:
-                then = last_season_stats(name)
-                # No line last season shows as dashes, not as a .000 average
-                stats = then or {k: '\u2014' for k in LAST_SEASON_FIELDS}
-                entry = {**entry, **{k: stats[k] for k in LAST_SEASON_FIELDS},
-                         'headshotUrl': entry.get('headshotUrl') or (then or {}).get('headshotUrl', '')}
-            return {
-                'has_stats':    not last or then is not None,
-                'name':         name,
-                'number':       number or entry.get('number', '') or '',
-                'position':     (lineup_p or {}).get('position', '') or entry.get('position', ''),
-                'in_lineup':    lineup_p is not None,
-                'headshot_url': card_photo(team, name, entry),
-                'logo_url':     entry.get('teamLogoUrl', ''),
-                # Season (Supabase batting API)
-                'season_gp':    entry.get('season_gp', 0),
-                'season_avg':   entry.get('season_avg', '.000'),
-                'season_obp':   entry.get('season_obp', '.000'),
-                'season_slg':   entry.get('season_slg', '.000'),
-                'season_ops':   entry.get('season_ops', '.000'),
-                'season_hr':    entry.get('season_hr', 0),
-                'season_rbi':   entry.get('season_rbi', 0),
-                'season_h':     entry.get('season_h', 0),
-                'season_r':     entry.get('season_runs', 0),
-                'season_sb':    entry.get('season_sb', 0),
-                'season_2b':    entry.get('season_2b', 0),
-                'season_3b':    entry.get('season_3b', 0),
-                'season_bb':    entry.get('season_bb', 0),
-                # Career
-                'career_seasons': career.get('career_seasons', 0),
-                'career_games':   career.get('career_games', 0),
-                'career_avg':     _avg_str(career.get('career_avg', 0)) if career else '.000',
-                'career_hr':      career.get('career_hr', 0),
-                'career_rbi':     career.get('career_rbi', 0),
-                'career_h':       career.get('career_h', 0),
-                'career_sb':      career.get('career_sb', 0),
-            }
-
-        # 1) Full CBL roster for this team
-        for entry in roster:
-            nm = entry.get('fullName', '')
-            if not nm or nm.lower() in seen:
-                continue
-            seen.add(nm.lower())
-            lp = in_lineup.get(nm.lower())
-            out.append(build(entry, (lp or {}).get('number', ''), lp))
-
-        # 2) Anyone in tonight's lineup not in the API (call-ups, typos)
-        for p in team.get('lineup', []):
-            nm = (p.get('name') or '').strip()
-            if not nm or nm.lower() in seen:
-                continue
-            seen.add(nm.lower())
-            entry = fetch_batter_season_stats(nm) or {'fullName': nm}
-            out.append(build(entry, p.get('number', ''), p))
-
-        # Float tonight's lineup to the top, otherwise keep OPS order
-        out.sort(key=lambda b: (not b['in_lineup'],))
-        result[side] = out
-        result['meta'][side] = {
-            'team_name':     team_name,
-            'team_id':       team_id or '',
-            'roster_source': 'cbl' if roster else 'lineup',
-            'count':         len(out),
-        }
-    return jsonify(result)
-
-@app.route('/api/highlight/set', methods=['POST'])
-def highlight_set():
-    """Set the current player highlight for the live overlay page."""
-    data = request.json or {}
-    name = (data.get('name') or '').strip()
-    parts = name.split(' ')
-    last  = parts.pop() if parts else ''
-    first = ' '.join(parts)
-    game_state['last_highlight'] = {
-        'name':          name,
-        'number':        data.get('number', ''),
-        'first_name':    first,
-        'last_name':     last,
-        'position':      data.get('position', ''),
-        'role':          data.get('role', 'Player Spotlight'),
-        'team_name':     data.get('team_name', ''),
-        'headshot_url':  data.get('headshot_url', ''),
-        'logo_url':      data.get('logo_url', ''),
-        'accent_color':  data.get('accent_color', '#d1a940'),
-        'season_gp':     data.get('season_gp', 0),
-        'season_avg':    data.get('season_avg', '.000'),
-        'season_obp':    data.get('season_obp', '.000'),
-        'season_slg':    data.get('season_slg', '.000'),
-        'season_ops':    data.get('season_ops', '.000'),
-        'season_hr':     data.get('season_hr', 0),
-        'season_rbi':    data.get('season_rbi', 0),
-        'season_h':      data.get('season_h', 0),
-        'season_r':      data.get('season_r', 0),
-        'season_sb':     data.get('season_sb', 0),
-        'season_2b':     data.get('season_2b', 0),
-        'season_3b':     data.get('season_3b', 0),
-        'season_bb':     data.get('season_bb', 0),
-        'career_seasons':data.get('career_seasons', 0),
-        'career_games':  data.get('career_games', 0),
-        'career_avg':    data.get('career_avg', '.000'),
-        'career_hr':     data.get('career_hr', 0),
-        'career_rbi':    data.get('career_rbi', 0),
-        'career_h':      data.get('career_h', 0),
-        'career_sb':     data.get('career_sb', 0),
-        'season_year':   data.get('season_year') or season_year(SUPABASE_SEASON),
-        'visible':       data.get('visible', True),
-    }
-    return jsonify({'success': True})
-
-@app.route('/api/highlight/hide', methods=['POST'])
-def highlight_hide():
-    game_state['last_highlight']['visible'] = False
-    return jsonify({'success': True})
-
-@app.route('/api/highlight/state', methods=['GET'])
-def highlight_state():
-    return jsonify(game_state.get('last_highlight', {}))
-
-@app.route('/api/batting-season-refresh', methods=['POST'])
-def batting_season_refresh():
-    refresh_batting_season_cache()
-    return jsonify({'success': True, 'batters_loaded': len(_batting_cache_full)})
-
-@app.route('/warming-up.html')
-def warming_up_page():
-    """Live vMix browser source for warming-up card. Add ?debug=1 to always show."""
-    return html_page('warming-up.html').replace('@@YEAR@@', season_year(SUPABASE_SEASON))
-
-
-@app.route('/highlight.html')
-def highlight_page():
-    """Live vMix browser source for the Preshow player highlight card.
-    Add ?debug=1 to always show it. Transparent background for keying."""
-    return html_page('highlight.html').replace('@@YEAR@@', season_year(SUPABASE_SEASON))
-
 
 # ============================================================================
 # ACTION ENDPOINTS
@@ -2925,6 +2540,7 @@ def reset_game():
     cancel_advance()
     keep_unfinished()
     slabs.stars({})
+    slabs.warming({})
     game_state['batter_done'] = game_state['batter_leads_off'] = False
     game_state['inning'] = 1
     game_state['top_inning'] = True
@@ -3702,10 +3318,6 @@ def headshot_path(team, name):
         (e['headshotUrl'] for e in (_batting_cache_full.get(name.lower()), _pitching_season_cache_full.get(name.lower()))
          if e and e.get('headshotUrl')), '')
     return headshots.ready(source, name)
-
-def card_photo(team, name, entry):
-    """A player's photo for the Preshow cards. It comes from this PC when it can: the CBL's server doesn't let a page save its pictures."""
-    return web_picture(headshot_path(team, name) or headshots.ready(entry.get('headshotUrl', ''), name))
 
 def vmix_logo(team_name):
     """The team's logo as something vMix can load: the uploaded file on disk, or the CBL's web address."""
@@ -4737,7 +4349,7 @@ def build_graphic(slab):
     design = slab['design']
     graphic = {'slab': slab_graphic, 'text_slab': slab_graphic, 'stats': slab_graphic, 'info': slab_graphic, 'pitchers': pitchers_graphic,
                'matchup': matchup_graphic, 'lineup': lineup_graphic, 'series': series_graphic, 'week': week_graphic, 'event': event_graphic, 'crew': crew_graphic,
-               'due': due_graphic, 'change': change_graphic, 'star': star_graphic}[design](slab)
+               'due': due_graphic, 'change': change_graphic, 'star': star_graphic, 'linescore': linescore_graphic, 'warming': warming_graphic}[design](slab)
     graphic.update(design=design, sponsor=sponsor_picture(slab))
     return graphic
 
@@ -4940,13 +4552,38 @@ def break_line():
         if not last or started or batting_team()['current_batter_index'] != last['next']:
             return None
         ended = (last['inning'], last['top'])
-    out = {'bug': True, 'bug_title': f"{'Middle' if ended[1] else 'End'} of the {ordinal(ended[0])}"}
+    return {'bug': True, 'bug_title': f"{'Middle' if ended[1] else 'End'} of the {ordinal(ended[0])}", **both_lines()}
+
+def both_lines():
+    """Each team's name, logo, colour, runs, hits, errors and left on base."""
+    out = {}
     for side in ('away', 'home'):
         team = game_state[side]
         out.update({f'{side}_nick': split_team(team['name'])[1], f'{side}_logo': web_picture(vmix_logo(team['name'])),
                     f'{side}_colour': on_air_colour(team['name']), f'{side}_LOB': str(left_on(side)),
                     **{f'{side}_{k}': str(team['score'][k]) for k in ('R', 'H', 'E')}})
     return out
+
+LINESCORE_INNINGS = 15          # as many as fit across. A longer game shows its last 15.
+
+def linescore_graphic(slab):
+    """Runs by inning for both teams, with room for nine from the start."""
+    names, line, g = both_teams(), build_linescore(), game_state
+    final, bottom = line['game_final'], not line['top_inning']
+    spare = [''] * (9 - len(line['innings']))
+    innings = [str(i) for i in range(1, len(line['innings']) + len(spare) + 1)]
+    runs = {side: line[side + '_line'] + spare for side in ('away', 'home')}
+    if final and not bottom:
+        runs['home'][g['inning'] - 1] = 'X'                 # they were ahead, so they didn't bat
+    at = g['inning'] - 1 if g['outs'] < 3 and not final else -1
+    first = max(0, len(innings) - LINESCORE_INNINGS)
+    between = break_line()
+    if final:
+        title = 'Final' + (f" ({g['inning']} innings)" if g['inning'] > 9 else '')
+    else:
+        title = between['bug_title'] if between else f"{'Bottom' if bottom else 'Top'} of the {ordinal(g['inning'])}"
+    return {**both_lines(), 'title': title, 'innings': innings[first:], 'away_runs': runs['away'][first:], 'home_runs': runs['home'][first:],
+            'now': at - first if at >= 0 and not between else -1, 'batting': 'home' if bottom else 'away', 'key': list(names.values())}
 
 def coming_up():
     """The side coming to bat and its next three batters."""
@@ -5013,6 +4650,18 @@ def today_line(p, role):
     at_bats = f"{values['H']}-{values['AB']}"
     return [('H-AB', at_bats), *did], ', '.join([at_bats, *(k if v == 1 else f'{v} {k}' for k, v in did)])
 
+def pitcher_card(team, p):
+    """Whoever is coming in, or getting ready to: photo, name and four season numbers."""
+    source = 'season' if 'season_era' in p or not last_season_pitching(p['name']) else 'last_season'
+    values = pitcher_stat_line(p, source)
+    picks = ('ERA', 'IP', 'K', 'SV' if values.get('SV') else 'WHIP')
+    first, last = split_name(p['name'])
+    games = values.get('G')
+    return {'team': team['name'], 'colour': on_air_colour(team['name']), 'logo': web_picture(vmix_logo(team['name'])),
+            'headshot': web_picture(cut_out(headshot_path({'name': team['name']}, p['name']))), 'first_name': first, 'last_name': last,
+            'position': 'P', 'number': str(p.get('number') or ''), 'rows': [{'label': k, 'value': str(values.get(k, NO_STAT))} for k in picks],
+            'tab': source_titles()[source] + (f" ({games} Game{'' if games == 1 else 's'})" if games else '')}
+
 def change_graphic(slab):
     """Whoever just came in to pitch, who they replaced, and what they are walking into."""
     side = 'home' if side_up() == 'away' else 'away'
@@ -5021,19 +4670,25 @@ def change_graphic(slab):
     p = team['pitchers'][at] if team['pitchers'] else {}
     if not at or not p.get('name'):
         raise NothingToShow(f"No pitching change yet for {team['name']}")
-    source = 'season' if 'season_era' in p or not last_season_pitching(p['name']) else 'last_season'
-    values = pitcher_stat_line(p, source)
-    picks = ('ERA', 'IP', 'K', 'SV' if values.get('SV') else 'WHIP')
-    first, last = split_name(p['name'])
     before = team['pitchers'][at - 1]
-    games = values.get('G')
-    return {'team': team['name'], 'colour': on_air_colour(team['name']), 'logo': web_picture(vmix_logo(team['name'])),
-            'headshot': web_picture(cut_out(headshot_path({'name': team['name']}, p['name']))), 'first_name': first, 'last_name': last,
-            'position': 'P', 'number': str(p.get('number') or ''), 'title': 'Pitching Change',
-            'rows': [{'label': k, 'value': str(values.get(k, NO_STAT))} for k in picks],
-            'tab': source_titles()[source] + (f" ({games} Game{'' if games == 1 else 's'})" if games else ''),
-            'replaces': f"Replaces {split_name(before['name'])[1]}: {today_line(before, 'pitch')[1]}" if before.get('name') else '',
-            'stands': how_it_stands(side), 'key': [team['name'], p['name'], at]}
+    return {**pitcher_card(team, p), 'title': 'Pitching Change', 'stands': how_it_stands(side), 'key': [team['name'], p['name'], at],
+            'replaces': f"Replaces {split_name(before['name'])[1]}: {today_line(before, 'pitch')[1]}" if before.get('name') else ''}
+
+def warming_graphic(slab):
+    """Whoever was chosen as warming up, and who is pitching now. Goes off by itself once they come in."""
+    both_teams()
+    chosen = slabs.warming()
+    side = next((s for s in ('away', 'home') if _norm_team_id(game_state[s]['name']) == _norm_team_id(chosen['team'])), '')
+    if not chosen['name'] or not side:
+        raise NothingToShow('Choose who is warming up')
+    team = game_state[side]
+    now = team['pitchers'][team['current_pitcher_index']] if team['pitchers'] else {}
+    if plain(now.get('name')) == plain(chosen['name']):
+        raise NothingToShow(f"{chosen['name']} is in the game now. Choose who is warming up")
+    p = player_in_game(team['name'], chosen['name'], 'pitch')[1] or {**player_from_season(chosen['name'], 'pitch'), 'number': chosen['number']}
+    thrown = now.get('pitch_count') or 0
+    return {**pitcher_card(team, p), 'title': 'Now Warming Up', 'stands': how_it_stands(side), 'key': [team['name'], p['name']],
+            'replaces': f"Pitching: {split_name(now['name'])[1]}, {thrown} pitch{'' if thrown == 1 else 'es'}" if now.get('name') else ''}
 
 def home_players():
     """{plain name: (their record, 'bat' or 'pitch')} for everyone who has played for the home team today."""
@@ -5075,6 +4730,10 @@ def star_graphic(slab):
 @app.route('/api/graphics/stars', methods=['POST'])
 def graphics_stars():
     return jsonify({'success': True, 'stars': slabs.stars(request.json or {})})
+
+@app.route('/api/graphics/warming', methods=['POST'])
+def graphics_warming():
+    return jsonify({'success': True, 'warming': slabs.warming(request.json or {})})
 
 def on_air(screen=1):
     """What the on-air page should be showing. Goes off by itself once there is nobody to show, so it can't pop back up later."""
@@ -5280,7 +4939,7 @@ def graphics_state():
     live = saved['live']
     return jsonify({'presets': saved['presets'], 'stars': {**saved['stars'], 'players': [
                         {'name': p['name'], 'number': str(p.get('number') or ''), 'line': today_line(p, role)[1]} for p, role in home_players().values()]},
-                    'bug': saved['bug'], 'live': live, 'screens': [{'live': slabs.live(n), 'air': on_air(n)} for n in graphics.SCREENS], 'fields': slab_fields(live['slab'] if live else None),
+                    'warming': saved['warming'], 'bug': saved['bug'], 'live': live, 'screens': [{'live': slabs.live(n), 'air': on_air(n)} for n in graphics.SCREENS], 'fields': slab_fields(live['slab'] if live else None),
                     'inning': game_state['inning']})
 
 @app.route('/api/graphics/options')
