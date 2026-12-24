@@ -82,7 +82,7 @@
     <g id="game">
         <g transform="translate(9 0)"><path id="base-2" class="base" d="M506.3 92.8l18.2 18.2-18.2 18.2-18.2-18.2Z"/><path id="base-1" class="base" d="M528.4 115l18.2 18.2-18.2 18.2-18.2-18.2Z"/><path id="base-3" class="base" d="M484.2 115l18.2 18.2-18.2 18.2-18.2-18.2Z"/>
         <path id="half" fill="#d6cf5f"/><text id="inning" x="509" y="181.5" font-size="36"></text></g>
-        <g id="outs"><circle id="out-1" class="base" cx="655" cy="122" r="10"/><circle id="out-2" class="base" cx="686" cy="122" r="10"/><circle id="out-3" class="base" cx="717" cy="122" r="10"/></g>
+        <g id="outs"><circle id="out-1" class="base" cx="668" cy="122" r="11"/><circle id="out-2" class="base" cx="704" cy="122" r="11"/></g>
         <text id="count" x="686" y="181.5" font-size="43" text-anchor="middle"></text>
     </g>
     <text id="final" x="507" y="151" font-size="37" text-anchor="middle" display="none">FINAL</text>
@@ -390,7 +390,7 @@
         [1, 2, 3].forEach(n => byId('base-' + n).classList.toggle('on', bases[n - 1]));
         byId('half').setAttribute('d', g.top ? 'M487 177.5H505L496 161Z' : 'M487 160H505L496 176.5Z');
         put('inning', g.inning); put('count', `${g.balls} - ${g.strikes}`);
-        [1, 2, 3].forEach(n => byId('out-' + n).classList.toggle('on', g.outs >= n));
+        [1, 2].forEach(n => byId('out-' + n).classList.toggle('on', g.outs >= n));
         show('game', !g.final); show('final', g.final);
         show('sponsor', picture('sponsor-logo', g.sponsor));
         byId('bug').classList.toggle('on', g.on || preview);
