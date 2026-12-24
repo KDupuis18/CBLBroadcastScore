@@ -2435,3 +2435,55 @@ def test_runs_are_charged_to_the_pitcher_who_let_the_runner_on(slabs):
     assert allowed() == [0, 1]
     bat(0, '/api/walk'), bat(1, '/api/hit', type='hr')
     assert allowed() == [0, 3]
+
+
+@pytest.mark.parametrize('balls, strikes, charged', [(0, 0, 'Two'), (1, 0, 'Two'), (1, 1, 'Two'), (2, 2, 'Two'), (0, 2, 'Two'),
+                                                     (2, 0, 'One'), (2, 1, 'One'), (3, 0, 'One'), (3, 1, 'One'), (3, 2, 'One')])
+def test_pitching_change_in_the_middle_of_an_at_bat(slabs, balls, strikes, charged):
+    setup_game(slabs)
+    g = sb.game_state
+    post = lambda url, **d: slabs.post(url, json=d).get_json()
+    walks = lambda: {p['name']: p['walks'] for p in g['home']['pitchers']}
+    allowed = lambda: {p['name']: p['runs_allowed'] for p in g['home']['pitchers']}
+    def change(name='Two'):
+        g['home']['pitchers'][0]['name'] = 'One'
+        g.update(balls=balls, strikes=strikes)
+        post('/api/add-player-entry', team='home', role='pitcher', name=name, number='9')
+        assert (g['balls'], g['strikes']) == (balls, strikes)
+    other = {'One': 'Two', 'Two': 'One'}[charged]
+
+    change()
+    for _ in range(4 - balls):
+        post('/api/ball')
+    assert walks() == {charged: 1, other: 0} and not g['walk_to']
+    # The runner goes with the walk, and the next batter is all Two's
+    post('/api/next-batter')
+    post('/api/walk')
+    assert walks()['Two'] == (2 if charged == 'Two' else 1)
+    post('/api/next-batter')
+    post('/api/hit', type='hr')
+    assert allowed() == ({'One': 0, 'Two': 3} if charged == 'Two' else {'One': 1, 'Two': 2})
+
+
+def test_only_a_walk_goes_back_to_the_pitcher_who_left(slabs):
+    setup_game(slabs)
+    g = sb.game_state
+    post = lambda url, **d: slabs.post(url, json=d).get_json()
+    for url, d in (('/api/hit', {'type': 'single'}), ('/api/hbp', {}), ('/api/roe', {})):
+        g.update(balls=3, strikes=1, batter_done=False)
+        post('/api/add-player-entry', team='home', role='pitcher', name=f'After {url}', number='9')
+        post(url, **d)
+        assert sb.responsible_for(g['bases']['first'])['name'] == f'After {url}' and not g['walk_to']
+        post('/api/clear-bases'), post('/api/next-batter')
+    # A name put right in between still gets the walk, and undo gives it back
+    g.update(balls=3, strikes=1)
+    leaving = len(g['home']['pitchers']) - 1
+    post('/api/add-player-entry', team='home', role='pitcher', name='Last', number='9')
+    post('/api/update-pitcher', team='home', index=leaving, field='name', value='Fixed Name')
+    post('/api/walk', intentional=True)
+    assert [(p['name'], p['walks']) for p in g['home']['pitchers'][-2:]] == [('Fixed Name', 1), ('Last', 0)]
+    slabs.post('/api/undo')
+    assert [p['walks'] for p in sb.game_state['home']['pitchers'][-2:]] == [0, 0] and sb.game_state['walk_to'] == {'name': 'Fixed Name'}
+    # The batting team naming its next pitcher changes nothing
+    post('/api/add-player-entry', team='away', role='pitcher', name='Next Half', number='9')
+    assert (sb.game_state['balls'], sb.game_state['walk_to']) == (3, {'name': 'Fixed Name'})

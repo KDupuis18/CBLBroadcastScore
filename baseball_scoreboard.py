@@ -1069,6 +1069,7 @@ game_state = {
     'last_play': None,           # {'batter': lineup index, 'result': 'GO'}: who gets the RBI if a runner then scores
     'record': {},                # who was pitching for each side when the lead last changed hands
     'put_on_by': {},             # {runner: the pitcher who let them on}
+    'walk_to': {},               # {'name': the pitcher a walk goes to, when it isn't the one on the mound}
     'last_half': None,           # the half that ended last, and who leads off this one
     'last_milestone': {
         'player_name': '',
@@ -2124,6 +2125,10 @@ def add_out():
 
 def clear_count():
     game_state['balls'] = game_state['strikes'] = 0
+    game_state['walk_to'] = {}
+
+# A reliever who comes in on one of these isn't charged if the batter walks
+BEHIND_IN_THE_COUNT = {(2, 0), (2, 1), (3, 0), (3, 1), (3, 2)}
 
 # After a result the next batter comes up by itself, and after three outs the sides change.
 # The wait runs here and not on the iPad, so it still happens if the iPad sleeps, and
@@ -2211,11 +2216,14 @@ def add_ball():
     return walk()
 
 def walk():
-    pitcher = active_pitcher()
+    name = (game_state.get('walk_to') or {}).get('name')
+    pitcher = next((p for p in fielding_team()['pitchers'] if name and p.get('name') == name), None) or active_pitcher()
     if pitcher:
         pitcher['walks'] += 1
     record_at_bat('BB')
     force_runners()
+    if pitcher:
+        game_state['put_on_by'][game_state['bases']['first']] = pitcher.get('name', '')
     return next_batter_reply()
 
 @app.route('/api/strike', methods=['POST'])
@@ -2774,10 +2782,14 @@ def add_player_entry():
     team = game_state[data.get('team')]
     who = {'name': data.get('name', ''), 'number': data.get('number', '')}
     if data.get('role') == 'pitcher':
+        leaving = active_pitcher() if team is fielding_team() else None
+        if leaving:
+            # The count carries over to the new pitcher
+            behind = (game_state['balls'], game_state['strikes']) in BEHIND_IN_THE_COUNT
+            game_state['walk_to'] = (game_state.get('walk_to') or {'name': leaving.get('name', '')}) if behind else {}
         team['pitchers'].append({**init_pitcher(), **who})
         team['current_pitcher_index'] = len(team['pitchers']) - 1
         threading.Thread(target=hydrate_pitcher, args=(team['pitchers'][-1],), daemon=True).start()
-        clear_count()
     elif data.get('role') == 'batter':
         idx = team['current_batter_index']
         old = team['lineup'][idx]
@@ -2897,7 +2909,7 @@ def update_pitcher():
     renamed = data['field'] == 'name' and plain(data['value']) != plain(pitcher.get('name'))
     if data['field'] == 'name' and pitcher.get('name'):
         # Their runners and any win or loss go with the corrected name
-        for names in (game_state.get('put_on_by', {}), game_state.get('record') or {}):
+        for names in (game_state.get('put_on_by', {}), game_state.get('walk_to') or {}, game_state.get('record') or {}):
             names.update({k: data['value'] for k, v in names.items() if v == pitcher['name'] and k != 'ahead'})
     pitcher[data['field']] = data['value']
     if renamed:
@@ -3116,8 +3128,7 @@ def next_batter():
     game_state['batter_done'] = False
     if team['lineup']:
         team['current_batter_index'] = (team['current_batter_index'] + 1) % 9
-    game_state['balls'] = 0
-    game_state['strikes'] = 0
+    clear_count()
 
 def auto_save_final():
     """Save the game to disk when it goes final."""
