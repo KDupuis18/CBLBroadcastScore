@@ -1226,6 +1226,7 @@ def restore_game(state):
     for key in set(game_state) - set(state):
         del game_state[key]
     undo_history.clear()
+    team_library.dress(setup_state().get('looks') or {})
     trigger_vmix_bases()
     resume_advance()
 
@@ -2541,6 +2542,8 @@ def reset_game():
     keep_unfinished()
     slabs.stars({})
     slabs.warming({})
+    setup_state()['looks'] = {}
+    team_library.dress({})             # special jerseys are for one game
     game_state['batter_done'] = game_state['batter_leads_off'] = False
     game_state['inning'] = 1
     game_state['top_inning'] = True
@@ -3630,7 +3633,7 @@ def upload_team_asset(team_id):
         return jsonify({'success': False, 'error': 'Choose a file first'}), 400
     try:
         asset = team_library.add_asset(team_id, upload, request.form.get('kind', 'other'),
-                                       request.form.get('label', ''))
+                                       request.form.get('label', ''), request.form.get('look', ''))
         return jsonify({'success': True, 'asset': asset})
     except ValueError as e:
         return jsonify({'success': False, 'error': str(e)}), 400
@@ -3638,6 +3641,17 @@ def upload_team_asset(team_id):
 @app.route('/api/teams/<team_id>/assets/<asset_id>', methods=['DELETE'])
 def delete_team_asset(team_id, asset_id):
     return jsonify({'success': team_library.delete_asset(team_id, asset_id)})
+
+@app.route('/api/teams/<team_id>/looks', methods=['POST'])
+def save_team_look(team_id):
+    try:
+        return jsonify({'success': True, 'look': team_library.save_look(team_id, request.json or {})})
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+
+@app.route('/api/teams/<team_id>/looks/<look_id>', methods=['DELETE'])
+def delete_team_look(team_id, look_id):
+    return jsonify({'success': team_library.delete_look(team_id, look_id)})
 
 @app.route('/team-files/<team_id>/<filename>')
 def team_file(team_id, filename):
@@ -3777,6 +3791,8 @@ def save_game_setup():
         with keep_runners(game_state[side]):
             set_lineup(side, entry.get('lineup', []))
         set_starting_pitcher(side, entry.get('pitcher') or {})
+    setup['looks'] = {data[side]['name'].strip(): str(data[side].get('look') or '') for side in ('away', 'home')}
+    team_library.dress(setup['looks'])
     setup['umpires'] = {s: str((data.get('umpires') or {}).get(s) or '').strip() for s in UMPIRE_SPOTS}
     if 'first_pitch' in data:
         pitch = str(data['first_pitch'] or '').strip()
@@ -4349,7 +4365,7 @@ def build_graphic(slab):
     design = slab['design']
     graphic = {'slab': slab_graphic, 'text_slab': slab_graphic, 'stats': slab_graphic, 'info': slab_graphic, 'pitchers': pitchers_graphic,
                'matchup': matchup_graphic, 'lineup': lineup_graphic, 'series': series_graphic, 'week': week_graphic, 'event': event_graphic, 'crew': crew_graphic,
-               'due': due_graphic, 'change': change_graphic, 'star': star_graphic, 'linescore': linescore_graphic, 'warming': warming_graphic}[design](slab)
+               'due': due_graphic, 'change': change_graphic, 'star': star_graphic, 'linescore': linescore_graphic, 'warming': warming_graphic, 'weather': weather_graphic}[design](slab)
     graphic.update(design=design, sponsor=sponsor_picture(slab))
     return graphic
 
@@ -4592,6 +4608,26 @@ def linescore_graphic(slab):
     return {**both_lines(), 'title': title, 'innings': innings[first:], 'away_runs': runs['away'][first:], 'home_runs': runs['home'][first:],
             'now': at - first if at >= 0 and not between else -1, 'batting': 'home' if bottom else 'away', 'key': list(names.values())}
 
+def weather_graphic(slab):
+    """The weather at the ballpark: now, or the hours around first pitch."""
+    names, f = both_teams(), weather.fields(setup_state()['first_pitch'])
+    out = {'colour': on_air_colour(names['home']), 'tab': 'Environment Canada', 'key': [slab['source']]}
+    if slab['source'] == 'hours':
+        hours = [{k: f[f'hour{i}_{k}'] for k in ('time', 'temp', 'condition', 'icon', 'rain_chance')} for i in range(1, weather.HOURS + 1)]
+        hours = [h for h in hours if h['time'] and h['temp']]
+        if not hours:
+            raise NothingToShow('The forecast has not come in yet')
+        rows = [{'label': h['time'], 'value': h['temp'], 'icon': web_picture(h['icon']),
+                 'extra': '' if h['rain_chance'] in ('', '0%') else f"{h['rain_chance']} rain"} for h in hours]
+        top, heading = hours[0], f"{f['location']} forecast"
+    else:
+        top, heading = {k: f[f'now_{k}'] for k in ('temp', 'condition', 'icon')}, f"{f['location']} right now"
+        if not top['temp']:
+            raise NothingToShow('There is no weather reading from the last two hours')
+        rows = [{'label': label, 'value': value} for label, value in (
+            ('Feels like', f['now_feels_like']), ('Wind', f['now_wind'].split(',')[0]), ('Humidity', f['now_humidity'])) if value]
+    return {**out, 'temp': top['temp'], 'condition': top['condition'], 'icon': web_picture(top['icon']), 'heading': heading, 'rows': rows}
+
 def coming_up():
     """The side coming to bat and its next three batters."""
     both_teams()
@@ -4767,6 +4803,7 @@ def on_air_page():
 
 @app.route('/api/onair')
 def on_air_state():
+    weather.refresh()                  # only asks now and then, so a forecast is never hours old when it is wanted
     return jsonify(on_air(asked_screen()))
 
 def asked_screen():
@@ -4814,6 +4851,11 @@ def bug_logo(team_name):
     return circle_logo(team_name, saved['path'] if saved else get_team_assets(team_name)['logoDark'])
 
 WORDMARKS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'wordmarks')
+
+def special_logo(team_name):
+    """Whether tonight's jersey brought its own logo, so the home run doesn't draw the regular one behind it."""
+    team = team_library.find(team_name)
+    return bool(team and team['wearing'] and (first_asset(team, 'logo') or {}).get('look'))
 
 def wordmark(team_name):
     """The one from the Teams tab, or the one that comes with the scoreboard, named by team."""
@@ -4895,7 +4937,7 @@ def scorebug_state():
     for side in ('away', 'home'):
         team = f[f'{side}_team']
         out[side] = {'colour': on_air_colour(team), 'logo': bug_logo(team), 'abbr': f[f'{side}_abbr'], 'runs': f[f'{side}_runs'], 'name': '', 'stat': '',
-                     'colour2': get_team_assets(team)['secondary'] or '#242432', 'wordmark': wordmark(team), 'nickname': split_team(team)[1] or team}
+                     'colour2': get_team_assets(team)['secondary'] or '#242432', 'wordmark': wordmark(team), 'special': special_logo(team), 'nickname': split_team(team)[1] or team}
     if f['batter']:
         out[batting].update(name=f"{f['batter_order']}. {split_name(f['batter'])[1]}", stat=f['batter_stat'])
     if f['pitcher']:
@@ -5030,7 +5072,7 @@ def slab_output(fmt):
 def graphics_picture():
     """A logo or headshot from this PC for the preview. Only from the scoreboard's own picture folders."""
     path = os.path.realpath(request.args.get('path', ''))
-    folders = [os.path.realpath(f) for f in (team_library.root, headshots.root, sponsors.root, GRAPHIC_IMAGES)]
+    folders = [os.path.realpath(f) for f in (team_library.root, headshots.root, sponsors.root, GRAPHIC_IMAGES, *weather.ICON_FOLDERS)]
     if not any(path.startswith(f + os.sep) for f in folders) or not path.lower().endswith(('.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg')):
         return jsonify({'error': 'Not found'}), 404
     return send_file(path) if os.path.isfile(path) else (jsonify({'error': 'Not found'}), 404)

@@ -199,7 +199,7 @@
     /* vMix gets a file on this PC; a browser needs the scoreboard to serve it */
     const pic = src => /^https?:/.test(src || '') ? src : src ? '/api/graphics/picture?path=' + encodeURIComponent(src) : '';
     /* The part of the 1920x1080 screen each graphic covers: x, y, width, height */
-    const VIEWS = {slab: [83, 608, 510, 428], text_slab: [83, 608, 510, 428], stats: [200, 830, 1540, 240], info: [200, 830, 1540, 240], crew: [340, 865, 1240, 182],
+    const VIEWS = {slab: [83, 608, 510, 428], text_slab: [83, 608, 510, 428], weather: [83, 608, 510, 428], stats: [200, 830, 1540, 240], info: [200, 830, 1540, 240], crew: [340, 865, 1240, 182],
         event: [350, 745, 1224, 300], series: [180, 585, 1560, 430], matchup: [180, 585, 1560, 465], lineup: [0, 30, 1920, 1023], pitchers: [180, 60, 1560, 955], week: [180, 60, 1560, 955], star: [200, 800, 1540, 270], change: [200, 760, 1540, 310], due: [50, 790, 1820, 290],
         linescore: [200, 780, 1540, 290], warming: [200, 800, 1540, 270]};
     const message = g => ({graphic: g || null, view: g ? VIEWS[g.design] : undefined});
@@ -234,6 +234,7 @@
         star: 'Choose the player on the left, under Every game. Two names switch it to the version for two players.',
         linescore: 'Runs by inning, hits, errors and left on base. Fix a wrong inning under Controls on the scoreboard.',
         warming: 'Choose the pitcher on the left, under Every game. It goes off by itself once they come in.',
+        weather: 'Chatham, from Environment Canada. The forecast covers the hour of first pitch and the two after it, or the next three hours if Game setup has no first pitch time.',
         info: 'Height, weight and hometown come from the CBL.'};
     const FIELD = {title: 'Title', title1: 'Title, first line', title2: 'Title, second line', venue: 'Stadium', city: 'City', date: 'Date', headline: 'Headline', details: 'Details', link: 'Web address',
         line1: 'Line 1', line2: 'Line 2', line3: 'Line 3', sub1: 'Under the first name', sub2: 'Under the second name'};
@@ -289,6 +290,7 @@
     function paintFields(d) {
         let html = '';
         if (draft.design === 'pitchers') html += `<label><span class="lab">Numbers from</span><select data-pick="source">${opt('season', sourceName('season'), draft.source)}${opt('last_season', sourceName('last_season'), draft.source)}</select></label>`;
+        if (draft.design === 'weather') html += `<label><span class="lab">Show</span><select data-pick="source">${opt('now', 'Right now', draft.source)}${opt('hours', 'Forecast for the game', draft.source)}</select></label>`;
         if (draft.design === 'lineup') html += `<label><span class="lab">Team</span><select data-pick="side">${opt('away', 'Away team', draft.side)}${opt('home', 'Home team', draft.side)}</select></label>`;
         if (draft.design === 'week') html += draft.people.map((p, i) => {
             const list = rosters[p.team] || [], side = i ? 'Right' : 'Left';

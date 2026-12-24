@@ -249,6 +249,8 @@
             .batter-stats { display:none; }
             .tab { padding-left:9px !important; padding-right:9px !important; }
         }
+        .pair[hidden] { display:none; }
+        .looks { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; } .looks .on { background:var(--link); color:#10180f; }
         @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
 
     </style>
@@ -2174,6 +2176,7 @@
             <div class="side-top" id="${s}-brand"></div>
             <div class="side-pick"><input class="f" id="${s}-pick" list="${s}-teams" placeholder="Choose or type a team" aria-label="${s} team" value="${esc(t.name)}">
                 <input class="f" id="${s}-pick-abbr" maxlength="4" placeholder="Abbr" aria-label="${s} abbreviation" value="${esc(t.abbr)}"></div>
+            <label class="pair" id="${s}-look-row" hidden>Jersey <select class="f" id="${s}-look"></select></label>
             <datalist id="${s}-teams"></datalist>
             <div class="photo-bar"><input type="file" accept="image/*" id="${s}-photo" hidden><button class="btn" id="${s}-photo-btn">Lineup photo</button><span class="note" id="${s}-photo-note"></span></div>
             <img class="photo-shot" id="${s}-shot" alt="Lineup card for the ${s} team" hidden>
@@ -2183,8 +2186,10 @@
         byId(s + '-pick').addEventListener('change', () => {
             const m = teams.find(x => x.name.toLowerCase() === byId(s + '-pick').value.trim().toLowerCase());
             if (m) { byId(s + '-pick').value = m.name; byId(s + '-pick-abbr').value = m.abbr; }
+            byId(s + '-look').value = '';
             paintSide(s); loadRoster(s);
         });
+        byId(s + '-look').onchange = () => paintSide(s);
         byId(s + '-photo-btn').onclick = () => byId(s + '-photo').click();
         byId(s + '-photo').onchange = e => { if (e.target.files[0]) readPhoto(s, e.target.files[0]); e.target.value = ''; };
         paintSide(s);
@@ -2201,9 +2206,14 @@
     }
     function paintSide(s) {
         const t = teams.find(x => x.name.toLowerCase() === byId(s + '-pick').value.trim().toLowerCase());
-        const logo = t && ((t.assets.find(a => a.kind === 'logo') || {}).url || t.feed_logo);
+        const pick = byId(s + '-look'), looks = (t && t.looks) || [], had = pick.options.length ? pick.value : t && t.wearing;
+        pick.innerHTML = `<option value="">Regular</option>` + looks.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('');
+        pick.value = looks.some(x => x.id === had) ? had : '';
+        byId(s + '-look-row').hidden = !looks.length;
+        const look = looks.find(x => x.id === pick.value), files = t ? t.assets.filter(a => a.kind === 'logo') : [];
+        const logo = t && ((look && files.find(a => a.look === look.id) || files.find(a => !a.look) || {}).url || t.feed_logo);
         byId(s + '-teams').innerHTML = teams.map(x => `<option value="${esc(x.name)}">`).join('');
-        byId('setup-' + s).style.setProperty('--side', t ? onDark(t.primary) : 'var(--line)');
+        byId('setup-' + s).style.setProperty('--side', t ? onDark((look || t).primary) : 'var(--line)');
         byId(s + '-brand').innerHTML = (logo ? `<img src="${esc(logo)}" alt="">` : '') + `<h2>${s === 'away' ? 'Away' : 'Home'}</h2>`;
     }
     const readSlots = el => [...el.querySelectorAll('.slot')].map(r => Object.fromEntries([...r.querySelectorAll('[data-k]')].map(i => [i.dataset.k, i.value.trim()])));
@@ -2246,7 +2256,7 @@
         say('Check every name against the photo before saving.' + (d.unsure.length ? ' Unsure about: ' + d.unsure.join('; ') : ''));
     }
     async function saveSetup() {
-        const side = s => ({name: byId(s + '-pick').value, abbr: byId(s + '-pick-abbr').value, lineup: readSlots(byId(s + '-slots')), pitcher: readSlots(byId(s + '-sp'))[0]});
+        const side = s => ({name: byId(s + '-pick').value, abbr: byId(s + '-pick-abbr').value, look: byId(s + '-look').value, lineup: readSlots(byId(s + '-slots')), pitcher: readSlots(byId(s + '-sp'))[0]});
         const btn = byId('setup-save'), msg = byId('setup-msg');
         btn.disabled = true;
         const d = await api('/api/game-setup', {away: side('away'), home: side('home'),
@@ -2393,25 +2403,29 @@
 
     /* ── Teams ───────────────────────────────────────────────────────────── */
     const KINDS = {logo: 'Logo', logo_alt: 'Alternate logo', wordmark: 'Script or wordmark', background: 'Background', headshot: 'Headshot', video: 'Video', other: 'Other'};
-    let editing = null;
-    async function openTeams(name) {
+    let editing = null, look = null;       // the team, and the special jersey being edited or null for the regular look
+    async function openTeams(name, lookId) {
         await loadTeams();
-        editTeam(teams.find(t => t.name === name) || teams[0] || null);
+        const t = teams.find(t => t.name === name) || teams[0] || null;
+        editTeam(t, lookId && t.looks.find(x => x.id === lookId));
     }
-    function editTeam(t) {
-        editing = t;
-        byId('team-list').innerHTML = teams.map((x, i) => `<button class="team-pick${x === t ? ' on' : ''}" style="--side:${onDark(x.primary)}" onclick="editTeam(teams[${i}])">${esc(x.name)}<small>${x.saved ? x.assets.length + ' files' : ''}</small></button>`).join('');
-        const v = t || {name: '', abbr: '', primary: '#d1a940', secondary: '#15181d', assets: []};
+    function editTeam(t, jersey) {
+        editing = t; look = jersey || null;
+        byId('team-list').innerHTML = teams.map((x, i) => `<button class="team-pick${x === t ? ' on' : ''}" style="--side:${onDark(x.primary)}" onclick="editTeam(teams[${i}])">${esc(x.name)}<small>${x.saved ? x.assets.length + (x.assets.length === 1 ? ' file' : ' files') : ''}</small></button>`).join('');
+        const v = t || {name: '', abbr: '', primary: '#d1a940', secondary: '#15181d', assets: []}, at = look || v, looks = v.looks || [], files = v.assets.filter(a => (a.look || '') === (look ? look.id : ''));
+        const colours = `<label class="note">Primary<input class="f" style="height:42px;padding:4px;" type="color" id="te-primary" value="${esc(at.primary)}"></label><label class="note">Secondary<input class="f" style="height:42px;padding:4px;" type="color" id="te-secondary" value="${esc(at.secondary)}"></label>`;
         byId('team-editor').innerHTML = `<h2 style="margin-bottom:10px;">${t ? esc(t.name) : 'New team'}</h2>
-            <div style="display:grid;grid-template-columns:minmax(0,1fr) 80px 90px 90px;gap:8px;">
-                <label class="note">Name<input class="f" id="te-name" value="${esc(v.name)}"></label><label class="note">Abbr<input class="f" id="te-abbr" maxlength="4" value="${esc(v.abbr)}"></label>
-                <label class="note">Primary<input class="f" style="height:42px;padding:4px;" type="color" id="te-primary" value="${esc(v.primary)}"></label><label class="note">Secondary<input class="f" style="height:42px;padding:4px;" type="color" id="te-secondary" value="${esc(v.secondary)}"></label></div>
-            <div style="display:flex;gap:8px;margin-top:10px;"><button class="btn go" onclick="saveTeam()">Save team</button>${v.saved ? '<button class="btn risk" onclick="deleteTeam()">Delete team</button>' : ''}</div>
-            <h2 style="margin:20px 0 4px;">Files</h2><p class="note" style="margin-bottom:8px;">These come back whenever you pick this team. The newest logo, background and video are sent to vMix. Label a headshot with the player's name to use it on the batter graphic.</p>
+            ${t ? `<div class="looks"><button class="btn${look ? '' : ' on'}" aria-pressed="${!look}" onclick="editTeam(editing)">Regular</button>${looks.map((x, i) => `<button class="btn${look && look.id === x.id ? ' on' : ''}" aria-pressed="${!!look && look.id === x.id}" onclick="editTeam(editing, editing.looks[${i}])">${esc(x.name)}</button>`).join('')}<button class="btn${look && !look.id ? ' on' : ''}" onclick="newLook()">Add a special jersey</button></div>` : ''}
+            ${look ? `<div style="display:grid;grid-template-columns:minmax(0,1fr) 90px 90px;gap:8px;"><label class="note">Jersey name<input class="f" id="te-name" maxlength="40" placeholder="Such as Canada Day" value="${esc(look.name)}"></label>${colours}</div>
+            <div style="display:flex;gap:8px;margin-top:10px;"><button class="btn go" onclick="saveLook()">Save jersey</button>${look.id ? '<button class="btn risk" onclick="deleteLook()">Delete jersey</button>' : ''}</div>`
+            : `<div style="display:grid;grid-template-columns:minmax(0,1fr) 80px 90px 90px;gap:8px;">
+                <label class="note">Name<input class="f" id="te-name" value="${esc(v.name)}"></label><label class="note">Abbr<input class="f" id="te-abbr" maxlength="4" value="${esc(v.abbr)}"></label>${colours}</div>
+            <div style="display:flex;gap:8px;margin-top:10px;"><button class="btn go" onclick="saveTeam()">Save team</button>${v.saved ? '<button class="btn risk" onclick="deleteTeam()">Delete team</button>' : ''}</div>`}
+            <h2 style="margin:20px 0 4px;">Files${look ? ' for this jersey' : ''}</h2><p class="note" style="margin-bottom:8px;">${look ? 'Choose this jersey in Game setup and every graphic uses these. Anything not uploaded here comes from the regular look. The next new game goes back to regular.' : "These come back whenever you pick this team. The newest logo, background and video are sent to vMix. Label a headshot with the player's name to use it on the batter graphic."}</p>
             <div style="display:flex;flex-wrap:wrap;gap:8px;"><select class="f" style="width:160px;" id="as-kind" aria-label="File type">${Object.entries(KINDS).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select>
                 <input class="f" style="flex:1;min-width:160px;" id="as-label" placeholder="Label (player name for a headshot)" aria-label="Label"><input type="file" id="as-file" multiple hidden accept=".png,.jpg,.jpeg,.webp,.gif,.mp4,.mov,.webm"><button class="btn" id="as-btn">Upload files</button></div>
             <div class="note bad" id="te-msg" style="margin-top:8px;"></div>
-            <div class="assets">${v.assets.map(a => `<div class="asset">${/\.(mp4|mov|webm)$/.test(a.file) ? `<video src="${a.url}" muted preload="metadata"></video>` : `<img src="${a.url}" alt="${esc(a.label)}" loading="lazy">`}<div>${esc(a.label)}<br><span class="note">${KINDS[a.kind]}</span></div><button class="btn risk" style="padding:6px 10px;" onclick="deleteAsset('${a.id}')">Delete</button></div>`).join('')}</div>`;
+            <div class="assets">${files.map(a => `<div class="asset">${/\.(mp4|mov|webm)$/.test(a.file) ? `<video src="${a.url}" muted preload="metadata"></video>` : `<img src="${a.url}" alt="${esc(a.label)}" loading="lazy">`}<div>${esc(a.label)}<br><span class="note">${KINDS[a.kind]}</span></div><button class="btn risk" style="padding:6px 10px;" onclick="deleteAsset('${a.id}')">Delete</button></div>`).join('')}</div>`;
         byId('as-btn').onclick = () => byId('as-file').click();
         byId('as-file').onchange = e => uploadAssets([...e.target.files]);
     }
@@ -2421,18 +2435,33 @@
         await openTeams(d.team.name); showToast('Team saved', 'var(--good-bg)');
         return d.team;
     }
+    async function newLook() {
+        if (editing.saved || await saveTeam()) editTeam(editing, {id: '', name: '', primary: editing.primary, secondary: editing.secondary});
+    }
+    async function saveLook() {
+        const d = await api(`/api/teams/${editing.id}/looks`, {id: look.id, name: byId('te-name').value, primary: byId('te-primary').value, secondary: byId('te-secondary').value});
+        if (!d.success) { byId('te-msg').textContent = d.error; return null; }
+        await openTeams(editing.name, d.look.id); showToast('Jersey saved', 'var(--good-bg)');
+        return d.look;
+    }
+    async function deleteLook() {
+        if (!confirm(`Delete the ${look.name} jersey and its files?`)) return;
+        await api(`/api/teams/${editing.id}/looks/${look.id}`, undefined, 'DELETE'); openTeams(editing.name);
+    }
     async function uploadAssets(files) {
         if (!files.length) return;
         const kind = byId('as-kind').value, label = byId('as-label').value, bad = [];
+        const jersey = look && (look.id ? look : await saveLook());
+        if (look && !jersey) return;
         const team = editing && editing.saved ? editing : await saveTeam();
         if (!team) return;
         for (const f of files) {
             const form = new FormData();
-            form.append('file', f); form.append('kind', kind); form.append('label', files.length === 1 ? label : '');
+            form.append('file', f); form.append('kind', kind); form.append('label', files.length === 1 ? label : ''); form.append('look', jersey ? jersey.id : '');
             try { const d = await (await fetch(`/api/teams/${team.id}/assets`, {method: 'POST', body: form})).json(); if (!d.success) bad.push(`${f.name}: ${d.error}`); }
             catch (e) { bad.push(`${f.name}: upload failed (200 MB is the limit)`); }
         }
-        await openTeams(team.name);
+        await openTeams(team.name, jersey && jersey.id);
         byId('as-kind').value = kind; byId('te-msg').textContent = bad.join('  ');
     }
     async function deleteTeam() {
@@ -2441,7 +2470,7 @@
     }
     async function deleteAsset(id) {
         if (!confirm('Delete this file?')) return;
-        await api(`/api/teams/${editing.id}/assets/${id}`, undefined, 'DELETE'); openTeams(editing.name);
+        await api(`/api/teams/${editing.id}/assets/${id}`, undefined, 'DELETE'); openTeams(editing.name, look && look.id);
     }
 
     /* Boot */

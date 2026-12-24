@@ -47,6 +47,7 @@ DESIGNS = {
     'star': ('Player of the game', (), 'player-lower-third'),
     'linescore': ('Linescore', (), 'player-lower-third'),
     'warming': ('Warming up', (), 'player-lower-third'),
+    'weather': ('Weather slab', (), 'player-lower-third'),
 }
 SCREENS = (1, 2)            # each is its own page and its own vMix input, so two graphics can be up together
 ONE_SUBJECT = ('slab', 'text_slab', 'stats', 'info')
@@ -70,6 +71,8 @@ READY_MADE = [
     {'id': 'warming-up', 'name': 'Warming up', 'slab': {'design': 'warming'}},
     {'id': 'linescore', 'name': 'Linescore', 'slab': {'design': 'linescore'}},
     {'id': 'player-of-the-game', 'name': 'Player of the game', 'slab': {'design': 'star'}},
+    {'id': 'weather', 'name': 'Weather now', 'slab': {'design': 'weather'}},
+    {'id': 'forecast', 'name': 'Weather forecast', 'slab': {'design': 'weather', 'source': 'hours'}},
     {'id': 'series', 'name': 'Series matchup', 'slab': {'design': 'series'}},
     {'id': 'event', 'name': 'Next home game', 'slab': {'design': 'event'}},
 ]
@@ -94,6 +97,8 @@ def clean(spec):
         out = {'design': design, 'screen': screen, 'sponsor': sponsor, 'text': {k: _text(typed.get(k)) for k in DESIGNS[design][1]}}
         if design == 'pitchers':
             out['source'] = 'last_season' if spec.get('source') == 'last_season' else 'season'
+        if design == 'weather':
+            out['source'] = 'hours' if spec.get('source') == 'hours' else 'now'
         if design == 'lineup':
             out['side'] = 'away' if spec.get('side') == 'away' else 'home'
         if design == 'event':

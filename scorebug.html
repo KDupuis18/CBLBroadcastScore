@@ -254,14 +254,16 @@
         }
     }
     function playHr(h, g, prev) {
-        const team = g[h.side], one = team.colour, two = /^#[0-9a-f]{6}$/i.test(team.colour2) ? team.colour2 : one;
+        const team = g[h.side], one = team.colour, given = /^#[0-9a-f]{6}$/i.test(team.colour2) ? team.colour2 : one;
+        /* The words are white, so a white or very light second colour is toned down towards the first */
+        const light = [1, 3, 5].reduce((sum, at, i) => sum + parseInt(given.slice(at, at + 2), 16) * [.3, .59, .11][i], 0), two = light > 185 ? mix(one, given, .35) : given;
         const tint = {deep: mix(one, '#000000', .55), main: one, lit: mix(one, '#ffffff', .1), mix: mix(one, two, .62), two, edge: mix(mix(one, two, .5), '#ffffff', .22), pale: mix(two, '#fff8e6', .86)};
         byId('stage').querySelectorAll('[class*="c-"],[class*="s-"]').forEach(el => (el.getAttribute('class').match(/\b[cs]-(\w+)/g) || []).forEach(k => {
             if (tint[k.slice(2)]) el.style[k[0] === 's' ? 'stroke' : el.tagName === 'stop' ? 'stopColor' : 'fill'] = tint[k.slice(2)];
         }));
         ['hr', 'hr-a', 'hr-b', 'hr-c', 'hr-d'].forEach(id => show(id, true));      // text can only be measured while it is there
         const write = (id, text) => { byId(id).style.display = ''; byId(id).said = undefined; put(id, text.toUpperCase()); };
-        const own = team.nickname === 'Barnstormers';
+        const own = team.nickname === 'Barnstormers' && !team.special;
         const homer = h.kind === 'hr';
         show('hr-back', own); show('hr-front', own); show('hr-plain', !own); picture('hr-ghost', own ? '' : team.logo);
         byId('hr-nickname').setAttribute('x', homer ? 406.5 : 602); byId('hr-nickname').dataset.w = homer ? 610 : 258;

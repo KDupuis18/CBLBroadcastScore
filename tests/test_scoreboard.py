@@ -1764,7 +1764,7 @@ def test_on_air_page_ids_are_unique():
     import graphics
     ids = re.findall(r'\bid="([^"]+)"', open(os.path.join(os.path.dirname(sb.__file__), 'onair.html'), encoding='utf-8').read())
     assert len(ids) == len(set(ids))
-    assert {'air-' + d for d in graphics.DESIGNS if d != 'text_slab'} <= set(ids)
+    assert {'air-' + d for d in graphics.DESIGNS if d not in ('text_slab', 'weather')}      # both use the slab's drawing <= set(ids)
 
 
 def test_matchup_logo_loses_its_clear_border(slabs, monkeypatch, tmp_path):
@@ -2196,3 +2196,58 @@ def test_no_break_when_turned_off_or_the_game_is_over(client, monkeypatch):
     play(client, 'ground-out')                                  # home leads, so that's the game
     time.sleep(.1)
     assert client.get('/api/scorebug').get_json()['on'] and not client.get('/api/onair').get_json()['on']
+
+
+# ── Weather slab and special jerseys ──────────────────────────
+def test_weather_slab(slabs, monkeypatch):
+    import weather
+    shown = lambda source: slabs.post('/api/graphics/preview', json={'slab': {'design': 'weather', 'source': source}}).get_json()
+    f = weather.parse({}, sb.datetime.now().astimezone())
+    monkeypatch.setattr(weather, 'fields', lambda pitch='': f)
+    assert 'reading' in shown('now')['why'] and 'forecast' in shown('hours')['why']
+    icon = weather._icon({'iconCode': {'value': 0}})
+    f.update(now_temp='21°', now_feels_like='24°', now_condition='Partly cloudy', now_wind='SW 15 km/h, gusts 30', now_humidity='60%', now_icon=icon,
+             hour1_time='7 PM', hour1_temp='22°', hour1_condition='Sunny', hour1_icon=icon, hour1_rain_chance='0%',
+             hour2_time='8 PM', hour2_temp='20°', hour2_rain_chance='40%')
+    now = shown('now')['graphic']
+    assert (now['temp'], now['condition']) == ('21°', 'Partly cloudy') and slabs.get(now['icon']).status_code == 200
+    assert [(r['label'], r['value']) for r in now['rows']] == [('Feels like', '24°'), ('Wind', 'SW 15 km/h'), ('Humidity', '60%')]
+    hours = shown('hours')['graphic']
+    assert [(r['label'], r['value'], r['extra']) for r in hours['rows']] == [('7 PM', '22°', ''), ('8 PM', '20°', '40% rain')]
+    assert 'Environment Canada' in now['tab'] and now['key'] != hours['key']
+
+
+def test_special_jersey_is_used_everywhere_for_one_game(client):
+    lib, name = sb.team_library, 'Jersey Nine'
+    t = client.post('/api/teams', json={'name': name, 'primary': '#112233', 'secondary': '#ffffff'}).get_json()['team']
+    def up(kind, look=''):
+        from PIL import Image
+        buf = io.BytesIO(); Image.new('RGBA', (20, 20), 'red').save(buf, 'PNG'); buf.seek(0)
+        return client.post(f"/api/teams/{t['id']}/assets", data={'file': (buf, 'x.png'), 'kind': kind, 'look': look})
+    regular, regular_alt, script = (up(k).get_json()['asset'] for k in ('logo', 'logo_alt', 'wordmark'))
+    jersey = lambda **d: client.post(f"/api/teams/{t['id']}/looks", json={'name': 'Canada Day', 'primary': '#d80621', 'secondary': '#ffffff', **d})
+    look = jersey().get_json()['look']
+    assert jersey(name='canada day').status_code == jersey(name=' ').status_code == jersey(name='X', primary='red').status_code == 400
+    special = up('logo', look['id']).get_json()['asset']
+    assert up('logo', 'nope').status_code == 400
+    play = lambda wearing: setup_game(client, home={'name': name, 'lineup': [{'name': 'Hal Hitter'}], 'look': wearing})
+    colours = lambda: (sb.on_air_colour(name), client.get('/api/gameinfo.json').get_json()['home_primary'], client.get('/api/scorebug').get_json()['home']['colour'])
+    try:
+        play('')                                           # uploading a jersey changes nothing until it is chosen
+        assert set(colours()) == {'#112233'} and sb.vmix_logo(name) == regular['path']
+        assert sb.first_asset(lib.find(name), 'logo_alt')['id'] == regular_alt['id'] and not sb.special_logo(name)
+        play(look['id'])
+        assert set(colours()) == {'#d80621'} and sb.vmix_logo(name) == special['path'] and sb.special_logo(name)
+        assert not sb.first_asset(lib.find(name), 'logo_alt')          # the regular one would clash
+        assert sb.first_asset(lib.find(name), 'wordmark')['id'] == script['id']            # nothing special uploaded
+        assert sb.TeamLibrary(lib.root).find(name)['primary'] == '#d80621'                 # a restart keeps it
+        game = json.loads(json.dumps(sb.game_state))
+        client.post('/api/reset')
+        assert sb.on_air_colour(name) == '#112233'
+        sb.restore_game(game)                                                              # a resumed game has it back
+        assert sb.on_air_colour(name) == '#d80621'
+        assert client.delete(f"/api/teams/{t['id']}/looks/{look['id']}").get_json()['success']
+        assert sb.on_air_colour(name) == '#112233' and not os.path.exists(special['path']) and os.path.exists(regular['path'])
+    finally:
+        client.delete(f"/api/teams/{t['id']}")
+        client.post('/api/reset')

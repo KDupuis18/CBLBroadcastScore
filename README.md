@@ -38,6 +38,8 @@ Any number of devices can be open at once. They all show the same game and updat
 
 Logos, backgrounds, headshots and videos are uploaded on the **Teams** tab and come back whenever that team is picked.
 
+**Special jersey nights:** on the Teams tab, open the team, press **Add a special jersey**, give it a name and two colours, and upload its logo. In Game setup choose it under **Jersey**; every graphic, the scorebug and the vMix files then use it. Anything it has no file for comes from the regular look. Pressing New game goes back to regular.
+
 ## Headshots
 
 Backgrounds are removed on this PC, free, with no account. The first time, it downloads two models (220 MB) in the background. After that each photo takes a few seconds, starting when Game setup is saved, and is kept in `headshots/`. Every finished photo is 1000x1000 pixels, filled by the player from just above the hat, so some shoulder or jersey may be cut off. Until a photo is done, the file gives the original.
@@ -51,6 +53,8 @@ Open `http://<this PC's IP>:5000/graphics`. Pick a graphic, fill in what it asks
 **Due up** shows the next three batters, and switches to the other team once the third out is in. Between innings it opens with both teams' runs, hits, errors and left on base and rolls out into who is due up; once the next half starts it is due up alone. **Pitching change** fills in when you change pitchers on the scoreboard. For **Player of the game**, choose one or two home team players under Every game; the list shows what each did in tonight's game, and the choice clears when a new game starts.
 
 **Linescore** shows runs by inning with runs, hits, errors and left on base. The half inning being played is lit up, and extra innings squeeze in. To fix an inning, open Linescore under Controls on the scoreboard.
+
+**Weather** is the slab with the weather in Chatham from Environment Canada: **Weather now**, or **Weather forecast** for the hour of first pitch and the two after it. Their licence asks for the credit that is on its tab.
 
 **Warming up** shows the pitcher chosen under **Warming up** on the Graphics page. It goes off by itself once they come in.
 
