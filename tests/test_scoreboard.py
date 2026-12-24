@@ -1933,7 +1933,7 @@ def test_every_game_graphics_and_extras(slabs):
     import graphics
     main = lambda: [p['id'] for p in slabs.get('/api/graphics').get_json()['presets'] if p['every_game']]
     ready = ['starting-soon', 'matchup', 'lineup-away', 'lineup-home', 'defense-away', 'defense-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'pitching-change',
-             'warming-up', 'linescore', 'player-of-the-game', 'umpires', 'game-summary', 'schedule', 'interview']
+             'warming-up', 'linescore', 'player-of-the-game', 'umpires', 'game-summary', 'schedule', 'sponsor-bumper', 'interview']
     assert main() == ready
     save = lambda **over: slabs.post('/api/graphics/presets', json={'id': 'series', 'name': 'Series', 'slab': {'design': 'series'}, **over})
     save()
@@ -2756,7 +2756,8 @@ def test_every_preset_and_template_can_be_looked_at(slabs):
 
 
 # ── Manual graphics ───────────────────────────────────────────
-def test_every_design_can_be_typed_by_hand(slabs):
+def test_every_design_can_be_typed_by_hand(slabs, monkeypatch):
+    monkeypatch.setattr(sb, 'sponsor_picture', lambda slab: 'logo.png')       # the sponsor bumper needs one
     import graphics
     import manual
     options = slabs.get('/api/graphics/options').get_json()['manual']
@@ -2881,6 +2882,18 @@ def test_specialty_bar(slabs):
     ours = preview(slabs, 'bar', side='home', text={'headline': 'Best offence in the CBL'})['graphic']
     assert ours['headline'] == 'Best offence in the CBL' and ours['team'] == 'Barnstormers' and not ours['league']
     assert preview(slabs, 'bar', side='league', text={'headline': 'x'})['graphic']['league']
+
+
+def test_sponsor_bumper(slabs, monkeypatch):
+    setup_game(slabs, home={'name': 'Barnstormers'}, away={'name': 'London Majors'})
+    assert preview(slabs, 'bumper')['why'] == 'Choose a sponsor slot with a logo in it'
+    monkeypatch.setattr(sb, 'sponsor_picture', lambda slab: 'logo.png')
+    g = preview(slabs, 'bumper')['graphic']
+    assert (g['sponsor'], g['colour']) == ('logo.png', sb.on_air_colour('Barnstormers'))
+    # The edges are the second colour, or a lighter first one when the second is just as dark
+    looks = {'Bright': ('#890000', '#cf9b2f'), 'Dark': ('#000825', '#000838'), 'None': ('#000000', '')}
+    monkeypatch.setattr(sb, 'get_team_assets', lambda name: dict(zip(('primary', 'secondary'), looks[name])))
+    assert [sb.edge_colour(n) for n in looks] == ['#cf9b2f', '#616678', '#616161']
 
 
 def test_standings_graphic(slabs, monkeypatch):

@@ -93,6 +93,7 @@ FIELDS = {
                *_rows(7, 'Stat', ('label', 'Stat'), ('away', 'Left'), ('home', 'Right'), ('away_best', 'Left leads', TICK), ('home_best', 'Right leads', TICK))],
     'keys': [_group('Words', ('title', 'Title')), *(_side(s, 'City', 'Team', *((f'{s}{n}', f'Key {n}') for n in (1, 2, 3))) for s in ('away', 'home')), _group('Behind it', ('colour', 'Colour', COLOUR))],
     'coach': [_group('Words', ('line1', 'Line 1'), ('line2', 'Line 2')), _group('Coach', ('first_name', 'First name'), ('last_name', 'Last name')), LOOK],
+    'bumper': [_group('Home team', ('colour', 'Colour', COLOUR), ('colour2', 'Edge colour', COLOUR))],
     'bar': [_group('Words', ('headline', 'Headline')), LOOK],
     'standings': [_group('Words', ('title', 'Title'), ('heading', 'Small heading')),
                   _group('Colours', ('colour', 'Background', COLOUR), ('away_colour', 'First highlight', COLOUR), ('home_colour', 'Second highlight', COLOUR)),
@@ -152,7 +153,8 @@ def take(design, graphic, blank=False):
 def build(design, typed):
     """The graphic to draw, or None when nothing has been typed."""
     typed, of = clean(design, typed), kinds(design)
-    if not any(v for k, v in typed.items() if of[k] == TEXT and not LABELS.search(k)):
+    words = set(of.values()) != {COLOUR}         # the sponsor bumper has only colours
+    if not any(v for k, v in typed.items() if (of[k] == TEXT or not words) and not LABELS.search(k)):
         return None
     out = dict(FIXED.get(design, {}))
     lists = {}

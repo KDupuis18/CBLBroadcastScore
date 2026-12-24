@@ -751,6 +751,10 @@
   "line1": "4th SEASON AS BARNSTORMERS HEAD COACH",
   "line2": "0-0 (.000)"
  },
+ "bumper": {
+  "colour": "#890000",
+  "colour2": "#cf9b2f"
+ },
  "bar": {
   "colour": "#890000",
   "logo": "@home",

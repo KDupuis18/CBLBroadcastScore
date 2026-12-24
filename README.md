@@ -80,6 +80,7 @@ These two replace the old `linescore.html` and `warming-up.html` pages, and the 
 | Starting lineup | The batting order and each starter on the field at their position, from Game setup. One preset for each team |
 | Defensive lineup lower third | Whoever is in the field now, with photos: the outfield left to right, the infield 8 seconds later, then the catcher, pitcher and DH. It goes off by itself 8 seconds after that, or sooner if you hide it. One preset for each team |
 | Starting soon or rain delay | **Starting soon** counts down to first pitch in Game setup, or to a time you type, then says Moments Away. **Rain delay** shows the inning and score, or Stand By before the game; type a time to show when play is expected back. It covers the camera unless you choose to let it show |
+| Sponsor bumper | A sponsor's logo in the bottom left corner, in the home team's colours |
 | Interview lower third | The team's logo, or the CBL's; you type the name and one or two lines |
 | Team comparison full screen | Both teams' record, last 10, runs per game, average, home runs, stolen bases and ERA, with the better one in the team's colour. This season or last |
 | Keys to the game full screen | Nothing but the teams: type up to three points for each. Change them for each game |

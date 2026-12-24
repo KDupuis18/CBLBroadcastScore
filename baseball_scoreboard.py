@@ -4484,9 +4484,11 @@ def build_graphic(slab):
             raise NothingToShow('Nothing is typed in yet')
         if design == 'soon':
             graphic.update(countdown(graphic['time']))
+        if design == 'bumper':
+            bumper_graphic(slab)
         return {**graphic, 'design': design, 'sponsor': sponsor_picture(slab)}
     graphic = {'slab': slab_graphic, 'text_slab': slab_graphic, 'stats': slab_graphic, 'info': slab_graphic, 'player': player_graphic, 'pitchers': pitchers_graphic,
-               'matchup': matchup_graphic, 'lineup': lineup_graphic, 'defense': defense_graphic, 'coach': coach_graphic, 'bar': bar_graphic, 'standings': standings_graphic,
+               'matchup': matchup_graphic, 'lineup': lineup_graphic, 'defense': defense_graphic, 'coach': coach_graphic, 'bar': bar_graphic, 'bumper': bumper_graphic, 'standings': standings_graphic,
                'soon': soon_graphic, 'guest': guest_graphic, 'versus': versus_graphic, 'keys': keys_graphic, 'series': series_graphic, 'week': week_graphic, 'schedule': schedule_graphic, 'event': event_graphic, 'crew': crew_graphic,
                'due': due_graphic, 'change': change_graphic, 'star': star_graphic, 'linescore': linescore_graphic, 'warming': warming_graphic, 'weather': weather_graphic,
                'umpires': umpires_graphic, 'leaders': leaders_graphic, 'summary': summary_graphic}[design](slab)
@@ -4664,6 +4666,19 @@ def bar_graphic(slab):
     team_name = names.get(slab['side'], '')
     return {'team': team_name, 'league': not team_name, 'colour': on_air_colour(team_name or names['home']), 'logo': circle_logo(team_name) if team_name else '',
             'headline': text, 'key': [team_name, text]}
+
+def edge_colour(team_name):
+    """A bright line to go beside the team's colour: its second colour, or a lighter version of the first if the second is no brighter."""
+    first, second = on_air_colour(team_name), get_team_assets(team_name)['secondary'] or ''
+    parts = lambda c: [int(c[i:i + 2], 16) for i in (1, 3, 5)] if re.fullmatch('#[0-9a-fA-F]{6}', c) else [0, 0, 0]
+    bright = lambda c: sum(v * w for v, w in zip(parts(c), (.3, .59, .11)))
+    return second if bright(second) > bright(first) + 40 else '#' + ''.join(f'{round(v + (255 - v) * .38):02x}' for v in parts(first))
+
+def bumper_graphic(slab):
+    if not sponsor_picture(slab):
+        raise NothingToShow('Choose a sponsor slot with a logo in it')
+    home = both_teams()['home']
+    return {'colour': on_air_colour(home), 'colour2': edge_colour(home), 'key': [home, slab['sponsor']]}
 
 def guest_graphic(slab):
     names, text = both_teams(), slab['text']

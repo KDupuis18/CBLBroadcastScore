@@ -52,6 +52,7 @@ DESIGNS = {
     'guest': ('Interview lower third', ('name', 'line1', 'line2'), 'player-lower-third'),
     'versus': ('Team comparison full screen', ('title',), 'player-lower-third'),
     'keys': ('Keys to the game full screen', ('title', *(f'{side}{n}' for side in ('away', 'home') for n in (1, 2, 3))), 'player-lower-third'),
+    'bumper': ('Sponsor bumper', (), 'player-lower-third'),
     'crew': ('Commentary lower third', ('sub1', 'sub2'), 'commentary'),
     'due': ('Due up', (), 'player-lower-third'),
     'change': ('Pitching change', (), 'player-lower-third'),
@@ -74,7 +75,7 @@ VIEWS = {
     'star': (200, 800, 1540, 270), 'change': (200, 760, 1540, 310), 'due': (50, 790, 1820, 290), 'linescore': (200, 780, 1540, 290),
     'warming': (200, 800, 1540, 270), 'player': (160, 90, 1600, 940), 'summary': (160, 90, 1600, 900), 'schedule': (90, 100, 1740, 880),
     'defense': (110, 665, 1700, 380), 'coach': (160, 850, 1600, 200), 'bar': (195, 850, 1530, 200), 'standings': (160, 90, 1600, 900),
-    'soon': (0, 0, 1920, 1080), 'guest': (160, 850, 1600, 200), 'versus': (160, 90, 1600, 900), 'keys': (160, 90, 1600, 900), 'umpires': (83, 508, 510, 528), 'leaders': (83, 508, 510, 528),
+    'bumper': (0, 580, 900, 500), 'soon': (0, 0, 1920, 1080), 'guest': (160, 850, 1600, 200), 'versus': (160, 90, 1600, 900), 'keys': (160, 90, 1600, 900), 'umpires': (83, 508, 510, 528), 'leaders': (83, 508, 510, 528),
 }
 STANDINGS_ROWS = 12         # the CBL has nine teams; this leaves room for more
 SCREENS = (1, 2)            # each is its own page and its own vMix input, so two graphics can be up together
@@ -122,6 +123,7 @@ READY_MADE = [
     {'id': 'coach-away', 'name': 'Away head coach', 'slab': {'design': 'coach', 'side': 'away'}},
     {'id': 'coach-home', 'name': 'Home head coach', 'slab': {'design': 'coach', 'side': 'home'}},
     {'id': 'schedule', 'name': 'Upcoming schedule', 'slab': {'design': 'schedule'}},
+    {'id': 'sponsor-bumper', 'name': 'Sponsor bumper', 'slab': {'design': 'bumper'}},
     {'id': 'interview', 'name': 'Interview', 'slab': {'design': 'guest'}},
     {'id': 'rain-delay', 'name': 'Rain delay', 'slab': {'design': 'soon', 'source': 'delay'}},
     {'id': 'team-comparison', 'name': 'Team comparison', 'slab': {'design': 'versus'}},
@@ -130,7 +132,7 @@ READY_MADE = [
     {'id': 'event', 'name': 'Next home game', 'slab': {'design': 'event'}},
 ]
 # Used every game, so these are buttons on the Graphics page. The rest are in its Extra graphics list.
-EVERY_GAME = ('starting-soon', 'interview', 'matchup', 'lineup-away', 'lineup-home', 'defense-away', 'defense-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'linescore', 'warming-up', 'pitching-change', 'umpires', 'player-of-the-game', 'game-summary', 'schedule')
+EVERY_GAME = ('starting-soon', 'interview', 'sponsor-bumper', 'matchup', 'lineup-away', 'lineup-home', 'defense-away', 'defense-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'linescore', 'warming-up', 'pitching-change', 'umpires', 'player-of-the-game', 'game-summary', 'schedule')
 
 
 def _text(value, limit=80):
