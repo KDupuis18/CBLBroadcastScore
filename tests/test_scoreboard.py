@@ -2902,6 +2902,45 @@ def test_sponsor_bumper(slabs, monkeypatch):
     assert [sb.edge_colour(n) for n in looks] == ['#cf9b2f', '#616678', '#616161']
 
 
+def test_inning_sponsor_reminder(slabs, monkeypatch):
+    import graphics
+    logos = {1: 'first.png', 2: 'second.png', 4: 'fourth.png', 5: 'fifth.png'}
+    monkeypatch.setattr(sb, 'sponsor_picture', lambda slab: logos.get(sb.game_state['inning'], '') if slab['sponsor'] == 'inning' else 'other.png')
+    now = [1000.0]
+    monkeypatch.setattr(sb.time, 'time', lambda: now[0])
+    def at(inning, top, outs=0):
+        sb.game_state.update(inning=inning, top_inning=top, outs=outs)
+        return (slabs.get('/api/state').get_json()['inning_sponsor_due'] or {}).get('name')
+    def wait(seconds):
+        now[0] += seconds
+        on_air(slabs)
+    answer = lambda inning, show: slabs.post('/api/inning-sponsor/answer', json={'inning': inning, 'show': show}).get_json()
+    # From the third out in the top half, only where there is a sponsor
+    assert at(1, True, 2) is None and at(1, True, 3) == '1st' and at(1, False) == '1st' and at(3, False) is None
+    # Another sponsor's bumper doesn't count, and a slip of a second doesn't either
+    slabs.post('/api/graphics/live', json={'slab': {'design': 'bumper', 'sponsor': 'commentary'}})
+    slabs.get('/api/slab/show'), wait(0), wait(10)
+    assert at(1, False) == '1st'
+    assert answer(1, True)['success'] and on_air(slabs)['on'] and on_air(slabs)['graphic']['sponsor'] == 'first.png'
+    assert at(1, False) is None                    # up right now
+    wait(1), slabs.get('/api/slab/hide')
+    assert at(1, False) == '1st'
+    answer(1, True), wait(0), wait(5), slabs.get('/api/slab/hide')
+    assert at(1, False) is None
+    # Run early in the inning, it never asks. Skipped, it stays quiet, also after an undo and a restart
+    at(2, True), slabs.post('/api/graphics/live', json={'slab': {'design': 'bumper', 'sponsor': 'inning'}})
+    slabs.get('/api/slab/show'), wait(0), wait(5), slabs.get('/api/slab/hide')
+    assert at(2, True, 3) is None and at(4, True, 3) == '4th'
+    assert not answer(5, False)['success'] and answer(4, False)['success'] and at(4, False) is None
+    assert graphics.Presets(sb.slabs.path).innings_done() == {1, 2, 4}
+    # A saved preset is the one that goes up, on its own screen
+    slabs.post('/api/graphics/presets', json={'name': 'Inning', 'slab': {'design': 'bumper', 'sponsor': 'inning', 'screen': 2}})
+    assert at(5, False) == '5th' and answer(5, True)['success'] and sb.slabs.on_air == {2}
+    # Next game starts over
+    play(slabs, 'reset')
+    assert sb.slabs.innings_done() == set()
+
+
 def test_standings_graphic(slabs, monkeypatch):
     setup_game(slabs, home={'name': 'Barnstormers'}, away={'name': 'London Majors'})
     monkeypatch.setattr(sb.league, 'refresh', lambda season: None)

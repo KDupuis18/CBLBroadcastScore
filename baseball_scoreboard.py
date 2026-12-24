@@ -1805,7 +1805,7 @@ def get_state():
                     'runner_labels': [runner_label(batting_team(), p) for p in batting_team()['lineup']],
                     'vmix': {**vmix_link, 'enabled': vmix_config['enabled'],
                              'address': f"{vmix_config['host']}:{vmix_config['port']}"},
-                    'milestone_waiting': milestone_waiting(), 'autosave_error': autosave_error, 'unfinished_game': unfinished_summary()})
+                    'milestone_waiting': milestone_waiting(), 'inning_sponsor_due': inning_sponsor_due(), 'autosave_error': autosave_error, 'unfinished_game': unfinished_summary()})
 
 @app.route('/api/undo', methods=['POST'])
 def undo_action():
@@ -2636,6 +2636,7 @@ def reset_game():
     running_order.restart()
     slabs.warming({})
     slabs.decisions({})
+    slabs.innings_done(clear=True)
     game_state['record'] = {}
     setup_state()['looks'] = {}
     team_library.dress({})             # special jerseys are for one game
@@ -5430,7 +5431,53 @@ def on_air(screen=1):
     if not graphic or defense_done(screen, graphic):
         slabs.on_air.discard(screen)
         _defense_up.pop(screen, None)
+    inning_sponsor_due()               # notices a bumper that is up, even with no scoring page open
     return {'on': screen in slabs.on_air, 'cut': cut_at, 'now': time.time(), 'preset': live['preset'] if live else '', 'graphic': graphic, 'why': why}
+
+SPONSOR_SECONDS = 4            # how long an inning's bumper has to be up to count, so a slip or the end of the inning before doesn't
+_sponsor_up = {'inning': None, 'since': 0}
+
+def is_inning_bumper(slab):
+    return slab['design'] == 'bumper' and slab['sponsor'] == 'inning'
+
+def inning_sponsor_due():
+    """The inning whose sponsor still needs its bumper, for the reminder on the Game tab. From the third out in the top half until it has run."""
+    inning = game_state['inning']
+    if not sponsor_picture({'sponsor': 'inning'}):
+        return None
+    if any(live and is_inning_bumper(live['slab']) for live in map(slabs.live, tuple(slabs.on_air))):
+        if _sponsor_up['inning'] != inning:
+            _sponsor_up.update(inning=inning, since=time.time())
+        elif time.time() - _sponsor_up['since'] >= SPONSOR_SECONDS:
+            slabs.innings_done(inning)
+        return None
+    _sponsor_up['inning'] = None
+    if game_state['top_inning'] and game_state['outs'] < 3 or inning in slabs.innings_done():
+        return None
+    return {'inning': inning, 'name': ordinal(inning)}
+
+@app.route('/api/inning-sponsor/answer', methods=['POST'])
+def inning_sponsor_answer():
+    """Show the bumper the reminder is about, or skip it for this inning."""
+    data = request.json or {}
+    def answer():
+        due = inning_sponsor_due()
+        if not due or due['inning'] != data.get('inning'):
+            raise ValueError('That inning sponsor is no longer waiting')
+        if not data.get('show'):
+            slabs.innings_done(due['inning'])
+            return {}
+        preset = next((p['id'] for p in slabs.all()['presets'] if is_inning_bumper(p['slab'])), '')
+        put_up(slabs.show(preset, None if preset else {'design': 'bumper', 'sponsor': 'inning'}))
+        return {}
+    return _slab_reply(answer)
+
+def put_up(screen):
+    """Put what is loaded on that screen on air, or say why it can't go."""
+    now = on_air(screen)
+    if not now['graphic']:
+        raise ValueError(now['why'])
+    slabs.on_air.add(screen)
 
 @app.route('/onair')
 @app.route('/onair1')
@@ -5466,10 +5513,7 @@ def slab_button(action):
             screen = asked_screen()
             if not slabs.live(screen):
                 raise ValueError('Choose a graphic first')
-        now = on_air(screen)
-        if not now['graphic']:
-            raise ValueError(now['why'])
-        slabs.on_air.add(screen)
+        put_up(screen)
         return {'on': True}
     if action not in ('show', 'hide', 'toggle'):
         return jsonify({'success': False, 'error': 'Use show, hide or toggle'}), 404

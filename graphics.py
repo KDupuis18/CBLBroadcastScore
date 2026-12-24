@@ -241,7 +241,7 @@ class Presets:
         self.path = path
         self._lock = threading.RLock()
         self.on_air = set()         # the screens with a graphic up; never saved: a restart must not put a graphic up by itself
-        self._data = {'presets': [], 'live': None, 'live_2': None, 'given': [], 'stars': self._clean_stars(None), 'decisions': self._clean_decisions(None), 'warming': self._clean_warming(None), 'coaches': {}, 'bug': self._clean_bug(None)}
+        self._data = {'presets': [], 'live': None, 'live_2': None, 'given': [], 'stars': self._clean_stars(None), 'decisions': self._clean_decisions(None), 'warming': self._clean_warming(None), 'innings_done': [], 'coaches': {}, 'bug': self._clean_bug(None)}
         self._read()
         # Each ready-made one is added once, so deleting it is for good
         for p in READY_MADE:
@@ -274,6 +274,7 @@ class Presets:
         self._data['bug'] = self._clean_bug(saved.get('bug'))
         self._data['stars'] = self._clean_stars(saved.get('stars'))
         self._data['warming'] = self._clean_warming(saved.get('warming'))
+        self._data['innings_done'] = [n for n in saved.get('innings_done') or [] if isinstance(n, int)] if isinstance(saved.get('innings_done'), list) else []
         self._data['coaches'] = {_text(team): self._clean_coach(c) for team, c in saved['coaches'].items() if _text(team)} if isinstance(saved.get('coaches'), dict) else {}
         self._data['decisions'] = self._clean_decisions(saved.get('decisions'))
         for screen in SCREENS:
@@ -311,6 +312,15 @@ class Presets:
                 self._data['stars'] = self._clean_stars(change)
                 self._write()
             return copy.deepcopy(self._data['stars'])
+
+    def innings_done(self, add=None, clear=False):
+        """The innings whose sponsor has had its bumper, or was skipped. Kept out of the game itself, so Undo leaves them alone."""
+        with self._lock:
+            done = self._data['innings_done']
+            if clear or add is not None and add not in done:
+                self._data['innings_done'] = done = [] if clear else done + [add]
+                self._write()
+            return set(done)
 
     @staticmethod
     def _clean_decisions(who):

@@ -492,6 +492,7 @@
                             <button onclick="advanceAllRunners()">WP / PB / Balk</button>
                             <button class="dim" onclick="clearBases()">Clear bases</button>
                         </div>
+                        <div id="sponsor-due" role="status" hidden><b id="sponsor-due-text"></b><span><button onclick="answerSponsor(false)">Skip</button><button id="sponsor-show" onclick="answerSponsor(true)">Show it now</button></span></div>
                     </div>
                 </div>
             </div>
@@ -940,6 +941,19 @@
     #milestone-overlay-text { font-size:18px; font-weight:800; line-height:1.25; color:var(--text); }
     #milestone-overlay button { display:none; min-width:92px; padding:15px 14px; border:0; border-radius:9px; font-size:16px; font-weight:700; cursor:pointer; background:var(--raised); color:var(--text); }
     #milestone-overlay.asking button { display:block; } #milestone-overlay #milestone-play { background:var(--accent); color:var(--on-accent); } #milestone-overlay button:disabled { opacity:.4; cursor:default; }
+    /* In the empty space under the bases, or along the bottom when the iPad is upright. It can be there a while, so it covers nothing */
+    #sponsor-due { margin-top:8px; padding:5px 8px 6px; border:2px solid var(--accent); border-radius:10px; background:#2c2409; }
+    #sponsor-due[hidden] { display:none; }
+    #sponsor-due b { display:block; font-size:14px; line-height:1.2; color:var(--accent); }
+    #sponsor-due span { display:grid; grid-template-columns:1fr 1.6fr; gap:8px; margin-top:4px; }
+    #sponsor-due button { min-height:38px; border:0; border-radius:8px; font-size:15px; font-weight:700; cursor:pointer; background:var(--raised); color:var(--text); }
+    #sponsor-due #sponsor-show { background:var(--accent); color:var(--on-accent); }
+    @media (min-width:901px) { body.sponsor-due #milestone-overlay { left:calc(50% - 134px); } }
+    @media (max-width:900px) {
+        #sponsor-due { position:fixed; left:12px; right:12px; bottom:0; z-index:9998; margin:0; padding:4px 6px 4px 14px; border-radius:10px 10px 0 0; border-bottom:0; display:flex; align-items:center; }
+        #sponsor-due b { flex:1; font-size:16px; } #sponsor-due span { width:240px; margin:0; }
+        body.sponsor-due #milestone-overlay { bottom:60px; } body.sponsor-due #game-tab { padding-bottom:56px; }
+    }
 </style>
 <div id="milestone-overlay" role="status">
     <div><span id="milestone-overlay-label"></span><br><span id="milestone-overlay-text"></span></div>
@@ -1102,6 +1116,8 @@
 
             renderChrome();
 
+            remindSponsor(gameState.inning_sponsor_due);
+
             // Always check for new milestones regardless of active tab
             updateMilestoneDisplay();
 
@@ -1163,6 +1179,22 @@
         if (ask) showMilestoneOverlay(ask.text, ask.record, ask);
         else if (_asking) document.getElementById('milestone-overlay').className = '';
         _asking = ask || null;
+    }
+
+    /* The inning's sponsor still needs its bumper */
+    function remindSponsor(due) {
+        const box = document.getElementById('sponsor-due');
+        box.hidden = !due;
+        document.body.classList.toggle('sponsor-due', box.getClientRects().length > 0);         // not on the other tabs
+        if (due) document.getElementById('sponsor-due-text').textContent = `${due.name} inning sponsor hasn’t run`;
+    }
+
+    async function answerSponsor(show) {
+        const due = gameState.inning_sponsor_due;
+        if (!due) return;
+        const d = await api('/api/inning-sponsor/answer', {inning: due.inning, show});
+        if (!d.success) return showToast(d.error, 'var(--bad-bg)');
+        remindSponsor(gameState.inning_sponsor_due = null);
     }
 
     async function answerMilestone(play) {
