@@ -17,7 +17,7 @@ import threading
 from urllib.parse import parse_qsl, quote, urlencode
 from xml.sax.saxutils import escape
 
-from flask import Flask, Response, jsonify, redirect, request, send_file
+from flask import Flask, Response, jsonify, redirect, request, send_file, send_from_directory
 from flask_cors import CORS
 import requests as http_requests
 
@@ -4286,7 +4286,7 @@ def delete_team_asset(team_id, asset_id):
 
 @app.route('/team-files/<team_id>/<filename>')
 def team_file(team_id, filename):
-    from flask import abort, send_from_directory
+    from flask import abort
     team = team_library.get(team_id)
     if not team or not any(a['file'] == filename for a in team['assets']):
         abort(404)
@@ -5250,9 +5250,19 @@ def bug_logo(team_name):
         return circle_logo(team_name)
     return circle_logo(team_name, saved['path'] if saved else get_team_assets(team_name)['logoDark'])
 
+WORDMARKS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'wordmarks')
+
 def wordmark(team_name):
+    """The one from the Teams tab, or the one that comes with the scoreboard, named by team."""
     saved = first_asset(team_library.find(team_name), 'wordmark')
-    return circle_logo(team_name, saved['path']) if saved else ''
+    if saved:
+        return circle_logo(team_name, saved['path'])
+    name = f'{_norm_team_id(team_name)}.png'
+    return f'/wordmarks/{name}' if os.path.isfile(os.path.join(WORDMARKS, name)) else ''
+
+@app.route('/wordmarks/<name>')
+def wordmark_file(name):
+    return send_from_directory(WORDMARKS, name)
 
 def scorebug_play(bug):
     """The latest home run or strikeout, whichever came last. Undo puts the one before it back."""

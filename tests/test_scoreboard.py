@@ -18,7 +18,8 @@ _work = tempfile.mkdtemp()
 for f in os.listdir(ROOT):
     if f.endswith(('.py', '.html')):
         shutil.copy(os.path.join(ROOT, f), _work)
-shutil.copytree(os.path.join(ROOT, 'weather_icons'), os.path.join(_work, 'weather_icons'))
+for f in ('weather_icons', 'wordmarks'):
+    shutil.copytree(os.path.join(ROOT, f), os.path.join(_work, f))
 sys.path.insert(0, _work)
 os.chdir(_work)
 
@@ -1934,6 +1935,18 @@ def test_scorebug_out_of_town(slabs, monkeypatch):
     assert look() is None                                           # and it closes by itself
     sb.slabs.bug(on=False)
     assert press()['success'] is False
+
+
+def test_scorebug_wordmarks(slabs):
+    look = lambda: slabs.get('/api/scorebug').get_json()['away']['wordmark']
+    for team in ('Barrie Baycats', 'Brantford Red Sox', 'Chatham-Kent Barnstormers', 'Guelph Royals', 'Hamilton Cardinals', 'Kitchener Panthers',
+                 'London Majors', 'Toronto Maple Leafs', 'Welland Jackfish'):
+        sb.game_state['away']['name'] = team
+        picture = slabs.get(look())
+        assert picture.status_code == 200 and picture.mimetype == 'image/png', team
+    sb.game_state['away']['name'] = 'Somewhere Else'
+    assert look() == ''
+    assert slabs.get('/wordmarks/..%2Fgame_state.json').status_code == 404
 
 
 def test_scorebug_uses_the_logo_for_dark_backgrounds(slabs, monkeypatch):
