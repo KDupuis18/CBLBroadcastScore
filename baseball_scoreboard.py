@@ -4995,7 +4995,7 @@ def build_graphic(slab):
     design = slab['design']
     graphic = {'slab': slab_graphic, 'text_slab': slab_graphic, 'stats': slab_graphic, 'info': slab_graphic, 'pitchers': pitchers_graphic,
                'matchup': matchup_graphic, 'lineup': lineup_graphic, 'series': series_graphic, 'week': week_graphic, 'event': event_graphic, 'crew': crew_graphic,
-               'change': change_graphic, 'star': star_graphic}[design](slab)
+               'due': due_graphic, 'change': change_graphic, 'star': star_graphic}[design](slab)
     graphic.update(design=design, sponsor=sponsor_picture(slab))
     return graphic
 
@@ -5179,6 +5179,40 @@ def crew_graphic(slab):
         out[f'sub{i}'] = slab['text'][f'sub{i}'] or (c.get('role') or '').strip()
     return out
 
+def side_up():
+    """The side at bat, or once the third out is in, the side coming up."""
+    return 'away' if game_state['top_inning'] == (game_state['outs'] < 3) else 'home'
+
+def due_graphic(slab):
+    """The next three batters, with what they have done today, or their season if they haven't been up."""
+    both_teams()
+    if game_state.get('game_final'):
+        raise NothingToShow('The game is over')
+    side = side_up()
+    team, inning = game_state[side], game_state['inning'] + (game_state['outs'] > 2 and not game_state['top_inning'])
+    order = team['lineup']
+    first = team['current_batter_index'] + bool(game_state.get('batter_done') and game_state['outs'] < 3)
+    coming = [order[(first + i) % len(order)] for i in range(min(3, len(order)))]
+    coming = [p for p in coming if p.get('name')]
+    if not coming:
+        raise NothingToShow(f"{team['name']} has no lineup yet")
+    out = {'colour': on_air_colour(team['name']), 'logo': web_picture(vmix_logo(team['name'])), 'title': 'Due Up',
+           'tab': f"{'Top' if side == 'away' else 'Bottom'} of the {ordinal(inning)}", 'key': [team['name'], *(p['name'] for p in coming)]}
+    for i, p in enumerate(coming, 1):
+        first_name, last = split_name(p['name'])
+        if p.get('plate_appearances'):
+            did = batter_stat_line(p, 'today')
+            extra = [(k, did[k]) for k in ('HR', 'RBI', '3B', '2B', 'R', 'BB', 'SB') if did[k]][:2]
+            line = 'Today: ' + ', '.join([f"{did['H']}-{did['AB']}", *(k if v == 1 else f'{v} {k}' for k, v in extra)])
+        else:
+            season = batter_stat_line(p, 'season') if 'season_ab' in p else {}
+            line = 'First time up' if season.get('AB') in (None, 0, NO_STAT) else ', '.join(
+                [season['AVG'], *(f'{season[k]} {k}' for k in ('HR', 'RBI') if season[k] not in (0, NO_STAT))])
+        out.update({f'p{i}_first': first_name, f'p{i}_last': last, f'p{i}_number': str(p.get('number') or ''), f'p{i}_line': line,
+                    f'p{i}_position': str(p.get('position') or '').upper(),
+                    f'p{i}_shot': web_picture(cut_out(headshot_path({'name': team['name']}, p['name'])))})
+    return out
+
 def how_it_stands(side):
     """'Leading 5-4, runners on 1st & 3rd, 1 out', from one team's side."""
     us, them = game_state[side]['score']['R'], game_state['home' if side == 'away' else 'away']['score']['R']
@@ -5202,7 +5236,7 @@ def today_line(p, role):
 
 def change_graphic(slab):
     """Whoever just came in to pitch, who they replaced, and what they are walking into."""
-    side = 'home' if current_batter()[0] == 'away' else 'away'
+    side = 'home' if side_up() == 'away' else 'away'
     team = game_state[side]
     at = team['current_pitcher_index']
     p = team['pitchers'][at] if team['pitchers'] else {}

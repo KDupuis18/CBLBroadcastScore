@@ -1802,6 +1802,30 @@ def test_preset_moved_to_the_other_screen_is_not_up_twice(slabs):
     assert all(slabs.get(page).status_code == 200 for page in ('/onair', '/onair1', '/onair2'))
 
 
+def test_due_up_graphic(slabs):
+    look = lambda: slabs.post('/api/graphics/preview', json={'slab': {'design': 'due'}}).get_json()
+    names = lambda g: [g[f'p{i}_last'] for i in (1, 2, 3)]
+    home, away = sb.game_state['home'], sb.game_state['away']
+    away['lineup'][8].update(plate_appearances=2, at_bats=2, hits=1, rbi=2, game_stats={**sb.empty_game_stats(), 'HR': 1})
+    away['lineup'][0].update(season_ab=100, season_h=30, season_hr=5, season_rbi=20)
+    away['current_batter_index'], home['current_batter_index'] = 8, 3
+    g = look()['graphic']
+    assert names(g) == ['Player9', 'Player1', 'Player2'] and g['tab'] == 'Top of the 1st'
+    assert (g['p1_line'], g['p2_line'], g['p3_line']) == ('Today: 1-2, HR, 2 RBI', '.300, 5 HR, 20 RBI', 'First time up')
+    sb.game_state['batter_done'] = True                                   # finished, but the next one isn't up yet
+    assert names(look()['graphic'])[0] == 'Player1'
+    sb.game_state['outs'] = 3
+    g = look()['graphic']
+    assert names(g) == ['Hitter4', 'Hitter5', 'Hitter6'] and g['tab'] == 'Bottom of the 1st'
+    sb.game_state['top_inning'] = False
+    g = look()['graphic']
+    assert names(g)[0] == 'Player9' and g['tab'] == 'Top of the 2nd'
+    away['lineup'][0]['name'] = ''
+    assert look()['graphic']['p2_last'] == 'Player2'
+    sb.game_state['game_final'] = True
+    assert look()['why'] == 'The game is over'
+
+
 def test_pitching_change(slabs):
     preview = lambda: slabs.post('/api/graphics/preview', json={'slab': {'design': 'change'}}).get_json()
     assert preview()['why'] == 'No pitching change yet for Barnstormers'
@@ -1852,7 +1876,7 @@ def test_player_of_the_game(slabs):
 def test_every_game_graphics_and_extras(slabs):
     import graphics
     main = lambda: [p['id'] for p in slabs.get('/api/graphics').get_json()['presets'] if p['every_game']]
-    assert main() == ['matchup', 'lineup-away', 'lineup-home', 'pitchers', 'pitcher', 'crew', 'batter', 'pitching-change', 'player-of-the-game']
+    assert main() == ['matchup', 'lineup-away', 'lineup-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'pitching-change', 'player-of-the-game']
     save = lambda **over: slabs.post('/api/graphics/presets', json={'id': 'series', 'name': 'Series', 'slab': {'design': 'series'}, **over})
     save()
     assert 'series' not in main()                                       # not mentioned, so left as it was
@@ -1865,7 +1889,7 @@ def test_every_game_graphics_and_extras(slabs):
     for p in data['presets']:
         del p['every_game']
     json.dump(data, open(sb.slabs.path, 'w'))
-    assert [p['id'] for p in graphics.Presets(sb.slabs.path).all()['presets'] if p['every_game']] == ['matchup', 'lineup-away', 'lineup-home', 'pitchers', 'pitcher', 'crew', 'batter', 'pitching-change', 'player-of-the-game']
+    assert [p['id'] for p in graphics.Presets(sb.slabs.path).all()['presets'] if p['every_game']] == ['matchup', 'lineup-away', 'lineup-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'pitching-change', 'player-of-the-game']
 
 
 def test_starting_lineup_graphic(slabs):

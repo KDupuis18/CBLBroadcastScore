@@ -42,6 +42,7 @@ DESIGNS = {
     'event': ('Event', ('headline', 'date', 'details', 'link'), ''),
     'lineup': ('Starting lineup', (), ''),
     'crew': ('Commentary lower third', ('sub1', 'sub2'), 'commentary'),
+    'due': ('Due up', (), 'player-lower-third'),
     'change': ('Pitching change', (), 'player-lower-third'),
     'star': ('Player of the game', (), 'player-lower-third'),
 }
@@ -62,13 +63,14 @@ READY_MADE = [
         'design': 'stats', 'type': 'player', 'name': '@batter',
         'lines': [{'kind': 'stats', 'source': 'season', 'stats': ['AVG', 'HR', 'RBI', 'OPS']}]}},
     {'id': 'batter-info', 'name': 'Batter info', 'slab': {'design': 'info', 'type': 'player', 'name': '@batter'}},
+    {'id': 'due-up', 'name': 'Due up', 'slab': {'design': 'due'}},
     {'id': 'pitching-change', 'name': 'Pitching change', 'slab': {'design': 'change'}},
     {'id': 'player-of-the-game', 'name': 'Player of the game', 'slab': {'design': 'star'}},
     {'id': 'series', 'name': 'Series matchup', 'slab': {'design': 'series'}},
     {'id': 'event', 'name': 'Next home game', 'slab': {'design': 'event'}},
 ]
 # Used every game, so these are buttons on the Graphics page. The rest are in its Extra graphics list.
-EVERY_GAME = ('matchup', 'lineup-away', 'lineup-home', 'pitchers', 'pitcher', 'crew', 'batter', 'pitching-change', 'player-of-the-game')
+EVERY_GAME = ('matchup', 'lineup-away', 'lineup-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'pitching-change', 'player-of-the-game')
 
 
 def _text(value, limit=80):

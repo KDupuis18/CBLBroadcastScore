@@ -48,7 +48,7 @@ Photos come from the Teams tab first, then the CBL. To replace a poor cut-out, u
 
 Open `http://<this PC's IP>:5000/graphics`. Pick a graphic, fill in what it asks for, and save it as a preset. The graphics used every game are buttons on the left; the rest are in the **Extra graphics** list. Tick **Use every game** on a preset to move it. Tapping a button, or **Load** for an extra, loads it; **Show** and **Hide** put it on and off air. The preview is the real graphic.
 
-**Pitching change** fills in when you change pitchers on the scoreboard. For **Player of the game**, choose one or two home team players under Every game; the list shows what each did in tonight's game, and the choice clears when a new game starts.
+**Due up** shows the next three batters, and switches to the other team once the third out is in. **Pitching change** fills in when you change pitchers on the scoreboard. For **Player of the game**, choose one or two home team players under Every game; the list shows what each did in tonight's game, and the choice clears when a new game starts.
 
 | Graphic | Fills in by itself |
 | --- | --- |
@@ -85,7 +85,7 @@ Anything typed replaces the automatic words. Showing a graphic takes out the one
 | Address | Does |
 | --- | --- |
 | `/api/slab/toggle?preset=pitcher` | Shows whoever is on the mound, or hides them. Covers both starters and every pitching change |
-| `/api/slab/toggle?preset=batter`, `batter-info`, `pitchers`, `pitching-change`, `player-of-the-game`, `lineup-away`, `lineup-home`, `matchup`, `series`, `crew`, `event` | The ready-made presets |
+| `/api/slab/toggle?preset=batter`, `batter-info`, `pitchers`, `due-up`, `pitching-change`, `player-of-the-game`, `lineup-away`, `lineup-home`, `matchup`, `series`, `crew`, `event` | The ready-made presets |
 | `/api/slab/toggle?preset=<name>` | The same for any preset |
 | `/api/slab/show`, `/toggle` | Whatever is loaded on screen 1. Add `?screen=2` for screen 2 |
 | `/api/slab/hide` | Hides both screens. Add `?screen=1` or `?screen=2` for just one |
