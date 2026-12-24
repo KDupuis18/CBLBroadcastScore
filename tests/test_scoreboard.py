@@ -1764,7 +1764,7 @@ def test_on_air_page_ids_are_unique():
     import graphics
     ids = re.findall(r'\bid="([^"]+)"', open(os.path.join(os.path.dirname(sb.__file__), 'onair.html'), encoding='utf-8').read())
     assert len(ids) == len(set(ids))
-    assert {'air-' + d for d in graphics.DESIGNS if d not in ('text_slab', 'weather')}      # both use the slab's drawing <= set(ids)
+    assert {'air-' + d for d in graphics.DESIGNS if d not in ('text_slab', 'weather', 'umpires', 'leaders')} | {'air-list'}      # these share a drawing <= set(ids)
 
 
 def test_matchup_logo_loses_its_clear_border(slabs, monkeypatch, tmp_path):
@@ -1925,7 +1925,7 @@ def test_every_game_graphics_and_extras(slabs):
     import graphics
     main = lambda: [p['id'] for p in slabs.get('/api/graphics').get_json()['presets'] if p['every_game']]
     ready = ['matchup', 'lineup-away', 'lineup-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'pitching-change',
-             'warming-up', 'linescore', 'player-of-the-game']
+             'warming-up', 'linescore', 'player-of-the-game', 'umpires', 'game-summary']
     assert main() == ready
     save = lambda **over: slabs.post('/api/graphics/presets', json={'id': 'series', 'name': 'Series', 'slab': {'design': 'series'}, **over})
     save()
@@ -2251,3 +2251,125 @@ def test_special_jersey_is_used_everywhere_for_one_game(client):
     finally:
         client.delete(f"/api/teams/{t['id']}")
         client.post('/api/reset')
+
+
+# ── Full screens, umpires and leaders ─────────────────────────
+def shown(c, **slab):
+    return c.post('/api/graphics/preview', json={'slab': slab}).get_json()
+
+
+def test_player_full_screen(slabs):
+    pick = lambda **over: shown(slabs, **{'design': 'player', 'type': 'player', 'team': 'Barnstormers', 'name': 'Home Hitter1', 'role': 'bat',
+                                          'lines': [{'kind': 'stats', 'source': 'today', 'stats': ['H-AB', 'HR']}], 'marked': ['HR', 'SB'], **over})
+    setup_game(slabs)
+    sb.game_state['home']['lineup'][0].update(at_bats=4, hits=2, plate_appearances=4)
+    g = pick()['graphic']
+    assert g['title'] == "Tonight's Game" and g['mark_note'] == 'Career Highs'
+    assert [(r['label'], r['value'], r['mark']) for r in g['rows']] == [('Hits - At-Bats', '2-4', False), ('Home Runs', '0', True)]     # SB isn't shown, so it can't be marked
+    assert pick(marked=[], header='Big Night')['graphic']['title'] == 'Big Night' and not pick(marked=[])['graphic']['mark_note']
+    assert 'four' in pick(lines=[])['why']
+    assert 'up to 4' in pick(lines=[{'source': 'season', 'stats': ['AVG', 'HR', 'RBI', 'OPS', 'SB']}])['error']
+
+
+def test_umpires_slab_fits_three_or_four(slabs):
+    crew = {'home': 'Pat Plate', 'first': 'Fin First', 'second': '', 'third': 'Thea Third'}
+    rows = lambda: [(r['pill'], r['name']) for r in shown(slabs, design='umpires')['graphic']['rows']]
+    setup_game(slabs, umpires=crew)
+    assert rows() == [('Home Plate', 'Pat Plate'), ('First Base', 'Fin First'), ('Third Base', 'Thea Third')]
+    setup_game(slabs, umpires={**crew, 'second': 'Sy Second'}, first_pitch='14:05')
+    assert len(rows()) == 4 and shown(slabs, design='umpires')['graphic']['head1'] == "Today's"
+    setup_game(slabs, umpires={})
+    assert 'Game setup' in shown(slabs, design='umpires')['why']
+
+
+def test_leaders(slabs, monkeypatch):
+    def bat(name, hr, ab, avg, team='LONDONMAJORS'):
+        return {'fullName': name, 'teamId': team, 'teamName': 'London Majors', 'season_gp': 10, 'season_ab': ab, 'season_bb': 0, 'season_hbp': 0, 'season_hr': hr, 'season_avg': avg,
+                **dict.fromkeys(('season_obp', 'season_slg', 'season_ops'), '.000'), **dict.fromkeys(('season_rbi', 'season_h', 'season_2b', 'season_3b', 'season_runs', 'season_sb'), 0)}
+    players = [bat('A One', 9, 40, '.300'), bat('B Two', 7, 40, '.250'), bat('C Three', 5, 40, '.200'), bat('D Four', 4, 40, '.210'), bat('E Five', 3, 40, '.220'),
+               bat('F Six', 3, 40, '.230'), bat('G Seven', 0, 5, '.800'), bat('H Eight', 8, 40, '.310', 'BARRIEBAYCATS')]
+    setup_game(slabs)
+    monkeypatch.setattr(sb, '_batting_season_loaded', False)
+    assert 'not come in' in shown(slabs, design='leaders', stat='HR')['why']
+    monkeypatch.setattr(sb, '_batting_season_loaded', True)
+    monkeypatch.setattr(sb, '_batting_cache_full', {p['fullName'].lower(): p for p in players})
+    g = shown(slabs, design='leaders', stat='HR')['graphic']
+    assert [(r['name'], r['value']) for r in g['rows']] == [('A One', '9'), ('H Eight', '8'), ('B Two', '7'), ('C Three', '5'), ('D Four', '4')] and not g['tab']
+    g = shown(slabs, design='leaders', stat='HR', of='away')['graphic']                        # London only, with a tie for fifth
+    assert [r['name'] for r in g['rows']][-1] == 'E Five' and g['tab'] == '1 more tied with 3'
+    names = [r['name'] for r in shown(slabs, design='leaders', stat='AVG')['graphic']['rows']]
+    assert names[:2] == ['H Eight', 'A One'] and 'G Seven' not in names                        # .800 in five at-bats doesn't count
+    # Someone in tonight's game has tonight added
+    sb.game_state['away']['lineup'][0].update(name='E Five', season_ab=40, season_h=9, season_hr=3, at_bats=2, hits=2, plate_appearances=2, game_stats={**sb.empty_game_stats(), 'HR': 2})
+    assert ('E Five', '5') in [(r['name'], r['value']) for r in shown(slabs, design='leaders', stat='HR')['graphic']['rows']]
+    # Pitchers: lowest first, with an inning for each team game
+    arm = lambda name, era, ip, k: {'fullName': name, 'teamId': 'LONDONMAJORS', 'teamName': 'London Majors', 'season_era': era, 'season_ip': ip, 'season_k': k, 'season_w': 1}
+    monkeypatch.setattr(sb, '_pitching_season_cache_loaded', True)
+    monkeypatch.setattr(sb, '_pitching_season_cache_full', {n: arm(n, *v) for n, v in {'P One': (2.5, '20.0', 9), 'P Two': (1.5, '10.0', 30), 'P Three': (0, '1.0', 1)}.items()})
+    assert [(r['name'], r['value']) for r in shown(slabs, design='leaders', stat='ERA')['graphic']['rows']] == [('P Two', '1.50'), ('P One', '2.50')]
+    assert shown(slabs, design='leaders', stat='K')['graphic']['rows'][0]['value'] == '30'
+
+
+def test_pitchers_of_record(slabs):
+    setup_game(slabs)
+    g, arms = sb.game_state, lambda side: sb.game_state[side]['pitchers']
+    run = lambda side, n=1: slabs.post('/api/team-score', json={'team': side, 'stat': 'R', 'delta': n})
+    new = lambda side, name: slabs.post('/api/add-player-entry', json={'team': side, 'role': 'pitcher', 'name': name, 'number': '9'})
+    record = sb.pitchers_of_record
+    assert record() == {'win': '', 'loss': '', 'save': ''}
+    run('home', 3)
+    arms('home')[0]['outs_recorded'] = 12
+    assert record() == {'win': 'Bo Bullpen', 'loss': 'Al Arm', 'save': ''}
+    new('home', 'Mid Dle')
+    arms('home')[1]['outs_recorded'] = 9
+    new('home', 'Clo Ser')
+    arms('home')[2]['outs_recorded'] = 3
+    run('home')                                                          # still ahead, so nothing changes hands
+    assert record() == {'win': 'Mid Dle', 'loss': 'Al Arm', 'save': 'Clo Ser'}       # four innings isn't enough for a starter
+    arms('home')[0]['outs_recorded'] = 15
+    assert record()['win'] == 'Bo Bullpen' and arms('home')[2]['came_in']['lead'] == 3
+    run('away', 4)
+    assert record() == {'win': '', 'loss': '', 'save': ''}               # tied, so everyone is off the hook
+    run('away')
+    assert (record()['win'], record()['loss']) == ('Al Arm', 'Clo Ser')
+    slabs.post('/api/undo')
+    assert record()['win'] == ''
+    slabs.post('/api/undo')
+    assert record()['win'] == 'Bo Bullpen'
+    slabs.post('/api/graphics/decisions', json={'win': 'Mid Dle', 'save': '-'})
+    assert sb.decisions() == {'win': 'Mid Dle', 'loss': 'Al Arm', 'save': ''}
+    assert slabs.get('/api/graphics').get_json()['decisions']['found']['save'] == 'Clo Ser'
+    slabs.post('/api/reset')
+    assert sb.slabs.decisions() == {'win': '', 'loss': '', 'save': ''} and not g['record']
+
+
+def test_game_summary(slabs):
+    setup_game(slabs)
+    assert 'not started' in shown(slabs, design='summary')['why']
+    g = sb.game_state
+    slabs.post('/api/team-score', json={'team': 'home', 'stat': 'R', 'delta': 2})
+    for i, (h, extra) in enumerate([(1, {}), (3, {'HR': 1}), (0, {})]):
+        g['home']['lineup'][i].update(at_bats=4, plate_appearances=4, hits=h, game_stats={**sb.empty_game_stats(), **extra})
+    now = shown(slabs, design='summary')['graphic']
+    assert (now['tag'], now['left_caption'], now.get('home_won')) == ('Top 1st', 'In Line to Win', None)
+    g['home']['pitchers'][0].update(outs_recorded=27, strikeouts=11, hits_allowed=2)
+    g.update(game_final=True, inning=10)
+    slabs.post('/api/graphics/stars', json={'names': ['Home Hitter2']})
+    done = shown(slabs, design='summary')['graphic']
+    assert (done['tag'], done['left_last'], done['left_line0'], done['right_last'], done['home_won']) == ('Final/10', 'Bullpen', '9.0 IP, 11 K', 'Arm', True)
+    assert [done.get(f'left_bat{i}') for i in range(3)] == ['Hitter2', 'Hitter1', None] and done['left_did0'] == '3-4, HR'
+    assert done['note'] == 'Player of the Game: Home Hitter2' and 'save' not in done
+    assert shown(slabs, design='summary', text={'note': 'What a night'})['graphic']['note'] == 'What a night'
+
+
+@pytest.mark.parametrize('inning, home, title, tag', [(9, 1, 'Final', 'Final'), (9, 3, 'Final', 'Final'), (11, 1, 'Final (11 innings)', 'Final/11')])
+def test_a_game_that_ends_in_the_bottom_half_stays_on_that_inning(slabs, inning, home, title, tag):
+    setup_game(slabs)
+    g = sb.game_state
+    g['away']['score']['R'], g['home']['score']['R'] = 2, home
+    g.update(inning=inning, top_inning=False, outs=3)
+    g['away']['inning_runs'], g['home']['inning_runs'] = [0] * (inning - 1) + [2], [0] * (inning - 1)
+    slabs.post('/api/change-inning')
+    line = shown(slabs, design='linescore')['graphic']
+    assert g['game_final'] and line['title'] == title and shown(slabs, design='summary')['graphic']['tag'] == tag
+    assert line['innings'][-1] == str(inning) and (line['away_runs'][-1], line['home_runs'][-1]) == ('2', str(home))

@@ -48,10 +48,20 @@ DESIGNS = {
     'linescore': ('Linescore', (), 'player-lower-third'),
     'warming': ('Warming up', (), 'player-lower-third'),
     'weather': ('Weather slab', (), 'player-lower-third'),
+    'player': ('Player full screen', (), 'player-lower-third'),
+    'umpires': ('Umpires slab', ('heading',), 'player-lower-third'),
+    'leaders': ('Leaders slab', (), 'player-lower-third'),
+    'summary': ('Game summary full screen', ('heading', 'note'), 'player-lower-third'),
 }
 SCREENS = (1, 2)            # each is its own page and its own vMix input, so two graphics can be up together
-ONE_SUBJECT = ('slab', 'text_slab', 'stats', 'info')
-MOST_STATS = {'stats': 4}
+ONE_SUBJECT = ('slab', 'text_slab', 'stats', 'info', 'player')
+MOST_STATS = {'stats': 4, 'player': 4}
+# What the leaders slab can rank: {pick: (title, 'bat' or 'pitch')}
+LEADERS = {'HR': ('Home Run', 'bat'), 'RBI': ('RBI', 'bat'), 'AVG': ('Batting Average', 'bat'), 'H': ('Hit', 'bat'), 'R': ('Run', 'bat'),
+           '2B': ('Double', 'bat'), '3B': ('Triple', 'bat'), 'SB': ('Stolen Base', 'bat'), 'BB': ('Walk', 'bat'), 'OBP': ('On-Base', 'bat'),
+           'SLG': ('Slugging', 'bat'), 'OPS': ('OPS', 'bat'), 'W': ('Win', 'pitch'), 'ERA': ('ERA', 'pitch'), 'K': ('Strikeout', 'pitch'),
+           'SV': ('Save', 'pitch'), 'IP': ('Innings', 'pitch'), 'WHIP': ('WHIP', 'pitch')}
+LEADERS_OF = ('league', 'home', 'away')
 
 # These follow the game, so they work every night without editing
 READY_MADE = [
@@ -73,11 +83,19 @@ READY_MADE = [
     {'id': 'player-of-the-game', 'name': 'Player of the game', 'slab': {'design': 'star'}},
     {'id': 'weather', 'name': 'Weather now', 'slab': {'design': 'weather'}},
     {'id': 'forecast', 'name': 'Weather forecast', 'slab': {'design': 'weather', 'source': 'hours'}},
+    {'id': 'umpires', 'name': 'Umpires', 'slab': {'design': 'umpires'}},
+    {'id': 'leaders-hr', 'name': 'Home run leaders', 'slab': {'design': 'leaders', 'stat': 'HR'}},
+    {'id': 'leaders-rbi', 'name': 'RBI leaders', 'slab': {'design': 'leaders', 'stat': 'RBI'}},
+    {'id': 'leaders-avg', 'name': 'Batting average leaders', 'slab': {'design': 'leaders', 'stat': 'AVG'}},
+    {'id': 'leaders-sb', 'name': 'Stolen base leaders', 'slab': {'design': 'leaders', 'stat': 'SB'}},
+    {'id': 'leaders-k', 'name': 'Strikeout leaders', 'slab': {'design': 'leaders', 'stat': 'K'}},
+    {'id': 'leaders-era', 'name': 'ERA leaders', 'slab': {'design': 'leaders', 'stat': 'ERA'}},
+    {'id': 'game-summary', 'name': 'Game summary', 'slab': {'design': 'summary'}},
     {'id': 'series', 'name': 'Series matchup', 'slab': {'design': 'series'}},
     {'id': 'event', 'name': 'Next home game', 'slab': {'design': 'event'}},
 ]
 # Used every game, so these are buttons on the Graphics page. The rest are in its Extra graphics list.
-EVERY_GAME = ('matchup', 'lineup-away', 'lineup-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'linescore', 'warming-up', 'pitching-change', 'player-of-the-game')
+EVERY_GAME = ('matchup', 'lineup-away', 'lineup-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'linescore', 'warming-up', 'pitching-change', 'umpires', 'player-of-the-game', 'game-summary')
 
 
 def _text(value, limit=80):
@@ -99,6 +117,10 @@ def clean(spec):
             out['source'] = 'last_season' if spec.get('source') == 'last_season' else 'season'
         if design == 'weather':
             out['source'] = 'hours' if spec.get('source') == 'hours' else 'now'
+        if design == 'leaders':
+            out['source'] = 'last_season' if spec.get('source') == 'last_season' else 'season'
+            out['stat'] = spec.get('stat') if spec.get('stat') in LEADERS else 'HR'
+            out['of'] = spec.get('of') if spec.get('of') in LEADERS_OF else 'league'
         if design == 'lineup':
             out['side'] = 'away' if spec.get('side') == 'away' else 'home'
         if design == 'event':
@@ -110,7 +132,7 @@ def clean(spec):
                 raise ValueError('Choose both players')
         return out
     kind = spec.get('type')
-    if design in ('stats', 'info') and kind != 'player':
+    if design in ('stats', 'info', 'player') and kind != 'player':
         raise ValueError('Choose a player')
     if kind not in FOLLOW:
         raise ValueError('Choose a player or a team')
@@ -146,6 +168,10 @@ def clean(spec):
         if len(stats) > most or any(s not in CATALOG[role][source] for s in stats):
             raise ValueError(f'Pick up to {most} stats for each line')
         out['lines'].append({'kind': 'stats', 'source': source, 'stats': list(dict.fromkeys(stats))})
+    if design == 'player':
+        marks = spec.get('marked') if isinstance(spec.get('marked'), list) else []
+        out['marked'] = [m for m in out['lines'][0].get('stats', []) if m in marks]
+        out['mark_note'] = _text(spec.get('mark_note'), 40)
     return out
 
 
@@ -159,7 +185,7 @@ class Presets:
         self.path = path
         self._lock = threading.RLock()
         self.on_air = set()         # the screens with a graphic up; never saved: a restart must not put a graphic up by itself
-        self._data = {'presets': [], 'live': None, 'live_2': None, 'given': [], 'stars': self._clean_stars(None), 'warming': self._clean_warming(None), 'bug': self._clean_bug(None)}
+        self._data = {'presets': [], 'live': None, 'live_2': None, 'given': [], 'stars': self._clean_stars(None), 'decisions': self._clean_decisions(None), 'warming': self._clean_warming(None), 'bug': self._clean_bug(None)}
         self._read()
         # Each ready-made one is added once, so deleting it is for good
         for p in READY_MADE:
@@ -192,6 +218,7 @@ class Presets:
         self._data['bug'] = self._clean_bug(saved.get('bug'))
         self._data['stars'] = self._clean_stars(saved.get('stars'))
         self._data['warming'] = self._clean_warming(saved.get('warming'))
+        self._data['decisions'] = self._clean_decisions(saved.get('decisions'))
         for screen in SCREENS:
             try:
                 live = saved.get(self._key(screen))
@@ -227,6 +254,19 @@ class Presets:
                 self._data['stars'] = self._clean_stars(change)
                 self._write()
             return copy.deepcopy(self._data['stars'])
+
+    @staticmethod
+    def _clean_decisions(who):
+        who = who if isinstance(who, dict) else {}
+        return {k: _text(who.get(k)) for k in ('win', 'loss', 'save')}
+
+    def decisions(self, change=None):
+        """The winning, losing and saving pitchers picked by hand. '' is worked out from the game, '-' is nobody."""
+        with self._lock:
+            if change is not None:
+                self._data['decisions'] = self._clean_decisions(change)
+                self._write()
+            return dict(self._data['decisions'])
 
     @staticmethod
     def _clean_warming(who):

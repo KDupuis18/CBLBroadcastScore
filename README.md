@@ -56,6 +56,14 @@ Open `http://<this PC's IP>:5000/graphics`. Pick a graphic, fill in what it asks
 
 **Weather** is the slab with the weather in Chatham from Environment Canada: **Weather now**, or **Weather forecast** for the hour of first pitch and the two after it. Their licence asks for the credit that is on its tab.
 
+**Player full screen** is one player with their photo and up to four stats. Under **Arrow**, tap a stat to mark it, such as for a career high; you decide which ones are.
+
+**Umpires** shows whoever is filled in under Umpires in Game setup, so three or four both fit.
+
+**Leaders** is the top five in the CBL, or on either of tonight's teams, in any of 18 stats. The six ready to use are home runs, RBI, average, stolen bases, strikeouts and ERA. Rate stats need 3.1 plate appearances or one inning for each team game. Batters in tonight's game have tonight added.
+
+**Game summary** is for the post-game show: the final score, the winning and losing pitchers, the save, and each team's best bats. The pitchers are worked out from who was in when the lead last changed. Check them under **Pitchers of record** on the Graphics page, and change any the official scorer sees differently.
+
 **Warming up** shows the pitcher chosen under **Warming up** on the Graphics page. It goes off by itself once they come in.
 
 These two replace the old `linescore.html` and `warming-up.html` pages, and the Preshow tab with its `highlight.html` is gone. Take those browser inputs out of vMix.

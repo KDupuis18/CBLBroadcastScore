@@ -89,7 +89,7 @@
     .now h2 { display:flex; justify-content:space-between; align-items:center; }
     .tag { padding:2px 10px; background:var(--up); color:#fff; font-size:17px; border-radius:3px; }
     .now .save button { flex:1; }
-    .now label, #stars label, #warming label { display:block; margin-top:12px; } #stars .note, #warming .note { margin-top:8px; }
+    .now label, #stars label, #warming label, #decisions label { display:block; margin-top:12px; } #stars .note, #warming .note, #decisions .note { margin-top:8px; }
     .now label.tick { display:flex; margin-top:8px; line-height:1.2; } .tick input { flex:none; }
     .deck { display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:10px 14px; margin-top:12px; }
     .deck input { font-size:16px; }
@@ -121,6 +121,12 @@
             <label><span class="lab">Second player, if there are two</span><select id="star-1"></select></label>
             <label><span class="lab">Extra line, such as Walk-off single in the 9th</span><input id="star-note" maxlength="80" autocomplete="off"></label>
             <p class="note">Home team players from tonight's game. Cleared when a new game starts.</p>
+        </div>
+        <div class="gap" id="decisions"><h2>Pitchers of record</h2>
+            <label><span class="lab">Winning pitcher</span><select id="dec-win"></select></label>
+            <label><span class="lab">Losing pitcher</span><select id="dec-loss"></select></label>
+            <label><span class="lab">Save</span><select id="dec-save"></select></label>
+            <p class="note">Worked out from the game, for the game summary. Check them against the official scorer. Cleared when a new game starts.</p>
         </div>
         <h2 class="gap"><label for="extra">Extra graphics</label></h2>
         <select id="extra"></select>
@@ -201,7 +207,7 @@
     /* The part of the 1920x1080 screen each graphic covers: x, y, width, height */
     const VIEWS = {slab: [83, 608, 510, 428], text_slab: [83, 608, 510, 428], weather: [83, 608, 510, 428], stats: [200, 830, 1540, 240], info: [200, 830, 1540, 240], crew: [340, 865, 1240, 182],
         event: [350, 745, 1224, 300], series: [180, 585, 1560, 430], matchup: [180, 585, 1560, 465], lineup: [0, 30, 1920, 1023], pitchers: [180, 60, 1560, 955], week: [180, 60, 1560, 955], star: [200, 800, 1540, 270], change: [200, 760, 1540, 310], due: [50, 790, 1820, 290],
-        linescore: [200, 780, 1540, 290], warming: [200, 800, 1540, 270]};
+        linescore: [200, 780, 1540, 290], warming: [200, 800, 1540, 270], player: [160, 90, 1600, 940], summary: [160, 90, 1600, 900], umpires: [83, 508, 510, 528], leaders: [83, 508, 510, 528]};
     const message = g => ({graphic: g || null, view: g ? VIEWS[g.design] : undefined});
     const drawn = {};
     function slab(id, graphic, empty, design) {
@@ -223,7 +229,7 @@
     });
 
     /* ── What is being built ─────────────────────────────────────────────── */
-    const MAIN = ['matchup', 'lineup', 'pitchers', 'slab', 'crew', 'stats', 'due', 'linescore', 'warming', 'change', 'star'];
+    const MAIN = ['matchup', 'lineup', 'pitchers', 'slab', 'crew', 'stats', 'due', 'linescore', 'warming', 'change', 'umpires', 'star', 'summary'];
     const ABOUT = {
         pitchers: 'Both starters, with their photos and season numbers.', matchup: 'Teams, logos, records, stadium and date fill in from tonight\'s game.',
         series: 'Teams and records fill in from tonight\'s game. Lines left blank fill in from CBL results.', week: 'Choose the two players. The CBL does not publish these awards.',
@@ -235,13 +241,18 @@
         linescore: 'Runs by inning, hits, errors and left on base. Fix a wrong inning under Controls on the scoreboard.',
         warming: 'Choose the pitcher on the left, under Every game. It goes off by itself once they come in.',
         weather: 'Chatham, from Environment Canada. The forecast covers the hour of first pitch and the two after it, or the next three hours if Game setup has no first pitch time.',
+        player: 'One player over the whole screen, with their photo and up to four stats.',
+        umpires: 'Names come from Game setup. Leave a base blank there if nobody is working it, so three or four umpires both fit.',
+        leaders: 'The top five. AVG, OBP, SLG and OPS need 3.1 plate appearances for each team game, and ERA and WHIP one inning.',
+        summary: 'For the post-game show: the final score, the pitchers of record and each team\'s best bats. Change a pitcher on the left, under Every game.',
         info: 'Height, weight and hometown come from the CBL.'};
     const FIELD = {title: 'Title', title1: 'Title, first line', title2: 'Title, second line', venue: 'Stadium', city: 'City', date: 'Date', headline: 'Headline', details: 'Details', link: 'Web address',
-        line1: 'Line 1', line2: 'Line 2', line3: 'Line 3', sub1: 'Under the first name', sub2: 'Under the second name'};
-    const one = () => ['slab', 'text_slab', 'stats', 'info'].includes(draft.design);
+        line1: 'Line 1', line2: 'Line 2', line3: 'Line 3', heading: 'Small heading', note: 'Line under the score', sub1: 'Under the first name', sub2: 'Under the second name'};
+    const one = () => ['slab', 'text_slab', 'stats', 'info', 'player'].includes(draft.design);
+    const single = () => ['stats', 'player'].includes(draft.design);         // one row of stats, not three lines
     const words = () => ({kind: 'text', text: ''}), picks = () => ({kind: 'stats', source: 'season', stats: []});
-    const linesFor = design => design === 'stats' ? [picks()] : design === 'info' ? [] : design === 'text_slab' ? [words(), words(), words()] : [picks(), picks(), words()];
-    const blank = () => ({design: 'slab', screen: 1, sponsor: 'player-lower-third', text: {}, people: [{team: options.playing[0] || '', name: ''}, {team: options.playing[1] || '', name: ''}], image: '', source: 'season', side: 'home', type: 'player', team: options.playing[0] || options.teams[0] || '', name: '', number: '', position: '', role: 'bat', header: '',
+    const linesFor = design => ['stats', 'player'].includes(design) ? [picks()] : design === 'info' ? [] : design === 'text_slab' ? [words(), words(), words()] : [picks(), picks(), words()];
+    const blank = () => ({design: 'slab', screen: 1, sponsor: 'player-lower-third', text: {}, people: [{team: options.playing[0] || '', name: ''}, {team: options.playing[1] || '', name: ''}], image: '', source: 'season', side: 'home', type: 'player', team: options.playing[0] || options.teams[0] || '', stat: 'HR', of: 'league', marked: [], mark_note: '', name: '', number: '', position: '', role: 'bat', header: '',
         lines: linesFor('slab')});
     let draft = blank();
     const role = () => draft.type === 'team' ? 'team' : draft.role;
@@ -263,11 +274,11 @@
             `<optgroup label="${title}">${Object.entries(options.designs).filter(([k]) => MAIN.includes(k) === main).map(([k, v]) => opt(k, v.name, draft.design)).join('')}</optgroup>`).join('');
         byId('sponsor').innerHTML = opt('', 'No sponsor', draft.sponsor) + slots.map(s => opt(s.id, s.name, draft.sponsor)).join('');
         byId('screen').value = draft.screen;
-        byId('two').classList.toggle('wide', !['slab', 'text_slab'].includes(draft.design));
+        byId('two').classList.toggle('wide', !['slab', 'text_slab', 'umpires', 'leaders'].includes(draft.design));
         byId('one').hidden = !one();
         byId('about').textContent = ABOUT[draft.design] || '';
         byId('type-row').hidden = !['slab', 'text_slab'].includes(draft.design);
-        byId('header-row').hidden = byId('type-row').hidden;
+        byId('header-row').hidden = byId('type-row').hidden && draft.design !== 'player';
         paintFields(d);
         if (!one()) { byId('lines').innerHTML = ''; return preview(); }
         document.querySelectorAll('#type button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === draft.type));
@@ -291,6 +302,10 @@
         let html = '';
         if (draft.design === 'pitchers') html += `<label><span class="lab">Numbers from</span><select data-pick="source">${opt('season', sourceName('season'), draft.source)}${opt('last_season', sourceName('last_season'), draft.source)}</select></label>`;
         if (draft.design === 'weather') html += `<label><span class="lab">Show</span><select data-pick="source">${opt('now', 'Right now', draft.source)}${opt('hours', 'Forecast for the game', draft.source)}</select></label>`;
+        if (draft.design === 'leaders') html += `<label><span class="lab">Leaders in</span><select data-pick="stat">${Object.entries(options.leaders).map(([k, v]) => opt(k, v === k ? k : `${v} (${k})`, draft.stat)).join('')}</select></label>
+            <label><span class="lab">From</span><select data-pick="of">${opt('league', 'The whole CBL', draft.of)}${opt('home', 'Home team', draft.of)}${opt('away', 'Away team', draft.of)}</select></label>
+            <label><span class="lab">Season</span><select data-pick="source">${opt('season', sourceName('season'), draft.source)}${opt('last_season', sourceName('last_season'), draft.source)}</select></label>`;
+        if (draft.design === 'player') html += `<label><span class="lab">Words beside the arrow, if any stat has one</span><input id="mark-note" maxlength="40" autocomplete="off" placeholder="Career Highs" value="${esc(draft.mark_note)}"></label>`;
         if (draft.design === 'lineup') html += `<label><span class="lab">Team</span><select data-pick="side">${opt('away', 'Away team', draft.side)}${opt('home', 'Home team', draft.side)}</select></label>`;
         if (draft.design === 'week') html += draft.people.map((p, i) => {
             const list = rosters[p.team] || [], side = i ? 'Right' : 'Left';
@@ -309,13 +324,13 @@
     }
     byId('design').onchange = e => {
         draft.design = e.target.value;
-        draft.sponsor = options.designs[draft.design].sponsor; draft.text = {}; draft.lines = linesFor(draft.design);
-        if (['stats', 'info'].includes(draft.design)) { draft.type = 'player'; if (draft.team[0] === '@') draft.team = options.playing[0] || options.teams[0]; }
+        draft.sponsor = options.designs[draft.design].sponsor; draft.text = {}; draft.source = draft.design === 'weather' ? 'now' : 'season'; draft.lines = linesFor(draft.design);
+        if (['stats', 'info', 'player'].includes(draft.design)) { draft.type = 'player'; if (draft.team[0] === '@') draft.team = options.playing[0] || options.teams[0]; }
         say(''); fit(); paint(); loadPlayers(); loadRosters();
     };
     byId('screen').onchange = e => { draft.screen = +e.target.value; };
     byId('sponsor').onchange = e => { draft.sponsor = e.target.value; preview(); };
-    byId('fields').oninput = e => { const k = e.target.dataset.word; if (k) { draft.text[k] = e.target.value; preview(); } };
+    byId('fields').oninput = e => { if (e.target.id === 'mark-note') { draft.mark_note = e.target.value; preview(); } const k = e.target.dataset.word; if (k) { draft.text[k] = e.target.value; preview(); } };
     byId('fields').onchange = e => {
         const d = e.target.dataset;
         if (d.pick) draft[d.pick] = e.target.value;
@@ -337,10 +352,11 @@
     };
     function paintLines() {
         const cat = options.catalog[role()] || {};
-        byId('lines').innerHTML = draft.lines.map((l, i) => `<fieldset data-i="${i}"><legend>${draft.design === 'stats' ? 'Stats' : 'Line ' + (i + 1)}</legend><div>
-            <select data-source aria-label="Line ${i + 1} shows">${Object.keys(cat).map(s => opt(s, sourceName(s), l.kind === 'stats' ? l.source : '')).join('')}${draft.design === 'stats' ? '' : opt('text', 'Your own words', l.kind === 'text' ? 'text' : '')}</select>
+        byId('lines').innerHTML = draft.lines.map((l, i) => `<fieldset data-i="${i}"><legend>${single() ? 'Stats' : 'Line ' + (i + 1)}</legend><div>
+            <select data-source aria-label="Line ${i + 1} shows">${Object.keys(cat).map(s => opt(s, sourceName(s), l.kind === 'stats' ? l.source : '')).join('')}${single() ? '' : opt('text', 'Your own words', l.kind === 'text' ? 'text' : '')}</select>
             ${l.kind === 'text' ? `<input data-text maxlength="80" style="margin-top:8px;" value="${esc(l.text)}" placeholder="Leave blank for no line" aria-label="Line ${i + 1} text">`
             : `<div class="chips">${(cat[l.source] || []).map(s => `<button data-stat="${esc(s)}" aria-pressed="${l.stats.includes(s)}">${esc(s)}</button>`).join('')}</div>`}</div></fieldset>`).join('');
+        if (draft.design === 'player') byId('lines').innerHTML += `<fieldset data-i="0"${draft.lines[0].stats.length ? '' : ' hidden'}><legend>Arrow</legend><div class="chips">${draft.lines[0].stats.map(s => `<button data-mark="${esc(s)}" aria-pressed="${draft.marked.includes(s)}">${esc(s)}</button>`).join('')}</div></fieldset>`;
     }
 
     let wait, asked = 0;
@@ -393,12 +409,18 @@
     };
     byId('lines').oninput = e => { if ('text' in e.target.dataset) { draft.lines[+e.target.closest('fieldset').dataset.i].text = e.target.value; preview(); } };
     byId('lines').onclick = e => {
-        const pick = e.target.dataset.stat;
+        const pick = e.target.dataset.stat, mark = e.target.dataset.mark;
+        if (mark) {
+            draft.marked = draft.marked.includes(mark) ? draft.marked.filter(s => s !== mark) : [...draft.marked, mark];
+            e.target.setAttribute('aria-pressed', draft.marked.includes(mark));
+            return preview();
+        }
         if (!pick) return;
         const l = draft.lines[+e.target.closest('fieldset').dataset.i], on = l.stats.includes(pick);
-        if (!on && l.stats.length === options.designs[draft.design].most) return say(`${draft.design === 'stats' ? 'Four stats fit' : 'Three stats fit on a line'}. Turn one off first.`, true);
+        if (!on && l.stats.length === options.designs[draft.design].most) return say(`${single() ? 'Four stats fit' : 'Three stats fit on a line'}. Turn one off first.`, true);
         l.stats = on ? l.stats.filter(s => s !== pick) : [...l.stats, pick];
         e.target.setAttribute('aria-pressed', !on);
+        if (draft.design === 'player') paintLines();
         say(''); preview();
     };
 
@@ -433,6 +455,7 @@
         paintDeck();
         paintStars();
         paintWarming();
+        paintDecisions();
     }
     /* Saved as soon as it is chosen, so the button on the Stream Deck always has tonight's */
     function paintStars() {
@@ -452,6 +475,23 @@
         say(d.success ? '' : d.error, true, 'list-msg');
         await refresh();
         if (draft.design === 'star') preview();
+    };
+    /* The scoreboard's own answer is first in each list, so leaving it alone is right most nights */
+    function paintDecisions() {
+        const {picked, found, ahead, pitchers} = state.decisions, behind = ahead === 'away' ? 'home' : 'away';
+        for (const k of ['win', 'loss', 'save']) {
+            const list = byId('dec-' + k), arms = ahead ? pitchers[k === 'loss' ? behind : ahead] : [], now = picked[k];
+            const html = opt('', ahead ? `Automatic: ${found[k] || (k === 'save' ? 'no save' : 'nobody')}` : 'Nobody while it is tied', now) + (k === 'save' ? opt('-', 'No save', now) : '')
+                + (now && now !== '-' && !arms.includes(now) ? opt(now, now + ' (not on that team)', now) : '') + arms.map(n => opt(n, n, now)).join('');
+            if (list.shown !== html && list !== document.activeElement) list.innerHTML = list.shown = html;
+        }
+    }
+    byId('decisions').onchange = async e => {
+        e.target.blur();
+        const d = await api('/api/graphics/decisions', {win: byId('dec-win').value, loss: byId('dec-loss').value, save: byId('dec-save').value});
+        say(d.success ? '' : d.error, true, 'list-msg');
+        await refresh();
+        if (draft.design === 'summary') preview();
     };
     /* Both teams' pitchers, asked for again when the teams change */
     const bullpens = {teams: '', list: []};
