@@ -79,6 +79,13 @@ def details(name, team=''):
     return fits[0][1] if len(fits) == 1 else {}
 
 
+def manager(team, season):
+    """The team's manager on this season's CBL roster, or '' when it lists none or more than one."""
+    rows = _cached(('managers',), lambda: [p for p in cbl_feed.league('players', 'players') if p.get('position') == 'MG'], [])
+    names = {str(p.get('fullName') or '').strip() for p in rows if p.get('season') == season and plain(p.get('teamName')) == plain(team)}
+    return names.pop() if len(names) == 1 else ''
+
+
 def stadium(team):
     """(stadium, city), either of them blank."""
     rows = _cached(('teams',), lambda: cbl_feed.league('teams', 'teams'), [])

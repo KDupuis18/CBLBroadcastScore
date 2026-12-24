@@ -1929,7 +1929,7 @@ def test_player_of_the_game(slabs):
 def test_every_game_graphics_and_extras(slabs):
     import graphics
     main = lambda: [p['id'] for p in slabs.get('/api/graphics').get_json()['presets'] if p['every_game']]
-    ready = ['matchup', 'lineup-away', 'lineup-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'pitching-change',
+    ready = ['matchup', 'lineup-away', 'lineup-home', 'defense-away', 'defense-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'pitching-change',
              'warming-up', 'linescore', 'player-of-the-game', 'umpires', 'game-summary', 'schedule']
     assert main() == ready
     save = lambda **over: slabs.post('/api/graphics/presets', json={'id': 'series', 'name': 'Series', 'slab': {'design': 'series'}, **over})
@@ -2827,3 +2827,71 @@ def test_manual_linescore_keeps_every_inning():
     innings = [str(n) for n in range(4, 19)]
     drawn = manual.build('linescore', manual.take('linescore', {'innings': innings, 'away_runs': ['0'] * 15, 'home_runs': ['1'] * 15, 'away_nick': 'Majors'}))
     assert drawn['innings'] == innings and drawn['home_runs'] == ['1'] * 15
+
+
+def test_defensive_lineup_graphic(slabs):
+    spots = ['cf', 'SS', '1B', 'DH', '3B', 'LF', 'RF', 'C', '2B']
+    setup_game(slabs, away={'name': 'London Majors', 'abbr': 'LDN', 'pitcher': {'name': 'Al Arm', 'number': '30'},
+                            'lineup': [{'name': f'Away Player{i}', 'number': i, 'position': s} for i, s in enumerate(spots, 1)]})
+    look = lambda side='away': preview(slabs, 'defense', side=side)
+    g = look()['graphic']
+    assert [g[f'f{s}_last'] for s in ('lf', 'cf', 'rf', '3b', 'ss', '2b', '1b', 'c', 'p', 'dh')] == [
+        'Player6', 'Player1', 'Player7', 'Player5', 'Player2', 'Player9', 'Player3', 'Player8', 'Arm', 'Player4']
+    assert (g['fss_number'], g['fss_position'], g['fp_position'], g['team']) == ('2', 'SS', 'P', 'London Majors')
+    assert look('home')['graphic']['team'] == 'Barnstormers'
+    # It is who is in the field now, not who started
+    play(slabs, 'change-inning')
+    play(slabs, 'change-inning')
+    sb.game_state['away']['lineup'][0]['name'] = 'Late Sub'
+    now = look()['graphic']
+    assert now['fcf_last'] == 'Sub' and now['key'] != g['key']
+    assert {'Away defensive lineup', 'Home defensive lineup'} <= {p['name'] for p in slabs.get('/api/graphics').get_json()['presets']}
+
+
+def test_head_coach_graphic(slabs, monkeypatch):
+    found = {}
+    monkeypatch.setattr(sb.people, 'manager', lambda team, season: found.get(team, ''))
+    monkeypatch.setattr(sb, 'team_record', lambda name: '14-33' if name == 'Barnstormers' else '')
+    setup_game(slabs, home={'name': 'Barnstormers'}, away={'name': 'London Majors'})
+    year = int(sb.season_year(sb.SUPABASE_SEASON))
+    look = lambda side='home', **slab: preview(slabs, 'coach', side=side, **slab)
+    save = lambda **c: slabs.post('/api/graphics/coach', json={'side': 'home', **c})
+    assert 'Type the name' in look()['why']
+    found['Barnstormers'] = 'Listed Manager'
+    assert look()['graphic']['last_name'] == 'Manager' and look()['graphic']['line2'] == 'THIS SEASON: 14-33 (.298)'
+    assert save(name='Pat Skipper', since=str(year - 3), record='52 - 40').get_json()['coaches']['home']['record'] == '52-40'
+    g = look()['graphic']
+    assert (g['first_name'], g['last_name'], g['line1'], g['line2']) == ('Pat', 'Skipper', '4th SEASON AS BARNSTORMERS HEAD COACH', '66-73 (.475)')
+    assert look(text={'role': 'Manager'})['graphic']['line1'].endswith('BARNSTORMERS MANAGER')
+    assert save(name='Pat', record='lots').status_code == 400 and save(name='Pat', since='4').status_code == 400
+    # The other team has its own, and a record typed for an earlier season is not added to
+    assert 'London Majors' in look('away')['why']
+    sb.slabs.coach('Barnstormers', {'name': 'Pat Skipper', 'since': year - 3, 'record': '52-40', 'year': year - 1})
+    assert look()['graphic']['line2'] == 'THIS SEASON: 14-33 (.298)'
+    import graphics
+    assert graphics.Presets(sb.slabs.path).coach('Barnstormers')['name'] == 'Pat Skipper'
+
+
+def test_specialty_bar(slabs):
+    setup_game(slabs)
+    assert preview(slabs, 'bar', side='home')['why'] == 'Type the headline'
+    ours = preview(slabs, 'bar', side='home', text={'headline': 'Best offence in the CBL'})['graphic']
+    assert ours['headline'] == 'Best offence in the CBL' and ours['team'] == 'Barnstormers' and not ours['league']
+    assert preview(slabs, 'bar', side='league', text={'headline': 'x'})['graphic']['league']
+
+
+def test_standings_graphic(slabs, monkeypatch):
+    setup_game(slabs, home={'name': 'Barnstormers'}, away={'name': 'London Majors'})
+    monkeypatch.setattr(sb.league, 'refresh', lambda season: None)
+    monkeypatch.setattr(sb.league, '_standings', (sb.SUPABASE_SEASON, []))
+    assert 'no' in preview(slabs, 'standings')['why']
+    monkeypatch.setattr(sb.league, '_standings', (sb.SUPABASE_SEASON, [
+        {'rank': 1, 'teamName': 'London Majors', 'wins': 31, 'losses': 17, 'pct': .646, 'gamesBack': 0, 'last10': '6-4', 'streak': 'W6'},
+        {'rank': 2, 'teamName': 'Barrie Baycats', 'wins': 27, 'losses': 21, 'pct': .5625, 'gamesBack': 4.5, 'last10': '5-5', 'streak': 'L1'}]))
+    g = preview(slabs, 'standings')['graphic']
+    first, second = g['rows']
+    assert (first['rank'], first['record'], first['pct'], first['back'], first['away'], first['home']) == ('1.', '31-17', '.646', '-', True, False)
+    assert (second['back'], second['streak'], second['away']) == ('4.5', 'L1', False) and g['title'] == 'CBL Standings'
+    # Last season's
+    monkeypatch.setattr(sb.league, '_teams', {sb.LAST_SEASON: {'B': {'rank': 2, 'teamName': 'B'}, 'A': {'rank': 1, 'teamName': 'A'}}})
+    assert [r['rank'] for r in preview(slabs, 'standings', source='last_season')['graphic']['rows']] == ['1.', '2.']

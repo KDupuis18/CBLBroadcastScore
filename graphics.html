@@ -226,7 +226,7 @@
     /* vMix gets a file on this PC; a browser needs the scoreboard to serve it */
     const pic = src => /^https?:/.test(src || '') ? src : src ? '/api/graphics/picture?path=' + encodeURIComponent(src) : '';
     /* The part of the 1920x1080 screen each graphic covers: x, y, width, height */
-    const message = g => ({graphic: g || null, view: g ? options.views[g.design] : undefined});
+    const message = (g, id) => ({graphic: g || null, loop: id === 'preview', view: g ? options.views[g.design] : undefined});
     const drawn = {};
     function slab(id, graphic, empty, design) {
         const box = byId(id), next = JSON.stringify(graphic || null);
@@ -235,24 +235,28 @@
         drawn[id] = next;
         const view = options.views[graphic ? graphic.design : design || 'slab'];
         box.style.aspectRatio = view[2] + '/' + view[3];
-        box.querySelector('iframe').contentWindow.postMessage(message(graphic), location.origin);
+        box.querySelector('iframe').contentWindow.postMessage(message(graphic, id), location.origin);
     }
     /* A preview that finishes loading after its slab was sent gets it again */
     window.addEventListener('message', e => {
         if (e.origin !== location.origin || e.data !== 'slab ready') return;
         for (const id of ['now1', 'now2', 'preview']) {
             const frame = byId(id).querySelector('iframe').contentWindow;
-            if (frame === e.source && drawn[id]) frame.postMessage(message(JSON.parse(drawn[id])), location.origin);
+            if (frame === e.source && drawn[id]) frame.postMessage(message(JSON.parse(drawn[id]), id), location.origin);
         }
     });
 
     /* ── What is being built ─────────────────────────────────────────────── */
-    const MAIN = ['matchup', 'lineup', 'pitchers', 'slab', 'crew', 'stats', 'due', 'linescore', 'warming', 'change', 'umpires', 'star', 'summary', 'schedule'];
+    const MAIN = ['matchup', 'lineup', 'defense', 'pitchers', 'slab', 'crew', 'stats', 'due', 'linescore', 'warming', 'change', 'umpires', 'star', 'summary', 'schedule'];
     const ABOUT = {
         pitchers: 'Both starters, with their photos and season numbers.', matchup: 'Teams, logos, records, stadium and date fill in from tonight\'s game.',
         series: 'Teams and records fill in from tonight\'s game. Lines left blank fill in from CBL results.', week: 'Choose the two players. The CBL does not publish these awards.',
         event: 'Leave the headline blank to use the next home game from your schedule sheet.', crew: 'Names and roles come from Game setup. A second line that starts with @ gets the Instagram mark.',
         lineup: 'The batting order and fielders come from Game setup. Each player goes to the position they are listed at.',
+        defense: 'Outfield, then infield, then the battery and DH, eight seconds each. It stays on the last group until you take it off. Uses whoever is in the game now, at the position they are listed at.',
+        coach: 'The coach is remembered for each team. The record adds this season to what you type; with nothing typed it shows this season only.',
+        bar: 'One line about a team or the league. Type it below.',
+        standings: 'From the CBL, with tonight\'s two teams picked out in their colours.',
         due: 'The next three batters, from the lineup. Between innings it opens with both teams\' runs, hits, errors and left on base, then rolls out.',
         change: 'Fills in when you change pitchers on the scoreboard: season numbers, who they replaced, the score and the runners.',
         star: 'Choose the player on the left, under Every game. Two names switch it to the version for two players.',
@@ -265,7 +269,7 @@
         schedule: 'Games and results come from the CBL, and theme nights from your schedule sheet. Once a week has no games left, it moves to the next one.',
         summary: 'For the post-game show: the final score, the pitchers of record and each team\'s best bats. Change a pitcher on the left, under Every game.',
         info: 'Height, weight and hometown come from the CBL.'};
-    const FIELD = {title: 'Title', title1: 'Title, first line', title2: 'Title, second line', venue: 'Stadium', city: 'City', date: 'Date', headline: 'Headline', details: 'Details', link: 'Web address',
+    const FIELD = {title: 'Title', title1: 'Title, first line', title2: 'Title, second line', venue: 'Stadium', city: 'City', date: 'Date', headline: 'Headline', role: 'Job title, if not Head Coach', details: 'Details', link: 'Web address',
         line1: 'Line 1', line2: 'Line 2', line3: 'Line 3', heading: 'Small heading', note: 'Line under the score', sub1: 'Under the first name', sub2: 'Under the second name'};
     const one = () => ['slab', 'text_slab', 'stats', 'info', 'player'].includes(draft.design);
     const single = () => ['stats', 'player'].includes(draft.design);         // one row of stats, not three lines
@@ -360,7 +364,7 @@
     const rosters = {};
     function paintFields(d) {
         let html = '';
-        if (draft.design === 'pitchers') html += `<label><span class="lab">Numbers from</span><select data-pick="source">${opt('season', sourceName('season'), draft.source)}${opt('last_season', sourceName('last_season'), draft.source)}</select></label>`;
+        if (['pitchers', 'standings'].includes(draft.design)) html += `<label><span class="lab">Numbers from</span><select data-pick="source">${opt('season', sourceName('season'), draft.source)}${opt('last_season', sourceName('last_season'), draft.source)}</select></label>`;
         if (draft.design === 'weather') html += `<label><span class="lab">Show</span><select data-pick="source">${opt('now', 'Right now', draft.source)}${opt('hours', 'Forecast for the game', draft.source)}</select></label>`;
         if (draft.design === 'schedule') html += `<label><span class="lab">Team</span><select data-pick="club">${opt('', 'Your team', draft.club)}${options.teams.map(t => opt(t, t, draft.club)).join('')}</select></label>
             <label><span class="lab">Days</span><select data-pick="source">${opt('week', 'Sunday to Saturday', draft.source)}${opt('days', 'Seven days from today', draft.source)}</select></label>`;
@@ -368,7 +372,11 @@
             <label><span class="lab">From</span><select data-pick="of">${opt('league', 'The whole CBL', draft.of)}${opt('home', 'Home team', draft.of)}${opt('away', 'Away team', draft.of)}</select></label>
             <label><span class="lab">Season</span><select data-pick="source">${opt('season', sourceName('season'), draft.source)}${opt('last_season', sourceName('last_season'), draft.source)}</select></label>`;
         if (draft.design === 'player') html += `<label><span class="lab">Words beside the arrow, if any stat has one</span><input id="mark-note" maxlength="40" autocomplete="off" placeholder="Career Highs" value="${esc(draft.mark_note)}"></label>`;
-        if (draft.design === 'lineup') html += `<label><span class="lab">Team</span><select data-pick="side">${opt('away', 'Away team', draft.side)}${opt('home', 'Home team', draft.side)}</select></label>`;
+        if (['lineup', 'defense', 'coach', 'bar'].includes(draft.design)) html += `<label><span class="lab">Team</span><select data-pick="side">${opt('away', 'Away team', draft.side)}${opt('home', 'Home team', draft.side)}${draft.design === 'bar' ? opt('league', 'The CBL', draft.side) : ''}</select></label>`;
+        if (draft.design === 'coach') {
+            const c = (state.coaches || {})[draft.side] || {}, box = (k, label, hint) => `<label><span class="lab">${label}</span><input data-coach="${k}" maxlength="60" autocomplete="off" value="${esc(c[k])}" placeholder="${esc(hint)}"></label>`;
+            html += box('name', `${esc(c.team)} head coach`, c.found || 'Name') + box('since', 'First season as head coach', 'Year') + box('record', `Record before ${c.season}`, 'Wins-losses');
+        }
         if (draft.design === 'week') html += draft.people.map((p, i) => {
             const list = rosters[p.team] || [], side = i ? 'Right' : 'Left';
             return `<div><span class="lab">${side} side</span><select data-team="${i}" aria-label="${side} side team">${opt('', 'Choose a team', p.team)}${options.teams.map(t => opt(t, t, p.team)).join('')}</select>
@@ -393,12 +401,21 @@
     byId('screen').onchange = e => { draft.screen = +e.target.value; preview(); };
     byId('sponsor').onchange = e => { draft.sponsor = e.target.value; preview(); };
     byId('fields').oninput = e => { if (e.target.id === 'mark-note') { draft.mark_note = e.target.value; preview(); } const k = e.target.dataset.word; if (k) { draft.text[k] = e.target.value; preview(); } };
-    byId('fields').onchange = e => {
+    byId('fields').onchange = async e => {
         const d = e.target.dataset;
+        if (d.coach) {
+            const c = {side: draft.side};
+            byId('fields').querySelectorAll('[data-coach]').forEach(x => c[x.dataset.coach] = x.value);
+            const done = await api('/api/graphics/coach', c);
+            if (!done.success) return say(done.error, true);
+            state.coaches = done.coaches;
+            say('');
+            return preview();
+        }
         if (d.pick) draft[d.pick] = e.target.value;
         if (d.team) draft.people[+d.team] = {team: e.target.value, name: ''};
         if (d.person) draft.people[+d.person].name = e.target.value;
-        if (d.team) { paint(); loadRosters(); } else preview();
+        if (d.team) { paint(); loadRosters(); } else if (d.pick === 'side' && draft.design === 'coach') paint(); else preview();
     };
     byId('fields').onclick = e => {
         if (e.target.dataset.photo === 'add') { byId('photo').value = ''; byId('photo').click(); }

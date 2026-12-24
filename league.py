@@ -128,6 +128,14 @@ def standings(season):
     return teams if wanted == season else []
 
 
+def table(season, finished=False):
+    """The standings for a season, first place first. [] until they have come in."""
+    if finished:
+        team(season, '', finished=True)
+        return sorted((t for t in _teams.get(season, {}).values() if t.get('rank')), key=lambda t: t['rank'])
+    return standings(season)
+
+
 SCHEDULE_SECONDS = 600
 _schedule = []
 _schedule_next_try = 0

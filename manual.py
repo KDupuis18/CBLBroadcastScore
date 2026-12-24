@@ -83,6 +83,15 @@ FIELDS = {
                         ('home', 'Home game', TICK), ('icon', 'Logo', PICTURE))],
     'summary': [_group('Words', ('title', 'Title'), ('tag', 'Final or inning'), ('heading', 'Small heading'), ('note', 'Line under the score'), ('save', 'Save')),
                 _score('away', 'name', ('away_won', 'Won', TICK)), _score('home', 'name', ('home_won', 'Won', TICK)), *_record('left', 'Left'), *_record('right', 'Right')],
+    'defense': [_group('Words', ('title1', 'First title'), ('title2', 'Second title'), ('title3', 'Third title')), LOOK,
+                *(_group(f'{page}: {spot.upper()}', (f'f{spot}_first', 'First name'), (f'f{spot}_last', 'Last name'), (f'f{spot}_number', 'Number'), (f'f{spot}_position', 'Position'), (f'f{spot}_shot', 'Photo', PICTURE))
+                  for page, spots in (('1st', ('lf', 'cf', 'rf')), ('2nd', ('3b', 'ss', '2b', '1b')), ('3rd', ('c', 'p', 'dh'))) for spot in spots)],
+    'coach': [_group('Words', ('line1', 'Line 1'), ('line2', 'Line 2')), _group('Coach', ('first_name', 'First name'), ('last_name', 'Last name')), LOOK],
+    'bar': [_group('Words', ('headline', 'Headline')), LOOK],
+    'standings': [_group('Words', ('title', 'Title'), ('heading', 'Small heading')),
+                  _group('Colours', ('colour', 'Background', COLOUR), ('away_colour', 'First highlight', COLOUR), ('home_colour', 'Second highlight', COLOUR)),
+                  *_rows(12, 'Place', ('rank', 'Place'), ('name', 'Team'), ('record', 'W-L'), ('pct', 'PCT'), ('back', 'GB'), ('last10', 'Last 10'), ('streak', 'Streak'),
+                         ('away', 'First highlight', TICK), ('home', 'Second highlight', TICK), ('icon', 'Logo', PICTURE))],
     'lineup': [_group('Words', ('title', 'Title'), ('head1', 'Side title, first line'), ('head2', 'Side title, second line')), LOOK,
                *_rows(9, 'Batter', ('number', 'Number'), ('name', 'Name'), ('position', 'Position')),
                *(_group(f'On the field: {title}', (f'f{spot}_number', 'Number'), (f'f{spot}_first', 'First name'), (f'f{spot}_last', 'Last name'), (f'f{spot}_shot', 'Photo', PICTURE))
@@ -93,7 +102,7 @@ FIXED = {'umpires': {'league': True}, 'linescore': {'now': -1, 'batting': 'away'
 # A row in these always keeps its place, even when it is blank
 SET_ROWS = ('lineup', 'pitchers', 'schedule')
 # Titles and labels, which a blank graphic still starts with. The rest is for the operator to type
-LABELS = re.compile(r'(title\d?|head\d|label|pill|dow|innings\.\d+|\w+_caption|\w*logo|\w*colour)$')
+LABELS = re.compile(r'(title\d?|head\d|label|pill|dow|innings\.\d+|\w+_caption|f\w+_position|\w*logo|\w*colour)$')
 
 
 def kinds(design):
@@ -157,7 +166,7 @@ def build(design, typed):
         used = max((n + 1 for n in range(INNINGS) if out['innings'][n]), default=1)
         out.update({k: out[k][:used] for k in ('innings', 'away_runs', 'home_runs')})
     elif 'rows' in out and design not in SET_ROWS:
-        main = 'name' if design in ('umpires', 'leaders') else 'value'
+        main = 'name' if design in ('umpires', 'leaders', 'standings') else 'value'
         out['rows'] = [{'text': r['text']} if r.get('text') else {k: v for k, v in r.items() if k != 'text'} for r in out['rows'] if r[main] or r.get('text')]
     if design == 'schedule':
         for r in out['rows']:
@@ -165,7 +174,7 @@ def build(design, typed):
     if design == 'star':
         two = bool(out['b_name'])
         out.update(two=two, one=not two, a_name=f"{out['a_first']} {out['a_last']}".strip())
-    if design == 'leaders':
+    if design in ('leaders', 'bar'):
         out['league'] = not out['logo']
     # Different words are a different graphic, so one manual graphic after another animates in like any other
     out['key'] = ['manual', hashlib.sha1(json.dumps(typed, sort_keys=True).encode()).hexdigest()[:12]]

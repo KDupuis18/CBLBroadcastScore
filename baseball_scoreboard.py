@@ -4427,7 +4427,7 @@ def build_graphic(slab):
             raise NothingToShow('Nothing is typed in yet')
         return {**graphic, 'design': design, 'sponsor': sponsor_picture(slab)}
     graphic = {'slab': slab_graphic, 'text_slab': slab_graphic, 'stats': slab_graphic, 'info': slab_graphic, 'player': player_graphic, 'pitchers': pitchers_graphic,
-               'matchup': matchup_graphic, 'lineup': lineup_graphic, 'series': series_graphic, 'week': week_graphic, 'schedule': schedule_graphic, 'event': event_graphic, 'crew': crew_graphic,
+               'matchup': matchup_graphic, 'lineup': lineup_graphic, 'defense': defense_graphic, 'coach': coach_graphic, 'bar': bar_graphic, 'standings': standings_graphic, 'series': series_graphic, 'week': week_graphic, 'schedule': schedule_graphic, 'event': event_graphic, 'crew': crew_graphic,
                'due': due_graphic, 'change': change_graphic, 'star': star_graphic, 'linescore': linescore_graphic, 'warming': warming_graphic, 'weather': weather_graphic,
                'umpires': umpires_graphic, 'leaders': leaders_graphic, 'summary': summary_graphic}[design](slab)
     graphic.update(design=design, sponsor=sponsor_picture(slab))
@@ -4521,6 +4521,106 @@ def pitchers_graphic(slab):
     out['note'] = f'{season_year(SUPABASE_SEASON if source == "season" else LAST_SEASON)} Regular Season'
     return out
 
+def field_cards(team_name, batters, pitcher):
+    """Whoever is at each position, as fcf_first, fcf_last and so on. Nothing for a position nobody is listed at."""
+    cards, out = {p['position'].upper(): p for p in reversed(batters) if p['name']}, {}       # the first one listed wins
+    if pitcher['name']:
+        cards['P'] = pitcher
+    for spot in ('P', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'DH'):
+        p = cards.get(spot)
+        if p:
+            first, last = split_name(p['name'])
+            out.update({f'f{spot.lower()}_{k}': v for k, v in (('first', first), ('last', last), ('number', p['number']), (
+                'shot', web_picture(cut_out(headshot_path({'name': team_name}, p['name'])))))})
+    return out
+
+def defense_graphic(slab):
+    """Whoever is in the field now. The on-air page shows the outfield, the infield, then the battery and DH."""
+    side = slab['side']
+    team_name = both_teams()[side]
+    cards = field_cards(team_name, _current_lineup(side), _current_pitcher(side))
+    if not cards:
+        raise NothingToShow(f'{team_name} has no lineup yet')
+    spots = [k[1:-5] for k in cards if k.endswith('_last')]
+    return {'team': team_name, 'colour': on_air_colour(team_name), 'logo': circle_logo(team_name), 'title1': 'Outfield', 'title2': 'Infield', 'title3': 'Battery & DH',
+            **cards, **{f'f{s}_position': s.upper() for s in spots}, 'key': [team_name, *(f"{s} {cards[f'f{s}_first']} {cards[f'f{s}_last']}" for s in spots)]}
+
+def wins_losses(text):
+    won, _, lost = str(text or '').partition('-')
+    return (int(won), int(lost)) if won.isdecimal() and lost.isdecimal() else (0, 0)
+
+def coach_words(team_name, role=''):
+    """(name, line 1, line 2) for a head coach. The record is everything before this season plus this season as it goes."""
+    saved, year = slabs.coach(team_name), int(season_year(SUPABASE_SEASON))
+    name = saved['name'] or people.manager(team_name, SUPABASE_SEASON)
+    job = f"{split_team(team_name)[1]} {role or 'Head Coach'}".upper()
+    line = f"{ordinal(year - saved['since'] + 1)} SEASON AS {job}" if 0 < saved['since'] <= year else job
+    before = saved['record'] if saved['year'] == year else ''
+    won, lost = (sum(x) for x in zip(wins_losses(before), wins_losses(team_record(team_name))))
+    if not won + lost:
+        return name, line, ''
+    pct = strip_leading_zero(f'{won / (won + lost):.3f}')
+    career = before or saved['since'] == year
+    return name, line, ('' if career else 'THIS SEASON: ') + f'{won}-{lost} ({pct})'
+
+def coach_graphic(slab):
+    team_name = both_teams()[slab['side']]
+    name, line1, line2 = coach_words(team_name, slab['text']['role'])
+    if not name:
+        raise NothingToShow(f'Type the name of the {team_name} head coach')
+    first, last = split_name(name)
+    return {'team': team_name, 'colour': on_air_colour(team_name), 'logo': circle_logo(team_name), 'first_name': first, 'last_name': last,
+            'line1': line1, 'line2': line2, 'key': [team_name, name]}
+
+def coaches_now():
+    """What is saved for tonight's two head coaches, for the form."""
+    year = int(season_year(SUPABASE_SEASON))
+    out = {}
+    for side in ('away', 'home'):
+        team_name = game_state[side]['name']
+        saved = slabs.coach(team_name)
+        out[side] = {**saved, 'since': saved['since'] or '', 'record': saved['record'] if saved['year'] == year else '', 'team': team_name, 'season': year,
+                     'found': people.manager(team_name, SUPABASE_SEASON)}
+    return out
+
+@app.route('/api/graphics/coach', methods=['POST'])
+def graphics_coach():
+    def save():
+        data = request.json or {}
+        if data.get('side') not in ('away', 'home'):
+            raise ValueError('Choose a team')
+        if str(data.get('record') or '').strip() and not re.fullmatch(r'\s*\d{1,4}\s*-\s*\d{1,4}\s*', str(data['record'])):
+            raise ValueError('Type the record as wins-losses, such as 52-40')
+        if str(data.get('since') or '').strip() and not re.fullmatch(r'\s*(19|20)\d\d\s*', str(data['since'])):
+            raise ValueError('Type the first season as a year, such as 2024')
+        slabs.coach(game_state[data['side']]['name'], {**{k: data.get(k) for k in ('name', 'since', 'record')}, 'year': season_year(SUPABASE_SEASON)})
+        return {'coaches': coaches_now()}
+    return _slab_reply(save)
+
+def bar_graphic(slab):
+    names, text = both_teams(), slab['text']['headline']
+    if not text:
+        raise NothingToShow('Type the headline')
+    team_name = names.get(slab['side'], '')
+    return {'team': team_name, 'league': not team_name, 'colour': on_air_colour(team_name or names['home']), 'logo': circle_logo(team_name) if team_name else '',
+            'headline': text, 'key': [team_name, text]}
+
+def standings_graphic(slab):
+    names, last = both_teams(), slab['source'] == 'last_season'
+    season = LAST_SEASON if last else SUPABASE_SEASON
+    if not last:
+        league.refresh(season)
+    rows = []
+    for t in league.table(season, finished=last)[:graphics.STANDINGS_ROWS]:
+        name, back = get_team_assets(t.get('teamName') or '')['teamName'], t.get('gamesBack')
+        rows.append({'rank': f"{t['rank']}." if t.get('rank') else '', 'icon': circle_logo(name), 'name': name, 'record': f"{t.get('wins') or 0}-{t.get('losses') or 0}",
+                     'pct': strip_leading_zero(f"{t.get('pct') or 0:.3f}"), 'back': f'{back:g}' if back else '-', 'last10': t.get('last10') or '-', 'streak': t.get('streak') or '-',
+                     **{side: _norm_team_id(name) == _norm_team_id(names[side]) for side in ('away', 'home')}})
+    if not rows:
+        raise NothingToShow(f'The CBL has no {season_year(season)} standings yet')
+    return {'colour': on_air_colour(names['home']), 'away_colour': on_air_colour(names['away']), 'home_colour': on_air_colour(names['home']),
+            'title': slab['text']['title'] or 'CBL Standings', 'heading': f'{season_year(season)} Season', 'rows': rows, 'key': [season, *names.values()]}
+
 def lineup_graphic(slab):
     """The batting order, and whoever starts at each position on the field. A position nobody is listed at has no card."""
     side = slab['side']
@@ -4530,16 +4630,7 @@ def lineup_graphic(slab):
         raise NothingToShow(f'{team_name} has no lineup yet')
     out = {'team': team_name, 'colour': on_air_colour(team_name), 'logo': circle_logo(team_name), 'head1': 'STARTING', 'head2': 'LINEUP',
            'title': 'DEFENSIVE LINEUP', 'rows': [{k: p[k].upper() if k == 'position' else p[k] for k in ('number', 'name', 'position')} for p in batters]}
-    pitcher = starting_pitcher_row(side)
-    cards = {p['position'].upper(): p for p in reversed(batters)}       # the first one listed wins
-    if pitcher['name']:
-        cards['P'] = pitcher
-    for spot in ('P', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'DH'):
-        p = cards.get(spot)
-        if p:
-            first, last = split_name(p['name'])
-            out.update({f'f{spot.lower()}_{k}': v for k, v in (('first', first), ('last', last), ('number', p['number']), (
-                'shot', web_picture(cut_out(headshot_path({'name': team_name}, p['name'])))))})
+    out.update(field_cards(team_name, batters, starting_pitcher_row(side)))
     out['key'] = [team_name, *(p['name'] for p in batters)]
     return out
 
@@ -5407,7 +5498,7 @@ def graphics_state():
                         {'name': p['name'], 'number': str(p.get('number') or ''), 'line': today_line(p, role)[1]} for p, role in home_players().values()]},
                     'decisions': {'picked': saved['decisions'], 'found': pitchers_of_record(), 'ahead': (game_state.get('record') or {}).get('ahead', ''),
                                   'pitchers': {s: [p['name'] for p in game_state[s]['pitchers'] if p.get('name')] for s in ('away', 'home')}},
-                    'warming': saved['warming'], 'bug': saved['bug'], 'live': live, 'screens': [{'live': slabs.live(n), 'air': on_air(n)} for n in graphics.SCREENS], 'fields': slab_fields(live['slab'] if live else None),
+                    'warming': saved['warming'], 'coaches': coaches_now(), 'bug': saved['bug'], 'live': live, 'screens': [{'live': slabs.live(n), 'air': on_air(n)} for n in graphics.SCREENS], 'fields': slab_fields(live['slab'] if live else None),
                     'inning': game_state['inning']})
 
 @app.route('/api/graphics/options')

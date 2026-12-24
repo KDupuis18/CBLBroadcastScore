@@ -5,6 +5,7 @@ A preset holds the choices, not the numbers, so recalling one always shows the l
 import copy
 import json
 import os
+import re
 import shutil
 import threading
 import uuid
@@ -43,6 +44,10 @@ DESIGNS = {
     'week': ('Players of the week', ('title1', 'title2'), ''),
     'event': ('Event', ('headline', 'date', 'details', 'link'), ''),
     'lineup': ('Starting lineup', (), ''),
+    'defense': ('Defensive lineup lower third', (), 'player-lower-third'),
+    'coach': ('Head coach lower third', ('role',), 'player-lower-third'),
+    'bar': ('Specialty bar lower third', ('headline',), 'player-lower-third'),
+    'standings': ('CBL standings full screen', ('title',), 'player-lower-third'),
     'crew': ('Commentary lower third', ('sub1', 'sub2'), 'commentary'),
     'due': ('Due up', (), 'player-lower-third'),
     'change': ('Pitching change', (), 'player-lower-third'),
@@ -64,8 +69,9 @@ VIEWS = {
     'matchup': (180, 585, 1560, 465), 'lineup': (0, 30, 1920, 1023), 'pitchers': (180, 60, 1560, 955), 'week': (180, 60, 1560, 955),
     'star': (200, 800, 1540, 270), 'change': (200, 760, 1540, 310), 'due': (50, 790, 1820, 290), 'linescore': (200, 780, 1540, 290),
     'warming': (200, 800, 1540, 270), 'player': (160, 90, 1600, 940), 'summary': (160, 90, 1600, 900), 'schedule': (90, 100, 1740, 880),
-    'umpires': (83, 508, 510, 528), 'leaders': (83, 508, 510, 528),
+    'defense': (110, 665, 1700, 380), 'coach': (160, 850, 1600, 200), 'bar': (195, 850, 1530, 200), 'standings': (160, 90, 1600, 900), 'umpires': (83, 508, 510, 528), 'leaders': (83, 508, 510, 528),
 }
+STANDINGS_ROWS = 12         # the CBL has nine teams; this leaves room for more
 SCREENS = (1, 2)            # each is its own page and its own vMix input, so two graphics can be up together
 ONE_SUBJECT = ('slab', 'text_slab', 'stats', 'info', 'player')
 MOST_STATS = {'stats': 4, 'player': 4}
@@ -81,6 +87,8 @@ READY_MADE = [
     {'id': 'matchup', 'name': 'Matchup', 'slab': {'design': 'matchup'}},
     {'id': 'lineup-away', 'name': 'Away starting lineup', 'slab': {'design': 'lineup', 'side': 'away'}},
     {'id': 'lineup-home', 'name': 'Home starting lineup', 'slab': {'design': 'lineup', 'side': 'home'}},
+    {'id': 'defense-away', 'name': 'Away defensive lineup', 'slab': {'design': 'defense', 'side': 'away'}},
+    {'id': 'defense-home', 'name': 'Home defensive lineup', 'slab': {'design': 'defense', 'side': 'home'}},
     {'id': 'pitchers', 'name': 'Starting pitchers', 'slab': {'design': 'pitchers'}},
     {'id': 'pitcher', 'name': 'Pitcher on the mound', 'slab': {
         'type': 'player', 'name': '@pitcher', 'lines': [{'kind': 'stats', 'source': 'season', 'stats': ['ERA', 'W-L', 'K']}]}},
@@ -104,12 +112,15 @@ READY_MADE = [
     {'id': 'leaders-k', 'name': 'Strikeout leaders', 'slab': {'design': 'leaders', 'stat': 'K'}},
     {'id': 'leaders-era', 'name': 'ERA leaders', 'slab': {'design': 'leaders', 'stat': 'ERA'}},
     {'id': 'game-summary', 'name': 'Game summary', 'slab': {'design': 'summary'}},
+    {'id': 'standings', 'name': 'CBL standings', 'slab': {'design': 'standings'}},
+    {'id': 'coach-away', 'name': 'Away head coach', 'slab': {'design': 'coach', 'side': 'away'}},
+    {'id': 'coach-home', 'name': 'Home head coach', 'slab': {'design': 'coach', 'side': 'home'}},
     {'id': 'schedule', 'name': 'Upcoming schedule', 'slab': {'design': 'schedule'}},
     {'id': 'series', 'name': 'Series matchup', 'slab': {'design': 'series'}},
     {'id': 'event', 'name': 'Next home game', 'slab': {'design': 'event'}},
 ]
 # Used every game, so these are buttons on the Graphics page. The rest are in its Extra graphics list.
-EVERY_GAME = ('matchup', 'lineup-away', 'lineup-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'linescore', 'warming-up', 'pitching-change', 'umpires', 'player-of-the-game', 'game-summary', 'schedule')
+EVERY_GAME = ('matchup', 'lineup-away', 'lineup-home', 'defense-away', 'defense-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'linescore', 'warming-up', 'pitching-change', 'umpires', 'player-of-the-game', 'game-summary', 'schedule')
 
 
 def _text(value, limit=80):
@@ -139,7 +150,7 @@ def _clean(spec):
     if design not in ONE_SUBJECT:
         typed = spec.get('text') if isinstance(spec.get('text'), dict) else {}
         out = {'design': design, 'screen': screen, 'sponsor': sponsor, 'text': {k: _text(typed.get(k)) for k in DESIGNS[design][1]}}
-        if design == 'pitchers':
+        if design in ('pitchers', 'standings'):
             out['source'] = 'last_season' if spec.get('source') == 'last_season' else 'season'
         if design == 'weather':
             out['source'] = 'hours' if spec.get('source') == 'hours' else 'now'
@@ -150,8 +161,9 @@ def _clean(spec):
             out['source'] = 'last_season' if spec.get('source') == 'last_season' else 'season'
             out['stat'] = spec.get('stat') if spec.get('stat') in LEADERS else 'HR'
             out['of'] = spec.get('of') if spec.get('of') in LEADERS_OF else 'league'
-        if design == 'lineup':
-            out['side'] = 'away' if spec.get('side') == 'away' else 'home'
+        if design in ('lineup', 'defense', 'coach', 'bar'):
+            sides = ('home', 'away', 'league') if design == 'bar' else ('home', 'away')
+            out['side'] = spec.get('side') if spec.get('side') in sides else 'home'
         if design == 'event':
             out['image'] = os.path.basename(_text(spec.get('image')))
         if design == 'week':
@@ -214,7 +226,7 @@ class Presets:
         self.path = path
         self._lock = threading.RLock()
         self.on_air = set()         # the screens with a graphic up; never saved: a restart must not put a graphic up by itself
-        self._data = {'presets': [], 'live': None, 'live_2': None, 'given': [], 'stars': self._clean_stars(None), 'decisions': self._clean_decisions(None), 'warming': self._clean_warming(None), 'bug': self._clean_bug(None)}
+        self._data = {'presets': [], 'live': None, 'live_2': None, 'given': [], 'stars': self._clean_stars(None), 'decisions': self._clean_decisions(None), 'warming': self._clean_warming(None), 'coaches': {}, 'bug': self._clean_bug(None)}
         self._read()
         # Each ready-made one is added once, so deleting it is for good
         for p in READY_MADE:
@@ -247,6 +259,7 @@ class Presets:
         self._data['bug'] = self._clean_bug(saved.get('bug'))
         self._data['stars'] = self._clean_stars(saved.get('stars'))
         self._data['warming'] = self._clean_warming(saved.get('warming'))
+        self._data['coaches'] = {_text(team): self._clean_coach(c) for team, c in saved['coaches'].items() if _text(team)} if isinstance(saved.get('coaches'), dict) else {}
         self._data['decisions'] = self._clean_decisions(saved.get('decisions'))
         for screen in SCREENS:
             try:
@@ -296,6 +309,23 @@ class Presets:
                 self._data['decisions'] = self._clean_decisions(change)
                 self._write()
             return dict(self._data['decisions'])
+
+    @staticmethod
+    def _clean_coach(who):
+        who = who if isinstance(who, dict) else {}
+        def number(key, most):
+            text = _text(who.get(key), 6)
+            return int(text) if text.isdecimal() and int(text) <= most else 0
+        record = re.fullmatch(r'(\d{1,4})\s*-\s*(\d{1,4})', _text(who.get('record'), 12))
+        return {'name': _text(who.get('name')), 'since': number('since', 2100), 'record': '-'.join(record.groups()) if record else '', 'year': number('year', 2100)}
+
+    def coach(self, team, change=None):
+        """A team's head coach: the name, their first season, and their record before the season it was typed in (year)."""
+        with self._lock:
+            if change is not None:
+                self._data['coaches'][team] = self._clean_coach(change)
+                self._write()
+            return dict(self._data['coaches'].get(team) or self._clean_coach(None))
 
     @staticmethod
     def _clean_warming(who):

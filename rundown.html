@@ -135,7 +135,7 @@
 
     /* ── Pictures ────────────────────────────────────────────────────────── */
     byId('outs').innerHTML = [1, 2].map(n => `<div><h3>Screen ${n}<span class="tag" hidden>On air</span></h3><div class="screen" id="out${n}"><iframe src="/onair?preview" title="On air on screen ${n}"></iframe><p></p></div></div>`).join('');
-    const drawn = new Map(), send = (box, graphic) => box.querySelector('iframe').contentWindow.postMessage({graphic, view: box.view || [0, 0, 1920]}, location.origin);
+    const drawn = new Map(), send = (box, graphic) => box.querySelector('iframe').contentWindow.postMessage({graphic, loop: !box.closest('#outs'), view: box.view || [0, 0, 1920]}, location.origin);
     function draw(box, graphic, empty) {
         const next = JSON.stringify(graphic || null);
         box.querySelector('p').textContent = graphic ? '' : empty;
