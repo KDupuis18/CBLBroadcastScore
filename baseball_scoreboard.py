@@ -10,7 +10,7 @@ import sys
 import json
 import logging
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 import uuid
 import xml.etree.ElementTree as ET
 import threading
@@ -4417,7 +4417,7 @@ def build_graphic(slab):
     """What the on-air page draws. Raises NothingToShow with the reason when it would be empty."""
     design = slab['design']
     graphic = {'slab': slab_graphic, 'text_slab': slab_graphic, 'stats': slab_graphic, 'info': slab_graphic, 'player': player_graphic, 'pitchers': pitchers_graphic,
-               'matchup': matchup_graphic, 'lineup': lineup_graphic, 'series': series_graphic, 'week': week_graphic, 'event': event_graphic, 'crew': crew_graphic,
+               'matchup': matchup_graphic, 'lineup': lineup_graphic, 'series': series_graphic, 'week': week_graphic, 'schedule': schedule_graphic, 'event': event_graphic, 'crew': crew_graphic,
                'due': due_graphic, 'change': change_graphic, 'star': star_graphic, 'linescore': linescore_graphic, 'warming': warming_graphic, 'weather': weather_graphic,
                'umpires': umpires_graphic, 'leaders': leaders_graphic, 'summary': summary_graphic}[design](slab)
     graphic.update(design=design, sponsor=sponsor_picture(slab))
@@ -4587,6 +4587,77 @@ def week_graphic(slab):
     typed = text['title1'] or text['title2']
     out.update(title1=text['title1'] if typed else 'Player & Pitcher', title2=text['title2'] if typed else 'of the Week')
     return out
+
+def team_schedule(club):
+    """One team's games as {day, time, opponent, home, theme, off, score: (theirs, the opponent's)}. The CBL has every team's.
+    The schedule sheet adds our theme nights, and stands in for the CBL if it has nothing."""
+    league.refresh_schedule()
+    schedule_sheet.refresh(schedule_link())
+    known = sorted({_norm_team_id(g[s]) for g in league.schedule() for s in ('home', 'away')})
+    team_id = lambda name: _match_team(name, known) or _norm_team_id(name)       # "Barnstormers" is enough
+    ours = team_id(club)
+    us = ours == team_id(get_team_assets(load_config().get('team_name') or 'Chatham-Kent Barnstormers')['teamName'])
+    sheet = schedule_sheet.upcoming(schedule_link(), '') if us else []
+    themes = {g['day'].isoformat(): g['theme'] for g in sheet if g['theme']}
+    games = []
+    for g in league.schedule():
+        sides = {_norm_team_id(g['home']): 'home', _norm_team_id(g['away']): 'away'}
+        side = sides.get(ours)
+        if side:
+            other = 'away' if side == 'home' else 'home'
+            score = (g[f'{side}_score'], g[f'{other}_score']) if g[f'{side}_score'] is not None else None
+            games.append({'day': datetime.strptime(g['day'], '%Y-%m-%d').date(), 'time': g['time'], 'opponent': g[other], 'home': side == 'home',
+                          'theme': themes.get(g['day'], ''), 'off': g['off'], 'score': score})
+    if not games:
+        games = [{**g, 'time': re.sub('([ap])m$', lambda m: f' {m[1].upper()}M', schedule_sheet.time_text(g['time'])), 'opponent': get_team_assets(g['opponent'])['teamName'] or g['opponent'],
+                  'off': False, 'score': None} for g in sheet]
+    # Tonight's result is known here before the CBL posts it
+    if game_state.get('game_final'):
+        now = {s: team_id(get_team_assets(game_state[s]['name'])['teamName']) for s in ('home', 'away')}
+        for side, other in (('home', 'away'), ('away', 'home')):
+            tonight = [g for g in games if now[side] == ours and team_id(g['opponent']) == now[other] and g['day'].isoformat() == league.game_day()]
+            if len(tonight) == 1 and not tonight[0]['score']:
+                tonight[0]['score'] = (game_state[side]['score']['R'], game_state[other]['score']['R'])
+    return games
+
+def schedule_card(day, games):
+    """One day. Two games against the same team share a card."""
+    out = {'dow': f'{day:%A}', 'day': str(day.day)}
+    if not games:
+        return out
+    g, times, tags = games[0], [], []
+    for each in games:
+        if each['score']:
+            us, them = each['score']
+            tags.append('W' if us > them else 'L' if us < them else 'T')
+            times.append(f'{max(us, them)}-{min(us, them)}')
+        else:
+            times.append(each['off'].title() if each['off'] else each['time'] or 'Time TBA')
+    if len(times) > 1 and all(t[-3:] == times[-1][-3:] in (' AM', ' PM') for t in times):
+        times = [t[:-3] for t in times[:-1]] + times[-1:]
+    host = split_team(get_team_assets(g['opponent'])['teamName'] or g['opponent'])
+    return {**out, 'game': True, 'home': g['home'], 'away': not g['home'], 'icon': circle_logo(get_team_assets(g['opponent'])['teamName'] or g['opponent']),
+            'name': ('vs ' if g['home'] else 'at ') + host[1], 'time': ' & '.join(times), 'tag': ' '.join(tags), 'info': g['theme'] or ('Home' if g['home'] else host[0])}
+
+def schedule_graphic(slab):
+    """Seven days of games: the week from Sunday, or the seven days from today. When nothing is left to play in them, the next ones that have a game."""
+    club = get_team_assets(slab['club'] or load_config().get('team_name') or 'Chatham-Kent Barnstormers')['teamName']
+    games = team_schedule(club)
+    if not games:
+        raise NothingToShow('The schedule has not come in from the CBL yet. Try again in a moment')
+    today = datetime.strptime(league.game_day(), '%Y-%m-%d').date()
+    coming = next((g['day'] for g in games if g['day'] >= today and not g['score'] and not g['off']), None)
+    if not coming:
+        raise NothingToShow(f'{club} has no more games on the schedule')
+    if slab['source'] == 'days':
+        first = today if (coming - today).days < 7 else coming
+    else:
+        first = coming - timedelta(days=(coming.weekday() + 1) % 7)
+    days = [first + timedelta(days=i) for i in range(7)]
+    last, (city, nick) = days[-1], split_team(club)
+    return {'colour': on_air_colour(club), 'logo': circle_logo(club), 'city': city, 'nick': nick, 'title': slab['text']['title'] or 'Upcoming Schedule',
+            'heading': f'{first:%B} {first.day} - ' + (f'{last:%B} ' if last.month != first.month else '') + str(last.day),
+            'rows': [schedule_card(d, [g for g in games if g['day'] == d]) for d in days], 'key': [club, first.isoformat()]}
 
 def event_graphic(slab):
     """An event, or the next home game from the schedule sheet for anything left blank."""
@@ -5331,6 +5402,7 @@ def graphics_state():
 
 @app.route('/api/graphics/options')
 def graphics_options():
+    league.refresh_schedule()           # so it's in by the time it's wanted
     names = {name for name, _ in CBL_TEAM_NAMES.values()} | {t['name'] for t in team_library.list()}
     playing = [game_state[s]['name'] for s in ('home', 'away') if setup_state()['complete'] and game_state[s]['name'] not in ('Home', 'Away', '')]
     return jsonify({'teams': playing + sorted(names - set(playing)), 'playing': playing,
@@ -5686,6 +5758,7 @@ if __name__ == '__main__':
         threading.Thread(target=_watch_vmix, daemon=True).start()
         weather.refresh()
         league.refresh(SUPABASE_SEASON)
+        league.refresh_schedule()
         schedule_sheet.refresh(schedule_link())
         for kind in ('batting', 'pitching'):
             career_ready(kind)

@@ -1389,6 +1389,8 @@ def slabs(client, tmp_path, monkeypatch):
     monkeypatch.setattr(sb, '_in_background', lambda what, load: None)
     monkeypatch.setattr(sb, 'career_ready', lambda kind: False)
     monkeypatch.setattr(league, 'refresh', lambda season: None)
+    monkeypatch.setattr(league, 'refresh_schedule', lambda: None)
+    monkeypatch.setattr(league, '_schedule', [])
     monkeypatch.setattr(people, '_cached', lambda what, load, empty: CBL.get(what[0], empty))
     CBL.clear()
     setup_game(client)
@@ -1925,7 +1927,7 @@ def test_every_game_graphics_and_extras(slabs):
     import graphics
     main = lambda: [p['id'] for p in slabs.get('/api/graphics').get_json()['presets'] if p['every_game']]
     ready = ['matchup', 'lineup-away', 'lineup-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'pitching-change',
-             'warming-up', 'linescore', 'player-of-the-game', 'umpires', 'game-summary']
+             'warming-up', 'linescore', 'player-of-the-game', 'umpires', 'game-summary', 'schedule']
     assert main() == ready
     save = lambda **over: slabs.post('/api/graphics/presets', json={'id': 'series', 'name': 'Series', 'slab': {'design': 'series'}, **over})
     save()
@@ -2528,3 +2530,65 @@ def test_pinch_hitter_in_the_middle_of_an_at_bat(slabs):
     post('/api/add-player-entry', team='away', role='batter', name='Pinch Hitter', number='30')
     post('/api/ball')
     assert [p['walks'] for p in g['home']['pitchers']] == [2, 0]         # one from the full count above
+
+
+US = 'Chatham-Kent Barnstormers'
+
+
+def cbl_schedule(*games):
+    """(date, time, away, home[, away score, home score[, status]]) as the CBL sends them, merged."""
+    import league
+    team = lambda name: {'name': name, 'teamId': sb._norm_team_id(name)}
+    rows = [{'date': g[0], 'time': g[1], 'awayTeam': team(g[2]), 'homeTeam': team(g[3]), 'status': g[6] if len(g) > 6 else 'scheduled'} for g in games]
+    scores = [{'gameDate': g[0], 'startTime': g[1], 'awayTeam': g[2], 'homeTeam': g[3], 'awayScore': g[4], 'homeScore': g[5]} for g in games if len(g) > 4 and g[4] is not None]
+    return league.merge_schedule(rows, scores)
+
+
+def test_upcoming_schedule(slabs, monkeypatch):
+    import league
+    import schedule_sheet as ss
+    today = ['2027-06-09']                                       # a Wednesday
+    monkeypatch.setattr(league, 'game_day', lambda: today[0])
+    monkeypatch.setattr(ss, 'refresh', lambda link, now=False: None)
+    ask = lambda **over: shown(slabs, design='schedule', **over)
+    assert 'not come in' in ask()['why']
+    monkeypatch.setattr(league, '_schedule', cbl_schedule(
+        ('2027-06-06', '1:35 PM', 'Barrie Baycats', US, 4, 6), ('2027-06-08', '7:05 PM', US, 'London Majors', 2, 9),
+        ('2027-06-09', '7:05 PM', 'London Majors', US), ('2027-06-10', '7:05 PM', US, 'Guelph Royals', None, None, 'postponed'),
+        ('2027-06-12', '7:05 PM', 'London Majors', US), ('2027-06-12', '1:00 PM', 'London Majors', US),
+        ('2027-06-12', '7:00 PM', 'Barrie Baycats', 'Guelph Royals'), ('2027-06-30', '7:05 PM', US, 'Toronto Maple Leafs')))
+    g = ask()['graphic']
+    rows = g['rows']
+    assert (g['city'], g['nick'], g['heading'], g['title']) == ('Chatham-Kent', 'Barnstormers', 'June 6 - 12', 'Upcoming Schedule')
+    assert [r['dow'] for r in rows][::6] == ['Sunday', 'Saturday'] and [r['day'] for r in rows] == ['6', '7', '8', '9', '10', '11', '12']
+    assert [r.get('tag', '') for r in rows] == ['W', '', 'L', '', '', '', ''] and [bool(r.get('game')) for r in rows] == [True, False, True, True, True, False, True]
+    assert [r.get('time') for r in rows] == ['6-4', None, '9-2', '7:05 PM', 'Postponed', None, '1:00 & 7:05 PM']
+    assert (rows[0]['name'], rows[0]['home'], rows[2]['name'], rows[2]['home'], rows[2]['info']) == ('vs Baycats', True, 'at Majors', False, 'London')
+    # Seven days from today, any team, and another month
+    assert ask(source='days')['graphic']['heading'] == 'June 9 - 15'
+    assert [r.get('name') for r in ask(club='Guelph Royals')['graphic']['rows']][-3:] == ['vs Barnstormers', None, 'vs Baycats']
+    # With nothing left this week it moves on to the next game's week
+    today[0] = '2027-06-13'
+    assert ask()['graphic']['heading'] == 'June 27 - July 3' and ask(source='days')['graphic']['heading'] == 'June 30 - July 6'
+    today[0] = '2027-07-01'
+    assert 'no more games' in ask()['why']
+    assert ask(text={'title': 'This Homestand'}).get('graphic') is None
+
+
+def test_schedule_knows_tonights_result_and_the_theme_nights(slabs, monkeypatch):
+    import league
+    import schedule_sheet as ss
+    link = 'https://docs.google.com/spreadsheets/d/x/edit'
+    monkeypatch.setattr(league, 'game_day', lambda: '2027-06-09')
+    monkeypatch.setattr(ss, 'refresh', lambda link, now=False: None)
+    monkeypatch.setattr(sb, 'load_config', lambda: {'schedule_sheet': link, 'team_name': 'Barnstormers'})
+    monkeypatch.setattr(ss, '_state', {'link': link, 'message': '', 'problems': [], 'games': ss.parse(
+        'Date,Time,Opponent,Home/Away,Theme\n2027-06-09,7:05 PM,London Majors,Home,Fireworks\n2027-06-11,7:05 PM,Guelph Royals,Away,\n', datetime.date(2027, 6, 1))[0]})
+    rows = lambda: shown(slabs, design='schedule')['graphic']['rows']
+    assert (rows()[3]['info'], rows()[3]['time'], rows()[5]['name']) == ('Fireworks', '7:05 PM', 'at Royals')        # the sheet by itself
+    monkeypatch.setattr(league, '_schedule', cbl_schedule(('2027-06-09', '7:05 PM', 'London Majors', US), ('2027-06-11', '7:05 PM', US, 'Guelph Royals')))
+    assert rows()[3]['info'] == 'Fireworks' and not rows()[3]['tag']
+    g = sb.game_state
+    g['away']['name'], g['home']['name'], g['game_final'] = 'London Majors', US, True
+    g['away']['score']['R'], g['home']['score']['R'] = 3, 5
+    assert (rows()[3]['tag'], rows()[3]['time']) == ('W', '5-3')

@@ -126,3 +126,54 @@ def games():
 def standings(season):
     wanted, teams = _standings
     return teams if wanted == season else []
+
+
+SCHEDULE_SECONDS = 600
+_schedule = []
+_schedule_next_try = 0
+
+
+def merge_schedule(games, scores):
+    """Every game of the season, in order, with the score of any that are over."""
+    finals = {(f.get('gameDate'), f.get('awayTeam'), f.get('homeTeam'), _minutes(f.get('startTime') or '')): f for f in scores
+              if f.get('awayScore') is not None and f.get('homeScore') is not None}
+    out = []
+    for g in games:
+        away, home = ((g.get(k) or {}).get('name') for k in ('awayTeam', 'homeTeam'))
+        if not (g.get('date') and away and home):
+            continue
+        start = g.get('time') or ''
+        final = finals.get((g['date'], away, home, _minutes(start)))
+        if not final:           # the start may have been moved since. Only safe if they meet once that day
+            same = [f for f in finals.values() if (f['gameDate'], f['awayTeam'], f['homeTeam']) == (g['date'], away, home)]
+            twice = sum((h['date'], h['awayTeam'], h['homeTeam']) == (g['date'], g['awayTeam'], g['homeTeam']) for h in games if h.get('date')) > 1
+            final = same[0] if len(same) == 1 and not twice else {}
+        out.append({'day': g['date'], 'time': start, 'away': away, 'home': home, 'off': (g.get('status') or '') in ('postponed', 'cancelled') and g['status'],
+                    'away_score': final.get('awayScore'), 'home_score': final.get('homeScore')})
+    return sorted(out, key=lambda g: (g['day'], _minutes(g['time'])))
+
+
+def _fetch_schedule():
+    global _schedule, _schedule_next_try
+    today = datetime.strptime(game_day(), '%Y-%m-%d')
+    try:
+        games = cbl_feed.league('schedule', 'games')
+        scores = cbl_feed.league('feed/scores', 'items', seasonYear=today.year, to=game_day(), **{'from': (today - timedelta(days=8)).date().isoformat()})
+        _schedule = merge_schedule(games, scores) or _schedule
+        _schedule_next_try = time.time() + SCHEDULE_SECONDS
+    except cbl_feed.FeedError as e:
+        print(f'[League] schedule: {e}')
+
+
+def refresh_schedule():
+    """The whole season's games, every ten minutes, or after a minute if the CBL didn't answer."""
+    global _schedule_next_try
+    with _lock:
+        if time.time() < _schedule_next_try:
+            return
+        _schedule_next_try = time.time() + 60
+    threading.Thread(target=_fetch_schedule, daemon=True).start()
+
+
+def schedule():
+    return _schedule

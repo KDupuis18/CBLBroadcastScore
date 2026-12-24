@@ -51,6 +51,7 @@ DESIGNS = {
     'player': ('Player full screen', (), 'player-lower-third'),
     'umpires': ('Umpires slab', ('heading',), 'player-lower-third'),
     'leaders': ('Leaders slab', (), 'player-lower-third'),
+    'schedule': ('Upcoming schedule full screen', ('title',), 'player-lower-third'),
     'summary': ('Game summary full screen', ('heading', 'note'), 'player-lower-third'),
 }
 SCREENS = (1, 2)            # each is its own page and its own vMix input, so two graphics can be up together
@@ -91,11 +92,12 @@ READY_MADE = [
     {'id': 'leaders-k', 'name': 'Strikeout leaders', 'slab': {'design': 'leaders', 'stat': 'K'}},
     {'id': 'leaders-era', 'name': 'ERA leaders', 'slab': {'design': 'leaders', 'stat': 'ERA'}},
     {'id': 'game-summary', 'name': 'Game summary', 'slab': {'design': 'summary'}},
+    {'id': 'schedule', 'name': 'Upcoming schedule', 'slab': {'design': 'schedule'}},
     {'id': 'series', 'name': 'Series matchup', 'slab': {'design': 'series'}},
     {'id': 'event', 'name': 'Next home game', 'slab': {'design': 'event'}},
 ]
 # Used every game, so these are buttons on the Graphics page. The rest are in its Extra graphics list.
-EVERY_GAME = ('matchup', 'lineup-away', 'lineup-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'linescore', 'warming-up', 'pitching-change', 'umpires', 'player-of-the-game', 'game-summary')
+EVERY_GAME = ('matchup', 'lineup-away', 'lineup-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'linescore', 'warming-up', 'pitching-change', 'umpires', 'player-of-the-game', 'game-summary', 'schedule')
 
 
 def _text(value, limit=80):
@@ -117,6 +119,9 @@ def clean(spec):
             out['source'] = 'last_season' if spec.get('source') == 'last_season' else 'season'
         if design == 'weather':
             out['source'] = 'hours' if spec.get('source') == 'hours' else 'now'
+        if design == 'schedule':
+            out['source'] = 'days' if spec.get('source') == 'days' else 'week'
+            out['club'] = _text(spec.get('club'))
         if design == 'leaders':
             out['source'] = 'last_season' if spec.get('source') == 'last_season' else 'season'
             out['stat'] = spec.get('stat') if spec.get('stat') in LEADERS else 'HR'

@@ -64,6 +64,8 @@ Open `http://<this PC's IP>:5000/graphics`. Pick a graphic, fill in what it asks
 
 **Game summary** is for the post-game show: the final score, the winning and losing pitchers, the save, and each team's best bats. The pitchers are worked out from who was in when the lead last changed. Each run is charged to the pitcher who put that runner on, even after a pitching change, so a pitcher who leaves the go-ahead runner on base takes the loss. The count carries over when a pitcher is changed in the middle of an at-bat, and a walk goes to the pitcher who left if the count was 2-0, 2-1, 3-0, 3-1 or 3-2. A pinch hitter takes over the count too, and if the batter they replaced left with two strikes, a strikeout goes to that batter. Check them under **Pitchers of record** on the Graphics page, and change any the official scorer sees differently.
 
+**Upcoming schedule** is a week of games with home games in the team's colour. The week moves on by itself once it has no games left. Games and results come from the CBL, theme nights from the schedule sheet, and it can be any CBL team.
+
 **Warming up** shows the pitcher chosen under **Warming up** on the Graphics page. It goes off by itself once they come in.
 
 These two replace the old `linescore.html` and `warming-up.html` pages, and the Preshow tab with its `highlight.html` is gone. Take those browser inputs out of vMix.
