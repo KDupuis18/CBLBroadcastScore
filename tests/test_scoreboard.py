@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -1841,3 +1842,30 @@ def test_starting_lineup_graphic(slabs):
 def test_on_air_names_split_at_the_surname():
     assert [sb.split_name(n) for n in ('Eduardo De Oleo', 'Juan De La Cruz', 'Sam Lee Jr.', 'Ann Marie Roy', 'Ichiro', '', 'De Roy')] == [
         ('Eduardo', 'De Oleo'), ('Juan', 'De La Cruz'), ('Sam', 'Lee Jr.'), ('Ann Marie', 'Roy'), ('', 'Ichiro'), ('', ''), ('De', 'Roy')]
+
+
+def test_scorebug(slabs, tmp_path):
+    import graphics
+    look = lambda: slabs.get('/api/scorebug').get_json()
+    page = slabs.get('/scorebug').get_data(as_text=True)
+    ids = re.findall(r'\bid="([^"]+)"', page)
+    assert len(ids) == len(set(ids))
+    b = look()
+    assert (b['on'], b['top'], b['inning'], b['outs'], b['bases'], b['final']) == (True, True, 1, 0, [False] * 3, False)
+    assert b['away']['name'].startswith('1. ') and b['home']['stat'] == 'P: 0'          # batter by the away score, pitcher by the home
+    sb.game_state['away']['lineup'][0]['name'] = 'Eduardo De Oleo'
+    assert look()['away']['name'] == '1. De Oleo'
+    sb.game_state['bases']['second'] = {'name': 'Someone'}
+    sb.game_state.update(top_inning=False, balls=3, strikes=2, outs=1)
+    sb.game_state['home']['score']['R'] = 12
+    b = look()
+    assert (b['bases'], b['balls'], b['strikes'], b['outs'], b['home']['runs']) == ([False, True, False], 3, 2, 1, 12)
+    assert b['home']['name'].startswith('1. ') and b['away']['stat'].startswith('P: ')
+    sb.game_state['away']['pitchers'] = []
+    assert look()['away']['name'] == ''                                                  # nobody pitching yet
+
+    assert slabs.get('/api/scorebug/toggle').get_json()['on'] is False and look()['on'] is False
+    slabs.post('/api/scorebug/sponsor', json={'sponsor': 'commentary'})
+    assert graphics.Presets(str(tmp_path / 'graphics.json')).bug() == {'on': False, 'sponsor': 'commentary'}   # kept over a restart
+    assert slabs.get('/api/scorebug/show').get_json()['on'] is True and slabs.get('/api/graphics').get_json()['bug']['on']
+    assert slabs.get('/api/scorebug/blink').status_code == 404

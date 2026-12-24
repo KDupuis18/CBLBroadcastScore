@@ -4912,9 +4912,9 @@ def trim_logo(source, path):
     picture.save(part, 'PNG')
     os.replace(part, path)
 
-def circle_logo(team_name):
-    """A team's logo for a white circle. The original stands in until the trimmed one is made."""
-    source = vmix_logo(team_name)
+def circle_logo(team_name, source=''):
+    """A team's logo without its see-through border. The original stands in until the trimmed one is made."""
+    source = source or vmix_logo(team_name)
     if not source:
         return ''
     stamp = os.path.getmtime(source) if os.path.isfile(source) else ''
@@ -5229,6 +5229,42 @@ def slab_button(action):
         return jsonify({'success': False, 'error': 'Use show, hide or toggle'}), 404
     return _slab_reply(press)
 
+# ── Scorebug ──────────────────────────────────────────────────────────────────
+@app.route('/scorebug')
+def scorebug_page():
+    """The see-through scorebug, for its own vMix Web Browser input."""
+    return html_page('scorebug.html')
+
+def bug_logo(team_name):
+    """The alternate logo from the Teams tab if there is one: a simple mark reads better this small."""
+    simple = first_asset(team_library.find(team_name), 'logo_alt')
+    return circle_logo(team_name, simple['path'] if simple else '')
+
+@app.route('/api/scorebug')
+def scorebug_state():
+    f, bug = scoreboard_fields(), slabs.bug()
+    batting, fielding = ('away', 'home') if f['is_top'] else ('home', 'away')
+    out = {'on': bug['on'], 'sponsor': sponsor_picture(bug), 'top': bool(f['is_top']), 'final': bool(f['game_final']),
+           'bases': [bool(f[f'base_{n}']) for n in (1, 2, 3)], **{k: f[k] for k in ('inning', 'balls', 'strikes', 'outs')}}
+    for side in ('away', 'home'):
+        team = f[f'{side}_team']
+        out[side] = {'colour': on_air_colour(team), 'logo': bug_logo(team), 'abbr': f[f'{side}_abbr'], 'runs': f[f'{side}_runs'], 'name': '', 'stat': ''}
+    if f['batter']:
+        out[batting].update(name=f"{f['batter_order']}. {split_name(f['batter'])[1]}", stat=f['batter_stat'])
+    if f['pitcher']:
+        out[fielding].update(name=split_name(f['pitcher'])[1], stat=f['pitch_count'])
+    return jsonify(out)
+
+@app.route('/api/scorebug/<any(show, hide, toggle):action>', methods=['GET', 'POST'])
+def scorebug_button(action):
+    """Stream Deck buttons. GET, so a plain web address works."""
+    on = action == 'show' or action == 'toggle' and not slabs.bug()['on']
+    return jsonify({'success': True, 'on': slabs.bug(on=on)['on']})
+
+@app.route('/api/scorebug/sponsor', methods=['POST'])
+def scorebug_sponsor():
+    return jsonify({'success': True, **slabs.bug(sponsor=(request.json or {}).get('sponsor'))})
+
 @app.route('/graphics')
 def graphics_page():
     return html_page('graphics.html')
@@ -5254,7 +5290,7 @@ def graphics_picture():
 def graphics_state():
     saved = slabs.all()
     live = saved['live']
-    return jsonify({'presets': saved['presets'], 'live': live, 'screens': [{'live': slabs.live(n), 'air': on_air(n)} for n in graphics.SCREENS], 'fields': slab_fields(live['slab'] if live else None),
+    return jsonify({'presets': saved['presets'], 'bug': saved['bug'], 'live': live, 'screens': [{'live': slabs.live(n), 'air': on_air(n)} for n in graphics.SCREENS], 'fields': slab_fields(live['slab'] if live else None),
                     'inning': game_state['inning']})
 
 @app.route('/api/graphics/options')

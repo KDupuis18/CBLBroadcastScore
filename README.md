@@ -68,6 +68,8 @@ Anything typed replaces the automatic words. Showing a graphic takes out the one
 
 **In vMix:** Add Input > Web Browser, `http://localhost:5000/onair1`, 1920 x 1080. Leave it on an overlay all game. It is see-through and shows nothing until a graphic is on.
 
+**Scorebug:** add `http://localhost:5000/scorebug` as its own Web Browser input, 1920 x 1080, on its own overlay. It follows the scoreboard: runs, bases, inning, outs, count, the pitcher with pitch count and the batter with today's line. It is up from the start; hide it from the Graphics page or with `/api/scorebug/toggle` (also `/show`, `/hide`), and choose its sponsor slot there. It uses a team's **Alternate logo** from the Teams tab if there is one, otherwise the main logo. If the scoreboard stops, the last score stays up.
+
 **Two graphics at once:** add `http://localhost:5000/onair2` as a second Web Browser input on another overlay, and set one of the two presets to **Screen 2**. Its Stream Deck address stays the same. Whichever overlay is higher in vMix covers the other where they overlap.
 
 **Stream Deck:** add a Website action, paste an address from the Graphics page and tick "GET request in background".
@@ -91,7 +93,7 @@ Anything typed replaces the automatic words. Showing a graphic takes out the one
 - Batters' season numbers include today. Pitchers' season and career numbers are coming into today.
 - Sponsor logos are uploaded at the bottom of the page. Add a slot for each place a sponsor appears. New slots go on the end; deleting one moves the slots after it up a row in vMix.
 - **Inning sponsor** is one row whose logo follows the inning: one each for 1 to 9, and one for extra innings. It changes when the scoreboard moves to the next full inning, and is blank for an inning with no logo.
-- Presets are kept in `graphics.json` and event photos in `graphic_images/` on this PC. `graphics.html` and `onair.html` have to sit beside `index.html`.
+- Presets are kept in `graphics.json` and event photos in `graphic_images/` on this PC. `graphics.html`, `onair.html` and `scorebug.html` have to sit beside `index.html`.
 
 ## Schedule sheet
 

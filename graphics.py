@@ -144,7 +144,7 @@ class Presets:
         self.path = path
         self._lock = threading.RLock()
         self.on_air = set()         # the screens with a graphic up; never saved: a restart must not put a graphic up by itself
-        self._data = {'presets': [], 'live': None, 'live_2': None, 'given': []}
+        self._data = {'presets': [], 'live': None, 'live_2': None, 'given': [], 'bug': {'on': True, 'sponsor': ''}}
         self._read()
         # Each ready-made one is added once, so deleting it is for good
         for p in READY_MADE:
@@ -174,6 +174,7 @@ class Presets:
                                               'every_game': bool(p.get('every_game', str(p['id']) in EVERY_GAME))})
             except (KeyError, TypeError, ValueError):
                 print('[Graphics] Skipped a preset that could not be read')
+        self._data['bug'] = self._clean_bug(saved.get('bug'))
         for screen in SCREENS:
             try:
                 live = saved.get(self._key(screen))
@@ -181,6 +182,19 @@ class Presets:
                     self._data[self._key(screen)] = {'preset': str(live.get('preset') or ''), 'slab': clean({**live['slab'], 'screen': screen})}
             except (AttributeError, KeyError, TypeError, ValueError):
                 pass
+
+    @staticmethod
+    def _clean_bug(bug):
+        bug = bug if isinstance(bug, dict) else {}
+        return {'on': bug.get('on') is not False, 'sponsor': _text(bug.get('sponsor'))}
+
+    def bug(self, **change):
+        """Whether the scorebug is up, and its sponsor slot. Saved, so it is still up after a restart mid-game."""
+        with self._lock:
+            if change:
+                self._data['bug'] = self._clean_bug({**self._data['bug'], **change})
+                self._write()
+            return dict(self._data['bug'])
 
     @staticmethod
     def _key(screen):

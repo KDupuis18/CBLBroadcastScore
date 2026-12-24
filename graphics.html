@@ -45,7 +45,7 @@
     .preset.air small { color:#fff; }
     .now { margin-bottom:14px; padding-bottom:14px; border-bottom:1px solid var(--line); }
     .now p { margin-bottom:10px; }
-    .gap { margin-top:18px; } .pair button { flex:1; }
+    .gap { margin-top:18px; } #bug { margin-bottom:0; padding-bottom:0; border-bottom:0; } .pair button { flex:1; }
     .tick { display:flex; align-items:center; gap:10px; min-height:44px; margin-top:8px; } .tick input { width:22px; height:22px; accent-color:var(--up); }
 
     .two.wide { grid-template-columns:minmax(0,1fr); gap:0; } .two.wide #preview { margin-bottom:12px; order:-1; } .two.wide > div:last-child { order:-1; }
@@ -114,6 +114,10 @@
         <select id="extra"></select>
         <div class="save pair"><button id="extra-load" disabled>Load</button><button id="extra-edit" disabled>Edit</button></div>
         <p class="msg" id="list-msg" role="status"></p>
+        <div class="now gap" id="bug"><h2>Scorebug<span class="tag" hidden>On air</span></h2><div class="slab" style="aspect-ratio:680/200;"><iframe src="/scorebug?preview" title="Scorebug"></iframe></div>
+            <label><span class="lab">Sponsor logo from</span><select id="bug-sponsor"></select></label>
+            <div class="save"><button class="go" id="bug-air">Show</button></div>
+        </div>
     </section>
     <section>
         <h2 id="build-title">New graphic</h2>
@@ -438,7 +442,7 @@
     };
     byId('extra-load').onclick = () => load(byId('extra').value);
     byId('extra-edit').onclick = () => openPreset(state.presets.find(p => p.id === byId('extra').value));
-    document.querySelectorAll('.now').forEach(pane => {
+    document.querySelectorAll('.now[data-screen]').forEach(pane => {
         const screen = +pane.dataset.screen;
         pane.querySelector('.air').onclick = async () => {
             const d = await api(`/api/slab/${state.screens[screen - 1].air.on ? 'hide' : 'show'}?screen=${screen}`, {});
@@ -448,8 +452,8 @@
     });
     function paintDeck() {
         const base = 'http://localhost:' + (location.port || 80) + '/api/slab/';
-        const links = [...[...state.presets].sort((a, b) => b.every_game - a.every_game).map(p => [p.name, base + 'toggle?preset=' + encodeURIComponent(p.id)]), ['Show or hide whatever is loaded on screen 1', base + 'toggle'], ['Show or hide whatever is loaded on screen 2', base + 'toggle?screen=2'], ['Hide both screens', base + 'hide'],
-            ['vMix Web Browser input for screen 1, 1920 x 1080', base.replace('api/slab/', 'onair1')], ['vMix Web Browser input for screen 2, 1920 x 1080', base.replace('api/slab/', 'onair2')]];
+        const links = [...[...state.presets].sort((a, b) => b.every_game - a.every_game).map(p => [p.name, base + 'toggle?preset=' + encodeURIComponent(p.id)]), ['Show or hide the scorebug', base.replace('slab/', 'scorebug/toggle')], ['Show or hide whatever is loaded on screen 1', base + 'toggle'], ['Show or hide whatever is loaded on screen 2', base + 'toggle?screen=2'], ['Hide both screens', base + 'hide'],
+            ['vMix Web Browser input for the scorebug, 1920 x 1080', base.replace('api/slab/', 'scorebug')], ['vMix Web Browser input for screen 1, 1920 x 1080', base.replace('api/slab/', 'onair1')], ['vMix Web Browser input for screen 2, 1920 x 1080', base.replace('api/slab/', 'onair2')]];
         const html = links.map(([name, url]) => `<label><span class="lab">${esc(name)}</span><input readonly value="${esc(url)}"></label>`).join('');
         if (byId('deck').shown !== html) byId('deck').innerHTML = byId('deck').shown = html;
     }
@@ -480,6 +484,7 @@
     function paintSlots(d, done) {
         if (d.slots) slots = d.slots;
         byId('sponsor').innerHTML = opt('', 'No sponsor', draft.sponsor) + slots.map(s => opt(s.id, s.name, draft.sponsor)).join('');
+        paintBug();
         say(d.success ? d.warning || done || '' : d.error, !d.success || !!d.warning, 'slot-msg');
         byId('slots').innerHTML = slots.map(s => s.innings ? `<div class="slot innings" data-slot="${s.id}">
             <input value="${esc(s.name)}" maxlength="60" aria-label="Slot name">
@@ -526,10 +531,19 @@
     api('/api/sponsors').then(d => paintSlots(d));
 
     let heard = Date.now();
+    function paintBug() {
+        const bug = state.bug || {}, choices = opt('', 'No sponsor', bug.sponsor) + slots.map(s => opt(s.id, s.name, bug.sponsor)).join('');
+        byId('bug').querySelector('.tag').hidden = !bug.on;
+        byId('bug-air').textContent = bug.on ? 'Hide' : 'Show'; byId('bug-air').className = bug.on ? '' : 'go';
+        if (byId('bug-sponsor').shown !== choices && document.activeElement !== byId('bug-sponsor')) byId('bug-sponsor').innerHTML = byId('bug-sponsor').shown = choices;
+    }
+    byId('bug-air').onclick = async () => { const r = await api('/api/scorebug/' + (state.bug && state.bug.on ? 'hide' : 'show'), {}); if (!r.success) say(r.error, true, 'list-msg'); refresh(); };
+    byId('bug-sponsor').onchange = async e => { const r = await api('/api/scorebug/sponsor', {sponsor: e.target.value}); if (!r.success) say(r.error, true, 'list-msg'); e.target.blur(); refresh(); };
+
     async function refresh() {
         const d = await api('/api/graphics');
         if (!d.presets) return;
-        heard = Date.now(); state = d; paintState(); markInning();
+        heard = Date.now(); state = d; paintState(); paintBug(); markInning();
     }
     setInterval(refresh, 1500);
     setInterval(() => byId('offline').hidden = Date.now() - heard < 6000, 1000);
