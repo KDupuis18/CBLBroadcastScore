@@ -41,7 +41,7 @@
     <linearGradient id="hr-arrow"><stop class="c-mix"/><stop offset=".75" class="c-two"/></linearGradient>
     <clipPath id="hr-old"><polygon id="hr-old-shape"/></clipPath><clipPath id="hr-new"><polygon id="hr-new-shape"/></clipPath>
     <linearGradient id="steel" x2="0" y2="1"><stop offset=".25" stop-color="#fff"/><stop offset=".85" stop-color="#d3dae1"/></linearGradient>
-    <linearGradient id="gleam"><stop stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <linearGradient id="gleam"><stop stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
     <!-- Bevel: a lit rim on the top left, a dark one on the bottom right, then the shadow -->
     <filter id="bevel" x="-5%" y="-12%" width="112%" height="136%" color-interpolation-filters="sRGB">
         <feOffset in="SourceAlpha" dx="1.1" dy="1.2" result="down"/><feComposite in="SourceAlpha" in2="down" operator="out" result="top"/><feFlood flood-color="#fff"/><feComposite in2="top" operator="in" result="lit"/>
@@ -105,7 +105,8 @@
             <polygon class="c-mix" opacity=".75" points="560.0,109.5 567.1,129.8 588.5,130.2 571.4,143.2 577.6,163.8 560.0,151.5 542.4,163.8 548.6,143.2 531.5,130.2 552.9,129.8"/></g>
         </g>
         <rect x="65" y="85" width="684" height="109" fill="url(#shade)" opacity=".55"/>
-        <g id="hr-a"><g id="hr-script"><image id="hr-wordmark" x="95" y="90" width="624" height="98" class="bevel"/><g class="bevel"><text id="hr-nickname" class="hr" x="406.5" y="171" font-size="86" text-anchor="middle" data-w="610"></text></g></g></g>
+        <polygon id="hr-gleam" fill="url(#gleam)"/>
+        <g id="hr-a"><g id="hr-script"><image id="hr-wordmark" x="85" y="88.5" width="643" height="102" class="bevel"/><g class="bevel"><text id="hr-nickname" class="hr" x="406.5" y="171" font-size="86" text-anchor="middle" data-w="610"></text></g></g></g>
         <g id="hr-b"><g id="hr-kind"><g class="bevel"><text id="hr-type" class="hr" x="406.5" y="171" font-size="88" text-anchor="middle" data-w="590"></text></g></g></g>
         <g id="hr-c"><g id="hr-left"><image id="hr-sponsor" x="80" y="91" width="230" height="97" filter="url(#ink)"/></g>
             <g id="hr-one"><g class="bevel small"><text id="hr-name" class="hr" x="732" y="134" font-size="51" text-anchor="end" data-w="400"></text></g></g><g id="hr-two"><g class="bevel small"><text id="hr-label" class="hr" x="732" y="180" font-size="36" text-anchor="end" data-w="400"></text></g></g></g>
@@ -114,7 +115,7 @@
             <g id="k-big"><g class="bevel small"><text id="k-count" class="hr" x="668" y="165" font-size="62" text-anchor="middle" data-w="134"></text></g></g>
             <g id="k-two"><g class="bevel small"><text id="k-label" class="hr" x="670" y="187" font-size="23" text-anchor="middle" data-w="134"></text></g></g></g>
         <rect id="k-edge" x="456" y="85" width="14" height="109" fill="url(#k-shadow)"/>
-        <polygon id="hr-wipe-1" class="c-pale"/><polygon id="hr-wipe-2" class="c-deep"/><polygon id="hr-gleam" fill="url(#gleam)"/>
+        <polygon id="hr-wipe-1" class="c-pale"/><polygon id="hr-wipe-2" class="c-deep"/>
     </g></g>
 </g>
 </g>
@@ -187,11 +188,6 @@
             one.setAttribute('transform', p < 1 ? `translate(${one.middle + 40 * (1 - out(p))} 139.5) scale(${s}) translate(${-one.middle} -139.5)` : '');
         });
     }
-    function gleam(t, from) {
-        const x = -140 + 1050 * inOut(part(t, from, 1500));
-        shape('hr-gleam', slab(x, x + 70));
-    }
-
     function drawHr(t) {
         const HR = hr.times, homer = hr.play === 'hr', cell = !homer ? [440, 440] : hr.side === 'away' ? [65, 261] : [261, 456], closing = t >= HR.close;
         /* The bar opens from the team's box behind two stripes, and closes back into it */
@@ -216,7 +212,9 @@
         if (hr.script) slam(hr.script, t - HR.script);
         else { const p = part(t, HR.script, 380); place('hr-script', Math.min(1, p * 3), zoom(1 + .7 * (1 - out(p)) - .03 + t * .00002)); }
         if (homer) { place('hr-kind', 1, zoom(.97 + Math.max(0, t - HR.kind) * .000014)); slam(hr.kind, t - HR.kind - 130); }
-        gleam(t, second ? HR.name + 1500 : t >= HR.kind ? HR.kind + 1300 : HR.script + (homer ? 900 : 400));
+        /* One band of light crosses behind the words, from the bar opening to it closing */
+        const from = homer ? -60 : 380, light = from + (770 - from) * part(t, HR.script, HR.close - HR.script);
+        shape('hr-gleam', slab(light, light + 100));
 
         const n = t - HR.name, off = Math.pow(part(t, HR.close, 260), 2), slide = (id, from) => { const p = out(part(n, from, 480)); place(id, p * (1 - off), `translate(${90 * (1 - p) + 120 * off} 0)`); };
         const p = part(n, 240, 420);
