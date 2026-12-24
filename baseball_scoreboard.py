@@ -10,6 +10,7 @@ import sys
 import contextlib
 import json
 import logging
+import random
 import time
 from datetime import datetime, timedelta
 import uuid
@@ -31,6 +32,7 @@ import schedule_sheet
 import weather
 from headshots import Headshots
 from sponsors import Sponsors
+import practice
 from live_stats import AB_RESULTS, NON_AB_RESULTS, find_line, merge_batter, merge_pitcher, plain, rebuild_log
 import cbl_feed
 from lineup_photo import LineupPhotoError, read_lineup
@@ -1197,7 +1199,7 @@ unfinished_game = None
 def autosave():
     """Write the current game to disk if anything changed. Never raises."""
     global _autosaved, autosave_error
-    if not (setup_state()['complete'] or _game_started()):
+    if is_practice() or not (setup_state()['complete'] or _game_started()):
         return
     with _autosave_lock:
         try:
@@ -1261,11 +1263,14 @@ def write_saved_game(state, prefix='game'):
 
 def keep_unfinished():
     """Before the game on screen is replaced, keep a copy if it was under way."""
-    if _game_started() and not game_state.get('game_final'):
+    if _game_started() and not game_state.get('game_final') and not is_practice():
         try:
             write_saved_game(copy.deepcopy(game_state))
         except Exception as e:
             print(f'[Auto-save] Could not keep the old game: {type(e).__name__}: {e}')
+
+def is_practice():
+    return bool(game_state.get('practice'))
 
 def restore_game(state):
     """Put a saved game on screen."""
@@ -1288,6 +1293,7 @@ def resume_game():
     if not saved:
         return jsonify({'success': False, 'error': 'There is no game to resume'})
     if (request.json or {}).get('resume'):
+        end_practice()
         keep_unfinished()
         restore_game(saved['game'])
         game_line_mode = saved.get('game_line_mode', game_line_mode)
@@ -1805,7 +1811,7 @@ def get_state():
                     'runner_labels': [runner_label(batting_team(), p) for p in batting_team()['lineup']],
                     'vmix': {**vmix_link, 'enabled': vmix_config['enabled'],
                              'address': f"{vmix_config['host']}:{vmix_config['port']}"},
-                    'milestone_waiting': milestone_waiting(), 'inning_sponsor_due': inning_sponsor_due(), 'autosave_error': autosave_error, 'unfinished_game': unfinished_summary()})
+                    'practice': is_practice(), 'milestone_waiting': milestone_waiting(), 'inning_sponsor_due': inning_sponsor_due(), 'autosave_error': autosave_error, 'unfinished_game': unfinished_summary()})
 
 @app.route('/api/undo', methods=['POST'])
 def undo_action():
@@ -2630,6 +2636,7 @@ def manual_inning():
 @app.route('/api/reset', methods=['POST'])
 def reset_game():
     global undo_history
+    end_practice()
     cancel_advance()
     keep_unfinished()
     slabs.stars({})
@@ -2702,6 +2709,8 @@ def reset_game():
 @app.route('/api/save-game', methods=['POST'])
 def save_game():
     """Save current game to file"""
+    if is_practice():
+        return jsonify({'success': False, 'error': 'Practice games are not saved'})
     try:
         return jsonify({'success': True, 'filename': f'{GAMES_DIR}/{write_saved_game(copy.deepcopy(game_state))}',
                         'game_id': game_state['game_id']})
@@ -2746,6 +2755,7 @@ def load_game(game_id):
         latest = max(files, key=lambda f: os.path.getmtime(os.path.join(GAMES_DIR, f)))
         with open(os.path.join(GAMES_DIR, latest), encoding='utf-8') as f:
             state = json.load(f)
+        end_practice()
         keep_unfinished()
         restore_game(state)
         return jsonify({'success': True, 'message': 'Game loaded successfully'})
@@ -3036,6 +3046,7 @@ def end_half_inning():
 def finish_batter():
     """At the end of a half, move on to who leads off next time. A batter whose turn was cut
     short by a runner making the third out leads off again."""
+    practice_turn(half_over=True)
     _live_wake.set()
     team = batting_team()
     if not game_state.get('batter_leads_off'):
@@ -3192,6 +3203,7 @@ def advance_bases_hit(bases):
     trigger_vmix_bases()
 
 def next_batter():
+    practice_turn()
     _live_wake.set()                    # look for the finished at-bat in the CBL box score now
     team = batting_team()
     game_state['batter_done'] = False
@@ -3201,6 +3213,8 @@ def next_batter():
 
 def auto_save_final():
     """Save the game to disk when it goes final."""
+    if is_practice():
+        return
     try:
         print(f"[Game Final] Saved {write_saved_game({**copy.deepcopy(game_state), 'game_final': True}, 'FINAL')}")
     except Exception as e:
@@ -3890,14 +3904,23 @@ def get_game_setup():
 @app.route('/api/game-setup', methods=['POST'])
 def save_game_setup():
     data = request.json or {}
+    error = setup_error(data)
+    if error:
+        return jsonify({'success': False, 'error': error}), 400
+    save_state_to_history()
+    apply_setup(data)
+    return jsonify({'success': True})
+
+def setup_error(data):
     for side in ('away', 'home'):
         if not ((data.get(side) or {}).get('name') or '').strip():
-            return jsonify({'success': False, 'error': f'Choose the {side} team'}), 400
+            return f'Choose the {side} team'
         names = [plain(b.get('name')) for b in data[side].get('lineup', []) if b.get('name')]
         if len(names) != len(set(names)):
-            return jsonify({'success': False, 'error': f'The same player is in the {side} lineup twice'}), 400
+            return f'The same player is in the {side} lineup twice'
+    return ''
 
-    save_state_to_history()
+def apply_setup(data):
     setup = setup_state()
     for side in ('away', 'home'):
         entry = data[side]
@@ -3928,7 +3951,6 @@ def save_game_setup():
                 headshot_path(game_state[side], p.get('name') or '')
         last_season_stats('')      # start loading last season before it is needed
     threading.Thread(target=_hydrate, daemon=True).start()
-    return jsonify({'success': True})
 
 def _team_roster(team_name):
     """Everyone the CBL lists for a team this season: {name: position}."""
@@ -5274,23 +5296,26 @@ def home_players():
 def follow_decisions(reply):
     """Remember who was pitching for each side when the lead last changed hands, and what each reliever came into."""
     if request.method == 'POST' and reply.is_json and setup_state()['complete']:
-        now = {}
-        for side in ('away', 'home'):
-            team = game_state[side]
-            now[side] = team['pitchers'][team['current_pitcher_index']] if team['pitchers'] else {}
-        lead = {'away': game_state['away']['score']['R'] - game_state['home']['score']['R']}
-        lead['home'] = -lead['away']
-        for side, p in now.items():
-            if p.get('name') and 'came_in' not in p:
-                p['came_in'] = {'lead': lead[side], 'on': sum(1 for r in game_state['bases'].values() if r)}
-        ahead = '' if not lead['away'] else 'away' if lead['away'] > 0 else 'home'
-        if ahead != (game_state.get('record') or {}).get('ahead', ''):
-            behind = 'home' if ahead == 'away' else 'away'
-            # The loss goes with the go-ahead run, which can be a runner an earlier pitcher left on
-            charged, by = this_request.get('charged', []), abs(lead['away'])
-            loss = charged[-by] if by and by <= len(charged) else now[behind].get('name', '')
-            game_state['record'] = {'ahead': ahead, 'win': now[ahead].get('name', ''), 'loss': loss} if ahead else {}
+        note_lead()
     return reply
+
+def note_lead():
+    now = {}
+    for side in ('away', 'home'):
+        team = game_state[side]
+        now[side] = team['pitchers'][team['current_pitcher_index']] if team['pitchers'] else {}
+    lead = {'away': game_state['away']['score']['R'] - game_state['home']['score']['R']}
+    lead['home'] = -lead['away']
+    for side, p in now.items():
+        if p.get('name') and 'came_in' not in p:
+            p['came_in'] = {'lead': lead[side], 'on': sum(1 for r in game_state['bases'].values() if r)}
+    ahead = '' if not lead['away'] else 'away' if lead['away'] > 0 else 'home'
+    if ahead != (game_state.get('record') or {}).get('ahead', ''):
+        behind = 'home' if ahead == 'away' else 'away'
+        # The loss goes with the go-ahead run, which can be a runner an earlier pitcher left on
+        charged, by = this_request.get('charged', []), abs(lead['away'])
+        loss = charged[-by] if by and by <= len(charged) else now[behind].get('name', '')
+        game_state['record'] = {'ahead': ahead, 'win': now[ahead].get('name', ''), 'loss': loss} if ahead else {}
 
 def pitchers_of_record():
     """{'win', 'loss', 'save': name} by the usual rules. A starter needs five innings, or the win goes to the reliever who got the most outs.
@@ -6222,10 +6247,16 @@ def live_sync(force=False):
         return
     with _live_lock:
         try:
-            box = cbl_feed.fetch_box_score(game_id)
+            made_up = 0
+            if game_id == practice.FEED:
+                box, made_up = practice.box_score(game_state)
+            else:
+                box = cbl_feed.fetch_box_score(game_id)
             if live_status['game_id'] != game_id:
                 return                     # switched or disconnected while waiting
             live_apply(box, force)
+            if made_up:
+                del game_state['practice']['waiting'][:made_up]
             live_status.update(last_ok=time.time(), error='')
             autosave()
         except cbl_feed.FeedError as e:
@@ -6267,6 +6298,8 @@ def live_connect():
     data = request.json or {}
     if not data.get('game_id'):
         return jsonify({'success': False, 'error': 'Choose a game'}), 400
+    if is_practice():
+        return jsonify({'success': False, 'error': 'End the practice game first'})
     start_live(data['game_id'], data.get('label'))
     live_status['team_hits'] = True     # with no hit buttons pressed, only the CBL knows the total
     return jsonify({'success': True, 'live': live_public_status()})
@@ -6301,6 +6334,122 @@ def live_unlock():
         return jsonify({'success': False, 'error': 'Unknown player'}), 400
     players[index].pop('stats_locked', None)
     _live_wake.set()
+    return jsonify({'success': True})
+
+# ============================================================================
+# PRACTICE GAMES
+# A rehearsal with real rosters. The game that was on screen is set aside and comes
+# back afterwards, and nothing from the practice is written to disk as a game.
+# ============================================================================
+_set_aside = None
+
+def practice_turn(half_over=False):
+    """In a practice game, make up what the batter who is finishing did."""
+    if not is_practice():
+        return
+    label = batter_label()
+    in_play = bool(game_state.get('batter_done') and (game_state.get('last_play') or {}).get('result') == 'IN_PLAY')
+    practice.finish_turn(game_state, next((b for b, runner in game_state['bases'].items() if runner == label), ''),
+                         needs_result=in_play or not (game_state.get('batter_done') or half_over and game_state.get('batter_leads_off')),
+                         in_play=in_play, half_over=half_over)
+
+def practice_side(entry, name):
+    """A side for the practice game: the lineup typed in Game setup, or one picked from the CBL roster. Also its bullpen."""
+    roster = _team_roster(name)
+    typed = [b for b in entry.get('lineup') or [] if b.get('name')]
+    lineup = typed if len(typed) >= 9 else practice.pick_lineup(_batting_rosters.get(_match_team(name, _batting_rosters), []))
+    arms = [e for e in _pitching_rosters.get(_match_team(name, _pitching_rosters), []) if e['fullName'] in roster]
+    starters = sorted(arms, key=lambda e: -(e.get('season_gs') or 0))[:4]
+    starter = (entry.get('pitcher') or {}).get('name') or (random.choice(starters)['fullName'] if starters else '')
+    if len(lineup) < 9 or not starter:
+        raise ValueError(f'The CBL roster for {name} could not be read. Type that lineup in, or try again in a minute')
+    numbers = {p['name']: p['number'] for p in roster_players(name)}
+    number = lambda p: str(p.get('number') or numbers.get(p['name'], ''))
+    known = next((t for t in CBL_TEAM_NAMES.values() if t[0] == name), ('', ''))
+    bullpen = [e['fullName'] for e in sorted(arms, key=lambda e: (e.get('season_gs') or 0, -(e.get('season_games') or 0)))
+               if plain(e['fullName']) != plain(starter)]
+    return {'name': name, 'abbr': entry.get('abbr') or known[1], 'look': entry.get('look') or '',
+            'lineup': [{**b, 'number': number(b)} for b in lineup[:9]],
+            'pitcher': {'name': starter, 'number': number({**(entry.get('pitcher') or {}), 'name': starter})}}, [(n, numbers.get(n, '')) for n in bullpen[:3]]
+
+@app.route('/api/practice/start', methods=['POST'])
+def start_practice():
+    """Start a practice game at first pitch or a later inning, with everything before it made up."""
+    global _set_aside
+    data = request.json or {}
+    if _game_started() and not game_state.get('game_final') and not is_practice():
+        return jsonify({'success': False, 'error': 'A game is under way. Finish it before you practise'})
+    inning = data.get('inning') if data.get('inning') in (1, 5, 9) else 1
+    try:
+        home = ((data.get('home') or {}).get('name') or load_config().get('team_name') or '').strip()
+        away = ((data.get('away') or {}).get('name') or '').strip()
+        if not away:
+            away = random.choice([name for name, _ in CBL_TEAM_NAMES.values() if name != home])
+        sides, bullpens = {}, {}
+        for side, name in (('away', away), ('home', home)):
+            sides[side], bullpens[side] = practice_side(data.get(side) or {}, name)
+        game = {**data, **sides}
+        error = setup_error(game)
+        if error:
+            raise ValueError(error)
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)})
+
+    end_practice()
+    autosave()
+    _set_aside = {'game': copy.deepcopy(game_state), 'live': {k: live_status[k] for k in ('enabled', 'game_id', 'label', 'team_hits')},
+                  'stars': slabs.stars(), 'warming': slabs.warming(), 'decisions': slabs.decisions(), 'innings_done': slabs.innings_done()}
+    restore_game({'game_id': 'practice', 'game_date': datetime.now().strftime('%Y-%m-%d'), 'practice': {'waiting': []},
+                  **{side: {**copy.deepcopy(NEW_GAME[side]), 'lineup': init_lineup()} for side in ('away', 'home')}})
+    clear_for_practice()
+    apply_setup(game)
+    for side in ('away', 'home'):
+        for p in game_state[side]['lineup']:
+            hydrate_player(p)
+    setup_state()['starters'] = {**{side: _current_lineup(side) for side in ('away', 'home')},
+                                 'pitchers': {side: _current_pitcher(side) for side in ('away', 'home')}}
+
+    def relieve(side):
+        if bullpens[side]:
+            name, number = bullpens[side].pop(0)
+            p = {**init_pitcher(), 'name': name, 'number': number}
+            hydrate_pitcher(p)
+            game_state[side]['pitchers'].append(p)
+            game_state[side]['current_pitcher_index'] = len(game_state[side]['pitchers']) - 1
+            note_lead()
+    note_lead()
+    practice.play_innings(game_state, inning, relieve, note_lead)
+    practice.mark(game_state)
+    start_live(practice.FEED, 'a practice game')
+    live_status['team_hits'] = True
+    return jsonify({'success': True})
+
+def clear_for_practice():
+    """Take every graphic off and forget tonight's picks, so nothing carries over between practice and a real game."""
+    slabs.on_air.clear()
+    running_order.restart()
+    slabs.stars({}), slabs.warming({}), slabs.decisions({})
+    slabs.innings_done(clear=True)
+
+def end_practice():
+    """Put the game that was set aside back on screen."""
+    global _set_aside
+    if not is_practice():
+        return
+    saved, _set_aside = _set_aside, None
+    clear_for_practice()
+    restore_game(saved['game'])
+    for k in ('stars', 'warming', 'decisions'):
+        getattr(slabs, k)(saved[k])
+    for inning in saved['innings_done']:
+        slabs.innings_done(inning)
+    if saved['live']['enabled']:
+        start_live(saved['live']['game_id'], saved['live']['label'])
+        live_status['team_hits'] = bool(saved['live']['team_hits'])
+
+@app.route('/api/practice/end', methods=['POST'])
+def end_practice_endpoint():
+    end_practice()
     return jsonify({'success': True})
 
 if __name__ == '__main__':

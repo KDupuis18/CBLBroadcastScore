@@ -40,6 +40,14 @@ Logos, backgrounds, headshots and videos are uploaded on the **Teams** tab and c
 
 **Special jersey nights:** on the Teams tab, open the team, press **Add a special jersey**, give it a name and two colours, and upload its logo. In Game setup choose it under **Jersey**; every graphic, the scorebug and the vMix files then use it. Anything it has no file for comes from the regular look. Pressing New game goes back to regular.
 
+## Practice game
+
+**Game setup > Practice game** starts a rehearsal with real CBL rosters, from first pitch or the top of the 5th or 9th. Lineups typed in Game setup are used; the rest are picked from the rosters. Everything before the inning you start in is made up.
+
+Score it like any night: balls, strikes, outs and runners. Tap **In play, out** or **In play, safe** for a ball in play and the batter's line is made up to match, arriving the way the CBL's would. The result buttons (1B, K, HR) still count exactly as pressed. Everything on air and in vMix works as usual, so don't practise on a live stream.
+
+Nothing is saved. **End practice** throws it away and puts back the game that was set up before. It can't be started while a real game is under way.
+
 ## Headshots
 
 Backgrounds are removed on this PC, free, with no account. The first time, it downloads two models (220 MB) in the background. After that each photo takes a few seconds, starting when Game setup is saved, and is kept in `headshots/`. Every finished photo is 1000x1000 pixels, filled by the player from just above the hat, so some shoulder or jersey may be cut off. Until a photo is done, the file gives the original.

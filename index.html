@@ -114,6 +114,8 @@
         .runner-row button { flex:1; min-height:44px; padding:4px 2px; border:none; border-radius:6px; background:var(--raised); color:var(--link); font-size:13px; font-weight:700; cursor:pointer; }
         .runner-row .home { background:var(--good-bg); color:var(--good); }
         .runner-row .dim { color:var(--muted); }
+        .practice { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:-6px 0 8px; padding:3px 4px 3px 12px; border-radius:8px; background:#2c2409; color:var(--accent); font-size:14px; }
+        .practice[hidden] { display:none; } .practice .btn { flex:none; padding:7px 12px; }
         .offline { position:sticky; top:49px; z-index:49; margin:-12px -12px 12px; padding:10px 14px; background:var(--bad-bg); color:var(--bad); font-weight:700; text-align:center; }
 
         /* Segments + chips */
@@ -273,13 +275,14 @@
     <div class="bug" id="bug" aria-label="Score"></div>
 </header>
 <div class="offline" id="offline" role="alert" hidden>No connection to the scoreboard. What you see may be out of date, and taps are not being recorded.</div>
+<div class="practice" id="practice" role="status" hidden><span><b>Practice game.</b> Batters’ stats are made up and nothing is saved.</span><button class="btn" onclick="endPractice()">End practice</button></div>
 
 <!-- ══ GAME SETUP TAB ════════════════════════════════════════════════════ -->
 <div id="setup-tab" class="tab-content">
   <div class="setup-wrap">
     <div class="setup-head">
       <div><h1>Game setup</h1><p class="note">Teams, lineups, umpires and crew for today. You can come back and change anything mid-game without losing stats.</p></div>
-      <div class="cbl-fill"><button class="btn go" id="cbl-fill" onclick="fillFromCbl()">Fill from CBL</button></div>
+      <div class="cbl-fill"><button class="btn" id="practice-ask" onclick="askPractice()">Practice game</button> <button class="btn go" id="cbl-fill" onclick="fillFromCbl()">Fill from CBL</button></div>
     </div>
     <div class="cbl-msg" id="cbl-msg" role="status"></div>
     <div class="setup-teams">
@@ -949,6 +952,12 @@
     #sponsor-due button { min-height:38px; border:0; border-radius:8px; font-size:15px; font-weight:700; cursor:pointer; background:var(--raised); color:var(--text); }
     #sponsor-due #sponsor-show { background:var(--accent); color:var(--on-accent); }
     @media (min-width:901px) { body.sponsor-due #milestone-overlay { left:calc(50% - 134px); } }
+    /* With the In play buttons showing there is no room under the bases, so it goes below the batter graphic */
+    @media (min-width:901px) {
+        body.live #sponsor-due:not([hidden]) { position:fixed; left:296px; right:280px; bottom:0; z-index:9998; margin:0; padding:4px 6px 4px 14px; border-radius:10px 10px 0 0; border-bottom:0; display:flex; align-items:center; }
+        body.live #sponsor-due b { flex:1; } body.live #sponsor-due span { width:220px; margin:0; }
+        body.live.sponsor-due #milestone-overlay { left:50%; bottom:60px; } body.live.sponsor-due #game-tab { padding-bottom:56px; }
+    }
     @media (max-width:900px) {
         #sponsor-due { position:fixed; left:12px; right:12px; bottom:0; z-index:9998; margin:0; padding:4px 6px 4px 14px; border-radius:10px 10px 0 0; border-bottom:0; display:flex; align-items:center; }
         #sponsor-due b { flex:1; font-size:16px; } #sponsor-due span { width:240px; margin:0; }
@@ -2012,6 +2021,8 @@
             <span>${g.top_inning ? '▲' : '▼'}${g.inning}</span><span class="bug-dim">${g.balls}-${g.strikes}, ${g.outs} out</span>`;
         renderVmixLink();
         askToResume();
+        byId('practice').hidden = !g.practice;
+        byId('practice-ask').hidden = g.practice;
         renderLive();
         renderGraphic();
     }
@@ -2147,6 +2158,7 @@
     function renderLive() {
         const l = gameState.live;
         byId('in-play').hidden = !l.enabled;
+        document.body.classList.toggle('live', l.enabled);
         let html = '<div class="card-title">Live player stats</div>';
         if (!l.enabled) {
             html += '<p class="note" style="margin-bottom:8px;">Off. Stats come from the result buttons.</p><button class="btn" style="width:100%;" onclick="openTab(\'setup\')">Connect to a CBL game</button>';
@@ -2293,20 +2305,45 @@
         setupDirty = true;
         say('Check every name against the photo before saving.' + (d.unsure.length ? ' Unsure about: ' + d.unsure.join('; ') : ''));
     }
-    async function saveSetup() {
+    const setupForm = () => {
         const side = s => ({name: byId(s + '-pick').value, abbr: byId(s + '-pick-abbr').value, look: byId(s + '-look').value, lineup: readSlots(byId(s + '-slots')), pitcher: readSlots(byId(s + '-sp'))[0]});
-        const btn = byId('setup-save'), msg = byId('setup-msg');
-        btn.disabled = true;
-        const d = await api('/api/game-setup', {away: side('away'), home: side('home'),
+        return {away: side('away'), home: side('home'),
             first_pitch: byId('first-pitch').value,
             umpires: Object.fromEntries(UMPS.map(u => [u, byId('ump-' + u).value])),
-            broadcasters: [0, 1].map(i => ({name: byId('crew-name-' + i).value, role: byId('crew-role-' + i).value}))});
+            broadcasters: [0, 1].map(i => ({name: byId('crew-name-' + i).value, role: byId('crew-role-' + i).value}))};
+    };
+    async function saveSetup() {
+        const btn = byId('setup-save'), msg = byId('setup-msg');
+        btn.disabled = true;
+        const d = await api('/api/game-setup', setupForm());
         btn.disabled = false;
         if (!d.success) { msg.textContent = d.error; msg.className = 'note bad'; return; }
         setupDirty = false;
         await updateDisplay(); openTab('game'); showToast('Game setup saved', 'var(--good-bg)');
     }
     byId('setup-tab').addEventListener('input', () => { setupDirty = true; });
+
+    /* ── Practice game ───────────────────────────────────────────────────── */
+    function askPractice() {
+        const away = byId('away-pick').value.trim(), home = byId('home-pick').value.trim();
+        byId('cbl-msg').innerHTML = `<span class="note" style="flex-basis:100%;">Practice with the ${home ? esc(home) : 'home team'} against ${away ? 'the ' + esc(away) : 'a random CBL team'}. Lineups you haven’t typed come from the CBL rosters. Start from:</span>
+            <button class="btn" data-practice="1">First pitch</button><button class="btn" data-practice="5">Top of the 5th</button><button class="btn" data-practice="9">Top of the 9th</button>`;
+        byId('cbl-msg').onclick = e => e.target.dataset.practice && startPractice(+e.target.dataset.practice);
+    }
+    async function startPractice(inning) {
+        cblSay('Setting up the practice game…');
+        const d = await api('/api/practice/start', {...setupForm(), inning});
+        if (!d.success) return cblSay(d.error, true);
+        cblSay('');
+        setupDirty = false;
+        await updateDisplay(); openTab('game');
+    }
+    async function endPractice() {
+        if (!confirm('End the practice game? Its stats are thrown away and the game you had before comes back.')) return;
+        await api('/api/practice/end', {});
+        setupDirty = false;
+        await updateDisplay(); openTab('setup');
+    }
 
     /* ── Fill from CBL ───────────────────────────────────────────────────── */
     const cblSay = (text, bad) => { byId('cbl-msg').innerHTML = `<span class="note${bad ? ' bad' : ''}">${esc(text)}</span>`; };

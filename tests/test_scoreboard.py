@@ -3106,3 +3106,120 @@ def test_scorebug_milestones(slabs, monkeypatch):
     assert (mark()['side'], mark()['label']) == ('away', 'RBI this season')
     slabs.post('/api/milestone/clear')
     assert mark() is None
+
+
+@pytest.fixture
+def rehearsal(slabs, tmp_path, monkeypatch):
+    """Rosters for two teams, and no background thread: the test asks for each box score itself."""
+    spots = ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'DH', 'OF', 'IF', 'P']
+    def team(tag):
+        return [{'fullName': f'{tag}{chr(65 + i)} Hitter{tag}{chr(65 + i)}', 'position': p, 'season_ab': 100 - i, 'season_h': 30, 'season_hr': 4} for i, p in enumerate(spots)]
+    def arms(tag):
+        return [{'fullName': f'{tag}{chr(65 + i)} Arm{tag}{chr(65 + i)}', 'season_gs': 9 - i, 'season_games': 9} for i in range(6)]
+    for name, value in (('_batting_season_loaded', True), ('_pitching_season_cache_loaded', True), ('_batting_cache_full', {}),
+                        ('_batting_rosters', {'CHATHAMKENTBARNSTORMERS': team('Q'), 'LONDONMAJORS': team('Z')}),
+                        ('_pitching_rosters', {'CHATHAMKENTBARNSTORMERS': arms('Q'), 'LONDONMAJORS': arms('Z')}), ('GAMES_DIR', str(tmp_path)),
+                        ('AUTOSAVE_PATH', str(tmp_path / 'current_game')), ('_set_aside', None)):
+        monkeypatch.setattr(sb, name, value)
+    monkeypatch.setattr(sb.cbl_feed, 'jersey_numbers', lambda team, season: {})
+    monkeypatch.setattr(sb, 'start_live', lambda game, label='': sb.live_status.update(enabled=True, game_id=str(game), label=label, first_sync=True, error=''))
+    def start(inning=1):
+        return play(slabs, 'practice/start', home={'name': 'Chatham-Kent Barnstormers'}, away={'name': 'London Majors'}, inning=inning)
+    yield slabs, start
+    sb.game_state.pop('practice', None)
+    sb.live_disconnect()
+
+
+def adds_up():
+    """Every run, hit and out in the lines matches the scoreboard."""
+    g = sb.game_state
+    for side, other in (('away', 'home'), ('home', 'away')):
+        team, arms = g[side], g[other]['pitchers']
+        lines = sb.practice.everyone(team)
+        assert sum(p['runs'] for p in lines) == team['score']['R'] == sum(p['runs_allowed'] for p in arms)
+        assert sum(p['hits'] for p in lines) == team['score']['H'] == sum(p['hits_allowed'] for p in arms)
+        assert sum(p['rbi'] for p in lines) <= team['score']['R']
+        for p in lines:
+            log = p['game_stats']
+            assert p['hits'] <= p['at_bats'] <= p['plate_appearances']
+            assert sum(log[r] for r in ('1B', '2B', '3B', 'HR')) == p['hits']
+            assert p['plate_appearances'] == sum(v for k, v in log.items() if k != 'SB')
+
+
+def test_practice_game_starts_late_with_lines_that_add_up(rehearsal):
+    client, start = rehearsal
+    for inning in (5, 9) * 6:
+        assert start(inning)['success']
+        g = sb.game_state
+        assert (g['inning'], g['top_inning'], g['outs']) == (inning, True, 0)
+        adds_up()
+        for side in ('away', 'home'):
+            assert len(g[side]['inning_runs']) == inning - 1 and sum(g[side]['inning_runs']) == g[side]['score']['R']
+            assert sum(p['outs_recorded'] for p in g[side]['pitchers']) == 3 * (inning - 1)
+            assert len(g[side]['pitchers']) == (2 if inning == 9 else 1)
+            assert len({p['name'] for p in g[side]['lineup']}) == 9 and 'P' not in [p['position'] for p in g[side]['lineup']]
+        lead = g['away']['score']['R'] - g['home']['score']['R']
+        assert g['record'].get('ahead', '') == ('away' if lead > 0 else 'home' if lead < 0 else '')
+    assert client.get('/api/state').get_json()['practice'] is True
+
+
+def test_practice_makes_up_what_each_batter_did(rehearsal):
+    client, start = rehearsal
+    start()
+    g = sb.game_state
+    def bat(i):
+        sb.live_sync()
+        return g['away']['lineup'][i]
+    # A ball in play for an out, then one that is safe and goes to second
+    play(client, 'in-play', out=True), play(client, 'next-batter')
+    p = bat(0)
+    assert p['at_bats'] == p['plate_appearances'] == 1 and p['hits'] == 0 and p['game_stats']['K'] == 0
+    play(client, 'in-play'), play(client, 'move-runner', **{'from': 'first', 'to': 'second'}), play(client, 'next-batter')
+    assert bat(1)['game_stats']['2B'] == 1 and g['away']['score']['H'] == 1
+    # The next one drives them in
+    play(client, 'in-play'), play(client, 'move-runner', **{'from': 'second', 'to': 'scores'}), play(client, 'next-batter')
+    p = bat(2)
+    assert p['hits'] == p['rbi'] == 1 and g['away']['lineup'][1]['runs'] == 1
+    adds_up()
+    # A result button is left as it was pressed, and undo takes a made-up line back
+    for _ in range(3):
+        play(client, 'strike')
+    play(client, 'next-batter')
+    assert bat(3)['game_stats']['K'] == 1 and bat(3)['plate_appearances'] == 1
+    play(client, 'in-play', out=True), play(client, 'change-inning')
+    assert bat(4)['at_bats'] == 1 and g['top_inning'] is False
+    play(client, 'undo')
+    assert bat(4)['plate_appearances'] == 0
+    play(client, 'change-inning'), sb.live_sync()
+    assert g['away']['lineup'][4]['at_bats'] == 1
+    adds_up()
+    # Runs put up with the +1 run button still belong to somebody
+    play(client, 'team-score', team='home', stat='R', delta=2), play(client, 'next-batter'), sb.live_sync()
+    adds_up()
+    assert sb.live_status['error'] == ''
+
+
+def test_practice_leaves_the_real_game_alone(rehearsal, tmp_path):
+    client, start = rehearsal
+    setup_game(client, home={'name': 'Barnstormers'}, away={'name': 'Guelph Royals'})
+    client.post('/api/graphics/stars', json={'names': ['Somebody'], 'note': ''})
+    before = json.loads(json.dumps({k: sb.game_state[k] for k in ('away', 'home', 'inning', 'game_id')}))
+    stars, files = sb.slabs.stars(), {p.name: p.read_bytes() for p in tmp_path.iterdir() if 'game' in p.name}
+    assert start(9)['success'] and sb.slabs.stars()['names'] == []
+    assert not play(client, 'save-game')['success'] and not play(client, 'live/connect', game_id='7')['success']
+    play(client, 'team-score', team='home', stat='R', delta=30)
+    play(client, 'change-inning')
+    assert sb.game_state['game_final']
+    sb.auto_save_final(), sb.keep_unfinished()
+    now = {p.name: p.read_bytes() for p in tmp_path.iterdir() if 'game' in p.name}
+    now.pop('current_game', None), files.pop('current_game', None)
+    assert now == files
+    play(client, 'practice/end')
+    after = {k: sb.game_state[k] for k in before}
+    assert after['game_id'] == before['game_id'] and [p['name'] for p in after['home']['lineup']] == [p['name'] for p in before['home']['lineup']]
+    assert after['home']['score'] == before['home']['score'] and sb.slabs.stars() == stars and not sb.is_practice()
+    # Not during a game, and a new game ends a practice
+    play(client, 'ball')
+    assert 'under way' in start()['error']
+    play(client, 'reset'), start(5), play(client, 'reset')
+    assert not sb.is_practice() and sb.game_state['inning'] == 1
