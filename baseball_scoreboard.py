@@ -2086,7 +2086,7 @@ def warming_up_pitchers():
                 'strikeouts':      (game_p or {}).get('strikeouts', 0),
                 'outs_recorded':   (game_p or {}).get('outs_recorded', 0),
                 # Season (CBL API)
-                'headshotUrl':     entry.get('headshotUrl', ''),
+                'headshotUrl':     card_photo(team, name, entry),
                 'teamLogoUrl':     entry.get('teamLogoUrl', ''),
                 'season_games':    entry.get('season_games', 0),
                 'season_w':        entry.get('season_w', 0),
@@ -2142,107 +2142,7 @@ def warming_up_pitchers():
 @app.route('/linescore.html')
 def linescore_page():
     """Live vMix browser source for the linescore. ?debug=1 to always show."""
-    html = """<!DOCTYPE html>
-<html><head><meta charset="UTF-8">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@600;700&family=Inter:wght@600;700;800&display=swap" rel="stylesheet">
-<style>
-*{box-sizing:border-box;margin:0;padding:0;}
-html,body{background:transparent;overflow:hidden;font-family:Inter,sans-serif;}
-#wrap{display:none;padding:14px;}
-#wrap.on{display:inline-block;}
-.ls{position:relative;}
-.sponsor{position:absolute;top:-14px;left:14px;z-index:2;background:#fff;border-radius:5px;padding:5px 10px;display:flex;align-items:center;gap:7px;box-shadow:0 4px 10px rgba(0,0,0,.35);}
-.sponsor img{height:22px;display:block;}
-.sponsor.hidden{display:none;}
-.grid{display:grid;border-radius:6px;overflow:hidden;box-shadow:0 10px 26px -8px rgba(0,0,0,.6);
-  border:1px solid #6b6e73;}
-.hcell{background:#4a4d52;color:#fff;font-family:Oswald,sans-serif;font-weight:700;font-size:15px;text-align:center;display:flex;align-items:center;justify-content:center;min-width:38px;letter-spacing:.02em;
-  border-right:1px solid #8d9095;border-bottom:1px solid #8d9095;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.22), inset 0 -1px 0 rgba(0,0,0,.35), inset 1px 0 0 rgba(255,255,255,.10), inset -1px 0 0 rgba(0,0,0,.30);}
-.hcell.corner{background:transparent;box-shadow:none;border:none;}
-.hcell.rhe{background:#3a3d42;min-width:44px;}
-.hcell.rhe.first{border-left:2px solid #a7abb1;}
-.team{background:var(--tc,#c8102e);color:#fff;display:flex;align-items:center;gap:10px;padding:0 16px;min-height:52px;
-  border-right:1px solid rgba(255,255,255,.35);border-bottom:1px solid rgba(0,0,0,.35);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.30), inset 0 -2px 0 rgba(0,0,0,.30);}
-.team img{height:34px;width:34px;object-fit:contain;flex:0 0 34px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.4));}
-.team span{font-family:Oswald,sans-serif;font-weight:700;font-size:22px;text-transform:uppercase;letter-spacing:.01em;white-space:nowrap;}
-.cell{background:#8a8d92;color:#fff;font-family:Oswald,sans-serif;font-weight:700;font-size:26px;text-align:center;display:flex;align-items:center;justify-content:center;min-width:38px;
-  border-right:1px solid #a7abb1;border-bottom:1px solid #6b6e73;border-top:1px solid #b5b8bd;
-  box-shadow:inset 1px 0 0 rgba(255,255,255,.18), inset -1px 0 0 rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.28), inset 0 -1px 0 rgba(0,0,0,.30);}
-.cell.rhe{background:#75787d;min-width:44px;font-size:28px;}
-.cell.rhe.first{border-left:2px solid #a7abb1;}
-.cell.blank{background:#8a8d92;}
-.cell.live{background:#a9863a;
-  box-shadow:inset 1px 0 0 rgba(255,235,180,.35), inset -1px 0 0 rgba(0,0,0,.25), inset 0 1px 0 rgba(255,235,180,.4), inset 0 -1px 0 rgba(0,0,0,.3);}
-.statuswrap{display:flex;justify-content:flex-end;margin-top:5px;}
-.status{font-family:Oswald,sans-serif;font-weight:700;font-size:12px;letter-spacing:.14em;color:#fff;background:#c8102e;padding:3px 10px;border-radius:3px;text-transform:uppercase;}
-.status.final{background:#1a1a1a;}
-</style></head><body>
-<div id="wrap"><div class="ls">
-  <div class="sponsor hidden" id="sponsor"><img id="sponsor-img" src="" alt=""></div>
-  <div class="grid" id="grid"></div>
-  <div class="statuswrap"><span class="status" id="status"></span></div>
-</div></div>
-<script>
-const debug = new URLSearchParams(location.search).get('debug') === '1';
-const SPONSOR_LOGO = '';
-function el(tag, cls, txt) {
-  const e = document.createElement('div');
-  if (cls) e.className = cls;
-  if (txt !== undefined) e.textContent = txt;
-  return e;
-}
-function render(d) {
-  const grid = document.getElementById('grid');
-  grid.innerHTML = '';
-  const n = d.innings.length;
-  grid.style.gridTemplateColumns = '170px repeat(' + n + ', 38px) 44px 44px 44px';
-  grid.appendChild(el('div', 'hcell corner'));
-  d.innings.forEach(function(i){ grid.appendChild(el('div', 'hcell', i)); });
-  ['R','H','E'].forEach(function(k,i){ grid.appendChild(el('div', 'hcell rhe' + (i===0?' first':''), k)); });
-  [['away', d.away_line, d.away_logo, d.away_primary, d.away_abbr || d.away_name, [d.away_R, d.away_H, d.away_E]],
-   ['home', d.home_line, d.home_logo, d.home_primary, d.home_abbr || d.home_name, [d.home_R, d.home_H, d.home_E]]
-  ].forEach(function(row){
-    const side = row[0], line = row[1], logo = row[2], color = row[3], name = row[4], rhe = row[5];
-    const isBatting = (side === 'away') === d.top_inning;
-    const team = el('div', 'team');
-    team.style.setProperty('--tc', color || '#c8102e');
-    if (logo) {
-      const img = document.createElement('img');
-      img.src = logo; img.crossOrigin = 'anonymous';
-      img.onerror = function(){ img.style.display = 'none'; };
-      team.appendChild(img);
-    }
-    team.appendChild(el('span', '', name));
-    grid.appendChild(team);
-    line.forEach(function(v, i){
-      const live = (d.innings[i] === d.inning) && isBatting && !d.game_final;
-      const c = el('div', 'cell' + (live ? ' live' : (v === '' ? ' blank' : '')), v);
-      grid.appendChild(c);
-    });
-    rhe.forEach(function(v, i){ grid.appendChild(el('div', 'cell rhe' + (i===0?' first':''), v)); });
-  });
-  const st = document.getElementById('status');
-  st.textContent = d.game_final ? 'FINAL' : (d.top_inning ? 'TOP ' : 'BOT ') + d.inning;
-  st.className = 'status' + (d.game_final ? ' final' : '');
-  const spon = document.getElementById('sponsor');
-  if (SPONSOR_LOGO) {
-    document.getElementById('sponsor-img').src = SPONSOR_LOGO;
-    spon.classList.remove('hidden');
-  } else {
-    spon.classList.add('hidden');
-  }
-  document.getElementById('wrap').className = (d.visible || debug) ? 'on' : '';
-}
-async function poll() {
-  try { const r = await fetch('/api/linescore/state'); render(await r.json()); } catch (e) {}
-  setTimeout(poll, 1000);
-}
-poll();
-</script></body></html>"""
-    return html, 200
+    return html_page('linescore.html')
 
 @app.route('/api/team-assets')
 def team_assets_endpoint():
@@ -2440,7 +2340,7 @@ def highlight_batters():
                 'number':       number or entry.get('number', '') or '',
                 'position':     (lineup_p or {}).get('position', '') or entry.get('position', ''),
                 'in_lineup':    lineup_p is not None,
-                'headshot_url': entry.get('headshotUrl', ''),
+                'headshot_url': card_photo(team, name, entry),
                 'logo_url':     entry.get('teamLogoUrl', ''),
                 # Season (Supabase batting API)
                 'season_gp':    entry.get('season_gp', 0),
@@ -2556,199 +2456,14 @@ def batting_season_refresh():
 @app.route('/warming-up.html')
 def warming_up_page():
     """Live vMix browser source for warming-up card. Add ?debug=1 to always show."""
-    return """<!DOCTYPE html>
-<html><head><meta charset="UTF-8">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Teko:wght@500;600;700&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@700&display=swap" rel="stylesheet">
-<style>
-*{box-sizing:border-box;margin:0;padding:0;}
-html,body{background:transparent;width:440px;overflow:hidden;}
-.wu{width:440px;background:#e9ebee;border-radius:20px;padding:9px;box-shadow:0 30px 60px -20px rgba(0,0,0,.65);font-family:Inter,sans-serif;}
-.wu-inner{border-radius:13px;overflow:hidden;background:#fff;}
-.top{display:flex;height:52px;}
-.badge{flex:0 0 44%;background:var(--c,#d1a940);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:2px 6px;}
-.wu-line{font-family:Teko,sans-serif;font-weight:700;font-size:19px;line-height:1.05;color:#fff;text-transform:uppercase;}
-.brand{flex:1;background:#fff;display:flex;align-items:center;justify-content:center;padding:8px 14px;border-bottom:1px solid #e2e4e8;}
-.brand span{font-size:12px;font-weight:700;color:#aaa;letter-spacing:.06em;text-transform:uppercase;}
-.strip{background:#15181d;color:#c7cdd2;text-align:center;padding:5px 0;font-family:JetBrains Mono,monospace;font-size:10px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;}
-.hero{position:relative;height:210px;overflow:hidden;background:var(--c,#d1a940);}
-.bignum{position:absolute;left:-6px;bottom:-10px;font-family:Teko,sans-serif;font-size:195px;font-weight:700;color:rgba(255,255,255,.12);line-height:1;}
-.hs{position:absolute;right:0;bottom:0;height:100%;object-fit:cover;object-position:top center;}
-.plate{display:flex;align-items:stretch;}
-.jnum{width:70px;flex-shrink:0;background:#15181d;color:#fff;font-family:Teko,sans-serif;font-weight:700;font-size:36px;display:flex;align-items:center;justify-content:center;}
-.nbar{flex:1;background:var(--c,#d1a940);display:flex;flex-direction:column;justify-content:center;padding:4px 16px;min-width:0;}
-.nbar .fn{font-family:Teko,sans-serif;font-weight:600;font-size:14px;letter-spacing:.1em;color:rgba(255,255,255,.85);text-transform:uppercase;line-height:1;}
-.nbar .ln{font-family:Teko,sans-serif;font-weight:700;font-size:26px;color:#fff;text-transform:uppercase;line-height:1.08;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.grid{display:grid;grid-template-columns:repeat(4,1fr);}
-.cell{background:#fff;padding:9px 4px 11px;text-align:center;border-right:1px solid #e2e4e8;border-bottom:1px solid #e2e4e8;}
-.cell:nth-child(4n){border-right:none;}
-.cell.alt{background:#eceef1;}
-.cell:nth-child(n+5){border-bottom:none;}
-.lbl{font-family:Inter,sans-serif;font-weight:700;font-size:9px;letter-spacing:.08em;color:#7d8590;text-transform:uppercase;margin-bottom:3px;}
-.val{font-family:Teko,sans-serif;font-weight:700;font-size:24px;color:#1c1f24;line-height:1;}
-.val.acc{color:var(--c,#c49030);}
-#wrap{display:none;}
-#wrap.on{display:block;}
-</style></head><body>
-<div id="wrap"><div class="wu" id="card"><div class="wu-inner">
-  <div class="strip" id="strip">@@YEAR@@ SEASON</div>
-  <div class="top">
-    <div class="badge"><div class="wu-line" id="r1"></div><div class="wu-line" id="r2"></div></div>
-    <div class="brand"><span id="tname"></span></div>
-  </div>
-  <div class="hero"><div class="bignum" id="bnum"></div><img class="hs" id="hs" src="" style="display:none" crossorigin="anonymous"></div>
-  <div class="plate"><div class="jnum" id="jnum"></div><div class="nbar"><div class="fn" id="fn"></div><div class="ln" id="ln"></div></div></div>
-  <div class="grid" id="grid"></div>
-</div></div></div>
-<script>
-  const debug=new URLSearchParams(location.search).get("debug")==="1";
-  function s(id,v){const e=document.getElementById(id);if(e)e.textContent=String(v??""||"");}
-  function or(v,fb){return(v!==null&&v!==undefined&&v!=="")? v:fb;}
-  function render(d){
-    document.getElementById("card").style.setProperty("--c",d.accent_color||"#d1a940");
-    const rw=(d.role||"Now Warming Up").split(" ");
-    s("r1",rw[0]||""); s("r2",rw.slice(1).join(" ")||"");
-    s("tname",d.team_name||""); s("bnum",d.number||""); s("jnum",d.number||"-");
-    s("fn",d.first_name||""); s("ln",d.last_name||"");
-    const hs=document.getElementById("hs");
-    if(d.headshotUrl){hs.src=d.headshotUrl;hs.style.display="block";}else{hs.style.display="none";}
-    const sv=(d.season_saves||0)>0||(d.season_save_opp||0)>0;
-    const wl=(d.season_w!==undefined)?d.season_w+"-"+d.season_l:"\u2014";
-    const k9=(d.season_ip&&parseFloat(d.season_ip)>0)?((d.season_k||0)/parseFloat(d.season_ip)*9).toFixed(1):"\u2014";
-    const cells=sv?[
-      {l:"G",v:or(d.season_games,"\u2014"),a:false},{l:"W-L",v:wl,a:false},
-      {l:"IP",v:or(d.season_ip,"\u2014"),a:false},{l:"ERA",v:or(d.season_era,"\u2014"),a:true},
-      {l:"WHIP",v:or(d.season_whip,"\u2014"),a:false},{l:"K",v:or(d.season_k,"\u2014"),a:true},
-      {l:"BB",v:or(d.season_bb,"\u2014"),a:false},{l:"SV-OPP",v:(d.season_saves||0)+"-"+(d.season_save_opp||0),a:true}
-    ]:[
-      {l:"G",v:or(d.season_games,"\u2014"),a:false},{l:"W-L",v:wl,a:false},
-      {l:"IP",v:or(d.season_ip,"\u2014"),a:false},{l:"ERA",v:or(d.season_era,"\u2014"),a:true},
-      {l:"WHIP",v:or(d.season_whip,"\u2014"),a:false},{l:"K",v:or(d.season_k,"\u2014"),a:true},
-      {l:"BB",v:or(d.season_bb,"\u2014"),a:false},{l:"K/9",v:k9,a:false}
-    ];
-    document.getElementById("grid").innerHTML=cells.map((c,i)=>
-      `<div class="cell${i%2===1?" alt":""}"><div class="lbl">${c.l}</div><div class="val${c.a?" acc":""}">${c.v}</div></div>`
-    ).join("");
-    document.getElementById("wrap").className=(d.visible||debug)?"on":"";
-  }
-  async function poll(){try{const r=await fetch("/api/warming-up/state");render(await r.json());}catch(e){}setTimeout(poll,1000);}
-  poll();
-</script></body></html>""".replace('@@YEAR@@', season_year(SUPABASE_SEASON)), 200
+    return html_page('warming-up.html').replace('@@YEAR@@', season_year(SUPABASE_SEASON))
 
 
 @app.route('/highlight.html')
 def highlight_page():
     """Live vMix browser source for the Preshow player highlight card.
     Add ?debug=1 to always show it. Transparent background for keying."""
-    return """<!DOCTYPE html>
-<html><head><meta charset="UTF-8">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Teko:wght@500;600;700&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@700&display=swap" rel="stylesheet">
-<style>
-*{box-sizing:border-box;margin:0;padding:0;}
-html,body{background:transparent;width:460px;overflow:hidden;font-family:Inter,sans-serif;}
-#wrap{display:none;padding:14px;}
-#wrap.on{display:inline-block;}
-.hl{width:432px;background:#e9ebee;border-radius:20px;padding:9px;box-shadow:0 30px 60px -20px rgba(0,0,0,.65);}
-.hl-in{border-radius:13px;overflow:hidden;background:#fff;}
-.strip{background:#15181d;color:#c7cdd2;text-align:center;padding:6px 0;font-family:JetBrains Mono,monospace;font-size:10px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;}
-.top{display:flex;height:52px;}
-.badge{flex:0 0 46%;background:var(--c,#d1a940);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:2px 6px;}
-.badge .ln{font-family:Teko,sans-serif;font-weight:700;font-size:18px;line-height:1.05;color:#fff;text-transform:uppercase;letter-spacing:.02em;}
-.brand{flex:1;background:#fff;display:flex;align-items:center;justify-content:center;padding:8px 14px;border-bottom:1px solid #e2e4e8;}
-.brand span{font-size:12px;font-weight:700;color:#aaa;letter-spacing:.06em;text-transform:uppercase;text-align:center;}
-.hero{position:relative;height:216px;overflow:hidden;background:var(--c,#d1a940);}
-.bignum{position:absolute;left:-6px;bottom:-14px;font-family:Teko,sans-serif;font-size:200px;font-weight:700;color:rgba(255,255,255,.13);line-height:1;}
-.hs{position:absolute;right:0;bottom:0;height:100%;object-fit:cover;object-position:top center;}
-.plate{display:flex;align-items:stretch;}
-.jnum{width:72px;flex-shrink:0;background:#15181d;color:#fff;font-family:Teko,sans-serif;font-weight:700;font-size:38px;display:flex;align-items:center;justify-content:center;}
-.nbar{flex:1;background:var(--c,#d1a940);display:flex;flex-direction:column;justify-content:center;padding:4px 16px;min-width:0;}
-.nbar .pos{font-family:Teko,sans-serif;font-weight:600;font-size:13px;letter-spacing:.1em;color:rgba(255,255,255,.85);text-transform:uppercase;line-height:1;}
-.nbar .fn{font-family:Teko,sans-serif;font-weight:600;font-size:14px;letter-spacing:.08em;color:rgba(255,255,255,.9);text-transform:uppercase;line-height:1.05;}
-.nbar .ln{font-family:Teko,sans-serif;font-weight:700;font-size:27px;color:#fff;text-transform:uppercase;line-height:1.08;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.seasonlbl{background:#eceef1;color:#7d8590;font-family:Inter,sans-serif;font-weight:700;font-size:9px;letter-spacing:.1em;text-transform:uppercase;padding:5px 12px;border-bottom:1px solid #e2e4e8;}
-.grid{display:grid;grid-template-columns:repeat(4,1fr);}
-.cell{background:#fff;padding:9px 4px 11px;text-align:center;border-right:1px solid #e6e8ec;border-bottom:1px solid #e6e8ec;}
-.cell:nth-child(4n){border-right:none;}
-.cell.alt{background:#f4f5f7;}
-.lbl{font-family:Inter,sans-serif;font-weight:700;font-size:9px;letter-spacing:.06em;color:#7d8590;text-transform:uppercase;margin-bottom:3px;}
-.val{font-family:Teko,sans-serif;font-weight:700;font-size:25px;color:#1c1f24;line-height:1;}
-.val.acc{color:var(--c,#c49030);}
-.careerbar{background:#15181d;color:#c7cdd2;display:flex;justify-content:space-around;padding:7px 10px;font-family:Teko,sans-serif;}
-.careerbar .ci{text-align:center;}
-.careerbar .cl{font-family:Inter,sans-serif;font-size:8px;font-weight:700;letter-spacing:.06em;color:#8b96a5;text-transform:uppercase;}
-.careerbar .cv{font-size:19px;font-weight:700;color:#fff;line-height:1.1;}
-</style></head><body>
-<div id="wrap"><div class="hl" id="card"><div class="hl-in">
-  <div class="strip" id="strip">@@YEAR@@ SEASON</div>
-  <div class="top">
-    <div class="badge"><div class="ln" id="r1"></div><div class="ln" id="r2"></div></div>
-    <div class="brand"><span id="tname"></span></div>
-  </div>
-  <div class="hero"><div class="bignum" id="bnum"></div><img class="hs" id="hs" src="" style="display:none" crossorigin="anonymous"></div>
-  <div class="plate">
-    <div class="jnum" id="jnum"></div>
-    <div class="nbar"><div class="fn" id="fn"></div><div class="ln" id="ln"></div></div>
-  </div>
-  <div class="seasonlbl">Season Batting</div>
-  <div class="grid" id="grid"></div>
-  <div class="careerbar" id="careerbar"></div>
-</div></div></div>
-<script>
-  var debug = new URLSearchParams(location.search).get("debug") === "1";
-  function s(id,v){var e=document.getElementById(id);if(e)e.textContent=(v===null||v===undefined)?"":String(v);}
-  function cellHtml(lbl,val,alt,acc){
-    return '<div class="cell'+(alt?' alt':'')+'"><div class="lbl">'+lbl+'</div><div class="val'+(acc?' acc':'')+'">'+(val===null||val===undefined||val===''?"\\u2014":val)+'</div></div>';
-  }
-  function careerHtml(lbl,val){
-    return '<div class="ci"><div class="cl">'+lbl+'</div><div class="cv">'+(val===null||val===undefined||val===''?"\\u2014":val)+'</div></div>';
-  }
-  function render(d){
-    document.getElementById("card").style.setProperty("--c", d.accent_color || "#d1a940");
-    var role = (d.role || "Player Spotlight").split(" ");
-    if(d.season_year) s("strip", d.season_year + " SEASON");
-    s("r1", role[0] || "");
-    s("r2", role.slice(1).join(" ") || "");
-    s("tname", d.team_name || "");
-    s("bnum", d.number || "");
-    s("jnum", d.number || "\\u2013");
-    s("fn", d.first_name || "");
-    s("ln", d.last_name || "");
-    var hs = document.getElementById("hs");
-    if(d.headshot_url){hs.src=d.headshot_url;hs.style.display="block";}else{hs.style.display="none";}
-    var cells = [
-      cellHtml("AVG", d.season_avg, false, true),
-      cellHtml("OBP", d.season_obp, true, false),
-      cellHtml("SLG", d.season_slg, false, false),
-      cellHtml("OPS", d.season_ops, true, true),
-      cellHtml("HR", d.season_hr, false, true),
-      cellHtml("RBI", d.season_rbi, true, false),
-      cellHtml("H", d.season_h, false, false),
-      cellHtml("SB", d.season_sb, true, false)
-    ];
-    document.getElementById("grid").innerHTML = cells.join("");
-    var hasCareer = (d.career_games || 0) > 0 || (d.career_hr || 0) > 0 || (d.career_h || 0) > 0;
-    var cb = document.getElementById("careerbar");
-    if(hasCareer){
-      cb.style.display = "flex";
-      cb.innerHTML = [
-        careerHtml("Career AVG", d.career_avg),
-        careerHtml("Career H", d.career_h),
-        careerHtml("Career HR", d.career_hr),
-        careerHtml("Career RBI", d.career_rbi),
-        careerHtml("Career SB", d.career_sb)
-      ].join("");
-    } else {
-      cb.style.display = "none";
-    }
-    document.getElementById("wrap").className = (d.visible || debug) ? "on" : "";
-  }
-  function poll(){
-    fetch("/api/highlight/state").then(function(r){return r.json();}).then(render).catch(function(){});
-    setTimeout(poll, 1000);
-  }
-  poll();
-</script></body></html>""".replace('@@YEAR@@', season_year(SUPABASE_SEASON)), 200
+    return html_page('highlight.html').replace('@@YEAR@@', season_year(SUPABASE_SEASON))
 
 
 # ============================================================================
@@ -2835,8 +2550,26 @@ def out_reply():
         return jsonify({'success': True, 'action': 'inning_change', 'delay': INNING_DELAY})
     return next_batter_reply()
 
-def inning_over():
-    return jsonify({'success': False, 'error': 'Inning already over'})
+PITCHES = {'ball', 'strike', 'foul'}
+RESULTS = {'hit', 'in-play', 'ground-out', 'fly-out', 'gidp', 'strikeout', 'walk', 'hbp', 'roe', 'sacrifice', 'sac-fly', 'fielders-choice'}
+DOUBLE_TAP = 1                 # seconds
+_batter_done_at = 0
+
+@app.before_request
+def right_batter():
+    """Before any play counts: not after the third out, not twice for a double tap, and if the last
+    batter is done, the next one comes up now rather than when the wait ends."""
+    play = request.path.removeprefix('/api/')
+    if request.method != 'POST' or play not in PITCHES | RESULTS | {'runner-out'}:
+        return None
+    if game_state['outs'] >= 3:
+        return jsonify({'success': False, 'error': 'Inning already over'})
+    if play != 'runner-out' and game_state.get('batter_done'):
+        if time.time() - _batter_done_at < DOUBLE_TAP:
+            return jsonify({'success': False, 'error': 'Double tap ignored'})
+        cancel_advance()
+        next_batter()
+    return None
 
 @app.route('/api/ball', methods=['POST'])
 def add_ball():
@@ -2939,8 +2672,6 @@ def score_home_run(team):
     }
 
 def _field_out(result):
-    if game_state['outs'] >= 3:
-        return inning_over()
     save_state_to_history()
     count_pitch()
     record_at_bat(result, is_out=True)
@@ -2959,13 +2690,10 @@ def _field_out(result):
 def record_in_play():
     """A ball in play when the CBL box score is supplying the stats: counts the pitch and
     ends the at-bat, but leaves the batter's line (and any RBI) for the CBL to fill in."""
-    if game_state['outs'] >= 3:
-        return inning_over()
     out = bool((request.get_json(silent=True) or {}).get('out'))
     save_state_to_history()
     count_pitch(strikes=1)
-    game_state['batter_done'] = True
-    game_state['last_play'] = {'batter': batting_team()['current_batter_index'], 'result': 'IN_PLAY'}
+    batter_is_done('IN_PLAY')
     if not out:
         force_runners(rbi=False)
         return next_batter_reply()
@@ -2987,8 +2715,6 @@ def record_gidp():
 
 @app.route('/api/strikeout', methods=['POST'])
 def record_strikeout():
-    if game_state['outs'] >= 3:
-        return inning_over()
     reached = bool((request.get_json(silent=True) or {}).get('reached'))
     if reached and game_state['bases']['first'] and game_state['outs'] < 2:
         return jsonify({'success': False, 'error': 'With first base occupied and fewer than two out, the batter is out. Use K'})
@@ -3469,14 +3195,9 @@ def test_vmix_foul_trigger():
     trigger_vmix_foul()
     return jsonify({'success': True})
 
-@app.route('/api/vmix-config/test-hr-home', methods=['POST'])
-def test_vmix_hr_home():
-    trigger_vmix_homerun('home')
-    return jsonify({'success': True})
-
-@app.route('/api/vmix-config/test-hr-away', methods=['POST'])
-def test_vmix_hr_away():
-    trigger_vmix_homerun('away')
+@app.route('/api/vmix-config/test-hr-<any(home, away):side>', methods=['POST'])
+def test_vmix_hr(side):
+    trigger_vmix_homerun(side)
     return jsonify({'success': True})
 
 @app.route('/api/vmix-config', methods=['GET'])
@@ -3574,6 +3295,7 @@ def end_half_inning():
     """Change sides, or end the game when the home team leads after the top of the 9th or later."""
     if (game_state['top_inning'] and game_state['inning'] >= 9
             and game_state['home']['score']['R'] > game_state['away']['score']['R']):
+        _snapshot_inning_runs()
         game_state['game_final'] = True
         finish_batter()
         count_left_on()
@@ -3595,6 +3317,12 @@ def finish_batter():
         team['current_batter_index'] = (team['current_batter_index'] + 1) % 9
     game_state['batter_done'] = game_state['batter_leads_off'] = False
 
+def batter_is_done(result):
+    global _batter_done_at
+    _batter_done_at = time.time()
+    game_state['batter_done'] = True
+    game_state['last_play'] = {'batter': batting_team()['current_batter_index'], 'result': result}
+
 def record_at_bat(result, is_out=False, is_hit=False):
     """Give the current batter a result, and the pitcher the pitch that ended it."""
     pitcher = active_pitcher()
@@ -3604,8 +3332,7 @@ def record_at_bat(result, is_out=False, is_hit=False):
 
     team = batting_team()
     batter = team['lineup'][team['current_batter_index']]
-    game_state['batter_done'] = True
-    game_state['last_play'] = {'batter': team['current_batter_index'], 'result': result}
+    batter_is_done(result)
     is_ab = result not in NON_AB_STATS
     batter['plate_appearances'] = batter.get('plate_appearances', 0) + 1
     if is_ab:
@@ -3975,6 +3702,10 @@ def headshot_path(team, name):
         (e['headshotUrl'] for e in (_batting_cache_full.get(name.lower()), _pitching_season_cache_full.get(name.lower()))
          if e and e.get('headshotUrl')), '')
     return headshots.ready(source, name)
+
+def card_photo(team, name, entry):
+    """A player's photo for the Preshow cards. It comes from this PC when it can: the CBL's server doesn't let a page save its pictures."""
+    return web_picture(headshot_path(team, name) or headshots.ready(entry.get('headshotUrl', ''), name))
 
 def vmix_logo(team_name):
     """The team's logo as something vMix can load: the uploaded file on disk, or the CBL's web address."""

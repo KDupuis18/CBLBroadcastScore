@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Teko:wght@500;600;700&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{background:transparent;width:460px;overflow:hidden;font-family:Inter,sans-serif;}
+#wrap{display:none;padding:14px;}
+#wrap.on{display:inline-block;}
+.hl{width:432px;background:#e9ebee;border-radius:20px;padding:9px;box-shadow:0 30px 60px -20px rgba(0,0,0,.65);}
+.hl-in{border-radius:13px;overflow:hidden;background:#fff;}
+.strip{background:#15181d;color:#c7cdd2;text-align:center;padding:6px 0;font-family:JetBrains Mono,monospace;font-size:10px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;}
+.top{display:flex;height:52px;}
+.badge{flex:0 0 46%;background:var(--c,#d1a940);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:2px 6px;}
+.badge .ln{font-family:Teko,sans-serif;font-weight:700;font-size:18px;line-height:1.05;color:#fff;text-transform:uppercase;letter-spacing:.02em;}
+.brand{flex:1;background:#fff;display:flex;align-items:center;justify-content:center;padding:8px 14px;border-bottom:1px solid #e2e4e8;}
+.brand span{font-size:12px;font-weight:700;color:#aaa;letter-spacing:.06em;text-transform:uppercase;text-align:center;}
+.hero{position:relative;height:216px;overflow:hidden;background:var(--c,#d1a940);}
+.bignum{position:absolute;left:-6px;bottom:-14px;font-family:Teko,sans-serif;font-size:200px;font-weight:700;color:rgba(255,255,255,.13);line-height:1;}
+.hs{position:absolute;right:0;bottom:0;height:100%;object-fit:cover;object-position:top center;}
+.plate{display:flex;align-items:stretch;}
+.jnum{width:72px;flex-shrink:0;background:#15181d;color:#fff;font-family:Teko,sans-serif;font-weight:700;font-size:38px;display:flex;align-items:center;justify-content:center;}
+.nbar{flex:1;background:var(--c,#d1a940);display:flex;flex-direction:column;justify-content:center;padding:4px 16px;min-width:0;}
+.nbar .pos{font-family:Teko,sans-serif;font-weight:600;font-size:13px;letter-spacing:.1em;color:rgba(255,255,255,.85);text-transform:uppercase;line-height:1;}
+.nbar .fn{font-family:Teko,sans-serif;font-weight:600;font-size:14px;letter-spacing:.08em;color:rgba(255,255,255,.9);text-transform:uppercase;line-height:1.05;}
+.nbar .ln{font-family:Teko,sans-serif;font-weight:700;font-size:27px;color:#fff;text-transform:uppercase;line-height:1.08;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.seasonlbl{background:#eceef1;color:#7d8590;font-family:Inter,sans-serif;font-weight:700;font-size:9px;letter-spacing:.1em;text-transform:uppercase;padding:5px 12px;border-bottom:1px solid #e2e4e8;}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);}
+.cell{background:#fff;padding:9px 4px 11px;text-align:center;border-right:1px solid #e6e8ec;border-bottom:1px solid #e6e8ec;}
+.cell:nth-child(4n){border-right:none;}
+.cell.alt{background:#f4f5f7;}
+.lbl{font-family:Inter,sans-serif;font-weight:700;font-size:9px;letter-spacing:.06em;color:#7d8590;text-transform:uppercase;margin-bottom:3px;}
+.val{font-family:Teko,sans-serif;font-weight:700;font-size:25px;color:#1c1f24;line-height:1;}
+.val.acc{color:var(--c,#c49030);}
+.careerbar{background:#15181d;color:#c7cdd2;display:flex;justify-content:space-around;padding:7px 10px;font-family:Teko,sans-serif;}
+.careerbar .ci{text-align:center;}
+.careerbar .cl{font-family:Inter,sans-serif;font-size:8px;font-weight:700;letter-spacing:.06em;color:#8b96a5;text-transform:uppercase;}
+.careerbar .cv{font-size:19px;font-weight:700;color:#fff;line-height:1.1;}
+</style></head><body>
+<div id="wrap"><div class="hl" id="card"><div class="hl-in">
+  <div class="strip" id="strip">@@YEAR@@ SEASON</div>
+  <div class="top">
+    <div class="badge"><div class="ln" id="r1"></div><div class="ln" id="r2"></div></div>
+    <div class="brand"><span id="tname"></span></div>
+  </div>
+  <div class="hero"><div class="bignum" id="bnum"></div><img class="hs" id="hs" src="" style="display:none"></div>
+  <div class="plate">
+    <div class="jnum" id="jnum"></div>
+    <div class="nbar"><div class="fn" id="fn"></div><div class="ln" id="ln"></div></div>
+  </div>
+  <div class="seasonlbl">Season Batting</div>
+  <div class="grid" id="grid"></div>
+  <div class="careerbar" id="careerbar"></div>
+</div></div></div>
+<script>
+  var debug = new URLSearchParams(location.search).get("debug") === "1";
+  function s(id,v){var e=document.getElementById(id);if(e)e.textContent=(v===null||v===undefined)?"":String(v);}
+  function cellHtml(lbl,val,alt,acc){
+    return '<div class="cell'+(alt?' alt':'')+'"><div class="lbl">'+lbl+'</div><div class="val'+(acc?' acc':'')+'">'+(val===null||val===undefined||val===''?"\u2014":val)+'</div></div>';
+  }
+  function careerHtml(lbl,val){
+    return '<div class="ci"><div class="cl">'+lbl+'</div><div class="cv">'+(val===null||val===undefined||val===''?"\u2014":val)+'</div></div>';
+  }
+  function render(d){
+    document.getElementById("card").style.setProperty("--c", d.accent_color || "#d1a940");
+    var role = (d.role || "Player Spotlight").split(" ");
+    if(d.season_year) s("strip", d.season_year + " SEASON");
+    s("r1", role[0] || "");
+    s("r2", role.slice(1).join(" ") || "");
+    s("tname", d.team_name || "");
+    s("bnum", d.number || "");
+    s("jnum", d.number || "\u2013");
+    s("fn", d.first_name || "");
+    s("ln", d.last_name || "");
+    var hs = document.getElementById("hs");
+    if(d.headshot_url){hs.src=d.headshot_url;hs.style.display="block";}else{hs.style.display="none";}
+    var cells = [
+      cellHtml("AVG", d.season_avg, false, true),
+      cellHtml("OBP", d.season_obp, true, false),
+      cellHtml("SLG", d.season_slg, false, false),
+      cellHtml("OPS", d.season_ops, true, true),
+      cellHtml("HR", d.season_hr, false, true),
+      cellHtml("RBI", d.season_rbi, true, false),
+      cellHtml("H", d.season_h, false, false),
+      cellHtml("SB", d.season_sb, true, false)
+    ];
+    document.getElementById("grid").innerHTML = cells.join("");
+    var hasCareer = (d.career_games || 0) > 0 || (d.career_hr || 0) > 0 || (d.career_h || 0) > 0;
+    var cb = document.getElementById("careerbar");
+    if(hasCareer){
+      cb.style.display = "flex";
+      cb.innerHTML = [
+        careerHtml("Career AVG", d.career_avg),
+        careerHtml("Career H", d.career_h),
+        careerHtml("Career HR", d.career_hr),
+        careerHtml("Career RBI", d.career_rbi),
+        careerHtml("Career SB", d.career_sb)
+      ].join("");
+    } else {
+      cb.style.display = "none";
+    }
+    document.getElementById("wrap").className = (d.visible || debug) ? "on" : "";
+  }
+  function poll(){
+    fetch("/api/highlight/state").then(function(r){return r.json();}).then(render).catch(function(){});
+    setTimeout(poll, 1000);
+  }
+  poll();
+</script></body></html>

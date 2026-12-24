@@ -38,6 +38,8 @@ import baseball_scoreboard as sb
 import live_stats
 import lineup_photo
 
+sb.DOUBLE_TAP = 0          # tests press faster than people do
+
 
 @pytest.fixture
 def client():
@@ -521,6 +523,38 @@ def test_tie_goes_to_extra_innings(client):
     play(client, 'change-inning')
     play(client, 'change-inning')
     assert sb.game_state['game_final']
+
+
+def test_a_play_goes_to_the_right_batter(client, monkeypatch):
+    setup_game(client)
+    at_bat = lambda: sb.game_state['away']['current_batter_index']
+    pa = lambda: [p['plate_appearances'] for p in sb.game_state['away']['lineup'][:3]]
+    monkeypatch.setattr(sb, 'DOUBLE_TAP', 60)
+    play(client, 'hit', type='single')
+    assert client.post('/api/hit', json={'type': 'single'}).get_json() == {'success': False, 'error': 'Double tap ignored'}
+    assert pa() == [1, 0, 0]
+    client.post('/api/undo')                                # an undone play can go straight back in
+    play(client, 'hit', type='double')
+    assert pa() == [1, 0, 0] and sb.game_state['bases']['second']
+    monkeypatch.setattr(sb, 'DOUBLE_TAP', 0)
+    play(client, 'ball')                                    # the next batter's first pitch, before the wait is over
+    assert at_bat() == 1 and sb.game_state['balls'] == 1 and sb._advance is None
+    play(client, 'ground-out')
+    play(client, 'fly-out')
+    assert pa() == [1, 1, 1]
+    client.post('/api/undo')
+    assert pa() == [1, 1, 0] and at_bat() == 2
+
+
+def test_nothing_counts_after_the_third_out(client):
+    setup_game(client)
+    for _ in range(3):
+        play(client, 'fly-out')
+    before = json.dumps(sb.game_state)
+    for name, details in (('ball', {}), ('strike', {}), ('foul', {}), ('hit', {'type': 'hr'}), ('walk', {}), ('hbp', {}), ('roe', {}),
+                          ('sacrifice', {}), ('strikeout', {}), ('fielders-choice', {}), ('in-play', {}), ('runner-out', {'base': 'first'})):
+        assert client.post(f'/api/{name}', json=details).get_json() == {'success': False, 'error': 'Inning already over'}
+    assert json.dumps(sb.game_state) == before
 
 
 def test_every_out_counts_for_the_pitcher(client):

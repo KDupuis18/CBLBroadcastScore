@@ -1604,7 +1604,7 @@
         ];
 
         const headshot = p.headshotUrl
-            ? `<img src="${p.headshotUrl}" style="position:absolute;right:0;bottom:0;height:100%;object-fit:cover;object-position:top center;" crossorigin="anonymous">`
+            ? `<img src="${p.headshotUrl}" style="position:absolute;right:0;bottom:0;height:100%;object-fit:cover;object-position:top center;">`
             : `<div style="position:absolute;right:12px;bottom:-10px;font-family:'Teko',sans-serif;font-size:90px;font-weight:700;color:rgba(255,255,255,0.15);line-height:1;">${p.number || '#'}</div>`;
 
         return `
@@ -1881,7 +1881,7 @@
             ? `<div style="${lnStyle}">${roleW[0]}</div><div style="${lnStyle}">${roleW.slice(1).join(' ')}</div>`
             : `<div style="${lnStyle}">${role}</div>`;
         const headshot = b.headshot_url
-            ? `<img src="${b.headshot_url}" style="position:absolute;right:0;bottom:0;height:100%;object-fit:cover;object-position:top center;" crossorigin="anonymous">`
+            ? `<img src="${b.headshot_url}" style="position:absolute;right:0;bottom:0;height:100%;object-fit:cover;object-position:top center;">`
             : '';
         const hasCareer = (b.career_games||0) > 0 || (b.career_hr||0) > 0 || (b.career_h||0) > 0;
         const cell = (lbl, val, alt, acc) =>
