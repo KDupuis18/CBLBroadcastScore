@@ -2902,6 +2902,15 @@ def test_sponsor_bumper(slabs, monkeypatch):
     assert [sb.edge_colour(n) for n in looks] == ['#cf9b2f', '#616678', '#616161']
 
 
+def test_network_logo(slabs):
+    look = lambda **slab: preview(slabs, **slab)['graphic']['network_logo']
+    logo = look(design='matchup')
+    with slabs.get(logo) as file:
+        assert file.status_code == 200
+    assert look(design='soon') == look(design='soon', source='delay') == logo
+    assert look(design='matchup', text={'title': 'Championship Final'}) == ''
+
+
 def test_inning_sponsor_reminder(slabs, monkeypatch):
     import graphics
     logos = {1: 'first.png', 2: 'second.png', 4: 'fourth.png', 5: 'fifth.png'}

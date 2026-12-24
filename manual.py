@@ -57,7 +57,7 @@ FIELDS = {
                *_rows(4, 'Stat', ('label', 'Stat'), ('value', 'Number'), ('mark', 'Arrow', TICK))],
     'pitchers': [_group('Words', ('title', 'Title'), ('note', 'Small line at the bottom')), *_sides('First name', 'Last name', photo=True),
                  *_rows(6, 'Stat', ('label', 'Stat'), ('away', 'Left'), ('home', 'Right'))],
-    'matchup': [_group('Words', ('title', 'Title'), ('venue', 'Stadium'), ('city', 'City'), ('date', 'Date')), *_sides('City', 'Team', record=True)],
+    'matchup': [_group('Words', ('network_logo', 'Network logo', PICTURE), ('title', 'Title, when there is no logo'), ('venue', 'Stadium'), ('city', 'City'), ('date', 'Date')), *_sides('City', 'Team', record=True)],
     'series': [_group('Words', ('title', 'Title'), ('line1', 'Line 1'), ('line2', 'Line 2'), ('line3', 'Line 3'), ('line4', 'Line 4')), *_sides('City', 'Team', record=True)],
     'week': [_group('Words', ('title1', 'Title, first line'), ('title2', 'Title, second line')), *_sides('First name', 'Last name', photo=True)],
     'event': [_group('Words', ('headline', 'Headline'), ('date', 'Date'), ('details', 'Details'), ('link', 'Web address'), ('image', 'Photo', PICTURE), ('colour', 'Colour', COLOUR))],
@@ -86,7 +86,7 @@ FIELDS = {
     'defense': [_group('Words', ('title1', 'First title'), ('title2', 'Second title'), ('title3', 'Third title')), LOOK,
                 *(_group(f'{page}: {spot.upper()}', (f'f{spot}_first', 'First name'), (f'f{spot}_last', 'Last name'), (f'f{spot}_number', 'Number'), (f'f{spot}_position', 'Position'), (f'f{spot}_shot', 'Photo', PICTURE))
                   for page, spots in (('1st', ('lf', 'cf', 'rf')), ('2nd', ('3b', 'ss', '2b', '1b')), ('3rd', ('c', 'p', 'dh'))) for spot in spots)],
-    'soon': [_group('Words', ('title', 'Title'), ('caption', 'Above the clock'), ('time', 'Count down to, such as 7:05 PM'), ('big', 'Or your own words'), ('note', 'Under the clock'), ('place', 'Last line')),
+    'soon': [_group('Words', ('title', 'Title'), ('network_logo', 'Network logo', PICTURE), ('caption', 'Above the clock'), ('time', 'Count down to, such as 7:05 PM'), ('big', 'Or your own words'), ('note', 'Under the clock'), ('place', 'Last line')),
              *_sides('City', 'Team', record=True), _group('Behind it', ('cover', 'Cover the camera', TICK), ('colour', 'Colour', COLOUR))],
     'guest': [_group('Words', ('line1', 'Line 1'), ('line2', 'Line 2')), _group('Guest', ('first_name', 'First name'), ('last_name', 'Last name')), LOOK],
     'versus': [_group('Words', ('title', 'Title'), ('heading', 'Small heading')), *_sides('City', 'Team'), _group('Behind it', ('colour', 'Colour', COLOUR)),
@@ -130,7 +130,7 @@ def clean(design, typed):
             out[key] = value is True
             continue
         text = str(value if value is not None else '')[:500 if kind == PICTURE else 120]
-        if kind == PICTURE and not text.startswith(('/api/graphics/picture?path=', 'https://', 'http://')) or kind == COLOUR and not re.fullmatch(r'#[0-9a-fA-F]{6}', text):
+        if kind == PICTURE and not text.startswith(('/api/graphics/picture?path=', '/wordmarks/', 'https://', 'http://')) or kind == COLOUR and not re.fullmatch(r'#[0-9a-fA-F]{6}', text):
             text = ''
         out[key] = text
     return out

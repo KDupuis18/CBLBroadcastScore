@@ -4723,7 +4723,7 @@ def soon_graphic(slab):
         raise NothingToShow('Type the time like 7:05 PM')
     stadium, city = people.stadium(names['home'])
     out = {'colour': on_air_colour(names['home']), 'cover': slab['behind'] == 'cover', 'key': [slab['source'], *names.values()], 'time': text['time'],
-           'place': ', '.join(x for x in (stadium, city_words(city)) if x)}
+           'place': ', '.join(x for x in (stadium, city_words(city)) if x), 'network_logo': NETWORK_LOGO}
     for side, team_name in names.items():
         out.update(side_card(side, team_name, *split_team(team_name)))
         out[f'{side}_record'], out[f'{side}_logo'] = team_record(team_name), circle_logo(team_name)
@@ -4815,6 +4815,8 @@ def lineup_graphic(slab):
 def city_words(city):
     return 'Chatham, ON' if city == 'Chatham-Kent' else f'{city}, ON' if city else ''
 
+NETWORK_LOGO = '/wordmarks/BARNSTORMERSTV.png'
+
 def matchup_graphic(slab):
     names, text = both_teams(), slab['text']
     out = {'key': list(names.values())}
@@ -4823,7 +4825,8 @@ def matchup_graphic(slab):
         out[f'{side}_record'] = team_record(team_name)
         out[f'{side}_logo'] = circle_logo(team_name)
     stadium, city = people.stadium(names['home'])
-    out.update(title=text['title'] or 'Barnstormers TV', venue=text['venue'] or stadium,
+    # The network's logo stands in for the title, until one is typed
+    out.update(title=text['title'] or 'Barnstormers TV', network_logo='' if text['title'] else NETWORK_LOGO, venue=text['venue'] or stadium,
                city=text['city'] or city_words(city),
                date=text['date'] or nice_date(game_state['game_date']))
     return out

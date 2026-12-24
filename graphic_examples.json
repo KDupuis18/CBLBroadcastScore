@@ -282,6 +282,7 @@
   "title": "DEFENSIVE LINEUP"
  },
  "matchup": {
+  "network_logo": "/wordmarks/BARNSTORMERSTV.png",
   "away_colour": "#11133c",
   "away_first": "Barrie",
   "away_last": "Baycats",
@@ -878,6 +879,7 @@
   ]
  },
  "soon": {
+  "network_logo": "/wordmarks/BARNSTORMERSTV.png",
   "away_first": "Barrie",
   "away_last": "Baycats",
   "away_logo": "@away",
