@@ -2993,19 +2993,34 @@ def test_scorebug_milestones(slabs, monkeypatch):
     # A strikeout belongs to the pitcher's side, and a small season one doesn't play
     home['pitchers'][0].update(career_k=99, season_k=0, career_k_loaded=True)
     play(slabs, 'strikeout')
+    waiting = lambda: slabs.get('/api/state').get_json()['milestone_waiting']
+    answer = lambda play=True: slabs.post('/api/milestone/answer', json={'at': waiting()['at'], 'play': play}).get_json()
+    assert mark() is None and waiting()['text'] == 'Bo Bullpen - Career Strikeout #100'         # nothing plays until it is told to
+    slabs.post('/api/scorebug/hide')
+    assert not answer()['success'] and not waiting()['on']
+    slabs.post('/api/scorebug/show')
+    assert answer()['success'] and waiting() is None
     m = mark()
     assert (m['side'], m['name'], m['count'], m['label'], m['fresh']) == ('home', 'Bo Bullpen', 100, 'Career Strikeouts', True)
     play(slabs, 'undo')
     assert mark() is None
     away, home = sb.game_state['away'], sb.game_state['home']           # undo brings back a copy
     sb.check_milestone(home['lineup'][0], 'season_sb', 3)
-    assert sb.game_state['last_milestone']['label'] == '3rd Stolen Base this Season' and mark() is None
+    assert sb.game_state['last_milestone']['label'] == '3rd Stolen Base this Season' and mark() is None and waiting() is None
     # One play can bring three: the record wins
     batter = home['lineup'][0]
     batter.update(career_loaded=True, career_hr=33, season_hr=16, season_rbi=24)
     sb.game_state['top_inning'] = False
     home['current_batter_index'] = 0
     slabs.post('/api/hit', json={'type': 'hr'})
+    assert waiting()['record']
+    sb.check_milestone(home['lineup'][2], 'season_sb', 3)             # a small one doesn't push it out
+    assert answer()['success']
+    slabs.post('/api/walk')
+    slabs.post('/api/undo')
+    assert waiting() is None                                          # and undoing something else doesn't ask again
+    away, home = sb.game_state['away'], sb.game_state['home']
+    batter = home['lineup'][0]
     m = mark()
     assert (m['side'], m['count'], m['label']) == ('home', 17, 'Single Season Home Run Record')
     # Not again at 18, even after a restart, and never for the other team
@@ -3015,6 +3030,7 @@ def test_scorebug_milestones(slabs, monkeypatch):
     ohta = {**batter, 'name': 'Yushin Ohta'}
     home['lineup'][1] = ohta
     assert not sb.check_franchise_record(ohta, 'RBI', 47, 1) and sb.check_franchise_record(ohta, 'RBI', 49, 2)       # the holder can beat their own
+    assert answer(False)['success'] and waiting() is None and mark() is None
     slabs.post('/api/scorebug/settings', json={'milestones': False})
     assert mark() is None
     slabs.post('/api/scorebug/settings', json={'milestones': True})

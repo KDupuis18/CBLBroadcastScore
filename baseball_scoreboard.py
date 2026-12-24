@@ -758,6 +758,18 @@ def side_of(player):
             return side
     return 'away' if game_state['top_inning'] else 'home'
 
+# A milestone only plays once the operator says so. The answers are kept apart from the game, so undoing a later play doesn't ask again.
+ASK_SECONDS = 600              # give up asking after this long
+_answers = {}                  # when each milestone happened: when it was told to play, or 0 for skipped
+
+def milestone_waiting():
+    """The milestone waiting to be told to play or skip, or None."""
+    m = game_state.get('last_milestone') or {}
+    at = m.get('at') or 0
+    if not m.get('plays') or at in _answers or time.time() - at > ASK_SECONDS or not slabs.bug()['milestones']:
+        return None
+    return {'at': at, 'text': m['display'], 'record': bool(m.get('is_record')), 'on': slabs.bug()['on']}
+
 def set_milestone(milestone):
     """The newest one is kept. When one play brings several, a franchise record beats a career one, which beats a season one."""
     rank = lambda m: 2 if m.get('is_record') else 1 if str(m.get('stat_key')).startswith('career_') else 0
@@ -765,6 +777,8 @@ def set_milestone(milestone):
     milestone['at'] = time.time()
     if milestone['at'] - (last.get('at') or 0) < 2 and rank(last) > rank(milestone):
         return
+    if milestone_waiting() and not milestone['plays']:
+        return                              # a small one doesn't push out one that is still waiting for an answer
     game_state['last_milestone'] = milestone
 
 def check_milestone(player, stat_key, new_total):
@@ -869,7 +883,7 @@ FRANCHISE_RECORDS = {
     'RBI':                  {'holder': 'Yushin Ohta',      'value': 47, 'label': 'Single-Season RBI'},
     'SB':                   {'holder': 'Evan Morrison',    'value': 12, 'label': 'Single-Season Stolen Bases'},
     'Pitching Wins':        {'holder': 'Mizuki Akatsuka',  'value': 6,  'label': 'Single-Season Pitching Wins'},
-    'Pitching Strikeouts':  {'holder': 'Mizuki Akatsuka',  'value': 87, 'label': 'Single-Season Pitching Strikeouts'},
+    'Pitching Strikeouts':  {'holder': 'Mizuki Akatsuka',  'value': 87, 'label': 'Single-Season Strikeouts'},
     'Saves':                {'holder': 'Garret Day',       'value': 6,  'label': 'Single-Season Saves'},
 }
 
@@ -1791,7 +1805,7 @@ def get_state():
                     'runner_labels': [runner_label(batting_team(), p) for p in batting_team()['lineup']],
                     'vmix': {**vmix_link, 'enabled': vmix_config['enabled'],
                              'address': f"{vmix_config['host']}:{vmix_config['port']}"},
-                    'autosave_error': autosave_error, 'unfinished_game': unfinished_summary()})
+                    'milestone_waiting': milestone_waiting(), 'autosave_error': autosave_error, 'unfinished_game': unfinished_summary()})
 
 @app.route('/api/undo', methods=['POST'])
 def undo_action():
@@ -1969,7 +1983,8 @@ def milestone_clear():
 @app.route('/api/milestone/set', methods=['POST'])
 def milestone_set():
     """Manually set a milestone graphic from the UI."""
-    data = request.json
+    data, now = request.json, time.time()
+    _answers[now] = now                     # setting it is the go-ahead
     game_state['last_milestone'] = {
         'player_name':   data.get('player_name', ''),
         'player_number': data.get('player_number', ''),
@@ -1979,9 +1994,20 @@ def milestone_set():
         'display':       data.get('display', ''),
         'team':          data.get('team') or next((s for s in ('away', 'home') for p in [*game_state[s]['lineup'], *game_state[s]['pitchers']]
                                                    if p.get('name') and plain(p['name']) == plain(data.get('player_name', ''))), 'home'),
-        'at':            time.time(),
+        'at':            now,
         'plays':         True,
     }
+    return jsonify({'success': True})
+
+@app.route('/api/milestone/answer', methods=['POST'])
+def milestone_answer():
+    """Play or skip the milestone the scoreboard is asking about."""
+    data, waiting = request.json or {}, milestone_waiting()
+    if not waiting or waiting['at'] != data.get('at'):
+        return jsonify({'success': False, 'error': 'That milestone is no longer waiting'})
+    if data.get('play') and not waiting['on']:
+        return jsonify({'success': False, 'error': 'The scorebug is off. Play it once it is back on.'})
+    _answers[waiting['at']] = time.time() if data.get('play') else 0
     return jsonify({'success': True})
 
 def _career_lookup(kind):
@@ -5482,15 +5508,16 @@ def record_words(label):
     return label.replace('-', ' ').removesuffix('s') + ' Record'
 
 def scorebug_milestone(bug):
-    """The latest milestone big enough for the scorebug, or one set by hand. It waits for a home run or strikeout to finish."""
+    """The latest milestone the operator said to play, or set by hand. It waits for a home run or strikeout to finish."""
     m = game_state.get('last_milestone') or {}
-    if not m.get('at') or not m.get('plays') or not bug['milestones'] or m.get('team') not in ('away', 'home'):
+    told = _answers.get(m.get('at'))
+    if not told or not bug['milestones'] or m.get('team') not in ('away', 'home'):
         return None
     span, _, stat = m['stat_key'].partition('_')
     words = MILESTONE_WORDS.get(stat, stat)
     label = record_words(m['record_label']) if m.get('is_record') else f'Career {words}' if span == 'career' else f'{words} this season'
-    return {'kind': 'm', 'id': m['at'], 'side': m['team'], 'name': m['player_name'],
-            'count': int(m['milestone'] or 0), 'label': label, 'fresh': 0 <= time.time() - m['at'] < 5}
+    return {'kind': 'm', 'id': told, 'side': m['team'], 'name': m['player_name'],
+            'count': int(m['milestone'] or 0), 'label': label, 'fresh': 0 <= time.time() - told < 5}
 
 SCORE_SECONDS, DUE_SECONDS, LINE_SECONDS = 5, 10, 8       # each out of town game, due up, and hits, errors and left on
 out_of_town = {'id': 0, 'until': 0, 'kind': 'games', 'seconds': SCORE_SECONDS, 'games': []}     # what the last press of a button slid out
@@ -5620,7 +5647,8 @@ def start_break():
             return                                      # no lineup, so the scorebug stays
         bug = slabs.bug()
         m = scorebug_milestone(bug) if bug['on'] else None
-        left = m['id'] + (STRIKEOUT_TIME if playing and m['id'] >= struck - 1 else 0) + MILESTONE_TIME - time.time() if m else 0
+        after = struck + STRIKEOUT_TIME if playing else 0           # it waits for the strikeout
+        left = max(m['id'], after) + MILESTONE_TIME - time.time() if m and m['id'] >= struck else 0
         if left > 0:
             return later(left, bug_out)
         hide_bug()

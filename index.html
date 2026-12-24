@@ -929,12 +929,21 @@
     <div id="settings-saved" style="text-align:center;color:var(--good);font-size:13px;font-weight:700;margin-top:10px;display:none;">Saved!</div>
 </div><!-- /settings-tab -->
 
-<!-- ══ MILESTONE POPUP OVERLAY (position:fixed, shown via JS only) ═══════ -->
-<div id="milestone-overlay" style="display:none;position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:9999;pointer-events:none;">
-    <div id="milestone-overlay-box" style="background:linear-gradient(135deg,var(--good-bg),#0f1f0f);border:2px solid var(--good);border-radius:14px;padding:16px 28px;text-align:center;box-shadow:0 0 32px rgba(74,222,128,0.4);min-width:320px;max-width:480px;">
-        <div id="milestone-overlay-label" style="font-size:12px;font-weight:800;letter-spacing:.12em;color:var(--good);margin-bottom:6px;">MILESTONE ALERT</div>
-        <div id="milestone-overlay-text" style="font-size:18px;font-weight:800;color:var(--accent);line-height:1.3;"></div>
-    </div>
+<!-- ══ MILESTONE POPUP ═══════════════════════════════════════════════════ -->
+<style>
+    #milestone-overlay { display:none; position:fixed; bottom:16px; left:50%; transform:translateX(-50%); z-index:9999; width:min(680px, calc(100vw - 32px)); box-sizing:border-box; pointer-events:none;
+        align-items:center; gap:14px; padding:14px 16px; border:2px solid var(--good); border-radius:14px; background:#12261a; box-shadow:0 8px 32px rgba(0,0,0,.6); }
+    #milestone-overlay.shown { display:flex; } #milestone-overlay.asking { pointer-events:auto; }
+    #milestone-overlay.record { border-color:#ffd700; background:#2c2409; }
+    #milestone-overlay div { flex:1; min-width:0; }
+    #milestone-overlay-label { font-size:13px; font-weight:700; color:var(--good); } .record #milestone-overlay-label { color:#ffd700; }
+    #milestone-overlay-text { font-size:18px; font-weight:800; line-height:1.25; color:var(--text); }
+    #milestone-overlay button { display:none; min-width:92px; padding:15px 14px; border:0; border-radius:9px; font-size:16px; font-weight:700; cursor:pointer; background:var(--raised); color:var(--text); }
+    #milestone-overlay.asking button { display:block; } #milestone-overlay #milestone-play { background:var(--accent); color:var(--on-accent); } #milestone-overlay button:disabled { opacity:.4; cursor:default; }
+</style>
+<div id="milestone-overlay" role="status">
+    <div><span id="milestone-overlay-label"></span><br><span id="milestone-overlay-text"></span></div>
+    <button id="milestone-skip" onclick="answerMilestone(false)">Skip</button><button id="milestone-play" onclick="answerMilestone(true)">Play it</button>
 </div>
 
 <!-- ══ JAVASCRIPT ════════════════════════════════════════════════════════ -->
@@ -1124,48 +1133,44 @@
         if (ms.display) {
             el.textContent = ms.display;
             el.style.color = ms.is_record ? '#ffd700' : 'var(--accent)';
-            // Auto-show popup if this is a NEW milestone (display text changed)
+            // Say so when there is a new one. A big one is asked about below instead.
             if (ms.display !== _lastMilestoneDisplay) {
                 _lastMilestoneDisplay = ms.display;
-                showMilestoneOverlay(ms.display, ms.is_record);
+                if (!gameState.milestone_waiting) showMilestoneOverlay(ms.display, ms.is_record);
             }
         } else {
             el.textContent = '—';
             el.style.color = 'var(--muted)';
             _lastMilestoneDisplay = '';
         }
+        askMilestone(gameState.milestone_waiting);
     }
 
-    function showMilestoneOverlay(text, isRecord) {
-        const overlay = document.getElementById('milestone-overlay');
-        const overlayText = document.getElementById('milestone-overlay-text');
-        const overlayBox = document.getElementById('milestone-overlay-box');
-        const overlayLabel = document.getElementById('milestone-overlay-label');
-        if (!overlay || !overlayText) return;
-        overlayText.textContent = text;
-        if (overlayBox && overlayLabel) {
-            if (isRecord) {
-                overlayBox.style.border = '2px solid #ffd700';
-                overlayBox.style.background = 'linear-gradient(135deg,#3a2e0a,#1f1a05)';
-                overlayBox.style.boxShadow = '0 0 40px rgba(255,215,0,0.55)';
-                overlayLabel.textContent = 'NEW FRANCHISE RECORD';
-                overlayLabel.style.color = '#ffd700';
-            } else {
-                overlayBox.style.border = '2px solid var(--good)';
-                overlayBox.style.background = 'linear-gradient(135deg,var(--good-bg),#0f1f0f)';
-                overlayBox.style.boxShadow = '0 0 32px rgba(74,222,128,0.4)';
-                overlayLabel.textContent = 'MILESTONE ALERT';
-                overlayLabel.style.color = 'var(--good)';
-            }
-        }
-        overlay.style.display = 'block';
-        overlay.style.opacity = '1';
+    function showMilestoneOverlay(text, isRecord, ask) {
+        const box = document.getElementById('milestone-overlay');
+        document.getElementById('milestone-overlay-text').textContent = text;
+        document.getElementById('milestone-overlay-label').textContent = !ask ? (isRecord ? 'New franchise record' : 'Milestone')
+            : ask.on ? `Play this ${isRecord ? 'franchise record' : 'milestone'} in the scorebug?` : 'The scorebug is off. You can play this once it is back on.';
+        document.getElementById('milestone-play').disabled = !!ask && !ask.on;
+        box.className = 'shown' + (isRecord ? ' record' : '') + (ask ? ' asking' : '');
         clearTimeout(_milestoneOverlayTimeout);
-        _milestoneOverlayTimeout = setTimeout(() => {
-            overlay.style.transition = 'opacity 0.6s';
-            overlay.style.opacity = '0';
-            setTimeout(() => { overlay.style.display = 'none'; overlay.style.transition = ''; }, 650);
-        }, isRecord ? 7000 : 5000);
+        if (!ask) _milestoneOverlayTimeout = setTimeout(() => { box.className = ''; }, isRecord ? 7000 : 5000);
+    }
+
+    /* A big milestone stays up until it is played or skipped, here or on another screen */
+    let _asking = null;
+    function askMilestone(ask) {
+        if (ask) showMilestoneOverlay(ask.text, ask.record, ask);
+        else if (_asking) document.getElementById('milestone-overlay').className = '';
+        _asking = ask || null;
+    }
+
+    async function answerMilestone(play) {
+        if (!_asking) return;
+        const d = await api('/api/milestone/answer', {at: _asking.at, play});
+        if (!d.success) return showToast(d.error, 'var(--bad-bg)');
+        gameState.milestone_waiting = null;
+        askMilestone(null);
     }
 
     async function clearMilestone() {
