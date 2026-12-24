@@ -305,7 +305,7 @@
         const d = options.designs[draft.design] || {text: []}, team = draft.type === 'team';
         byId('design').innerHTML = [['Every game', true], ['Extras', false]].map(([title, main]) =>
             `<optgroup label="${title}">${Object.entries(options.designs).filter(([k]) => MAIN.includes(k) === main).map(([k, v]) => opt(k, v.name, draft.design)).join('')}</optgroup>`).join('');
-        byId('sponsor').innerHTML = opt('', 'No sponsor', draft.sponsor) + slots.map(s => opt(s.id, s.name, draft.sponsor)).join('');
+        byId('sponsor').innerHTML = opt('', 'No sponsor', draft.sponsor) + slotChoices(draft.sponsor);
         byId('screen').value = draft.screen;
         byId('two').classList.toggle('wide', !['slab', 'text_slab', 'umpires', 'leaders'].includes(draft.design));
         byId('one').hidden = !one();
@@ -729,14 +729,15 @@
     /* ── Sponsors ────────────────────────────────────────────────────────── */
     let slots = [], slotFor = '';
     const inningName = k => k === 'extra' ? 'Extra innings' : 'Inning ' + k;
+    const slotChoices = chosen => slots.map(s => opt(s.id, s.innings ? 'Current inning sponsor' : s.name, chosen)).join('');
     function paintSlots(d, done) {
         if (d.slots) slots = d.slots;
-        byId('sponsor').innerHTML = opt('', 'No sponsor', draft.sponsor) + slots.map(s => opt(s.id, s.name, draft.sponsor)).join('');
+        byId('sponsor').innerHTML = opt('', 'No sponsor', draft.sponsor) + slotChoices(draft.sponsor);
         paintBug();
         say(d.success ? d.warning || done || '' : d.error, !d.success || !!d.warning, 'slot-msg');
         byId('slots').innerHTML = slots.map(s => s.innings ? `<div class="slot innings" data-slot="${s.id}">
             <input value="${esc(s.name)}" maxlength="60" aria-label="Slot name">
-            <p class="note">One row in vMix. The logo changes when the scoreboard moves to a new inning.</p>
+            <p class="note">The logo changes when the scoreboard moves to a new inning. For any graphic, choose “Current inning sponsor” under “Sponsor logo from”. It is one row in vMix.</p>
             <div class="tiles">${Object.entries(s.innings).map(([k, logo]) => `<div class="tile" data-inning="${k}"><b>${inningName(k)}<span class="live"> (now)</span></b>
                 <div class="logo">${logo ? `<img src="${esc(pic(logo))}" alt="${inningName(k)} logo">` : 'No logo yet'}</div>
                 <div class="acts"><button data-do="upload" aria-label="${logo ? 'Replace' : 'Upload'} the ${inningName(k)} logo">${logo ? 'Replace' : 'Upload'}</button>${logo ? `<button data-do="clear" aria-label="Remove the ${inningName(k)} logo">Remove</button>` : ''}</div></div>`).join('')}</div></div>`
@@ -785,7 +786,7 @@
         byId('bug-air').textContent = bug.on ? 'Hide' : 'Show'; byId('bug-air').className = bug.on ? '' : 'go';
         byId('bug-homeruns').checked = !!bug.homeruns; byId('bug-strikeouts').checked = !!bug.strikeouts; byId('bug-milestones').checked = !!bug.milestones; byId('bug-breaks').checked = !!bug.breaks;
         for (const k of ['sponsor', 'hr_sponsor', 'k_sponsor']) {
-            const el = byId('bug-' + k), choices = opt('', 'No sponsor', bug[k]) + slots.map(s => opt(s.id, s.name, bug[k])).join('');
+            const el = byId('bug-' + k), choices = opt('', 'No sponsor', bug[k]) + slotChoices(bug[k]);
             if (el.shown !== choices && document.activeElement !== el) el.innerHTML = el.shown = choices;
         }
     }

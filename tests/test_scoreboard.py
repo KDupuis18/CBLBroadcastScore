@@ -2890,6 +2890,12 @@ def test_sponsor_bumper(slabs, monkeypatch):
     monkeypatch.setattr(sb, 'sponsor_picture', lambda slab: 'logo.png')
     g = preview(slabs, 'bumper')['graphic']
     assert (g['sponsor'], g['colour']) == ('logo.png', sb.on_air_colour('Barnstormers'))
+    # The inning's sponsor changes with the inning, and says so when there isn't one
+    monkeypatch.setattr(sb, 'sponsor_picture', lambda slab: {1: 'first.png', 2: 'second.png'}.get(sb.game_state['inning'], '') if slab['sponsor'] == 'inning' else '')
+    look = lambda inning: (sb.game_state.update(inning=inning), preview(slabs, 'bumper', sponsor='inning'))[1]
+    first, second = look(1)['graphic'], look(2)['graphic']
+    assert (first['sponsor'], second['sponsor']) == ('first.png', 'second.png') and first['key'] != second['key']
+    assert look(3)['why'] == 'There is no sponsor logo for the 3rd inning yet' and look(11)['why'] == 'There is no sponsor logo for extra innings yet'
     # The edges are the second colour, or a lighter first one when the second is just as dark
     looks = {'Bright': ('#890000', '#cf9b2f'), 'Dark': ('#000825', '#000838'), 'None': ('#000000', '')}
     monkeypatch.setattr(sb, 'get_team_assets', lambda name: dict(zip(('primary', 'secondary'), looks[name])))

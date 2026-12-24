@@ -160,7 +160,7 @@ Anything typed replaces the automatic words. Showing a graphic takes out the one
 - "Whoever is batting", "Whoever is pitching", "Home team" and "Away team" follow the game, and change on screen if the slab is up.
 - Batters' season numbers include today. Pitchers' season and career numbers are coming into today.
 - Sponsor logos are uploaded at the bottom of the page. Add a slot for each place a sponsor appears. New slots go on the end; deleting one moves the slots after it up a row in vMix.
-- **Inning sponsor** is one row whose logo follows the inning: one each for 1 to 9, and one for extra innings. It changes when the scoreboard moves to the next full inning, and is blank for an inning with no logo.
+- **Inning sponsor** is one row whose logo follows the inning: one each for 1 to 9, and one for extra innings. It changes when the scoreboard moves to the next full inning, and is blank for an inning with no logo. Any graphic can use it: choose **Current inning sponsor** under *Sponsor logo from*.
 - Presets are kept in `graphics.json` and event photos in `graphic_images/` on this PC. `graphics.html`, `onair.html`, `scorebug.html` and the `wordmarks` folder have to sit beside `index.html`.
 
 ## Schedule sheet

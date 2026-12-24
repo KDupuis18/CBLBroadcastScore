@@ -4675,10 +4675,12 @@ def edge_colour(team_name):
     return second if bright(second) > bright(first) + 40 else '#' + ''.join(f'{round(v + (255 - v) * .38):02x}' for v in parts(first))
 
 def bumper_graphic(slab):
-    if not sponsor_picture(slab):
-        raise NothingToShow('Choose a sponsor slot with a logo in it')
+    logo = sponsor_picture(slab)
+    if not logo:
+        inning = game_state['inning']
+        raise NothingToShow(f"There is no sponsor logo for {f'the {ordinal(inning)} inning' if inning < 10 else 'extra innings'} yet" if slab['sponsor'] == 'inning' else 'Choose a sponsor slot with a logo in it')
     home = both_teams()['home']
-    return {'colour': on_air_colour(home), 'colour2': edge_colour(home), 'key': [home, slab['sponsor']]}
+    return {'colour': on_air_colour(home), 'colour2': edge_colour(home), 'key': [home, logo]}         # a new inning's sponsor comes in as a new graphic
 
 def guest_graphic(slab):
     names, text = both_teams(), slab['text']
