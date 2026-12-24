@@ -96,7 +96,7 @@
         <g class="stat" style="--i:2"><rect class="c box" x="369" y="892" width="149" height="39" rx="4"/><text class="ink" id="l2" x="156.5" y="924.6" font-size="33.7" data-w="204"></text><text class="on-c" id="v2" data-mid="911.5" x="443.5" y="923.1" font-size="32.7" text-anchor="middle" data-w="138"></text></g>
         <!-- Any shape of logo is scaled to fit inside this, centred, never stretched or cropped -->
         <g id="sponsor"><rect x="137" y="950" width="401" height="66" rx="8" fill="url(#g-sponsor)"/><image id="t-sponsor" x="150" y="961" width="376" height="44" preserveAspectRatio="xMidYMid meet"/></g></svg>
-    <svg viewBox="0 0 1920 1080"><rect class="bump tall" id="bl" x="96" y="649" width="21" height="377" rx="2" fill="url(#g-bump)"/><rect class="bump tall" id="br" x="559" y="649" width="20" height="377" rx="2" fill="url(#g-bump)"/></svg>
+    <svg viewBox="0 0 1920 1080"><rect class="bump tall" id="bl" x="96" y="649" width="21" height="377" rx="2" fill="url(#g-end)"/><rect class="bump tall" id="br" x="559" y="649" width="20" height="377" rx="2" fill="url(#g-end)"/></svg>
 </div></div>
 <svg width="0" height="0"><defs>
         <filter id="cap-bevel" x="-150%" y="-10%" width="400%" height="125%" color-interpolation-filters="sRGB">
@@ -104,6 +104,7 @@
         <feOffset in="SourceAlpha" dx="-2" dy="-2" result="up"/><feComposite in="SourceAlpha" in2="up" operator="out"/><feGaussianBlur stdDeviation="1.1" result="low"/><feFlood flood-opacity=".3"/><feComposite in2="low" operator="in" result="dark"/>
         <feMerge result="metal"><feMergeNode in="SourceGraphic"/><feMergeNode in="dark"/><feMergeNode in="lit"/></feMerge><feComposite in2="SourceAlpha" operator="in"/><feDropShadow dx="0" dy="3" stdDeviation="5" flood-opacity=".55"/>
     </filter>
+        <linearGradient id="g-end" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#4c4c4e"/><stop offset="1" stop-color="#666668"/></linearGradient>
         <linearGradient id="g-lt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a0a0a0"/><stop offset=".5" stop-color="#ededed"/><stop offset="1" stop-color="#a0a0a0"/></linearGradient>
         <linearGradient id="g-sp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cac9cc"/><stop offset=".5" stop-color="#fbfbfc"/><stop offset="1" stop-color="#cac9cc"/></linearGradient>
         <linearGradient id="g-card" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d3d2d4"/><stop offset=".5" stop-color="#e9e9e9"/><stop offset="1" stop-color="#d3d2d4"/></linearGradient>
@@ -148,7 +149,7 @@
         <g class="in" style="--i:2"><text data-t="line2" x="832" y="998.5" font-size="45.2" data-w="535" class="ink"></text></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <rect x="223" y="885" width="27" height="141" rx="2" class="cap left" fill="url(#g-bump)"/><rect x="1411" y="885" width="27" height="141" rx="2" class="cap right" fill="url(#g-bump)"/>
+        <rect x="223" y="885" width="27" height="141" rx="2" class="cap left" fill="url(#g-end)"/><rect x="1411" y="885" width="27" height="141" rx="2" class="cap right" fill="url(#g-end)"/>
     </svg>
 </div>
 <div class="g wide" id="air-stats" style="--l:223px;--r:1438px;--m:830px;--ml:580px;--mr:-581px">
@@ -171,7 +172,7 @@
         <g class="in" style="--i:4" data-if="label3"><text data-t="label3" x="1310.8" y="940.3" font-size="27.9" data-w="136" class="ink" text-anchor="middle"></text><rect x="1251.7" y="949.5" width="118.2" height="43.5" rx="4" class="c"/><text data-t="value3" x="1310.8" y="982.2" font-size="32.7" data-w="110" class="on-c" text-anchor="middle" data-mid="971.25"></text></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <rect x="223" y="885" width="27" height="141" rx="2" class="cap left" fill="url(#g-bump)"/><rect x="1411" y="885" width="27" height="141" rx="2" class="cap right" fill="url(#g-bump)"/>
+        <rect x="223" y="885" width="27" height="141" rx="2" class="cap left" fill="url(#g-end)"/><rect x="1411" y="885" width="27" height="141" rx="2" class="cap right" fill="url(#g-end)"/>
     </svg>
 </div>
 <div class="g wide" id="air-pitchers" style="--l:199px;--r:1722px;--m:960px;--ml:730px;--mr:-731px">
@@ -251,7 +252,7 @@
         <g class="in" style="--i:2" data-if="sponsor"><rect x="628.8" y="785.6" width="664.4" height="194.9" rx="4" fill="url(#g-card)"/><image data-i="sponsor" x="658" y="805" width="606" height="156"/></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <rect x="199" y="77" width="31" height="920" rx="4" class="cap left" fill="#242432"/><rect x="1691" y="77" width="31" height="920" rx="4" class="cap right" fill="#242432"/>
+        <rect x="199" y="77" width="31" height="920" rx="4" class="cap left" fill="url(#g-end)"/><rect x="1691" y="77" width="31" height="920" rx="4" class="cap right" fill="url(#g-end)"/>
     </svg>
 </div>
 <div class="g wide" id="air-event" style="--l:378px;--r:1545px;--m:962px;--ml:570px;--mr:-569.2px">
@@ -265,7 +266,7 @@
         <g class="in" style="--i:3"><text data-t="link" x="833" y="991.7" font-size="25" data-w="655" class="black anton"></text></g></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <rect x="378.2" y="764.7" width="13.8" height="261.3" rx="4" class="cap left" fill="url(#g-cap)"/><rect x="1531.2" y="765" width="13.8" height="261.3" rx="4" class="cap right" fill="url(#g-cap)"/>
+        <rect x="378.2" y="764.7" width="13.8" height="261.3" rx="4" class="cap left" fill="url(#g-end)"/><rect x="1531.2" y="765" width="13.8" height="261.3" rx="4" class="cap right" fill="url(#g-end)"/>
     </svg>
 </div>
 <div class="g wide" id="air-crew" style="--l:362px;--r:1558px;--m:960px;--ml:568px;--mr:-571px">
@@ -279,7 +280,7 @@
         <g class="in" style="--i:2" data-if="name2"><text data-t="name2" x="1288.7" y="960.1" font-size="58.1" data-w="405" class="dark2 up anton" text-anchor="middle"></text><image class="ig" x="0" y="967" width="39" height="39" href="data:image/png;base64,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"/><text data-t="sub2" x="631" y="995.2" font-size="25" data-w="360" class="dark2 anton" text-anchor="middle"></text></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <rect x="362" y="885" width="30" height="141" rx="4" class="cap left" fill="url(#g-cap)"/><rect x="1531" y="885" width="27" height="141" rx="4" class="cap right" fill="url(#g-cap)"/>
+        <rect x="362" y="885" width="30" height="141" rx="4" class="cap left" fill="url(#g-end)"/><rect x="1531" y="885" width="27" height="141" rx="4" class="cap right" fill="url(#g-end)"/>
     </svg>
 </div>
 <div class="g wide" id="air-lineup" style="--l:28.8px;--r:1888px;--m:926px;--ml:830px;--mr:-898px">
@@ -330,7 +331,7 @@
         <g clip-path="url(#k21)"><image data-i="logo" x="-10.8" y="-8.5" width="123" height="130" opacity=".36"/><image data-i="fdh_shot" x="0" y="5.5" width="102.5" height="108"/><rect x="0" y="111" width="102.5" height="34.5" class="c"/><rect x="0" y="111" width="18" height="15" fill="#ffffff"/><rect x="84.5" y="111" width="18" height="15" fill="#ffffff"/></g><rect x="1" y="1" width="100.5" height="143.5" rx="3" fill="none" stroke="#242432" stroke-width="2"/><text data-t="fdh_number" x="9.8" y="124" font-size="14.5" data-w="14" class="black bebas" text-anchor="middle"></text><text x="92.8" y="124" font-size="14.5" class="black bebas" text-anchor="middle">DH</text><text data-t="fdh_first" x="51.2" y="124" font-size="13.5" data-w="62" class="on-c bebas" text-anchor="middle"></text><text data-t="fdh_last" x="51.2" y="141.4" font-size="20.5" data-w="95" class="on-c up bebas" text-anchor="middle"></text></g></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <rect x="28.8" y="57" width="67.2" height="969" class="cap left" fill="url(#g-bump)"/><rect x="1824" y="57" width="64" height="969" class="cap right" fill="url(#g-bump)"/>
+        <rect x="28.8" y="57" width="67.2" height="969" class="cap left" fill="url(#g-end)"/><rect x="1824" y="57" width="64" height="969" class="cap right" fill="url(#g-end)"/>
     </svg>
 </div>
 </div>
