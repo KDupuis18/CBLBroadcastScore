@@ -41,7 +41,7 @@
     <linearGradient id="hr-arrow"><stop class="c-mix"/><stop offset=".75" class="c-two"/></linearGradient>
     <clipPath id="hr-old"><polygon id="hr-old-shape"/></clipPath><clipPath id="hr-new"><polygon id="hr-new-shape"/></clipPath>
     <linearGradient id="steel" x2="0" y2="1"><stop offset=".25" stop-color="#fff"/><stop offset=".85" stop-color="#d3dae1"/></linearGradient>
-    <linearGradient id="gleam"><stop stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <linearGradient id="gleam"><stop stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".1"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
     <!-- Bevel: a lit rim on the top left, a dark one on the bottom right, then the shadow -->
     <filter id="bevel" x="-5%" y="-12%" width="112%" height="136%" color-interpolation-filters="sRGB">
         <feOffset in="SourceAlpha" dx="1.1" dy="1.2" result="down"/><feComposite in="SourceAlpha" in2="down" operator="out" result="top"/><feFlood flood-color="#fff"/><feComposite in2="top" operator="in" result="lit"/>
@@ -146,6 +146,8 @@
         return !first;
     }
     const broken = new Set();
+    /* Wordmarks drawn taller than the bar, which trims their edges */
+    const OVERSIZE = {'/wordmarks/LONDONMAJORS.png': 1.47};
     function picture(id, src) {
         const el = byId(id), ok = src && !broken.has(src);
         if (ok && el.getAttribute('href') !== src) { el.onerror = () => { broken.add(src); setTimeout(() => broken.delete(src), 30000); }; el.setAttribute('href', src); }
@@ -253,6 +255,8 @@
         show('hr-back', own); show('hr-front', own); show('hr-plain', !own); picture('hr-ghost', own ? '' : team.logo);
         byId('hr-nickname').setAttribute('x', homer ? 406.5 : 602); byId('hr-nickname').dataset.w = homer ? 610 : 258;
         const script = picture('hr-wordmark', homer && team.wordmark);
+        const tall = 102 * (OVERSIZE[team.wordmark] || 1);
+        byId('hr-wordmark').setAttribute('height', tall); byId('hr-wordmark').setAttribute('y', 139.5 - tall / 2);
         write('hr-nickname', script ? '' : homer ? team.nickname : 'Strikeout'); write('hr-type', homer ? h.type : '');
         write('hr-name', homer ? h.name : ''); write('hr-label', homer ? h.label : '');
         write('k-name', homer ? '' : h.name); write('k-count', homer ? '' : String(h.count)); write('k-label', homer ? '' : h.count === 1 ? 'Strikeout' : 'Strikeouts');
