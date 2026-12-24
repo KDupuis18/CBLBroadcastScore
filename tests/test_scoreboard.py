@@ -340,7 +340,7 @@ def test_photo_read_by_gemini(client, monkeypatch):
         return types.SimpleNamespace(status_code=status, text=str(body), json=lambda: body)
     monkeypatch.setattr(lineup_photo.requests, 'post', post)
     monkeypatch.setattr(sb, 'load_config', lambda: {'gemini_api_key': 'free-key', 'anthropic_api_key': 'paid-key'})
-    monkeypatch.setattr(sb, '_team_roster', lambda team: {'Jordan Smith', 'Marcus Boyd'})
+    monkeypatch.setattr(sb, '_team_roster', lambda team: {'Jordan Smith': 'SS', 'Marcus Boyd': 'P'})
     def read(*answers):
         asked.clear()
         replies[:] = answers
@@ -350,6 +350,15 @@ def test_photo_read_by_gemini(client, monkeypatch):
     assert (d['batters'][0]['name'], d['batters'][0]['number'], d['batters'][0]['position']) == ('Jordan Smith', '4', 'SS')
     assert d['pitcher']['name'] == 'Marcus Boyd' and d['batters'][1]['number'] == '' and len(d['batters']) == 9
     assert asked[0][2] == {'x-goog-api-key': 'free-key'} and 'London Majors' in asked[0][1]['contents'][0]['parts'][1]['text']
+    # A roster name the handwriting doesn't back up is not used, and a number that disagrees is pointed out
+    monkeypatch.setattr(sb, 'roster_players', lambda team: [{'name': 'Jordan Smith', 'number': '40'}])
+    def name_for(written, name):
+        row = {'written': written, 'name': name, 'number': '4', 'position': 'SS'}
+        d = read((200, {'candidates': [{'finishReason': 'STOP', 'content': {'parts': [{'text': json.dumps({**card, 'batters': [row]})}]}}]}))
+        return d['batters'][0]['name'], d['unsure']
+    assert name_for('BRANDO LEROUX', 'Marek Deska') == ('Brando Leroux', ['#2'])
+    assert name_for('MARC NELLIS', 'Marcos Castillo')[0] == 'Marc Nellis'
+    assert name_for('J SMITH', 'Jordan Smith') == ('Jordan Smith', ['#2', 'Jordan Smith is #4 on the card but #40 on the CBL roster'])
     # Over the free limit on one model, the other is tried
     assert read((429, {}), (200, good))['success'] and len(asked) == 2 and asked[0][0] != asked[1][0]
     assert read(('hangs', {}), (200, good))['success'] and len(asked) == 2

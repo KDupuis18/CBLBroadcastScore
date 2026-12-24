@@ -12,8 +12,9 @@ import requests
 
 MODEL = 'claude-opus-5-6'
 # Google keeps these names pointed at its current models, so they outlast any one version.
-# The second is tried when the first is busy or its free allowance for the day is used up.
-GEMINI_MODELS = ('gemini-flash-latest', 'gemini-flash-lite-latest')
+# The light one reads real cards well in a few seconds and is rarely busy. The other is tried when
+# it is, or when its free allowance for the day is used up.
+GEMINI_MODELS = ('gemini-flash-lite-latest', 'gemini-flash-latest')
 GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent'
 MEDIA_TYPES = {'image/jpeg', 'image/png', 'image/webp', 'image/gif'}
 
@@ -26,45 +27,38 @@ class LineupPhotoError(Exception):
 
 
 def _prompt(team_name, opponent, roster):
-    text = (
-        "This is a photo of a baseball lineup card, printed or handwritten.\n"
-        f"Transcribe the starting batting order for: {team_name or 'the team shown'}."
-    )
+    text = f"This is a photo of a baseball lineup card. Transcribe the starting batting order for {team_name or 'the team shown'}."
     if opponent:
-        text += (f" The opponent is {opponent}. If both lineups are visible, return only "
-                 f"the one for {team_name}.")
-    text += (
-        "\nReturn the nine starters in batting order, not substitutes or bench players. "
-        "Use position abbreviations (P, C, 1B, 2B, 3B, SS, LF, CF, RF, DH). "
-        "Positions written as numbers mean 1=P, 2=C, 3=1B, 4=2B, 5=3B, 6=SS, 7=LF, 8=CF, 9=RF. "
-        "Return the starting pitcher separately, even if they do not bat.\n"
-        "Cards are often corrected by hand. Ignore any name, number or position that is crossed "
-        "out or scribbled over, and use what replaced it, which may be squeezed above, below or "
-        "beside it, sometimes in different ink. Each batting slot has exactly one current player "
-        "and one current position. When a player was written in as a replacement, the number left "
-        "in that slot may belong to the player who was crossed out: if the replacement is also "
-        "listed under 'Also Eligible', use the number from there. "
-        "Each fielding position should appear only once, so use that to settle an unclear "
-        "correction, and say so in 'unsure'. Mention every slot that had a correction in 'unsure'.\n"
-        "Use an empty string for anything you cannot read; do not guess. "
-        "List anything uncertain in 'unsure' in a few words each."
-    )
+        text += f" The opponent is {opponent}. If both lineups are visible, return only the one for {team_name}."
+    text += """
+
+Most cards are laid out like this: the left half has ten ruled rows, 1 to 9 and then SP (starting pitcher). Each row is one player: jersey number in the '#' column, name in the 'ORIGINAL' column, position in the 'POS' column. The name often takes two lines, first name above and last name below, and tall handwriting can spill over the line below it. Both lines belong to the same row, so never pair a last name with the first name from the next row. The right half ('ALSO ELIGIBLE' and 'COACHING STAFF') is not the lineup.
+
+Go row by row. For each row:
+- written: the name exactly as the letters look, first name then last name, even if it is not a name you know.
+- number: the digits in that row's '#' cell. Read them from the card, never from the list of players.
+- position: from that row's POS cell. Numbers mean 1=P, 2=C, 3=1B, 4=2B, 5=3B, 6=SS, 7=LF, 8=CF, 9=RF; give the abbreviation. DH stays DH. A small number in brackets beside a name is a note, not a position.
+- name: the player's name. If one player on the list clearly fits the written letters, use that spelling. If none does, repeat what is written. The list can be out of date, so a player who is not on it is normal; never pick someone only because they are on it.
+Return the starting pitcher separately, even if they do not bat.
+
+Cards are often corrected by hand. Ignore anything crossed out or scribbled over and use what replaced it, which may be squeezed in above, below, beside it or in the CHANGE column. If a replacement player is also listed under ALSO ELIGIBLE, the number there is theirs. Each position appears only once, so use that to settle an unclear one.
+Use an empty string for anything you cannot read. In 'unsure', list in a few words each row you had to guess at or that was corrected."""
     if roster:
-        text += ("\nPlayers known to be on this roster, to help with unclear handwriting "
-                 "(the card may include others): " + ', '.join(roster[:80]))
+        text += '\n\nPlayers known to be on the team: ' + ', '.join(roster[:80])
     return text
 
 
 def read_lineup(image_bytes, media_type, team_name='', opponent='', roster=(), api_key='',
-                client=None, gemini_key=''):
-    """Return {'batters': [...], 'pitcher': {...}, 'unsure': [...]}. Gemini is used when it has a key."""
+                client=None, gemini_key='', numbers=None):
+    """Return {'batters': [...], 'pitcher': {...}, 'unsure': [...]}. Gemini is used when it has a key.
+    numbers is {name: jersey number} for the roster, to point out any that don't agree."""
     if media_type not in MEDIA_TYPES:
         raise LineupPhotoError('Use a JPG, PNG or WEBP photo.')
     roster = list(roster)
     prompt = _prompt(team_name, opponent, roster)
     if gemini_key:
-        return _tidy(_ask_gemini(image_bytes, media_type, prompt, gemini_key), roster)
-    return _tidy(_ask_claude(image_bytes, media_type, prompt, api_key, client), roster)
+        return _tidy(_ask_gemini(image_bytes, media_type, prompt, gemini_key), roster, numbers or {})
+    return _tidy(_ask_claude(image_bytes, media_type, prompt, api_key, client), roster, numbers or {})
 
 
 def _ask_gemini(image_bytes, media_type, prompt, key):
@@ -74,9 +68,9 @@ def _ask_gemini(image_bytes, media_type, prompt, key):
         'contents': [{'role': 'user', 'parts': [
             {'inlineData': {'mimeType': media_type, 'data': base64.standard_b64encode(image_bytes).decode('ascii')}},
             {'text': prompt}]}],
-        'generationConfig': {'responseMimeType': 'application/json', 'responseSchema': fields(
-            batters={'type': 'ARRAY', 'items': fields(name=text, number=text, position=text)},
-            starting_pitcher=fields(name=text, number=text),
+        'generationConfig': {'thinkingConfig': {'thinkingLevel': 'MEDIUM'}, 'responseMimeType': 'application/json', 'responseSchema': fields(
+            batters={'type': 'ARRAY', 'items': fields(written=text, number=text, position=text, name=text)},
+            starting_pitcher=fields(written=text, number=text, name=text),
             unsure={'type': 'ARRAY', 'items': text})},
     }
     reply = None
@@ -103,8 +97,8 @@ def _ask_gemini(image_bytes, media_type, prompt, key):
             raise ValueError
         read = json.loads(''.join(p.get('text', '') for p in answer['content']['parts'] if not p.get('thought')))
         word = lambda row, *names: {n: str(row.get(n) or '') for n in names}
-        return {'batters': [word(b, 'name', 'number', 'position') for b in read['batters']],
-                'starting_pitcher': word(read.get('starting_pitcher') or {}, 'name', 'number'),
+        return {'batters': [word(b, 'written', 'name', 'number', 'position') for b in read['batters']],
+                'starting_pitcher': word(read.get('starting_pitcher') or {}, 'written', 'name', 'number'),
                 'unsure': [str(u) for u in read.get('unsure') or []]}
     except (ValueError, KeyError, IndexError, TypeError, AttributeError):
         raise LineupPhotoError('The photo could not be turned into a lineup. Try a clearer photo.')
@@ -119,13 +113,15 @@ def _ask_claude(image_bytes, media_type, prompt, api_key, client):
                                'pip install anthropic')
 
     class Batter(BaseModel):
-        name: str
+        written: str = ''
         number: str
         position: str
+        name: str
 
     class Pitcher(BaseModel):
-        name: str
+        written: str = ''
         number: str
+        name: str
 
     class Lineup(BaseModel):
         batters: List[Batter]
@@ -167,8 +163,11 @@ def _ask_claude(image_bytes, media_type, prompt, api_key, client):
     return response.parsed_output.model_dump()
 
 
-def _tidy(card, roster):
+def _tidy(card, roster, numbers):
     """Match what was read to the roster, and point out anything that can't be right."""
+    people = [*card['batters'][:9], card['starting_pitcher']]
+    for p in people:
+        p['name'] = _supported(p.pop('written', ''), p['name'])
     if not any(b['name'].strip() for b in card['batters']):
         raise LineupPhotoError('No names could be read. Try a closer, brighter photo.')
 
@@ -177,9 +176,28 @@ def _tidy(card, roster):
         position = b['position'].strip().upper()
         b['position'] = POSITION_NUMBERS.get(position, position)
     batters += [{'name': '', 'number': '', 'position': '', 'matched': False}] * (9 - len(batters))
-    return {'batters': batters,
-            'pitcher': _match(card['starting_pitcher'], roster),
-            'unsure': card['unsure'] + _conflicts(batters)}
+    pitcher = _match(card['starting_pitcher'], roster)
+    found = _conflicts(batters)
+    for p in [*batters, pitcher]:
+        known = str(numbers.get(p['name'], ''))
+        if p['matched'] and p['number'] and known and known != p['number']:
+            found.append(f"{p['name']} is #{p['number']} on the card but #{known} on the CBL roster")
+    return {'batters': batters, 'pitcher': pitcher, 'unsure': card['unsure'] + found}
+
+
+def _supported(written, name):
+    """The name offered, or what is on the card when the letters don't back it up. A reader given a
+    roster will otherwise turn messy writing into whoever on it looks closest."""
+    written = ' '.join(written.split())
+    if not written:
+        return name
+    if written.isupper():
+        written = written.title()
+    was, now = (n.replace('.', '').lower().split() for n in (written, name))
+    if (now and was and now[0][0] == was[0][0]
+            and difflib.SequenceMatcher(None, was[-1], now[-1]).ratio() >= 0.65):
+        return name
+    return written
 
 
 def _conflicts(batters):

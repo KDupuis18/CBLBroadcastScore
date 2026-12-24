@@ -6184,7 +6184,8 @@ def lineup_photo():
     cfg = load_config()
     try:
         draft = read_lineup(upload.read(), upload.mimetype, team_name, request.form.get('opponent', '').strip(),
-                            sorted(roster), cfg.get('anthropic_api_key', ''), gemini_key=cfg.get('gemini_api_key', ''))
+                            sorted(roster), cfg.get('anthropic_api_key', ''), gemini_key=cfg.get('gemini_api_key', ''),
+                            numbers={p['name']: p['number'] for p in roster_players(team_name)} if roster else {})
         return jsonify({'success': True, 'roster_known': bool(roster), **draft})
     except LineupPhotoError as e:
         return jsonify({'success': False, 'error': str(e)})
