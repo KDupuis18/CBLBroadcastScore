@@ -1068,6 +1068,7 @@ game_state = {
     'batter_leads_off': False,   # a runner made the third out with this batter still up
     'last_play': None,           # {'batter': lineup index, 'result': 'GO'}: who gets the RBI if a runner then scores
     'record': {},                # who was pitching for each side when the lead last changed hands
+    'put_on_by': {},             # {runner: the pitcher who let them on}
     'last_half': None,           # the half that ended last, and who leads off this one
     'last_milestone': {
         'player_name': '',
@@ -2095,11 +2096,23 @@ def count_pitch(**stats):
             pitcher[stat] += n
     return pitcher
 
-def charge_runs(runs):
-    """Runs allowed by whoever is pitching."""
-    pitcher = active_pitcher()
-    if pitcher:
-        pitcher['runs_allowed'] += runs
+def put_on(runner):
+    """A new runner belongs to whoever is pitching, even after that pitcher leaves."""
+    game_state.setdefault('put_on_by', {})[runner] = (active_pitcher() or {}).get('name', '')
+
+def responsible_for(runner):
+    """The pitcher charged if this runner scores."""
+    name = game_state.get('put_on_by', {}).get(runner)
+    return next((p for p in fielding_team()['pitchers'] if name and p.get('name') == name), None) or active_pitcher()
+
+def charge_runs(runners):
+    """Charge each run to the pitcher who put that runner on. Whoever scored first comes
+    first, and None is the batter."""
+    for runner in runners:
+        pitcher = responsible_for(runner) if runner else active_pitcher()
+        if pitcher:
+            pitcher['runs_allowed'] += 1
+            this_request.setdefault('charged', []).append(pitcher.get('name', ''))
 
 def add_out():
     """One more out, credited to the pitcher. Never goes past three."""
@@ -2259,7 +2272,7 @@ def record_hit():
 
 def score_home_run(team):
     batter = team['lineup'][team['current_batter_index']]
-    runners = [r for r in game_state['bases'].values() if r]
+    runners = [r for r in reversed(game_state['bases'].values()) if r]
     runs = 1 + len(runners)
     team['score']['R'] += runs
     credit_rbi(runs, batter)
@@ -2269,7 +2282,7 @@ def score_home_run(team):
     batter['runs'] = batter.get('runs', 0) + 1
     check_milestones_for_player(batter, delta_r=1)
     game_state['bases'] = empty_bases()
-    charge_runs(runs)
+    charge_runs([*runners, None])
 
     side = 'away' if game_state['top_inning'] else 'home'
     bug = slabs.bug()
@@ -2401,19 +2414,26 @@ def record_fielders_choice():
     # If the batter was the one thrown out, the runners stay where they are
     if not data.get('batter_out', False):
         bases = game_state['bases']
+        lead_first = lambda: [bases[b] for b in ('third', 'second', 'first') if bases[b]]
+        owners = [(responsible_for(r) or {}).get('name', '') for r in lead_first()]
         # Everyone behind the runner who was out moves up one
         if from_base == 'third':
             bases['third'] = bases['second']
         if from_base in ('second', 'third'):
             bases['second'] = bases['first']
         bases['first'] = batter_label()
+        put_on(bases['first'])
+        # A pitcher answers for how many runners they left, not which ones, so the force
+        # doesn't let them off: the runners still on take over the same pitchers in order
+        if len(owners) == len(lead_first()):
+            game_state['put_on_by'].update(zip(lead_first(), owners))
     trigger_vmix_bases()
     return out_reply()
 
 def score_runner(team, runner, batter):
     """One run in, with the RBI going to batter if there is one."""
     team['score']['R'] += 1
-    charge_runs(1)
+    charge_runs([runner])
     credit_run_to_runner(team, runner)
     if batter:
         credit_rbi(1, batter)
@@ -2476,7 +2496,7 @@ def advance_all_runners():
     if bases['third']:
         batting_team()['score']['R'] += 1
         credit_run_to_runner(batting_team(), bases['third'])
-        charge_runs(1)
+        charge_runs([bases['third']])
     game_state['bases'] = {'first': None, 'second': bases['first'], 'third': bases['second']}
     trigger_vmix_bases()
     return jsonify({'success': True, 'bases': game_state['bases']})
@@ -2492,6 +2512,7 @@ def toggle_base():
         else:
             # Use provided name or generic
             game_state['bases'][base] = data.get('name', 'Runner')
+            put_on(game_state['bases'][base])
     trigger_vmix_bases()
     return jsonify({'success': True, 'bases': game_state['bases']})
 
@@ -2874,6 +2895,10 @@ def update_pitcher():
     data = request.json
     pitcher = game_state[data['team']]['pitchers'][data['index']]
     renamed = data['field'] == 'name' and plain(data['value']) != plain(pitcher.get('name'))
+    if data['field'] == 'name' and pitcher.get('name'):
+        # Their runners and any win or loss go with the corrected name
+        for names in (game_state.get('put_on_by', {}), game_state.get('record') or {}):
+            names.update({k: data['value'] for k, v in names.items() if v == pitcher['name'] and k != 'ahead'})
     pitcher[data['field']] = data['value']
     if renamed:
         for key in [k for k in pitcher if k.startswith(('season_', 'career_'))]:
@@ -3003,10 +3028,13 @@ def keep_runners(team):
             if player:
                 on_base[base] = (player, next(i for i, p in enumerate(team['lineup']) if p is player))
     yield
+    owners = game_state.setdefault('put_on_by', {})
+    before = dict(owners)
     for base, (player, spot) in on_base.items():
         if not any(p is player for p in team['lineup']):
             player = team['lineup'][spot]
-        bases[base] = runner_label(team, player)
+        old, bases[base] = bases[base], runner_label(team, player)
+        owners[bases[base]] = before.get(old, '')
 
 
 def force_runners(rbi=True):
@@ -3016,7 +3044,7 @@ def force_runners(rbi=True):
     if all(bases.values()):
         team['score']['R'] += 1
         credit_run_to_runner(team, bases['third'])
-        charge_runs(1)
+        charge_runs([bases['third']])
         if rbi:
             credit_rbi(1, team['lineup'][team['current_batter_index']])
     if bases['first']:
@@ -3024,6 +3052,7 @@ def force_runners(rbi=True):
             bases['third'] = bases['second']
         bases['second'] = bases['first']
     bases['first'] = batter_label()
+    put_on(bases['first'])
     clear_count()
     trigger_vmix_bases()
 
@@ -3059,23 +3088,25 @@ def advance_bases_hit(bases):
     batter = team['lineup'][team['current_batter_index']]
     order = ('first', 'second', 'third')
     moved = empty_bases()
-    runs = 0
+    scored = []
     for i in (2, 1, 0):
         runner = game_state['bases'][order[i]]
         if not runner:
             continue
         if i + bases > 2:
-            runs += 1
+            scored.append(runner)
             credit_run_to_runner(team, runner)
         else:
             moved[order[i + bases]] = runner
     moved[order[bases - 1]] = batter_label()
+    runs = len(scored)
     if runs:
         team['score']['R'] += runs
-        charge_runs(runs)
+        charge_runs(scored)
         credit_rbi(runs, batter)
         check_milestones_for_player(batter, delta_rbi=runs)
     game_state['bases'] = moved
+    put_on(moved[order[bases - 1]])
     clear_count()
     trigger_vmix_bases()
 
@@ -4853,7 +4884,10 @@ def follow_decisions(reply):
         ahead = '' if not lead['away'] else 'away' if lead['away'] > 0 else 'home'
         if ahead != (game_state.get('record') or {}).get('ahead', ''):
             behind = 'home' if ahead == 'away' else 'away'
-            game_state['record'] = {'ahead': ahead, 'win': now[ahead].get('name', ''), 'loss': now[behind].get('name', '')} if ahead else {}
+            # The loss goes with the go-ahead run, which can be a runner an earlier pitcher left on
+            charged, by = this_request.get('charged', []), abs(lead['away'])
+            loss = charged[-by] if by and by <= len(charged) else now[behind].get('name', '')
+            game_state['record'] = {'ahead': ahead, 'win': now[ahead].get('name', ''), 'loss': loss} if ahead else {}
     return reply
 
 def pitchers_of_record():

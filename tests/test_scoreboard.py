@@ -2373,3 +2373,65 @@ def test_a_game_that_ends_in_the_bottom_half_stays_on_that_inning(slabs, inning,
     line = shown(slabs, design='linescore')['graphic']
     assert g['game_final'] and line['title'] == title and shown(slabs, design='summary')['graphic']['tag'] == tag
     assert line['innings'][-1] == str(inning) and (line['away_runs'][-1], line['home_runs'][-1]) == ('2', str(home))
+
+
+def test_runs_are_charged_to_the_pitcher_who_let_the_runner_on(slabs):
+    setup_game(slabs)
+    g = sb.game_state
+    post = lambda url, **d: slabs.post(url, json=d).get_json()
+    bring_in = lambda name: post('/api/add-player-entry', team='home', role='pitcher', name=name, number='9')
+    allowed = lambda: [p['runs_allowed'] for p in g['home']['pitchers']]
+    label = lambda i: sb.runner_label(g['away'], g['away']['lineup'][i])
+    def bat(i, url, **d):
+        g['away']['current_batter_index'], g['batter_done'] = i, False
+        return post(url, **d)
+    def fresh():
+        g.update(bases=sb.empty_bases(), outs=0, record={}, put_on_by={})
+        g['home']['pitchers'], g['home']['current_pitcher_index'] = [{**sb.init_pitcher(), 'name': 'One'}], 0
+        g['away']['score']['R'] = g['home']['score']['R'] = 0
+
+    # One leaves two on, and Two gives up a three-run homer. The first run in is the go-ahead run
+    fresh()
+    bat(0, '/api/walk'), bat(1, '/api/walk'), bring_in('Two'), bat(2, '/api/hit', type='hr')
+    assert allowed() == [2, 1] and g['record']['loss'] == 'One'
+    slabs.post('/api/undo')
+    assert allowed() == [0, 0] and not g['record']
+
+    # Two runs down, so the homer's last run, off Two, is the go-ahead run
+    g['home']['score']['R'] = 2
+    bat(2, '/api/hit', type='hr')
+    assert allowed() == [2, 1] and g['record']['loss'] == 'Two'
+
+    # A single, a stolen base, a wild pitch and a pinch runner all keep the runner with One
+    fresh()
+    bat(0, '/api/hit', type='single'), bring_in('Two')
+    post('/api/move-runner', **{'from': 'first', 'to': 'second', 'is_steal': True})
+    post('/api/update-player', team='away', index=0, field='name', value='Pinch Runner')
+    post('/api/advance-all-runners')
+    assert g['bases']['third'] == label(0)
+    post('/api/advance-all-runners')
+    assert allowed() == [1, 0] and g['record']['loss'] == 'One'
+
+    # Correcting a pitcher's name keeps their runners and the loss
+    post('/api/update-pitcher', team='home', index=0, field='name', value='Won')
+    assert g['record']['loss'] == 'Won'
+
+    # A force doesn't let One off, but a runner picked off does
+    fresh()
+    bat(0, '/api/walk'), bring_in('Two'), bat(1, '/api/hit', type='single')
+    bat(2, '/api/fielders-choice', from_base='second')
+    assert [sb.responsible_for(label(i))['name'] for i in (1, 2)] == ['One', 'Two']
+    bat(3, '/api/hit', type='triple')
+    assert allowed() == [1, 1]
+    fresh()
+    bat(0, '/api/walk'), bring_in('Two'), post('/api/runner-out', base='first')
+    bat(1, '/api/walk'), bat(2, '/api/hit', type='triple')
+    assert allowed() == [0, 1]
+
+    # On again later against Two, the same batter is Two's
+    fresh()
+    bat(0, '/api/walk'), post('/api/clear-bases'), bring_in('Two')
+    bat(0, '/api/hit', type='hr')
+    assert allowed() == [0, 1]
+    bat(0, '/api/walk'), bat(1, '/api/hit', type='hr')
+    assert allowed() == [0, 3]
