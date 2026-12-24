@@ -1836,11 +1836,11 @@ def test_player_of_the_game(slabs):
     assert len(listed) == 10 and 'Away Player1' not in listed and listed['Home Hitter1'] == '3-4, HR, 2B, 4 RBI, 2 R'
     choose('Home Hitter1', '', note='Walk-off')
     g = preview()['graphic']
-    assert g['one'] and not g['two'] and (g['a_last'], g['title1'], g['note']) == ('Hitter1', 'Player', 'Walk-off')
+    assert g['one'] and not g['two'] and (g['a_last'], g['title'], g['tab']) == ('Hitter1', 'Player of the Game', 'Barnstormers 6, Majors 1  |  Walk-off')
     assert [r['label'] for r in g['rows']] == ['H-AB', 'HR', '2B', 'RBI', 'R']
     choose('Home Hitter1', 'Bo Bullpen')
     g = preview()['graphic']
-    assert g['two'] and g['title1'] == 'Players' and g['b_line'] == '7.0 IP, 3 H, 1 R, 0 BB, 9 K' and g['score'].endswith('Majors 1')
+    assert g['two'] and g['title'] == 'Players of the Game' and g['b_line'] == '7.0 IP, 3 H, 1 R, 0 BB, 9 K' and g['tab'] == 'Barnstormers 6, Majors 1'
     slabs.post('/api/undo')
     assert graphics.Presets(sb.slabs.path).stars()['names'] == ['Home Hitter1', 'Bo Bullpen']          # kept through Undo and a restart
     choose('Someone Else')

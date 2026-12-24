@@ -43,7 +43,7 @@ DESIGNS = {
     'lineup': ('Starting lineup', (), ''),
     'crew': ('Commentary lower third', ('sub1', 'sub2'), 'commentary'),
     'change': ('Pitching change', (), 'player-lower-third'),
-    'star': ('Player of the game', (), ''),
+    'star': ('Player of the game', (), 'player-lower-third'),
 }
 SCREENS = (1, 2)            # each is its own page and its own vMix input, so two graphics can be up together
 ONE_SUBJECT = ('slab', 'text_slab', 'stats', 'info')

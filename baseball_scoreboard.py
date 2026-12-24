@@ -5246,17 +5246,18 @@ def star_graphic(slab):
     two = len(chosen['names']) == 2
     ours, theirs = [(split_team(game_state[s]['name'])[1], game_state[s]['score']['R']) for s in ('home', 'away')]
     ahead = sorted((ours, theirs), key=lambda t: -t[1])
-    out = {'colour': on_air_colour(team_name), 'logo': circle_logo(team_name), 'one': not two, 'two': two, 'note': chosen['note'],
-           'title1': 'Players' if two else 'Player', 'title2': 'of the Game',
-           'score': ('Final: ' if game_state.get('game_final') else '') + ', '.join(f'{n} {r}' for n, r in ahead), 'key': [team_name, *chosen['names']]}
+    score = ('Final: ' if game_state.get('game_final') else '') + ', '.join(f'{n} {r}' for n, r in ahead)
+    out = {'colour': on_air_colour(team_name), 'logo': web_picture(vmix_logo(team_name)), 'one': not two, 'two': two,
+           'title': f"Player{'s' if two else ''} of the Game", 'tab': '  |  '.join(x for x in (score, chosen['note']) if x), 'key': [team_name, *chosen['names']]}
     for spot, name in zip('ab', chosen['names']):
         p, role = played[plain(name)]
         rows, words = today_line(p, role)
         out[f'{spot}_first'], out[f'{spot}_last'] = split_name(p['name'])
-        out[f'{spot}_line'] = words
+        out[f'{spot}_name'], out[f'{spot}_line'] = p['name'], words
         out[f'{spot}_shot'] = web_picture(cut_out(headshot_path({'name': team_name}, p['name'])))
         if not two:
             out['rows'] = [{'label': k, 'value': str(v)} for k, v in rows]
+            out.update(number=str(p.get('number') or ''), position='P' if role == 'pitch' else str(p.get('position') or '').upper())
     return out
 
 @app.route('/api/graphics/stars', methods=['POST'])
