@@ -42,6 +42,8 @@ DESIGNS = {
     'event': ('Event', ('headline', 'date', 'details', 'link'), ''),
     'lineup': ('Starting lineup', (), ''),
     'crew': ('Commentary lower third', ('sub1', 'sub2'), 'commentary'),
+    'change': ('Pitching change', (), 'player-lower-third'),
+    'star': ('Player of the game', (), ''),
 }
 SCREENS = (1, 2)            # each is its own page and its own vMix input, so two graphics can be up together
 ONE_SUBJECT = ('slab', 'text_slab', 'stats', 'info')
@@ -60,11 +62,13 @@ READY_MADE = [
         'design': 'stats', 'type': 'player', 'name': '@batter',
         'lines': [{'kind': 'stats', 'source': 'season', 'stats': ['AVG', 'HR', 'RBI', 'OPS']}]}},
     {'id': 'batter-info', 'name': 'Batter info', 'slab': {'design': 'info', 'type': 'player', 'name': '@batter'}},
+    {'id': 'pitching-change', 'name': 'Pitching change', 'slab': {'design': 'change'}},
+    {'id': 'player-of-the-game', 'name': 'Player of the game', 'slab': {'design': 'star'}},
     {'id': 'series', 'name': 'Series matchup', 'slab': {'design': 'series'}},
     {'id': 'event', 'name': 'Next home game', 'slab': {'design': 'event'}},
 ]
 # Used every game, so these are buttons on the Graphics page. The rest are in its Extra graphics list.
-EVERY_GAME = ('matchup', 'lineup-away', 'lineup-home', 'pitchers', 'pitcher', 'crew', 'batter')
+EVERY_GAME = ('matchup', 'lineup-away', 'lineup-home', 'pitchers', 'pitcher', 'crew', 'batter', 'pitching-change', 'player-of-the-game')
 
 
 def _text(value, limit=80):
@@ -144,7 +148,7 @@ class Presets:
         self.path = path
         self._lock = threading.RLock()
         self.on_air = set()         # the screens with a graphic up; never saved: a restart must not put a graphic up by itself
-        self._data = {'presets': [], 'live': None, 'live_2': None, 'given': [], 'bug': self._clean_bug(None)}
+        self._data = {'presets': [], 'live': None, 'live_2': None, 'given': [], 'stars': self._clean_stars(None), 'bug': self._clean_bug(None)}
         self._read()
         # Each ready-made one is added once, so deleting it is for good
         for p in READY_MADE:
@@ -175,6 +179,7 @@ class Presets:
             except (KeyError, TypeError, ValueError):
                 print('[Graphics] Skipped a preset that could not be read')
         self._data['bug'] = self._clean_bug(saved.get('bug'))
+        self._data['stars'] = self._clean_stars(saved.get('stars'))
         for screen in SCREENS:
             try:
                 live = saved.get(self._key(screen))
@@ -196,6 +201,20 @@ class Presets:
                 self._data['bug'] = self._clean_bug({**self._data['bug'], **change})
                 self._write()
             return dict(self._data['bug'])
+
+    @staticmethod
+    def _clean_stars(stars):
+        stars = stars if isinstance(stars, dict) else {}
+        names = [_text(n) for n in stars['names']] if isinstance(stars.get('names'), list) else []
+        return {'names': list(dict.fromkeys(n for n in names if n))[:2], 'note': _text(stars.get('note'))}
+
+    def stars(self, change=None):
+        """Tonight's player or players of the game. Kept out of the game itself, so Undo leaves them alone."""
+        with self._lock:
+            if change is not None:
+                self._data['stars'] = self._clean_stars(change)
+                self._write()
+            return copy.deepcopy(self._data['stars'])
 
     @staticmethod
     def _key(screen):

@@ -3196,6 +3196,7 @@ def reset_game():
     global undo_history
     cancel_advance()
     keep_unfinished()
+    slabs.stars({})
     game_state['batter_done'] = game_state['batter_leads_off'] = False
     game_state['inning'] = 1
     game_state['top_inning'] = True
@@ -4993,7 +4994,8 @@ def build_graphic(slab):
     """What the on-air page draws. Raises NothingToShow with the reason when it would be empty."""
     design = slab['design']
     graphic = {'slab': slab_graphic, 'text_slab': slab_graphic, 'stats': slab_graphic, 'info': slab_graphic, 'pitchers': pitchers_graphic,
-               'matchup': matchup_graphic, 'lineup': lineup_graphic, 'series': series_graphic, 'week': week_graphic, 'event': event_graphic, 'crew': crew_graphic}[design](slab)
+               'matchup': matchup_graphic, 'lineup': lineup_graphic, 'series': series_graphic, 'week': week_graphic, 'event': event_graphic, 'crew': crew_graphic,
+               'change': change_graphic, 'star': star_graphic}[design](slab)
     graphic.update(design=design, sponsor=sponsor_picture(slab))
     return graphic
 
@@ -5176,6 +5178,90 @@ def crew_graphic(slab):
         out[f'name{i}'] = c['name'].strip()
         out[f'sub{i}'] = slab['text'][f'sub{i}'] or (c.get('role') or '').strip()
     return out
+
+def how_it_stands(side):
+    """'Leading 5-4, runners on 1st & 3rd, 1 out', from one team's side."""
+    us, them = game_state[side]['score']['R'], game_state['home' if side == 'away' else 'away']['score']['R']
+    score = f'Tied {us}-{them}' if us == them else f"{'Leading' if us > them else 'Trailing'} {us}-{them}"
+    outs, on = game_state['outs'], [label for base, label in (('first', '1st'), ('second', '2nd'), ('third', '3rd')) if game_state['bases'][base]]
+    if outs > 2 or not outs and not on:
+        return score
+    runners = 'bases empty' if not on else 'bases loaded' if len(on) == 3 else f"runner{'s' if len(on) > 1 else ''} on {' & '.join(on)}"
+    return f"{score}, {runners}, {('nobody out', '1 out', '2 outs')[outs]}"
+
+def today_line(p, role):
+    """(rows of label and value, the same as one line of words) for what someone did today."""
+    if role == 'pitch':
+        values = pitcher_stat_line(p, 'today')
+        rows = [(k, values[k]) for k in ('IP', 'K', 'H', 'R', 'BB')]
+        return rows, ', '.join(f'{values[k]} {k}' for k in ('IP', 'H', 'R', 'BB', 'K'))
+    values = batter_stat_line(p, 'today')
+    did = [(k, values[k]) for k in ('HR', '3B', '2B', 'RBI', 'R', 'BB', 'SB') if values[k]][:4]
+    at_bats = f"{values['H']}-{values['AB']}"
+    return [('H-AB', at_bats), *did], ', '.join([at_bats, *(k if v == 1 else f'{v} {k}' for k, v in did)])
+
+def change_graphic(slab):
+    """Whoever just came in to pitch, who they replaced, and what they are walking into."""
+    side = 'home' if current_batter()[0] == 'away' else 'away'
+    team = game_state[side]
+    at = team['current_pitcher_index']
+    p = team['pitchers'][at] if team['pitchers'] else {}
+    if not at or not p.get('name'):
+        raise NothingToShow(f"No pitching change yet for {team['name']}")
+    source = 'season' if 'season_era' in p or not last_season_pitching(p['name']) else 'last_season'
+    values = pitcher_stat_line(p, source)
+    picks = ('ERA', 'IP', 'K', 'SV' if values.get('SV') else 'WHIP')
+    first, last = split_name(p['name'])
+    before = team['pitchers'][at - 1]
+    games = values.get('G')
+    return {'team': team['name'], 'colour': on_air_colour(team['name']), 'logo': web_picture(vmix_logo(team['name'])),
+            'headshot': web_picture(cut_out(headshot_path({'name': team['name']}, p['name']))), 'first_name': first, 'last_name': last,
+            'position': 'P', 'number': str(p.get('number') or ''), 'title': 'Pitching Change',
+            'rows': [{'label': k, 'value': str(values.get(k, NO_STAT))} for k in picks],
+            'tab': source_titles()[source] + (f" ({games} Game{'' if games == 1 else 's'})" if games else ''),
+            'replaces': f"Replaces {split_name(before['name'])[1]}: {today_line(before, 'pitch')[1]}" if before.get('name') else '',
+            'stands': how_it_stands(side), 'key': [team['name'], p['name'], at]}
+
+def home_players():
+    """{plain name: (their record, 'bat' or 'pitch')} for everyone who has played for the home team today."""
+    team, found = game_state['home'], {}
+    for p in team['lineup'] + (team.get('substituted_players') or []):
+        if p.get('name'):
+            found.setdefault(plain(p['name']), (p, 'bat'))
+    for p in team['pitchers']:
+        batted = found.get(plain(p.get('name')))
+        # Someone who did both is there for pitching, unless it was only an inning or two
+        if p.get('name') and not (batted and batted[0].get('plate_appearances') and (p.get('outs_recorded') or 0) < 9):
+            found[plain(p['name'])] = (p, 'pitch')
+    return found
+
+def star_graphic(slab):
+    """The home team's player of the game, or two of them."""
+    team_name, chosen, played = both_teams()['home'], slabs.stars(), home_players()
+    if not chosen['names']:
+        raise NothingToShow('Choose the player of the game')
+    missing = next((n for n in chosen['names'] if plain(n) not in played), '')
+    if missing:
+        raise NothingToShow(f"{missing} is not in this game. Choose the player of the game again")
+    two = len(chosen['names']) == 2
+    ours, theirs = [(split_team(game_state[s]['name'])[1], game_state[s]['score']['R']) for s in ('home', 'away')]
+    ahead = sorted((ours, theirs), key=lambda t: -t[1])
+    out = {'colour': on_air_colour(team_name), 'logo': circle_logo(team_name), 'one': not two, 'two': two, 'note': chosen['note'],
+           'title1': 'Players' if two else 'Player', 'title2': 'of the Game',
+           'score': ('Final: ' if game_state.get('game_final') else '') + ', '.join(f'{n} {r}' for n, r in ahead), 'key': [team_name, *chosen['names']]}
+    for spot, name in zip('ab', chosen['names']):
+        p, role = played[plain(name)]
+        rows, words = today_line(p, role)
+        out[f'{spot}_first'], out[f'{spot}_last'] = split_name(p['name'])
+        out[f'{spot}_line'] = words
+        out[f'{spot}_shot'] = web_picture(cut_out(headshot_path({'name': team_name}, p['name'])))
+        if not two:
+            out['rows'] = [{'label': k, 'value': str(v)} for k, v in rows]
+    return out
+
+@app.route('/api/graphics/stars', methods=['POST'])
+def graphics_stars():
+    return jsonify({'success': True, 'stars': slabs.stars(request.json or {})})
 
 def on_air(screen=1):
     """What the on-air page should be showing. Goes off by itself once there is nobody to show, so it can't pop back up later."""
@@ -5360,7 +5446,9 @@ def graphics_picture():
 def graphics_state():
     saved = slabs.all()
     live = saved['live']
-    return jsonify({'presets': saved['presets'], 'bug': saved['bug'], 'live': live, 'screens': [{'live': slabs.live(n), 'air': on_air(n)} for n in graphics.SCREENS], 'fields': slab_fields(live['slab'] if live else None),
+    return jsonify({'presets': saved['presets'], 'stars': {**saved['stars'], 'players': [
+                        {'name': p['name'], 'number': str(p.get('number') or ''), 'line': today_line(p, role)[1]} for p, role in home_players().values()]},
+                    'bug': saved['bug'], 'live': live, 'screens': [{'live': slabs.live(n), 'air': on_air(n)} for n in graphics.SCREENS], 'fields': slab_fields(live['slab'] if live else None),
                     'inning': game_state['inning']})
 
 @app.route('/api/graphics/options')

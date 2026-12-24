@@ -1802,10 +1802,57 @@ def test_preset_moved_to_the_other_screen_is_not_up_twice(slabs):
     assert all(slabs.get(page).status_code == 200 for page in ('/onair', '/onair1', '/onair2'))
 
 
+def test_pitching_change(slabs):
+    preview = lambda: slabs.post('/api/graphics/preview', json={'slab': {'design': 'change'}}).get_json()
+    assert preview()['why'] == 'No pitching change yet for Barnstormers'
+    old = sb.game_state['home']['pitchers'][0]
+    old.update(outs_recorded=16, hits_allowed=4, runs_allowed=2, walks=1, strikeouts=6)
+    slabs.post('/api/add-player-entry', json={'team': 'home', 'role': 'pitcher', 'name': 'Cy Closer', 'number': '45'})
+    new = sb.game_state['home']['pitchers'][1]
+    new.update(season_era=1.8, season_whip=.95, season_k=30, season_ip='20.0', season_games=18, season_saves=9)
+    sb.game_state['home']['score']['R'], sb.game_state['away']['score']['R'], sb.game_state['outs'] = 5, 4, 1
+    sb.game_state['bases'].update(first='A', third='B')
+    g = preview()['graphic']
+    assert (g['first_name'], g['last_name'], g['number'], g['tab']) == ('Cy', 'Closer', '45', f'{sb.season_year(sb.SUPABASE_SEASON)} Season (18 Games)')
+    assert [(r['label'], r['value']) for r in g['rows']] == [('ERA', '1.80'), ('IP', '20.0'), ('K', '30'), ('SV', '9')]
+    assert g['replaces'] == 'Replaces Bullpen: 5.1 IP, 4 H, 2 R, 1 BB, 6 K'
+    assert g['stands'] == 'Leading 5-4, runners on 1st & 3rd, 1 out'
+    sb.game_state['bases'].update(first=None, third=None); sb.game_state['outs'] = 0; sb.game_state['away']['score']['R'] = 5
+    assert preview()['graphic']['stands'] == 'Tied 5-5'
+    sb.game_state['top_inning'] = False                                   # London is pitching now, and hasn't changed
+    assert preview()['why'].endswith('London Majors')
+
+
+def test_player_of_the_game(slabs):
+    import graphics
+    preview = lambda: slabs.post('/api/graphics/preview', json={'slab': {'design': 'star'}}).get_json()
+    choose = lambda *names, note='': slabs.post('/api/graphics/stars', json={'names': names, 'note': note})
+    assert preview()['why'] == 'Choose the player of the game'
+    home = sb.game_state['home']
+    home['lineup'][0].update(plate_appearances=4, at_bats=4, hits=3, rbi=4, runs=2, game_stats={**sb.empty_game_stats(), 'HR': 1, '2B': 1})
+    home['pitchers'][0].update(outs_recorded=21, hits_allowed=3, runs_allowed=1, strikeouts=9)
+    home['score']['R'], sb.game_state['away']['score']['R'] = 6, 1
+    listed = {p['name']: p['line'] for p in slabs.get('/api/graphics').get_json()['stars']['players']}
+    assert len(listed) == 10 and 'Away Player1' not in listed and listed['Home Hitter1'] == '3-4, HR, 2B, 4 RBI, 2 R'
+    choose('Home Hitter1', '', note='Walk-off')
+    g = preview()['graphic']
+    assert g['one'] and not g['two'] and (g['a_last'], g['title1'], g['note']) == ('Hitter1', 'Player', 'Walk-off')
+    assert [r['label'] for r in g['rows']] == ['H-AB', 'HR', '2B', 'RBI', 'R']
+    choose('Home Hitter1', 'Bo Bullpen')
+    g = preview()['graphic']
+    assert g['two'] and g['title1'] == 'Players' and g['b_line'] == '7.0 IP, 3 H, 1 R, 0 BB, 9 K' and g['score'].endswith('Majors 1')
+    slabs.post('/api/undo')
+    assert graphics.Presets(sb.slabs.path).stars()['names'] == ['Home Hitter1', 'Bo Bullpen']          # kept through Undo and a restart
+    choose('Someone Else')
+    assert 'not in this game' in preview()['why']
+    slabs.post('/api/reset')
+    assert sb.slabs.stars() == {'names': [], 'note': ''}
+
+
 def test_every_game_graphics_and_extras(slabs):
     import graphics
     main = lambda: [p['id'] for p in slabs.get('/api/graphics').get_json()['presets'] if p['every_game']]
-    assert main() == ['matchup', 'lineup-away', 'lineup-home', 'pitchers', 'pitcher', 'crew', 'batter']
+    assert main() == ['matchup', 'lineup-away', 'lineup-home', 'pitchers', 'pitcher', 'crew', 'batter', 'pitching-change', 'player-of-the-game']
     save = lambda **over: slabs.post('/api/graphics/presets', json={'id': 'series', 'name': 'Series', 'slab': {'design': 'series'}, **over})
     save()
     assert 'series' not in main()                                       # not mentioned, so left as it was
@@ -1818,7 +1865,7 @@ def test_every_game_graphics_and_extras(slabs):
     for p in data['presets']:
         del p['every_game']
     json.dump(data, open(sb.slabs.path, 'w'))
-    assert [p['id'] for p in graphics.Presets(sb.slabs.path).all()['presets'] if p['every_game']] == ['matchup', 'lineup-away', 'lineup-home', 'pitchers', 'pitcher', 'crew', 'batter']
+    assert [p['id'] for p in graphics.Presets(sb.slabs.path).all()['presets'] if p['every_game']] == ['matchup', 'lineup-away', 'lineup-home', 'pitchers', 'pitcher', 'crew', 'batter', 'pitching-change', 'player-of-the-game']
 
 
 def test_starting_lineup_graphic(slabs):
