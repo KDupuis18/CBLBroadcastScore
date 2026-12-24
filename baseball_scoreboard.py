@@ -4784,11 +4784,11 @@ def matchup_graphic(slab):
                date=text['date'] or nice_date(game_state['game_date']))
     return out
 
-# Our games against each team up to the end of 2026, playoffs included, won and lost. The CBL's own lists are missing some of these.
-ALL_TIME = {'Baycats': (5, 11), 'Red Sox': (7, 9), 'Royals': (9, 10), 'Cardinals': (9, 11), 'Panthers': (10, 8), 'Majors': (4, 14), 'Maple Leafs': (10, 5), 'Jackfish': (3, 13)}
+# Our regular season games against each team up to the end of 2026, won and lost. The CBL's own lists are missing some of these.
+ALL_TIME = {'Baycats': (5, 11), 'Red Sox': (7, 9), 'Royals': (9, 7), 'Cardinals': (8, 8), 'Panthers': (10, 8), 'Majors': (4, 14), 'Maple Leafs': (10, 5), 'Jackfish': (3, 13)}
 
 def all_time_line(names, short):
-    """Every game we have played against the other team. The CBL's results are added from 2027 on, playoffs included."""
+    """Our regular season record against the other team. The CBL's results are added from 2027 on."""
     us = next((n for n in names.values() if short[n] == 'Barnstormers'), '')
     them = next((n for n in names.values() if short[n] in ALL_TIME), '')
     if not us or not them:
@@ -4799,6 +4799,8 @@ def all_time_line(names, short):
         if met is None:
             return ''
         for g in met:
+            if g['playoff']:
+                continue
             if (split_team(g['home_team_name'])[1] == 'Barnstormers') == (g['home_score'] > g['away_score']):
                 won += 1
             else:
@@ -4814,9 +4816,10 @@ def series_lines(names):
     lines = []
     if met:
         def winner(g): return g['away_team_name'] if g['away_score'] > g['home_score'] else g['home_team_name']
-        won = Counter(winner(g) for g in met)
+        won = Counter(winner(g) for g in met if not g['playoff'])
         a, b = sorted(names.values(), key=lambda n: -won[n])
-        lines.append(f'Season series tied {won[a]}-{won[b]}' if won[a] == won[b] else f'{short[a]} lead the season series {won[a]}-{won[b]}')
+        if won:
+            lines.append(f'Season series tied {won[a]}-{won[b]}' if won[a] == won[b] else f'{short[a]} lead the season series {won[a]}-{won[b]}')
         last = met[0]
         high, low = max(last['away_score'], last['home_score']), min(last['away_score'], last['home_score'])
         day = schedule_sheet.read_date(str(last.get('game_date') or ''), datetime.now().date())
@@ -5475,8 +5478,8 @@ def scorebug_play(bug):
     return {**last, 'fresh': 0 <= time.time() - last['id'] < 5}      # so a page opened later doesn't play it
 
 def record_words(label):
-    """'Single-Season Home Runs' as 'Season Home Run Record'"""
-    return label.replace('Single-Season', 'Season').removesuffix('s') + ' Record'
+    """'Single-Season Home Runs' as 'Single Season Home Run Record'"""
+    return label.replace('-', ' ').removesuffix('s') + ' Record'
 
 def scorebug_milestone(bug):
     """The latest milestone big enough for the scorebug, or one set by hand. It waits for a home run or strikeout to finish."""

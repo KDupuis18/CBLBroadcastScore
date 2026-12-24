@@ -93,12 +93,21 @@ def stadium(team):
     return row.get('stadiumName') or '', row.get('city') or ''
 
 
-def meetings(year, team1, team2):
-    """This year's finished games between two teams, latest first. None until the CBL has answered."""
-    rows = _cached(('head to head', year, *sorted((team1, team2))),
-                   lambda: cbl_feed.league('feed/head-to-head', 'games', seasonYear=year, team1=team1, team2=team2), None)
+def _playoffs(year):
+    """The year's playoff games as {(day, the two teams)}. None until the CBL has answered."""
+    rows = _cached(('playoffs', year), lambda: cbl_feed.league('feed/game-ids', 'ids', seasonYear=year, **{'from': f'{year}-04-01', 'to': f'{year}-12-31'}), None)
     if rows is None:
         return None
-    done = [r for r in rows if isinstance(r.get('away_score'), int) and isinstance(r.get('home_score'), int)
+    return {(str(r.get('gameDate'))[:10], frozenset((r.get('awayTeam'), r.get('homeTeam')))) for r in rows if 'playoff' in (r.get('eventType') or '')}
+
+
+def meetings(year, team1, team2):
+    """This year's finished games between two teams, latest first, each marked if it was a playoff game. None until the CBL has answered."""
+    rows = _cached(('head to head', year, *sorted((team1, team2))),
+                   lambda: cbl_feed.league('feed/head-to-head', 'games', seasonYear=year, team1=team1, team2=team2), None)
+    playoffs = _playoffs(year)
+    if rows is None or playoffs is None:
+        return None
+    done = [{**r, 'playoff': (str(r.get('game_date'))[:10], frozenset((r.get('away_team_name'), r.get('home_team_name')))) in playoffs} for r in rows if isinstance(r.get('away_score'), int) and isinstance(r.get('home_score'), int)
             and r['away_score'] != r['home_score']]
     return sorted(done, key=lambda r: str(r.get('game_date') or ''), reverse=True)

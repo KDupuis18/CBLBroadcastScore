@@ -87,7 +87,7 @@ These two replace the old `linescore.html` and `warming-up.html` pages, and the 
 | Specialty bar lower third | The team's logo, or the CBL's; you type the line |
 | CBL standings full screen | Every team with logo, record, percentage, games back, last 10 and streak. Tonight's two teams are highlighted. This season or last |
 | Matchup | Teams, records, stadium, city and date |
-| Series matchup | Teams, records, the season series, the all-time series, the last meeting and each team's last 10. All-time is our games up to 2026 (`ALL_TIME` in `baseball_scoreboard.py`) plus the CBL's results since, playoffs included |
+| Series matchup | Teams, records, the season series, the all-time series, the last meeting and each team's last 10. Both series count regular season games only. All-time is our record up to 2026 (`ALL_TIME` in `baseball_scoreboard.py`) plus the CBL's results since |
 | Players of the week | Nothing: choose the two players |
 | Event | The next home game and its theme from the schedule sheet, until you type a headline |
 | Commentary lower third | The names and roles in Game setup. Type an Instagram name starting with @ as the role to get the icon |
@@ -104,7 +104,7 @@ Anything typed replaces the automatic words. Showing a graphic takes out the one
 
 **Strikeouts** play for about 7 seconds in the grey part of the scorebug, so both scores can still be read, when a strikeout is scored (K, K+1B or a third strike), in the pitching team's colours: STRIKEOUT, then the strikeout sponsor with the pitcher and their strikeouts in this game, going up by one. Undo stops it, and it has its own sponsor slot and checkbox.
 
-**Milestones** play for about 7 seconds in the scorebug in the team's colours: the number, the player and what it was, such as Career Hits or Season Home Run Record. After a home run or strikeout it waits for that to finish. Every career milestone and franchise record plays; season ones play at every 10 home runs or stolen bases, 25 RBI and 50 strikeouts. Smaller ones still show on the scoreboard page only. Set one by hand under **Milestones** on the Controls tab, or turn them off on the Graphics page. Career milestones need the career files loaded in Settings. The club records are listed at `FRANCHISE_RECORDS` in `baseball_scoreboard.py`; change them there when one falls.
+**Milestones** play for about 7 seconds in the scorebug in the team's colours: the number, the player and what it was, such as Career Hits or Single Season Home Run Record. After a home run or strikeout it waits for that to finish. Every career milestone and franchise record plays; season ones play at every 10 home runs or stolen bases, 25 RBI and 50 strikeouts. Smaller ones still show on the scoreboard page only. Set one by hand under **Milestones** on the Controls tab, or turn them off on the Graphics page. Career milestones need the career files loaded in Settings. The club records are listed at `FRANCHISE_RECORDS` in `baseball_scoreboard.py`; change them there when one falls.
 
 **Out of town scores** make the scorebug longer: its end slides out to the right with the inning on it, and the scores open up behind it. Point a Stream Deck button at `/api/scorebug/scores`: each of today's other games that has started shows for 5 seconds, games being played first and then finals, and it closes by itself. Press it again to close it early. Nothing comes out if no other game has a score. Scores come from the CBL about every 45 seconds.
 

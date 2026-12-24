@@ -1721,7 +1721,7 @@ def test_matchup_and_starting_pitchers(slabs):
 def test_series_lines(slabs):
     lines = lambda **text: [preview(slabs, 'series', text=text)['graphic'][f'line{i}'] for i in (1, 2, 3, 4)]
     assert lines() == ['', '', '', '']                                          # says nothing until the CBL has answered
-    CBL['head to head'] = []
+    CBL['playoffs'], CBL['head to head'] = [], []
     assert lines() == ['First meeting of the season', 'Majors lead the all-time series 14-4', '', '']
     game = lambda day, away, home: {'game_date': day, 'away_team_name': 'London Majors', 'home_team_name': 'Barnstormers', 'away_score': away, 'home_score': home}
     CBL['head to head'] = [game('2026-06-01', 3, 2), game('2026-07-04', 1, 9), game('2026-08-01', None, None)]
@@ -1729,6 +1729,8 @@ def test_series_lines(slabs):
     assert lines()[2] == 'Last meeting: Barnstormers 9-1, July 4'
     CBL['head to head'].append(game('2026-07-09', 6, 2))
     assert lines(line2='My own')[:2] == ['Majors lead the season series 2-1', 'My own']
+    CBL['playoffs'] = [{'gameDate': '2026-07-09', 'awayTeam': 'London Majors', 'homeTeam': 'Barnstormers', 'eventType': 'playoff_game'}]
+    assert lines()[:3] == ['Season series tied 1-1', 'Majors lead the all-time series 15-5', 'Last meeting: Majors 6-2, July 9']      # a playoff game doesn't count
 
 
 def test_event_uses_the_next_home_game(slabs, monkeypatch, tmp_path):
@@ -3005,7 +3007,7 @@ def test_scorebug_milestones(slabs, monkeypatch):
     home['current_batter_index'] = 0
     slabs.post('/api/hit', json={'type': 'hr'})
     m = mark()
-    assert (m['side'], m['count'], m['label']) == ('home', 17, 'Season Home Run Record')
+    assert (m['side'], m['count'], m['label']) == ('home', 17, 'Single Season Home Run Record')
     # Not again at 18, even after a restart, and never for the other team
     monkeypatch.setattr(sb, '_franchise_records_broken', set())
     assert not sb.check_franchise_record(batter, 'HR', 18, 1)
