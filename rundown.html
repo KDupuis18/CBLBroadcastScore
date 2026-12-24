@@ -14,7 +14,7 @@
         color-scheme:dark;
     }
     * { box-sizing:border-box; margin:0; padding:0; }
-    /* Everything fits on one screen: the lists and the form shrink to the room they have */
+    /* The page fits on one screen. Only the two lists scroll, and the form shrinks to the room it has */
     body { display:grid; gap:6px; height:100vh; height:100dvh; padding:6px; overflow:hidden; grid-template:auto auto minmax(0,1.25fr) minmax(0,1fr) / 230px minmax(0,1fr) minmax(250px,25vw);
         grid-template-areas:'off off off' 'tools tools tools' 'shelf plan right' 'shelf edit right';
         background:var(--bg); color:var(--text); font:500 17px/1.25 'Barlow Condensed','Arial Narrow',Arial,sans-serif; font-variant-numeric:tabular-nums; }
@@ -35,21 +35,23 @@
     #library { grid-area:shelf; } #plan { grid-area:plan; } #edit { grid-area:edit; } #right { grid-area:right; display:grid; grid-template-rows:auto auto; align-content:start; gap:6px; min-height:0; }
     .panel { display:flex; flex-direction:column; min-width:0; min-height:0; background:var(--plate-2); border:1px solid var(--line); }
     .panel > h2 { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:3px 8px; min-height:28px; background:var(--plate); border-bottom:1px solid var(--line); font-size:17px; font-weight:700; }
-    .fit { flex:1; min-height:0; overflow:hidden auto; }
+    .fit { flex:1; min-height:0; overflow:hidden scroll; overscroll-behavior:contain; }
+    /* Always showing, on a Mac too */
+    .fit::-webkit-scrollbar { width:14px; background:var(--field); } .fit::-webkit-scrollbar-thumb { background:var(--edge); border:3px solid var(--field); border-radius:7px; min-height:40px; }
 
     /* Presets and templates */
     #library input { flex:none; width:auto; margin:6px; height:40px; padding:0 10px; background:var(--field); border:1px solid var(--edge); border-radius:4px; }
-    #shelf { --r:32px; display:grid; align-content:start; font-size:min(17px, var(--r) * .66); line-height:1; }
+    #shelf { --r:34px; display:grid; align-content:start; font-size:17px; line-height:1; }
     .tabs { display:grid; grid-template-columns:1fr 1fr; gap:4px; padding:6px 6px 0; } #library .tabs button { height:34px; padding:0 4px; border:1px solid var(--edge); border-radius:4px; text-align:center; font-size:16px; } #library .tabs button[aria-pressed=true] { background:var(--text); color:var(--bg); }
     #library button { height:var(--r); min-height:0; padding:0 8px; text-align:left; background:none; border:0; border-bottom:1px solid var(--line); border-radius:0; font-size:inherit; overflow:hidden; text-overflow:ellipsis; }
     #library button:hover { background:var(--plate); } #library p { grid-column:1/-1; padding:0 8px; line-height:var(--r); }
 
     /* The running order */
     .c-graphic { width:20%; } .c-name { width:22%; }
-    table { --r:36px; font-size:min(17px, var(--r) * .66); line-height:1; width:100%; border-collapse:collapse; table-layout:fixed; }
-    th { height:var(--r); padding:0 6px; background:var(--plate); border-right:1px solid var(--line); color:var(--muted); text-align:left; font-weight:600; }
+    table { --r:34px; font-size:17px; line-height:1; width:100%; border-collapse:collapse; table-layout:fixed; }
+    th { position:sticky; top:0; z-index:1; height:var(--r); padding:0 6px; background:var(--plate); border-right:1px solid var(--line); color:var(--muted); text-align:left; font-weight:600; }
     td { height:var(--r); padding:0 6px; border-right:1px solid var(--line); border-bottom:1px solid var(--line); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    tr.item { cursor:pointer; background:var(--plate-2); } tr.item:nth-child(even) { background:var(--field); }
+    tr.item { scroll-margin-top:34px; cursor:grab; background:var(--plate-2); } tr.item:nth-child(even) { background:var(--field); }
     tr.item.done { color:var(--muted); }
     tr.item.cue td { background:var(--text); color:var(--bg); font-weight:700; }
     tr.item .state { text-align:center; } tr.item.on .state, tr.item.cue.on .state { background:var(--up); color:#fff; font-weight:700; }
@@ -58,7 +60,8 @@
     tr.sec > td > div { display:flex; align-items:center; gap:6px; height:calc(var(--r) - 1px); } tr.sec button { min-height:0; height:calc(var(--r) - 4px); padding:0 8px; font-size:inherit; }
     tr.sec input { flex:1; min-width:60px; height:calc(var(--r) - 4px); padding:0 6px; background:none; border:1px solid transparent; font-size:inherit; font-weight:700; } tr.sec input:hover, tr.sec input:focus { border-color:var(--edge); }
     tr.empty td { color:var(--muted); }
-    tr.over td { box-shadow:inset 0 3px var(--gold); }
+    tr.over td { box-shadow:inset 0 3px var(--gold); } tr.under td { box-shadow:inset 0 -3px var(--gold); } #shelf button { cursor:grab; }
+    #look { position:fixed; z-index:6; padding:6px; background:var(--plate); border:1px solid var(--edge); box-shadow:0 8px 30px rgb(0 0 0 / .7); pointer-events:none; } #look:not(.up) { visibility:hidden; } #look h3 { display:flex; justify-content:space-between; gap:10px; margin-bottom:6px; font-size:17px; } #look small { font-size:16px; font-weight:500; color:var(--muted); }
     .acts { display:flex; flex-wrap:wrap; gap:6px; }
 
     /* Drawn by the on-air page itself, so this is exactly what vMix shows */
@@ -100,6 +103,7 @@
     <section class="panel"><h2><span>Preview</span><span id="cued-name"></span></h2><div id="cued"><div class="screen"><iframe src="/onair?preview" title="Preview of the selected item"></iframe><p></p></div></div></section>
     <section class="panel"><h2>Outputs</h2><div class="outs" id="outs"></div></section>
 </div>
+<div id="look" aria-hidden="true"><h3><span></span><small></small></h3><div class="screen"><iframe src="/onair?preview" title="What it looks like" tabindex="-1"></iframe><p></p></div></div>
 <dialog id="sections"><h2>Sections</h2><p id="sections-msg" role="status"></p>
     <h3>Add to the end of this rundown</h3><div id="usual"></div>
     <h3>Save a section from this rundown as a usual one</h3><div id="keep"></div>
@@ -108,7 +112,7 @@
 <script>
     const byId = id => document.getElementById(id);
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-    const folded = new Map();
+    const folded = new Set();
     let state = null, shelf = {presets: [], designs: {}}, heard = Date.now(), tab = 'presets', dragging = '', editing = '', said = 0;
 
     async function api(path, body) {
@@ -130,7 +134,7 @@
 
     /* ── Pictures ────────────────────────────────────────────────────────── */
     byId('outs').innerHTML = [1, 2].map(n => `<div><h3>Screen ${n}<span class="tag" hidden>On air</span></h3><div class="screen" id="out${n}"><iframe src="/onair?preview" title="On air on screen ${n}"></iframe><p></p></div></div>`).join('');
-    const drawn = new Map(), send = (box, graphic) => box.querySelector('iframe').contentWindow.postMessage({graphic, view: [0, 0, 1920]}, location.origin);
+    const drawn = new Map(), send = (box, graphic) => box.querySelector('iframe').contentWindow.postMessage({graphic, view: box.view || [0, 0, 1920]}, location.origin);
     function draw(box, graphic, empty) {
         const next = JSON.stringify(graphic || null);
         box.querySelector('p').textContent = graphic ? '' : empty;
@@ -156,10 +160,8 @@
     function paint() {
         let take = 0;
         const wide = matchMedia('(max-width:1300px)').matches ? 5 : 6;       // the content column is left out on a narrow screen
-        /* Too many to read at once: sections close by themselves, except the selected item's and any opened by hand */
-        const tight = (every().length + state.sections.length + 1) * 15 > byId('list').clientHeight;
         const html = state.sections.map((s, at) => {
-            const shut = (folded.has(s.id) ? folded.get(s.id) : tight) && !s.items.some(i => i.id === state.cue);
+            const shut = folded.has(s.id) && !s.items.some(i => i.id === state.cue);
             return `<tr class="sec" data-section="${s.id}"><td colspan="${wide}"><div><button class="small" data-do="fold" aria-expanded="${!shut}" aria-label="${shut ? 'Open' : 'Close'} ${esc(s.name)}">${shut ? '&#9656;' : '&#9662;'}</button>
                 <input value="${esc(s.name)}" maxlength="40" aria-label="Section name"><span>${s.items.length} item${s.items.length === 1 ? '' : 's'}</span>
                 <button class="small" data-do="up"${at ? '' : ' disabled'} aria-label="Move ${esc(s.name)} up">&#9650;</button><button class="small" data-do="down"${at < state.sections.length - 1 ? '' : ' disabled'} aria-label="Move ${esc(s.name)} down">&#9660;</button>
@@ -176,7 +178,6 @@
         if (rows.shown !== html && !busy) {
             const had = rows.contains(document.activeElement) && document.activeElement.closest('tr'), what = had && document.activeElement.dataset.do;
             rows.innerHTML = rows.shown = html;
-            fit();
             if (had) { const again = rows.querySelector(`[data-section="${had.dataset.section}"] [data-do=${what}]`); if (again) again.focus(); }
         }
         if (rows.cue !== state.cue) {
@@ -197,17 +198,6 @@
         paintSections();
         openEditor();
     }
-    /* Share out the height, so neither list has to scroll. A row stops shrinking at 15px, and only then does a list scroll. */
-    function fit() {
-        const share = (box, lines, most) => Math.max(15, Math.min(most, Math.floor(box.clientHeight / lines * 10) / 10));
-        const table = document.querySelector('table'), shelf_box = byId('shelf');
-        table.style.setProperty('--r', share(byId('list'), table.rows.length, 36) + 'px');
-        const n = shelf_box.children.length, across = shelf_box.clientHeight / n < 18 ? 2 : 1;
-        shelf_box.style.gridTemplateColumns = `repeat(${across}, minmax(0, 1fr))`;
-        shelf_box.style.setProperty('--r', share(shelf_box, Math.ceil(n / across), 34) + 'px');
-    }
-    new ResizeObserver(fit).observe(byId('list')); new ResizeObserver(fit).observe(byId('shelf'));
-
     /* One step up or down, into the next section at the edge of this one */
     function nudge(id, by) {
         const at = state.sections.findIndex(s => s.items.some(i => i.id === id)), s = state.sections[at], k = s.items.findIndex(i => i.id === id);
@@ -221,7 +211,7 @@
         if (id) return e.target.tagName !== 'INPUT' && edit({do: 'cue', id});
         if (!section || !what) return;
         const s = state.sections.find(x => x.id === section);
-        if (what === 'fold') { folded.set(section, e.target.getAttribute('aria-expanded') === 'true'); return paint(); }
+        if (what === 'fold') { if (!folded.delete(section)) folded.add(section); return paint(); }
         if (what === 'drop') return (!s.items.length || confirm(`Delete ${s.name} and the ${s.items.length} item${s.items.length === 1 ? '' : 's'} in it? Your presets are not deleted.`)) && edit({do: 'remove-section', id: section});
         edit({do: 'move-section', id: section, by: what === 'up' ? -1 : 1});
     };
@@ -252,30 +242,75 @@
     }
 
     /* Dragging rows, or presets in from the left */
-    const clearOver = () => document.querySelectorAll('.over').forEach(x => x.classList.remove('over'));
+    const clearOver = () => document.querySelectorAll('.over, .under').forEach(x => x.classList.remove('over', 'under'));
     addEventListener('dragstart', e => {
         const from = e.target.closest && e.target.closest('[draggable]');
         if (!from) return;
+        hideLook();
         dragging = from.dataset.id ? 'item:' + from.dataset.id : from.dataset.add;
         e.dataTransfer.setData('text/plain', dragging);
         e.dataTransfer.effectAllowed = 'copyMove';
     });
     addEventListener('dragend', () => { dragging = ''; clearOver(); if (state) paint(); });
-    byId('rows').ondragover = e => { if (!dragging) return; e.preventDefault(); clearOver(); e.target.closest('tr').classList.add('over'); };
-    byId('rows').ondrop = async e => {
+    /* Where a drop lands: ahead of or after the item under it, at the top of a section on its bar, or at the very end below them all */
+    function landing(e) {
+        const row = e.target.closest('#rows tr') || byId('rows').lastElementChild, box = row.getBoundingClientRect(), id = row.dataset.id;
+        const below = e.clientY > box.top + box.height / 2, bar = id ? null : row.dataset.section || (row.previousElementSibling || {dataset: {}}).dataset.section;
+        const to = state.sections.find(s => id ? s.items.some(i => i.id === id) : s.id === bar);
+        if (!to) return null;
+        const at = id ? to.items.findIndex(i => i.id === id) + below : e.target.closest('#rows tr') ? 0 : to.items.length;
+        return {row, below: below || !id, section: to.id, before: (to.items[at] || {}).id};
+    }
+    byId('list').ondragover = e => {
+        if (!dragging) return;
         e.preventDefault();
-        const row = e.target.closest('tr'), [kind, id] = dragging.split(':');
+        clearOver();
+        const spot = landing(e), box = byId('list').getBoundingClientRect();
+        if (spot) spot.row.classList.add(spot.below ? 'under' : 'over');
+        if (e.clientY < box.top + 60) byId('list').scrollTop -= 12;
+        if (e.clientY > box.bottom - 40) byId('list').scrollTop += 12;
+    };
+    byId('list').ondragleave = e => { if (!byId('list').contains(e.relatedTarget)) clearOver(); };
+    byId('list').ondrop = async e => {
+        if (!dragging) return;
+        e.preventDefault();
+        const spot = landing(e), [kind, id] = dragging.split(':');
         dragging = '';
         clearOver();
-        /* On an item goes ahead of it. On a section's bar goes to the top of that section, or the end of an empty one. */
-        const before = row.dataset.id, head = before ? null : row.dataset.section || (row.previousElementSibling || {dataset: {}}).dataset.section;
-        const to = state.sections.find(s => before ? s.items.some(i => i.id === before) : s.id === head);
-        if (!to) return;
-        const place = {section: to.id, before: before || (to.items[0] || {}).id};
+        if (!spot) return say('Add a section first');
+        const place = {section: spot.section, before: spot.before};
         if (kind === 'item') return edit({do: 'move', id, ...place});
-        const d = await edit({do: 'add', [kind]: id, section: to.id});
+        const d = await edit({do: 'add', [kind]: id, section: spot.section});
         if (d.success) { if (place.before) await edit({do: 'move', id: d.id, ...place}); edit({do: 'cue', id: d.id}); }
     };
+
+    /* What a preset or template looks like, while the mouse is over it */
+    let looking = '', soon;
+    function hideLook() { clearTimeout(soon); looking = ''; byId('look').classList.remove('up'); }
+    function showLook(from) {
+        if (from.dataset.add === looking) return;
+        hideLook();
+        const which = looking = from.dataset.add, [kind, id] = which.split(':');
+        soon = setTimeout(async () => {
+            const d = await api(`/api/rundown/look?${kind}=${encodeURIComponent(id)}`), pop = byId('look');
+            if (looking !== which || !d.success || !from.isConnected) return;
+            pop.querySelector('span').textContent = from.textContent;
+            pop.querySelector('small').textContent = d.example ? 'Example' : 'As it is now';
+            const screen = pop.querySelector('.screen'), [, , wide, tall] = screen.view = d.view;      // close up on the graphic
+            screen.style.aspectRatio = `${wide}/${tall}`;
+            pop.style.width = Math.min(innerWidth * .45, 640, 380 * wide / tall) + 'px';
+            draw(screen, d.graphic, '');
+            const box = from.getBoundingClientRect();
+            pop.style.left = box.right + 22 + 'px';
+            pop.style.top = Math.max(6, Math.min(innerHeight - pop.offsetHeight - 6, box.top - 60)) + 'px';
+            pop.classList.add('up');
+        }, 200);
+    }
+    byId('shelf').addEventListener('pointerover', e => { const from = e.target.closest('[data-add]'); if (e.pointerType === 'mouse' && from && !dragging) showLook(from); });
+    byId('shelf').addEventListener('pointerleave', hideLook);
+    byId('shelf').addEventListener('scroll', hideLook);
+    byId('shelf').addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) showLook(e.target); });
+    byId('shelf').addEventListener('focusout', hideLook);
 
     /* ── Presets and templates ───────────────────────────────────────────── */
     async function stock() {
@@ -289,7 +324,7 @@
         const designs = Object.entries(shelf.designs).filter(([, d]) => fits(d.name));
         const html = (tab === 'presets' ? presets.map(p => `<button draggable="true" data-add="preset:${esc(p.id)}" title="${esc(p.name)}, ${esc(kind(p))}">${esc(p.name)}</button>`)
             : designs.map(([k, d]) => `<button draggable="true" data-add="design:${k}" title="${esc(d.name)}">${esc(d.name)}</button>`)).join('') || '<p>None found</p>';
-        if (byId('shelf').shown !== html) { byId('shelf').innerHTML = byId('shelf').shown = html; fit(); }
+        if (byId('shelf').shown !== html) { byId('shelf').innerHTML = byId('shelf').shown = html; }
     }
     byId('search').oninput = paintShelf;
     byId('tabs').onclick = e => {
@@ -301,6 +336,7 @@
     byId('shelf').onclick = async e => {
         const from = e.target.closest('[data-add]');
         if (!from) return;
+        hideLook();
         const [kind, id] = from.dataset.add.split(':'), d = await edit({do: 'add', [kind]: id, after: state.cue});
         if (d.success) edit({do: 'cue', id: d.id});
     };

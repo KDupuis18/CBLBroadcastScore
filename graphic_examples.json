@@ -1,0 +1,687 @@
+{
+ "change": {
+  "colour": "#890000",
+  "first_name": "First",
+  "headshot": "",
+  "last_name": "Last",
+  "logo": "@home",
+  "number": "45",
+  "position": "P",
+  "replaces": "Replaces Last: 5.1 IP, 4 H, 2 R, 1 BB, 6 K",
+  "rows": [
+   {
+    "label": "ERA",
+    "value": "5.95"
+   },
+   {
+    "label": "IP",
+    "value": "39.1"
+   },
+   {
+    "label": "K",
+    "value": "39"
+   },
+   {
+    "label": "WHIP",
+    "value": "1.63"
+   }
+  ],
+  "stands": "Leading 5-4, runners on 1st & 3rd, 1 out",
+  "tab": "2026 Season (17 Games)",
+  "team": "Chatham-Kent Barnstormers",
+  "title": "Pitching Change"
+ },
+ "crew": {
+  "name1": "First Last",
+  "name2": "First Last",
+  "sub1": "@handle",
+  "sub2": "Baseball Analyst"
+ },
+ "due": {
+  "colour": "#11133c",
+  "logo": "@away",
+  "p1_first": "First",
+  "p1_last": "Last",
+  "p1_line": ".347, 9 HR, 32 RBI",
+  "p1_number": "4",
+  "p1_position": "CF",
+  "p1_shot": "",
+  "p2_first": "First",
+  "p2_last": "Last",
+  "p2_line": ".373, 3 HR, 33 RBI",
+  "p2_number": "7",
+  "p2_position": "SS",
+  "p2_shot": "",
+  "p3_first": "First",
+  "p3_last": "Last",
+  "p3_line": ".293, 8 HR, 36 RBI",
+  "p3_number": "10",
+  "p3_position": "1B",
+  "p3_shot": "",
+  "tab": "Top of the 6th",
+  "title": "Due Up"
+ },
+ "event": {
+  "colour": "#890000",
+  "date": "Sun, May 16 | 7:05 PM - Fergie Jenkins Field",
+  "details": "",
+  "headline": "Fan appreciation night",
+  "image": "",
+  "link": "ckbarnstormers.com/single-game-tickets"
+ },
+ "info": {
+  "colour": "#890000",
+  "first_name": "First",
+  "heading": "Batting",
+  "headshot": "",
+  "last_name": "Last",
+  "line1": "6'2\"     210 lbs",
+  "line2": "Hometown: Chatham, Ontario",
+  "logo": "@home",
+  "number": "4",
+  "position": "CF",
+  "rows": [
+   {
+    "label": "AVG",
+    "value": ".395"
+   },
+   {
+    "label": "HR",
+    "value": "8"
+   },
+   {
+    "label": "RBI",
+    "value": "31"
+   }
+  ],
+  "tab": "2026 Season (30 Games)",
+  "team": "Chatham-Kent Barnstormers",
+  "type": "player"
+ },
+ "leaders": {
+  "colour": "#890000",
+  "head1": "Home Run",
+  "head2": "Leaders",
+  "heading": "CBL, 2026 Season",
+  "league": true,
+  "logo": "",
+  "rows": [
+   {
+    "icon": "@away",
+    "name": "First Last",
+    "value": "24"
+   },
+   {
+    "icon": "@away",
+    "name": "First Last",
+    "value": "16"
+   },
+   {
+    "icon": "@home",
+    "name": "First Last",
+    "value": "16"
+   },
+   {
+    "icon": "@away",
+    "name": "First Last",
+    "value": "15"
+   },
+   {
+    "icon": "@away",
+    "name": "First Last",
+    "value": "15"
+   }
+  ],
+  "tab": ""
+ },
+ "linescore": {
+  "away_E": "0",
+  "away_H": "0",
+  "away_LOB": "0",
+  "away_R": "4",
+  "away_colour": "#11133c",
+  "away_logo": "@away",
+  "away_nick": "Baycats",
+  "away_runs": [
+   "0",
+   "0",
+   "0",
+   "0",
+   "0",
+   "4",
+   "",
+   "",
+   ""
+  ],
+  "batting": "away",
+  "home_E": "0",
+  "home_H": "0",
+  "home_LOB": "0",
+  "home_R": "5",
+  "home_colour": "#890000",
+  "home_logo": "@home",
+  "home_nick": "Barnstormers",
+  "home_runs": [
+   "X",
+   "X",
+   "X",
+   "X",
+   "X",
+   "",
+   "",
+   "",
+   ""
+  ],
+  "innings": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7",
+   "8",
+   "9"
+  ],
+  "now": 5,
+  "title": "Top of the 6th"
+ },
+ "lineup": {
+  "colour": "#890000",
+  "f1b_first": "First",
+  "f1b_last": "Last",
+  "f1b_number": "10",
+  "f1b_shot": "",
+  "f2b_first": "First",
+  "f2b_last": "Last",
+  "f2b_number": "28",
+  "f2b_shot": "",
+  "f3b_first": "First",
+  "f3b_last": "Last",
+  "f3b_number": "16",
+  "f3b_shot": "",
+  "fc_first": "First",
+  "fc_last": "Last",
+  "fc_number": "25",
+  "fc_shot": "",
+  "fcf_first": "First",
+  "fcf_last": "Last",
+  "fcf_number": "4",
+  "fcf_shot": "",
+  "fdh_first": "First",
+  "fdh_last": "Last",
+  "fdh_number": "13",
+  "fdh_shot": "",
+  "flf_first": "First",
+  "flf_last": "Last",
+  "flf_number": "19",
+  "flf_shot": "",
+  "fp_first": "First",
+  "fp_last": "Last",
+  "fp_number": "29",
+  "fp_shot": "",
+  "frf_first": "First",
+  "frf_last": "Last",
+  "frf_number": "22",
+  "frf_shot": "",
+  "fss_first": "First",
+  "fss_last": "Last",
+  "fss_number": "7",
+  "fss_shot": "",
+  "head1": "STARTING",
+  "head2": "LINEUP",
+  "logo": "@home",
+  "rows": [
+   {
+    "name": "First Last",
+    "number": "4",
+    "position": "CF"
+   },
+   {
+    "name": "First Last",
+    "number": "7",
+    "position": "SS"
+   },
+   {
+    "name": "First Last",
+    "number": "10",
+    "position": "1B"
+   },
+   {
+    "name": "First Last",
+    "number": "13",
+    "position": "DH"
+   },
+   {
+    "name": "First Last",
+    "number": "16",
+    "position": "3B"
+   },
+   {
+    "name": "First Last",
+    "number": "19",
+    "position": "LF"
+   },
+   {
+    "name": "First Last",
+    "number": "22",
+    "position": "RF"
+   },
+   {
+    "name": "First Last",
+    "number": "25",
+    "position": "C"
+   },
+   {
+    "name": "First Last",
+    "number": "28",
+    "position": "2B"
+   }
+  ],
+  "team": "Chatham-Kent Barnstormers",
+  "title": "DEFENSIVE LINEUP"
+ },
+ "matchup": {
+  "away_colour": "#11133c",
+  "away_first": "Barrie",
+  "away_last": "Baycats",
+  "away_logo": "@away",
+  "away_record": "",
+  "city": "Chatham, ON",
+  "date": "Thursday, December 24th, 2026",
+  "home_colour": "#890000",
+  "home_first": "Chatham-Kent",
+  "home_last": "Barnstormers",
+  "home_logo": "@home",
+  "home_record": "",
+  "title": "Barnstormers TV",
+  "venue": "Fergie Jenkins Field"
+ },
+ "pitchers": {
+  "away_colour": "#11133c",
+  "away_first": "First",
+  "away_last": "Last",
+  "away_logo": "@away",
+  "away_shot": "",
+  "home_colour": "#890000",
+  "home_first": "First",
+  "home_last": "Last",
+  "home_logo": "@home",
+  "home_shot": "",
+  "note": "2026 Regular Season",
+  "rows": [
+   {
+    "away": "4.91",
+    "home": "6.65",
+    "label": "ERA"
+   },
+   {
+    "away": "80.2",
+    "home": "67.2",
+    "label": "IP"
+   },
+   {
+    "away": "104",
+    "home": "81",
+    "label": "K"
+   },
+   {
+    "away": "27",
+    "home": "19",
+    "label": "BB"
+   },
+   {
+    "away": "1.40",
+    "home": "1.64",
+    "label": "WHIP"
+   },
+   {
+    "away": "13",
+    "home": "11",
+    "label": "GS"
+   }
+  ],
+  "title": "Starting Pitchers"
+ },
+ "player": {
+  "colour": "#890000",
+  "first_name": "First",
+  "heading": "Season Stats",
+  "headshot": "",
+  "last_name": "Last",
+  "logo": "@home",
+  "mark_note": "",
+  "number": "4",
+  "position": "CF",
+  "rows": [
+   {
+    "label": "Batting Average",
+    "mark": false,
+    "value": ".395"
+   },
+   {
+    "label": "Home Runs",
+    "mark": false,
+    "value": "8"
+   },
+   {
+    "label": "Runs Batted In",
+    "mark": false,
+    "value": "31"
+   }
+  ],
+  "tab": "2026 Season (30 Games)",
+  "team": "Chatham-Kent Barnstormers",
+  "title": "Season Stats",
+  "type": "player"
+ },
+ "schedule": {
+  "city": "Chatham-Kent",
+  "colour": "#890000",
+  "heading": "May 9 - 15",
+  "logo": "@home",
+  "nick": "Barnstormers",
+  "rows": [
+   {
+    "day": "9",
+    "dow": "Sunday"
+   },
+   {
+    "day": "10",
+    "dow": "Monday"
+   },
+   {
+    "day": "11",
+    "dow": "Tuesday"
+   },
+   {
+    "day": "12",
+    "dow": "Wednesday"
+   },
+   {
+    "day": "13",
+    "dow": "Thursday"
+   },
+   {
+    "away": true,
+    "day": "14",
+    "dow": "Friday",
+    "game": true,
+    "home": false,
+    "icon": "@away",
+    "info": "Hamilton",
+    "name": "at Cardinals",
+    "tag": "",
+    "time": "7:05 PM"
+   },
+   {
+    "away": false,
+    "day": "15",
+    "dow": "Saturday",
+    "game": true,
+    "home": true,
+    "icon": "@away",
+    "info": "Home",
+    "name": "vs Cardinals",
+    "tag": "",
+    "time": "7:05 PM"
+   }
+  ],
+  "title": "Upcoming Schedule"
+ },
+ "series": {
+  "away_colour": "#11133c",
+  "away_first": "Barrie",
+  "away_last": "Baycats",
+  "away_logo": "@away",
+  "away_record": "",
+  "home_colour": "#890000",
+  "home_first": "Chatham-Kent",
+  "home_last": "Barnstormers",
+  "home_logo": "@home",
+  "home_record": "",
+  "line1": "Baycats lead the season series 5-1",
+  "line2": "Last meeting: Baycats 4-3, August 29",
+  "line3": "",
+  "title": "Series Matchup"
+ },
+ "slab": {
+  "colour": "#890000",
+  "first_name": "First",
+  "heading": "Season Stats",
+  "headshot": "",
+  "last_name": "Last",
+  "logo": "@home",
+  "number": "4",
+  "position": "CF",
+  "rows": [
+   {
+    "label": "AVG",
+    "value": ".395"
+   },
+   {
+    "label": "HR",
+    "value": "8"
+   },
+   {
+    "label": "RBI",
+    "value": "31"
+   }
+  ],
+  "tab": "2026 Season (30 Games)",
+  "team": "Chatham-Kent Barnstormers",
+  "type": "player"
+ },
+ "star": {
+  "a_first": "First",
+  "a_last": "Last",
+  "a_line": "3 for 4, HR, 4 RBI",
+  "a_name": "First Last",
+  "a_shot": "",
+  "colour": "#890000",
+  "logo": "@home",
+  "number": "7",
+  "one": true,
+  "position": "SS",
+  "rows": [
+   {
+    "label": "H",
+    "value": "3"
+   },
+   {
+    "label": "HR",
+    "value": "1"
+   },
+   {
+    "label": "RBI",
+    "value": "4"
+   }
+  ],
+  "tab": "Final: Barnstormers 5, Baycats 4",
+  "title": "Player of the Game",
+  "two": false
+ },
+ "stats": {
+  "colour": "#890000",
+  "first_name": "First",
+  "heading": "Season Stats",
+  "headshot": "",
+  "last_name": "Last",
+  "logo": "@home",
+  "number": "4",
+  "position": "CF",
+  "rows": [
+   {
+    "label": "AVG",
+    "value": ".395"
+   },
+   {
+    "label": "HR",
+    "value": "8"
+   },
+   {
+    "label": "RBI",
+    "value": "31"
+   }
+  ],
+  "tab": "2026 Season (30 Games)",
+  "team": "Chatham-Kent Barnstormers",
+  "type": "player"
+ },
+ "summary": {
+  "away_E": "0",
+  "away_H": "0",
+  "away_LOB": "0",
+  "away_R": "4",
+  "away_colour": "#11133c",
+  "away_logo": "@away",
+  "away_name": "Barrie Baycats",
+  "away_nick": "Baycats",
+  "heading": "Fergie Jenkins Field, Thursday, December 24th, 2026",
+  "home_E": "0",
+  "home_H": "0",
+  "home_LOB": "0",
+  "home_R": "5",
+  "home_colour": "#890000",
+  "home_logo": "@home",
+  "home_name": "Chatham-Kent Barnstormers",
+  "home_nick": "Barnstormers",
+  "left_bat0": "Last",
+  "left_caption": "In Line to Win",
+  "left_colour": "#890000",
+  "left_did0": "3-4, HR, 2B, 4 RBI",
+  "left_first": "First",
+  "left_last": "Last",
+  "left_line0": "0.0 IP, 0 K",
+  "left_line1": "0 H, 0 R, 0 BB",
+  "left_logo": "@home",
+  "left_number": "45",
+  "left_shot": "",
+  "note": "",
+  "right_caption": "In Line to Lose",
+  "right_colour": "#11133c",
+  "right_first": "First",
+  "right_last": "Last",
+  "right_line0": "0.0 IP, 0 K",
+  "right_line1": "0 H, 0 R, 0 BB",
+  "right_logo": "@away",
+  "right_number": "29",
+  "right_shot": "",
+  "tag": "Top 6th",
+  "title": "Game Summary"
+ },
+ "text_slab": {
+  "colour": "#890000",
+  "first_name": "First",
+  "heading": "Batting",
+  "headshot": "",
+  "last_name": "Last",
+  "logo": "@home",
+  "number": "4",
+  "position": "CF",
+  "rows": [
+   {
+    "label": "AVG",
+    "value": ".395"
+   },
+   {
+    "label": "HR",
+    "value": "8"
+   },
+   {
+    "label": "RBI",
+    "value": "31"
+   }
+  ],
+  "tab": "2026 Season (30 Games)",
+  "team": "Chatham-Kent Barnstormers",
+  "type": "player"
+ },
+ "umpires": {
+  "colour": "#890000",
+  "head1": "Tonight's",
+  "head2": "Umpires",
+  "heading": "Baycats at Barnstormers",
+  "league": true,
+  "rows": [
+   {
+    "name": "First Last",
+    "pill": "Home Plate"
+   },
+   {
+    "name": "First Last",
+    "pill": "First Base"
+   },
+   {
+    "name": "First Last",
+    "pill": "Third Base"
+   }
+  ]
+ },
+ "warming": {
+  "colour": "#890000",
+  "first_name": "First",
+  "headshot": "",
+  "last_name": "Last",
+  "logo": "@home",
+  "number": "45",
+  "position": "P",
+  "rows": [
+   {
+    "label": "ERA",
+    "value": "5.95"
+   },
+   {
+    "label": "IP",
+    "value": "39.1"
+   },
+   {
+    "label": "K",
+    "value": "39"
+   },
+   {
+    "label": "WHIP",
+    "value": "1.63"
+   }
+  ],
+  "tab": "2026 Season (17 Games)",
+  "team": "Chatham-Kent Barnstormers",
+  "title": "Now Warming Up"
+ },
+ "weather": {
+  "colour": "#890000",
+  "condition": "Sunny",
+  "heading": "Chatham, ON right now",
+  "icon": "@sunny",
+  "rows": [
+   {
+    "label": "Feels like",
+    "value": "26°"
+   },
+   {
+    "label": "Wind",
+    "value": "SW 15 km/h"
+   },
+   {
+    "label": "Humidity",
+    "value": "55%"
+   }
+  ],
+  "tab": "Environment Canada",
+  "temp": "24°"
+ },
+ "week": {
+  "away_colour": "#890000",
+  "away_first": "First",
+  "away_last": "Last",
+  "away_logo": "@home",
+  "away_shot": "",
+  "home_colour": "#11133c",
+  "home_first": "First",
+  "home_last": "Last",
+  "home_logo": "@away",
+  "home_shot": "",
+  "title1": "Player & Pitcher",
+  "title2": "of the Week"
+ }
+}

@@ -17,7 +17,7 @@ sys.path.insert(0, ROOT)
 _work = tempfile.mkdtemp()
 # config.json is looked for next to the script, so run from a copy
 for f in os.listdir(ROOT):
-    if f.endswith(('.py', '.html')):
+    if f.endswith(('.py', '.html')) or f == 'graphic_examples.json':
         shutil.copy(os.path.join(ROOT, f), _work)
 for f in ('weather_icons', 'wordmarks'):
     shutil.copytree(os.path.join(ROOT, f), os.path.join(_work, f))
@@ -2739,3 +2739,14 @@ def test_usual_sections_and_renaming(plan, tmp_path):
     (tmp_path / 'rundown.json').write_text('{"cue": "", "sections": []}')
     old = rundown.Rundown(str(tmp_path / 'rundown.json')).all()
     assert old['sections'] == [] and [s['name'] for s in old['usual']] == ['Pre-show', 'Post-show']
+
+
+def test_every_preset_and_template_can_be_looked_at(slabs):
+    import graphics
+    look = lambda **which: slabs.get('/api/rundown/look', query_string=which).get_json()
+    for design in graphics.DESIGNS:
+        d = look(design=design)
+        assert d['success'] and d['graphic']['design'] == design and '@home' not in json.dumps(d) and '@away' not in json.dumps(d)
+        assert sb.graphic_example(design)['design'] == design
+    assert look(design='player')['example'] and look(preset='player-of-the-game')['example'] and not look(preset='matchup')['example']
+    assert 'deleted' in look(preset='gone')['error']

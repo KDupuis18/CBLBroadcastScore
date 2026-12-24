@@ -112,7 +112,9 @@ Anything typed replaces the automatic words. Showing a graphic takes out the one
 - **Sections** holds the usual sections, kept from game to game. Add one to the rundown, save a section you have set up as a usual one, or start again with all of them.
 - If an item can't be shown yet, its row says why, and taking it leaves whatever is on air alone.
 - The rundown is kept from game to game. A new game goes back to the top.
-- Everything fits on one screen, on the PC and the iPad. Rows and forms shrink to the room they have, and in a very long rundown the sections you aren't in close by themselves. Tap a section's arrow to open it.
+- Drag an item to rearrange it, or drag a preset or template in from the left. A yellow line shows where it will land.
+- Rest the mouse on a preset or template to see what it looks like. One that can't fill itself in yet shows an example.
+- The page fits on one screen. Only the two lists scroll.
 - On the keyboard, the up and down arrows move and Enter takes.
 
 | Stream Deck address | Does |

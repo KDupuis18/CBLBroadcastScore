@@ -7,6 +7,7 @@ import io
 import os
 import re
 import sys
+import contextlib
 import json
 import logging
 import time
@@ -5411,6 +5412,7 @@ def graphics_options():
     return jsonify({'teams': playing + sorted(names - set(playing)), 'playing': playing,
                     'designs': {k: {'name': name, 'text': list(text), 'sponsor': slot, 'most': graphics.MOST_STATS.get(k, graphics.STATS_PER_LINE)}
                                 for k, (name, text, slot) in graphics.DESIGNS.items()},
+                    'views': graphics.VIEWS,
                     'catalog': {role: {src: list(picks) for src, picks in sources.items()} for role, sources in graphics.CATALOG.items()},
                     'leaders': {k: title for k, (title, _) in graphics.LEADERS.items()},
                     'years': {'season': season_year(SUPABASE_SEASON), 'last_season': season_year(LAST_SEASON)}})
@@ -5545,6 +5547,36 @@ def rundown_one(item_id):
     """One item, for the editor."""
     presets = {p['id']: p for p in slabs.all()['presets']}
     return _slab_reply(lambda: {'item': rundown_item(running_order.get(item_id), presets)})
+
+def graphic_example(design):
+    """A graphic with stand-in names, for a template that can't fill itself in yet."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'graphic_examples.json'), encoding='utf-8') as f:
+        example = json.load(f)[design]
+    logos = {'@home': 'Chatham-Kent Barnstormers', '@away': 'Barrie Baycats'}
+    def fill(value):
+        if isinstance(value, list):
+            return [fill(v) for v in value]
+        if isinstance(value, dict):
+            return {k: fill(v) for k, v in value.items()}
+        if value == '@sunny':
+            return web_picture(os.path.join(weather.ICON_FOLDERS[0], 'sunny.png'))
+        return web_picture(vmix_logo(logos[value])) if value in logos else value
+    return {**fill(example), 'design': design, 'sponsor': '', 'key': []}
+
+@app.route('/api/rundown/look')
+def rundown_look():
+    """What a preset or a blank template looks like, for the popup beside the list: as it is now, or else an example."""
+    def look():
+        preset = next((p for p in slabs.all()['presets'] if p['id'] == request.args.get('preset')), None)
+        design = preset['slab']['design'] if preset else request.args.get('design')
+        if design not in graphics.DESIGNS:
+            raise ValueError('That preset was deleted')
+        with contextlib.suppress(ValueError):             # a player to choose first, or nothing to show yet
+            graphic = build_graphic(preset['slab'] if preset else graphics.clean({'design': design}))
+            if graphic:
+                return {'graphic': graphic, 'view': graphics.VIEWS[design], 'example': False}
+        return {'graphic': graphic_example(design), 'view': graphics.VIEWS[design], 'example': True}
+    return _slab_reply(look)
 
 @app.route('/api/rundown/<any(take, next, last):action>', methods=['GET', 'POST'])
 def rundown_button(action):

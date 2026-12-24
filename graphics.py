@@ -54,6 +54,16 @@ DESIGNS = {
     'schedule': ('Upcoming schedule full screen', ('title',), 'player-lower-third'),
     'summary': ('Game summary full screen', ('heading', 'note'), 'player-lower-third'),
 }
+
+# The part of the 1920 x 1080 screen each graphic fills, for close-up previews: left, top, width, height
+VIEWS = {
+    'slab': (83, 608, 510, 428), 'text_slab': (83, 608, 510, 428), 'weather': (83, 608, 510, 428), 'stats': (200, 830, 1540, 240),
+    'info': (200, 830, 1540, 240), 'crew': (340, 865, 1240, 182), 'event': (350, 745, 1224, 300), 'series': (180, 585, 1560, 430),
+    'matchup': (180, 585, 1560, 465), 'lineup': (0, 30, 1920, 1023), 'pitchers': (180, 60, 1560, 955), 'week': (180, 60, 1560, 955),
+    'star': (200, 800, 1540, 270), 'change': (200, 760, 1540, 310), 'due': (50, 790, 1820, 290), 'linescore': (200, 780, 1540, 290),
+    'warming': (200, 800, 1540, 270), 'player': (160, 90, 1600, 940), 'summary': (160, 90, 1600, 900), 'schedule': (90, 100, 1740, 880),
+    'umpires': (83, 508, 510, 528), 'leaders': (83, 508, 510, 528),
+}
 SCREENS = (1, 2)            # each is its own page and its own vMix input, so two graphics can be up together
 ONE_SUBJECT = ('slab', 'text_slab', 'stats', 'info', 'player')
 MOST_STATS = {'stats': 4, 'player': 4}
