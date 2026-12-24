@@ -1719,13 +1719,14 @@ def test_matchup_and_starting_pitchers(slabs):
 
 
 def test_series_lines(slabs):
-    lines = lambda **text: [preview(slabs, 'series', text=text)['graphic'][f'line{i}'] for i in (1, 2, 3)]
-    assert lines() == ['', '', '']                                          # says nothing until the CBL has answered
+    lines = lambda **text: [preview(slabs, 'series', text=text)['graphic'][f'line{i}'] for i in (1, 2, 3, 4)]
+    assert lines() == ['', '', '', '']                                          # says nothing until the CBL has answered
     CBL['head to head'] = []
-    assert lines()[0] == 'First meeting of the season'
+    assert lines() == ['First meeting of the season', 'Majors lead the all-time series 14-4', '', '']
     game = lambda day, away, home: {'game_date': day, 'away_team_name': 'London Majors', 'home_team_name': 'Barnstormers', 'away_score': away, 'home_score': home}
     CBL['head to head'] = [game('2026-06-01', 3, 2), game('2026-07-04', 1, 9), game('2026-08-01', None, None)]
-    assert lines()[:2] == ['Season series tied 1-1', 'Last meeting: Barnstormers 9-1, July 4']
+    assert lines()[:2] == ['Season series tied 1-1', 'Majors lead the all-time series 15-5']
+    assert lines()[2] == 'Last meeting: Barnstormers 9-1, July 4'
     CBL['head to head'].append(game('2026-07-09', 6, 2))
     assert lines(line2='My own')[:2] == ['Majors lead the season series 2-1', 'My own']
 
@@ -2991,7 +2992,7 @@ def test_scorebug_milestones(slabs, monkeypatch):
     home['pitchers'][0].update(career_k=99, season_k=0, career_k_loaded=True)
     play(slabs, 'strikeout')
     m = mark()
-    assert (m['side'], m['type'], m['name'], m['count'], m['label'], m['fresh']) == ('home', 'Milestone', 'Bo Bullpen', 100, 'Career Strikeouts', True)
+    assert (m['side'], m['name'], m['count'], m['label'], m['fresh']) == ('home', 'Bo Bullpen', 100, 'Career Strikeouts', True)
     play(slabs, 'undo')
     assert mark() is None
     away, home = sb.game_state['away'], sb.game_state['home']           # undo brings back a copy
@@ -3004,7 +3005,7 @@ def test_scorebug_milestones(slabs, monkeypatch):
     home['current_batter_index'] = 0
     slabs.post('/api/hit', json={'type': 'hr'})
     m = mark()
-    assert (m['side'], m['type'], m['count'], m['label']) == ('home', 'Franchise record', 17, 'Single-Season Home Runs')
+    assert (m['side'], m['count'], m['label']) == ('home', 17, 'Season Home Run Record')
     # Not again at 18, even after a restart, and never for the other team
     monkeypatch.setattr(sb, '_franchise_records_broken', set())
     assert not sb.check_franchise_record(batter, 'HR', 18, 1)

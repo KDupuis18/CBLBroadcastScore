@@ -58,7 +58,7 @@ FIELDS = {
     'pitchers': [_group('Words', ('title', 'Title'), ('note', 'Small line at the bottom')), *_sides('First name', 'Last name', photo=True),
                  *_rows(6, 'Stat', ('label', 'Stat'), ('away', 'Left'), ('home', 'Right'))],
     'matchup': [_group('Words', ('title', 'Title'), ('venue', 'Stadium'), ('city', 'City'), ('date', 'Date')), *_sides('City', 'Team', record=True)],
-    'series': [_group('Words', ('title', 'Title'), ('line1', 'Line 1'), ('line2', 'Line 2'), ('line3', 'Line 3')), *_sides('City', 'Team', record=True)],
+    'series': [_group('Words', ('title', 'Title'), ('line1', 'Line 1'), ('line2', 'Line 2'), ('line3', 'Line 3'), ('line4', 'Line 4')), *_sides('City', 'Team', record=True)],
     'week': [_group('Words', ('title1', 'Title, first line'), ('title2', 'Title, second line')), *_sides('First name', 'Last name', photo=True)],
     'event': [_group('Words', ('headline', 'Headline'), ('date', 'Date'), ('details', 'Details'), ('link', 'Web address'), ('image', 'Photo', PICTURE), ('colour', 'Colour', COLOUR))],
     'crew': [_group('Left', ('name1', 'Name'), ('sub1', 'Under the name')), _group('Right', ('name2', 'Name'), ('sub2', 'Under the name'))],

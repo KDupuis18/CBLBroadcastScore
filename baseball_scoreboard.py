@@ -4784,8 +4784,31 @@ def matchup_graphic(slab):
                date=text['date'] or nice_date(game_state['game_date']))
     return out
 
+# Our games against each team up to the end of 2026, playoffs included, won and lost. The CBL's own lists are missing some of these.
+ALL_TIME = {'Baycats': (5, 11), 'Red Sox': (7, 9), 'Royals': (9, 10), 'Cardinals': (9, 11), 'Panthers': (10, 8), 'Majors': (4, 14), 'Maple Leafs': (10, 5), 'Jackfish': (3, 13)}
+
+def all_time_line(names, short):
+    """Every game we have played against the other team. The CBL's results are added from 2027 on, playoffs included."""
+    us = next((n for n in names.values() if short[n] == 'Barnstormers'), '')
+    them = next((n for n in names.values() if short[n] in ALL_TIME), '')
+    if not us or not them:
+        return ''
+    won, lost = ALL_TIME[short[them]]
+    for year in range(2027, int(season_year(SUPABASE_SEASON)) + 1):
+        met = people.meetings(year, *names.values())
+        if met is None:
+            return ''
+        for g in met:
+            if (split_team(g['home_team_name'])[1] == 'Barnstormers') == (g['home_score'] > g['away_score']):
+                won += 1
+            else:
+                lost += 1
+    if won == lost:
+        return f'All-time series tied {won}-{lost}'
+    return f"{short[us if won > lost else them]} lead the all-time series {max(won, lost)}-{min(won, lost)}"
+
 def series_lines(names):
-    """Three facts about the two teams, best first."""
+    """Up to four facts about the two teams, best first."""
     short = {n: split_team(n)[1] for n in names.values()}
     met = people.meetings(int(season_year(SUPABASE_SEASON)), *names.values())
     lines = []
@@ -4800,6 +4823,9 @@ def series_lines(names):
         lines.append(f"Last meeting: {short.get(winner(last), winner(last))} {high}-{low}" + (f', {day:%B} {day.day}' if day else ''))
     elif met is not None:
         lines.append('First meeting of the season')
+    ever = all_time_line(names, short)
+    if ever:
+        lines.insert(1, ever)
     recent = [(short[n], team_stat_line(n, 'season').get('Last 10')) for n in names.values()]
     if all(r for _, r in recent):
         lines.append('Last 10: ' + ', '.join(f'{n} {r}' for n, r in recent))
@@ -4812,9 +4838,9 @@ def series_graphic(slab):
         out.update(side_card(side, team_name, *split_team(team_name)))
         out[f'{side}_record'] = team_record(team_name)
         out[f'{side}_logo'] = circle_logo(team_name)
-    automatic = series_lines(names) + ['', '', '']
+    automatic = series_lines(names) + [''] * 4
     out['title'] = text['title'] or 'Series Matchup'
-    out.update({f'line{i}': text[f'line{i}'] or automatic[i - 1] for i in (1, 2, 3)})
+    out.update({f'line{i}': text[f'line{i}'] or automatic[i - 1] for i in (1, 2, 3, 4)})
     return out
 
 def week_graphic(slab):
@@ -5448,6 +5474,10 @@ def scorebug_play(bug):
     last = max(plays, key=lambda p: p['id'])
     return {**last, 'fresh': 0 <= time.time() - last['id'] < 5}      # so a page opened later doesn't play it
 
+def record_words(label):
+    """'Single-Season Home Runs' as 'Season Home Run Record'"""
+    return label.replace('Single-Season', 'Season').removesuffix('s') + ' Record'
+
 def scorebug_milestone(bug):
     """The latest milestone big enough for the scorebug, or one set by hand. It waits for a home run or strikeout to finish."""
     m = game_state.get('last_milestone') or {}
@@ -5455,8 +5485,8 @@ def scorebug_milestone(bug):
         return None
     span, _, stat = m['stat_key'].partition('_')
     words = MILESTONE_WORDS.get(stat, stat)
-    label = m['record_label'] if m.get('is_record') else f'Career {words}' if span == 'career' else f'{words} this season'
-    return {'kind': 'm', 'id': m['at'], 'side': m['team'], 'type': 'Franchise record' if m.get('is_record') else 'Milestone', 'name': m['player_name'],
+    label = record_words(m['record_label']) if m.get('is_record') else f'Career {words}' if span == 'career' else f'{words} this season'
+    return {'kind': 'm', 'id': m['at'], 'side': m['team'], 'name': m['player_name'],
             'count': int(m['milestone'] or 0), 'label': label, 'fresh': 0 <= time.time() - m['at'] < 5}
 
 SCORE_SECONDS, DUE_SECONDS, LINE_SECONDS = 5, 10, 8       # each out of town game, due up, and hits, errors and left on
@@ -5539,7 +5569,7 @@ def scorebug_settings():
 # ── Going to break ────────────────────────────────────────────────────────────
 BREAK_DELAY = 6                # seconds the scorebug stays up after a half inning ends
 STRIKEOUT_TIME = 7.6           # or this many, so a strikeout that ends it plays to the end
-MILESTONE_TIME = 8.4           # and this many more when that strikeout was a milestone
+MILESTONE_TIME = 7.1           # and this many more when that strikeout was a milestone
 BUG_LEAVES = .5                # how long the scorebug takes to go
 
 cut_at = 0                     # when Roll break was last pressed. The pages drop everything at once when this changes.

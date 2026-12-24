@@ -40,7 +40,7 @@ DESIGNS = {
     'info': ('Player info lower third', (), 'player-lower-third'),
     'pitchers': ('Starting pitchers', ('title',), ''),
     'matchup': ('Matchup', ('title', 'venue', 'city', 'date'), ''),
-    'series': ('Series matchup', ('title', 'line1', 'line2', 'line3'), ''),
+    'series': ('Series matchup', ('title', 'line1', 'line2', 'line3', 'line4'), ''),
     'week': ('Players of the week', ('title1', 'title2'), ''),
     'event': ('Event', ('headline', 'date', 'details', 'link'), ''),
     'lineup': ('Starting lineup', (), ''),
