@@ -17,7 +17,7 @@ Settings, team files and saved games stay on this PC (`config.json`, `career_his
 
 1. **Game setup > Fill from CBL** fills in both teams, lineups, starting pitchers and umpires once the CBL scorekeeper has entered them. Check them against the cards for late changes, and add the two broadcasters.
    - To type a lineup, enter part of a name or a jersey number and pick the player. Choosing a player also sets their number.
-2. **Lineup photo** (optional) fills in a lineup from a picture. Check every name against the photo before saving. This needs an Anthropic API key (Settings, or the `ANTHROPIC_API_KEY` environment variable). Without one, the photo is shown beside the fields so you can type from it.
+2. **Lineup photo** (optional) fills in a lineup from a picture. Check every name against the photo before saving. This needs a key in **Settings > Lineup photo reader**: a free Google Gemini one from aistudio.google.com, or a paid Anthropic one. Gemini is used if both are there. The free plan has a daily limit, and Google may use the photos to improve its products. Without one, the photo is shown beside the fields so you can type from it.
 3. Score on the **Game** tab. Every change is saved as you go. If the app or PC stops mid-game, start it again and choose **Resume**.
 4. **Controls > New Game** clears the score and today's stats and reopens Game setup. An unfinished game is kept under **Load Game**.
 

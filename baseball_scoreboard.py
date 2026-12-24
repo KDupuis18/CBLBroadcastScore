@@ -1471,6 +1471,7 @@ def get_config():
     safe['season_in_use'] = SUPABASE_SEASON
     safe['last_season_in_use'] = LAST_SEASON
     safe['photo_reader_ready'] = photo_reader_ready()
+    safe['photo_reader'] = 'Google Gemini' if cfg.get('gemini_api_key') else 'Claude' if photo_reader_ready() else ''
     return jsonify(safe)
 
 @app.route('/api/config/save', methods=['POST'])
@@ -3845,7 +3846,8 @@ def team_file(team_id, filename):
 UMPIRE_SPOTS = ('home', 'first', 'second', 'third')
 
 def photo_reader_ready():
-    return bool(load_config().get('anthropic_api_key') or os.environ.get('ANTHROPIC_API_KEY'))
+    cfg = load_config()
+    return bool(cfg.get('gemini_api_key') or cfg.get('anthropic_api_key') or os.environ.get('ANTHROPIC_API_KEY'))
 
 BATTER_SEASON_KEYS = ('season_hr', 'season_avg', 'season_ops', 'season_rbi', 'season_obp', 'season_ab', 'season_h',
                       'season_2b', 'season_3b', 'season_bb', 'season_hbp', 'season_gp', 'season_sb')
@@ -6179,9 +6181,10 @@ def lineup_photo():
         return jsonify({'success': False, 'error': 'Choose a photo first'}), 400
     team_name = request.form.get('team', '').strip()
     roster = _team_roster(team_name)
+    cfg = load_config()
     try:
         draft = read_lineup(upload.read(), upload.mimetype, team_name, request.form.get('opponent', '').strip(),
-                            sorted(roster), load_config().get('anthropic_api_key', ''))
+                            sorted(roster), cfg.get('anthropic_api_key', ''), gemini_key=cfg.get('gemini_api_key', ''))
         return jsonify({'success': True, 'roster_known': bool(roster), **draft})
     except LineupPhotoError as e:
         return jsonify({'success': False, 'error': str(e)})

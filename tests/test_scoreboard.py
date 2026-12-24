@@ -327,6 +327,38 @@ def test_photo_numeric_positions_and_conflicts():
     assert read(card + [('Someone Else', '7', '4')])['unsure'] == ['#7 worn by two players', '2B played by two players']
 
 
+def test_photo_read_by_gemini(client, monkeypatch):
+    card = {'batters': [{'name': 'J. Smith', 'number': 4, 'position': '6'}, {'name': 'Zed Unknown', 'number': None, 'position': 'DH'}],
+            'starting_pitcher': {'name': 'Marcus Boydd', 'number': '22'}, 'unsure': ['#2']}
+    good = {'candidates': [{'finishReason': 'STOP', 'content': {'parts': [{'text': 'Let me see', 'thought': True}, {'text': json.dumps(card)}]}}]}
+    asked, replies = [], []
+    def post(url, json=None, headers=None, timeout=None):
+        asked.append((url.split('/')[-1], json, headers))
+        status, body = replies.pop(0)
+        return types.SimpleNamespace(status_code=status, text=str(body), json=lambda: body)
+    monkeypatch.setattr(lineup_photo.requests, 'post', post)
+    monkeypatch.setattr(sb, 'load_config', lambda: {'gemini_api_key': 'free-key', 'anthropic_api_key': 'paid-key'})
+    monkeypatch.setattr(sb, '_team_roster', lambda team: {'Jordan Smith', 'Marcus Boyd'})
+    def read(*answers):
+        asked.clear()
+        replies[:] = answers
+        return client.post('/api/lineup-photo', data={'photo': (io.BytesIO(b'x'), 'card.jpg'), 'team': 'London Majors'}).get_json()
+
+    d = read((200, good))
+    assert (d['batters'][0]['name'], d['batters'][0]['number'], d['batters'][0]['position']) == ('Jordan Smith', '4', 'SS')
+    assert d['pitcher']['name'] == 'Marcus Boyd' and d['batters'][1]['number'] == '' and len(d['batters']) == 9
+    assert asked[0][2] == {'x-goog-api-key': 'free-key'} and 'London Majors' in asked[0][1]['contents'][0]['parts'][1]['text']
+    # Over the free limit on one model, the other is tried
+    assert read((429, {}), (200, good))['success'] and len(asked) == 2 and asked[0][0] != asked[1][0]
+    assert 'free limit' in read((429, {}), (429, {}))['error']
+    assert 'not accepted' in read((400, {'reason': 'API_KEY_INVALID'}))['error']
+    for bad in ({}, {'candidates': []}, {'candidates': [{'finishReason': 'SAFETY'}]},
+                {'candidates': [{'finishReason': 'STOP', 'content': {'parts': [{'text': '[1'}]}}]}):
+        assert 'clearer photo' in read((200, bad))['error']
+    shown = client.get('/api/config').get_json()
+    assert shown['photo_reader'] == 'Google Gemini' and 'free-key' not in json.dumps(shown)
+
+
 # ── Existing screens still answer ────────────────────────────────────────────
 def test_existing_outputs(client):
     setup_game(client)

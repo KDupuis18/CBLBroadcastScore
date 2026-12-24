@@ -913,8 +913,11 @@
         <label class="note">When Full is picked<textarea id="cfg-full-cmds" rows="5" class="f" spellcheck="false"></textarea></label>
     </div>
     <div class="card" style="padding:16px;margin-bottom:14px;"><h2 style="margin-bottom:10px;">Lineup photo reader</h2>
-        <label class="note">Anthropic API key<input class="set-input gap" type="password" id="cfg-anthropic" autocomplete="off"></label>
-        <p class="note" id="cfg-anthropic-note"></p>
+        <p class="note" id="cfg-photo-note" style="margin-bottom:8px;"></p>
+        <label class="note">Google Gemini key (free)<input class="set-input gap" type="password" id="cfg-gemini" autocomplete="off"></label>
+        <p class="note" style="margin-bottom:8px;">Sign in at aistudio.google.com with a Google account, choose Get API key, and paste it here. On the free plan Google may use the photos to improve its products.</p>
+        <label class="note">Anthropic API key (paid, optional)<input class="set-input gap" type="password" id="cfg-anthropic" autocomplete="off"></label>
+        <p class="note">From platform.claude.com. Only used when there is no Gemini key. Keys are kept in config.json on this PC.</p>
     </div>
     <div class="card" style="padding:16px;margin-bottom:14px;"><h2 style="margin-bottom:10px;">vMix data sources</h2>
         <div class="src" id="data-sources"></div>
@@ -1375,9 +1378,9 @@
             const lines = v => Array.isArray(v) ? v.join('\n') : (v || '');
             set('cfg-single-cmds', lines(cfg.vmix_single_line_commands));
             set('cfg-full-cmds',   lines(cfg.vmix_full_layout_commands));
-            byId('cfg-anthropic-note').textContent = cfg.photo_reader_ready
-                ? 'A key is saved. Type a new one to replace it.'
-                : 'Needed only to read lineups from photos. Create one at platform.claude.com. It is kept in config.json on this PC.';
+            byId('cfg-photo-note').textContent = cfg.photo_reader
+                ? `Lineup photos are read by ${cfg.photo_reader}. Type a new key to replace the saved one.`
+                : 'Add a key to have lineup cards read from a photo. Everything else works without one.';
             const hs = await api('/api/headshots');
             byId('headshot-status').textContent = `${hs.finished} ready` + (hs.working ? `, ${hs.working} still to do` : '') + (hs.message ? `. ${hs.message}` : '');
             byId('data-sources').innerHTML = [['Current batter','currentbatter.xml'],['Scoreboard','scoreboard.xml'],['Game info','gameinfo.xml'],['Starting lineups','startinglineups.xml'],['  Page 1, home','startinglineups.xml?page=1'],['  Page 2, away','startinglineups.xml?page=2'],['Starting pitchers','startingpitchers.xml'],
@@ -1415,6 +1418,7 @@
             vmix_full_layout_commands: get('cfg-full-cmds').split('\n').map(l => l.trim()).filter(Boolean),
         };
         if (get('cfg-anthropic')) data.anthropic_api_key = get('cfg-anthropic');
+        if (get('cfg-gemini')) data.gemini_api_key = get('cfg-gemini');
         const d = await api('/api/config/save', data);
         const msg = document.getElementById('settings-saved');
         if (d.success) {
@@ -2287,7 +2291,7 @@
         try { blob = await shrinkPhoto(file); } catch (e) { return say('This photo could not be opened. Try a JPG or PNG.', 'bad'); }
         if (shot.src) URL.revokeObjectURL(shot.src);
         shot.src = URL.createObjectURL(blob); shot.hidden = false;
-        if (!photoReady) return say('Type the lineup from the photo below. To have it read for you, add an Anthropic API key in Settings.');
+        if (!photoReady) return say('Type the lineup from the photo below. To have it read for you, add a free Google Gemini key in Settings.');
         const typed = readSlots(byId(s + '-slots')).some(p => p.name);
         if (typed && !confirm('Replace the names already entered for this team with the ones in the photo?')) return;
         btn.disabled = true; say('Reading the lineup…');
