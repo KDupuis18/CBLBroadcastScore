@@ -94,13 +94,21 @@
     .deck { display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:10px 14px; margin-top:12px; }
     .deck input { font-size:16px; }
 
+    /* Inside the Rundown page: only the form */
+    .item-only { background:var(--plate-2); padding:0; overflow:hidden auto; } .item-only #builder { padding:8px 12px; }
+    .item-only #one:not([hidden]) { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:0 14px; }
+    .item-only #lines fieldset > div { display:flex; flex-wrap:wrap; gap:8px; } .item-only #lines select { flex:0 0 170px; } .item-only .chips { flex:1; margin:0; } .item-only #lines input { flex:1; margin:0 !important; }
+    .item-only .row, .item-only #about { margin-bottom:8px !important; }
+    .item-only header, .item-only .offline, .item-only main > section:not(#builder), .item-only #build-title, .item-only #two > div:last-child, .item-only #send, .item-only label.tick, .item-only #update, .item-only #delete, .item-only #new { display:none !important; }
+    .item-only main, .item-only .two { display:block; } .item-only #builder { border:0; }
+
     @media (max-width:860px) { main { grid-template-columns:minmax(0,1fr); } .now .slab { max-width:330px; } .presets { grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); } }
     @media (max-width:560px) { .two { grid-template-columns:minmax(0,1fr); gap:0; } legend { float:none; } fieldset > div { margin-left:0; } }
 </style>
 </head>
 <body>
 <div class="offline" id="offline" role="alert" hidden>No connection to the scoreboard. Nothing you tap will go on air.</div>
-<header><h1>Graphics</h1><a href="/">Scoreboard</a></header>
+<header><h1>Graphics</h1><span style="display:flex; gap:18px;"><a href="/rundown">Rundown</a><a href="/">Scoreboard</a></span></header>
 <main>
     <section>
         <div class="now" data-screen="1"><h2>Screen 1<span class="tag" hidden>On air</span></h2><p class="note name"></p><div class="slab" id="now1"><iframe src="/onair?preview" title="Loaded on screen 1"></iframe><p class="note"></p></div>
@@ -144,7 +152,7 @@
             <div class="save pair"><button id="bug-try">Preview home run</button><button id="bug-try-k">Preview strikeout</button></div>
         </div>
     </section>
-    <section>
+    <section id="builder">
         <h2 id="build-title">New graphic</h2>
         <div class="two" id="two">
             <div>
@@ -191,6 +199,11 @@
     const say = (text, bad, id = 'msg') => { byId(id).textContent = text; byId(id).className = 'msg note' + (bad ? ' bad' : ''); };
     const FOLLOW = {'@batter': 'Whoever is batting', '@pitcher': 'Whoever is pitching', '@home': 'Home team', '@away': 'Away team'};
     let options = {teams: [], playing: [], catalog: {}, years: {}, designs: {}}, players = [], state = {presets: [], screens: []}, editing = '';
+
+    /* The Rundown page shows this page with only the form, for the item selected there */
+    const inRundown = new URLSearchParams(location.search).has('item');
+    let item = null, touched = false;
+    if (inRundown) document.body.classList.add('item-only');
 
     async function api(path, body, method) {
         const stop = new AbortController(), limit = setTimeout(() => stop.abort(), 15000);
@@ -331,7 +344,7 @@
         if (['stats', 'info', 'player'].includes(draft.design)) { draft.type = 'player'; if (draft.team[0] === '@') draft.team = options.playing[0] || options.teams[0]; }
         say(''); fit(); paint(); loadPlayers(); loadRosters();
     };
-    byId('screen').onchange = e => { draft.screen = +e.target.value; };
+    byId('screen').onchange = e => { draft.screen = +e.target.value; preview(); };
     byId('sponsor').onchange = e => { draft.sponsor = e.target.value; preview(); };
     byId('fields').oninput = e => { if (e.target.id === 'mark-note') { draft.mark_note = e.target.value; preview(); } const k = e.target.dataset.word; if (k) { draft.text[k] = e.target.value; preview(); } };
     byId('fields').onchange = e => {
@@ -372,7 +385,8 @@
             const d = await api('/api/graphics/preview', {slab: draft});
             if (turn !== asked) return;
             if (!d.success) return say(d.error, true);
-            byId('header').placeholder = !draft.header && d.graphic ? d.graphic.heading : 'Automatic';
+            if (item && touched) saveItem({slab: draft});
+            byId('header').placeholder = !draft.header && d.graphic && d.graphic.heading || 'Automatic';
             byId('fields').querySelectorAll('[data-word]').forEach(x => { if (!x.value) x.placeholder = d.graphic && d.graphic[x.dataset.word] || ''; });
             slab('preview', d.graphic, one() && draft.name[0] === '@' && draft.design !== 'info' ? 'Nobody is up yet. This fills in during the game.' : d.why, draft.design);
         }, 120);
@@ -592,6 +606,7 @@
     async function store(id) {
         const d = await api('/api/graphics/presets', {id, name: byId('name').value, slab: draft, every_game: byId('every').checked});
         if (!d.success) return say(d.error, true);
+        if (inRundown) return say(`Saved as a preset called ${d.preset.name}.`);
         await refresh(); edit(d.preset);
         say(`Saved. ${d.preset.name} is ${d.preset.every_game ? 'a button on the left' : 'under Extra graphics'}.`);
     }
@@ -604,6 +619,33 @@
         if (!d.success) say(d.error || 'It was already deleted', true); else edit(null);
         refresh();
     };
+
+    /* ── In the rundown ──────────────────────────────────────────────────── */
+    async function openItem(id) {
+        const d = id ? await api('/api/rundown/item/' + id) : {};
+        item = touched = null;
+        byId('builder').hidden = !d.item;
+        if (!d.item) return;
+        const was = d.item;
+        edit(was.slab ? {id: '', name: was.name, every_game: false, slab: was.slab} : null);
+        if (!was.slab) { byId('name').value = was.name; byId('design').value = was.design; byId('design').onchange({target: byId('design')}); }
+        item = was;
+    }
+    async function saveItem(change) {
+        const d = await api('/api/rundown/edit', {do: 'change', id: item.id, ...change});
+        say(d.success ? '' : d.error, true);
+        if (d.success) parent.postMessage('item saved', location.origin);
+    }
+    if (inRundown) {
+        for (const kind of ['input', 'change', 'click']) byId('builder').addEventListener(kind, e => { if (e.target.id !== 'name' && (kind !== 'click' || e.target.closest('button'))) touched = true; }, true);
+        /* Shrink the form until all of it shows */
+        const shrink = () => { const page = document.querySelector('main'), all = document.documentElement; for (let z = 100; z >= 40; z -= 4) { page.style.zoom = z / 100; if (all.scrollHeight <= all.clientHeight) break; } };
+        new MutationObserver(shrink).observe(byId('builder'), {childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'class']});
+        window.addEventListener('resize', shrink);
+        byId('name').placeholder = 'Name in the rundown';
+        byId('name').addEventListener('change', () => item && saveItem({name: byId('name').value}));
+        window.addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.item !== undefined) openItem(e.data.item); });
+    }
 
     /* ── Sponsors ────────────────────────────────────────────────────────── */
     let slots = [], slotFor = '';
@@ -684,7 +726,7 @@
     }
     setInterval(refresh, 1500);
     setInterval(() => byId('offline').hidden = Date.now() - heard < 6000, 1000);
-    (async () => { options = {...options, ...await api('/api/graphics/options')}; await refresh(); edit(null); })();
+    (async () => { options = {...options, ...await api('/api/graphics/options')}; await refresh(); edit(null); if (inRundown) { byId('builder').hidden = true; parent.postMessage('editor ready', location.origin); } })();
 </script>
 </body>
 </html>

@@ -24,6 +24,7 @@ import requests as http_requests
 import graphics
 import league
 import people
+import rundown
 import schedule_sheet
 import weather
 from headshots import Headshots
@@ -915,6 +916,7 @@ def check_pitcher_franchise_records(pitcher):
 # Saved teams + uploaded assets live next to config.json
 team_library = TeamLibrary(os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'team_library'))
 slabs = graphics.Presets(os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'graphics.json'))
+running_order = rundown.Rundown(os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'rundown.json'))
 sponsors = Sponsors(os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'sponsors'))
 headshots = Headshots(os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'headshots'))
 
@@ -2572,6 +2574,7 @@ def reset_game():
     cancel_advance()
     keep_unfinished()
     slabs.stars({})
+    running_order.restart()
     slabs.warming({})
     slabs.decisions({})
     game_state['record'] = {}
@@ -5481,6 +5484,124 @@ def graphics_save_preset():
 @app.route('/api/graphics/presets/<preset_id>', methods=['DELETE'])
 def graphics_delete_preset(preset_id):
     return jsonify({'success': slabs.delete(preset_id)})
+
+# ── Rundown ───────────────────────────────────────────────────────────────────
+_rundown_note = {'text': '', 'at': 0}       # why the last button did nothing, for the page: a Stream Deck can't say
+
+def rundown_item(item, presets):
+    """An item as it stands now: its own copy if it was changed here, otherwise its preset."""
+    preset = presets.get(item['preset'])
+    slab = item['slab'] or (preset['slab'] if preset else None)
+    design = slab['design'] if slab else item['design']
+    return {'id': item['id'], 'preset': item['preset'], 'changed': bool(item['preset'] and item['slab']), 'slab': slab, 'design': design,
+            'name': item['name'] or (preset['name'] if preset else '') or graphics.DESIGNS[design][0], 'screen': slab['screen'] if slab else 1,
+            'why': '' if slab else 'The preset was deleted' if item['preset'] else 'Not filled in yet'}
+
+def graphic_words(g):
+    """What a graphic says, in one line."""
+    keys = ('title', 'title1', 'title2', 'head1', 'head2', 'headline', 'city', 'nick', 'away_last', 'home_last', 'away_name', 'home_name', 'first_name', 'last_name',
+            'a_name', 'b_name', 'name1', 'name2', 'left_last', 'right_last', 'heading', 'date', 'tab', 'tag')
+    words = [str(g.get(k) or '') for k in keys]
+    for r in g.get('rows') or []:
+        if isinstance(r, dict):
+            words.append(' '.join(str(r[k]) for k in ('pill', 'label', 'name', 'value') if r.get(k) not in (None, '')))
+    return ' | '.join(dict.fromkeys(w for w in words if w.strip()))[:200]
+
+def rundown_state():
+    presets, plan = {p['id']: p for p in slabs.all()['presets']}, running_order.all()
+    up = {(slabs.live(n) or {}).get('item') for n in slabs.on_air}
+    cued = None
+    for section in plan['sections']:
+        rows = []
+        for item in section['items']:
+            row, graphic = rundown_item(item, presets), None
+            if row['slab']:
+                try:
+                    graphic = build_graphic(row['slab'])
+                except NothingToShow as e:
+                    row['why'] = str(e)
+                if not graphic and not row['why']:
+                    row['why'] = 'Nobody is up yet'
+            if row['id'] == plan['cue']:
+                cued = {**row, 'graphic': graphic}
+            rows.append({**{k: v for k, v in row.items() if k != 'slab'}, 'on': row['id'] in up, 'done': row['id'] in running_order.taken,
+                         'design_name': graphics.DESIGNS[row['design']][0], 'content': graphic_words(graphic) if graphic else ''})
+        section['items'] = rows
+    screens = [on_air(n) for n in graphics.SCREENS]
+    return {**plan, 'cued': cued, 'screens': [{'on': s['on'], 'graphic': s['graphic'] if s['on'] else None} for s in screens],
+            'note': _rundown_note['text'] if time.time() - _rundown_note['at'] < 8 else ''}
+
+@app.route('/rundown')
+def rundown_page():
+    return html_page('rundown.html')
+
+@app.route('/api/rundown')
+def rundown_now():
+    return jsonify(rundown_state())
+
+@app.route('/api/rundown/item/<item_id>')
+def rundown_one(item_id):
+    """One item, for the editor."""
+    presets = {p['id']: p for p in slabs.all()['presets']}
+    return _slab_reply(lambda: {'item': rundown_item(running_order.get(item_id), presets)})
+
+@app.route('/api/rundown/<any(take, next, last):action>', methods=['GET', 'POST'])
+def rundown_button(action):
+    """Stream Deck buttons. take puts the selected item on air, on its screen. next and last move the selection and leave the air alone.
+    If an item can't be shown, whatever is on air stays there."""
+    def press():
+        if action != 'take':
+            if not running_order.step(1 if action == 'next' else -1):
+                raise ValueError('That is the end of the rundown' if action == 'next' else 'That is the top of the rundown')
+            return {'cue': running_order.cue()}
+        cue = running_order.cue()
+        if not cue:
+            raise ValueError('The rundown is empty')
+        item = rundown_item(running_order.get(cue), {p['id']: p for p in slabs.all()['presets']})
+        if not item['slab']:
+            raise ValueError(f"{item['name']}: {item['why']}")
+        try:
+            graphic, why = build_graphic(item['slab']), 'Nobody is up yet'
+        except NothingToShow as e:
+            graphic, why = None, str(e)
+        if not graphic:
+            raise ValueError(f"{item['name']}: {why}")
+        screen = slabs.show(slab=item['slab'], item=cue) if item['changed'] or not item['preset'] else slabs.show(item['preset'], item=cue)
+        slabs.on_air.add(screen)
+        running_order.took(cue)
+        return {'on': True, 'screen': screen, 'cue': running_order.cue()}
+    try:
+        reply = press()
+        _rundown_note['text'] = ''
+        return jsonify({'success': True, **reply})
+    except ValueError as e:
+        _rundown_note.update(text=str(e), at=time.time())
+        return jsonify({'success': False, 'error': str(e)}), 400
+
+@app.route('/api/rundown/edit', methods=['POST'])
+def rundown_edit():
+    """Every change made on the page: {do, id, ...}."""
+    data = request.json or {}
+    text = lambda key: str(data.get(key) or '')
+    def change():
+        presets = {p['id']: p for p in slabs.all()['presets']}
+        base = lambda: (presets.get(running_order.get(text('id'))['preset']) or {}).get('slab')
+        def add():
+            preset = presets.get(text('preset'))
+            if text('preset') and not preset:
+                raise ValueError('That preset was deleted')
+            return running_order.add(text('preset'), preset['slab']['design'] if preset else text('design'), text('after'), text('section'))
+        todo = {'cue': lambda: running_order.set_cue(text('id')), 'add': add, 'copy': lambda: running_order.copy(text('id')),
+                'remove': lambda: running_order.remove(text('id')), 'move': lambda: running_order.move(text('id'), text('section'), text('before')),
+                'change': lambda: running_order.change(text('id'), base(), data.get('slab'), data.get('name')), 'revert': lambda: running_order.revert(text('id')),
+                'advance': lambda: running_order.advance(data.get('on') is True), 'restart': running_order.restart,
+                'add-section': lambda: running_order.add_section(text('name'))['id'], 'name-section': lambda: running_order.name_section(text('id'), text('name')),
+                'move-section': lambda: running_order.move_section(text('id'), -1 if data.get('by') == -1 else 1), 'remove-section': lambda: running_order.remove_section(text('id'))}
+        if text('do') not in todo:
+            raise ValueError('The scoreboard does not know that change')
+        made = todo[text('do')]()
+        return {'id': made} if isinstance(made, str) else None
+    return _slab_reply(change)
 
 # ── Sponsors (on the Graphics page) ───────────────────────────────────────────
 def _sponsor_reply(action):

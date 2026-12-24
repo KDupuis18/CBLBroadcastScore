@@ -102,6 +102,26 @@ Anything typed replaces the automatic words. Showing a graphic takes out the one
 
 **Going to break:** 6 seconds after a half inning ends the scorebug goes off and Due up comes on (a strikeout that ends the half finishes playing first). Point the Stream Deck button that rolls the break at `/api/roll-break` as well: every graphic and the scorebug disappear at once, with no animation. The scorebug comes back with the first pitch or play after that, or sooner with `/api/scorebug/show`. Undoing the third out puts everything back. Nothing happens when the game is over, and it can be turned off under Scorebug on the Graphics page.
 
+## Rundown
+
+`http://localhost:5000/rundown` lines up the graphics for a show in sections, such as Pre-show and Post-show. Tap a preset or a blank template on the left to add it after the selected item, or drag it in. The selected item is previewed at the right, above what is on each screen now, and its choices are below the running order.
+
+- **Take** puts the selected item on air, on the screen it is set to. **Next** and **Last** only move the selection. Tick **Move on after each take** to run a section with one button.
+- An item follows its preset. Changing it in the rundown changes only that item, marked with a *, until **Go back to the preset** is pressed.
+- If an item can't be shown yet, its row says why, and taking it leaves whatever is on air alone.
+- The rundown is kept from game to game. A new game goes back to the top.
+- Everything fits on one screen, on the PC and the iPad. Rows and forms shrink to the room they have, and in a very long rundown the sections you aren't in close by themselves. Tap a section's arrow to open it.
+- On the keyboard, the up and down arrows move and Enter takes.
+
+| Stream Deck address | Does |
+| --- | --- |
+| `/api/rundown/take` | Takes the selected item |
+| `/api/rundown/next`, `/api/rundown/last` | Moves down or up one |
+| `/api/slab/hide?screen=1` | Clears onair1 |
+| `/api/slab/hide?screen=2` | Clears onair2 |
+
+## Screens and Stream Deck
+
 **Two graphics at once:** add `http://localhost:5000/onair2` as a second Web Browser input on another overlay, and set one of the two presets to **Screen 2**. Its Stream Deck address stays the same. Whichever overlay is higher in vMix covers the other where they overlap.
 
 **Stream Deck:** add a Website action, paste an address from the Graphics page and tick "GET request in background".

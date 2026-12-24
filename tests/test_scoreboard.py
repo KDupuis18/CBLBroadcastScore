@@ -1385,7 +1385,10 @@ def slabs(client, tmp_path, monkeypatch):
     import graphics
     import league
     import people
+    import rundown
     monkeypatch.setattr(sb, 'slabs', graphics.Presets(str(tmp_path / 'graphics.json')))
+    monkeypatch.setattr(sb, 'running_order', rundown.Rundown(str(tmp_path / 'rundown.json')))
+    sb._rundown_note.update(text='', at=0)
     monkeypatch.setattr(sb, '_in_background', lambda what, load: None)
     monkeypatch.setattr(sb, 'career_ready', lambda kind: False)
     monkeypatch.setattr(league, 'refresh', lambda season: None)
@@ -2592,3 +2595,117 @@ def test_schedule_knows_tonights_result_and_the_theme_nights(slabs, monkeypatch)
     g['away']['name'], g['home']['name'], g['game_final'] = 'London Majors', US, True
     g['away']['score']['R'], g['home']['score']['R'] = 3, 5
     assert (rows()[3]['tag'], rows()[3]['time']) == ('W', '5-3')
+
+
+# ── Rundown ───────────────────────────────────────────────────
+def save(c, name, slab, preset=''):
+    return c.post('/api/graphics/presets', json={'id': preset, 'name': name, 'slab': slab}).get_json()['preset']
+
+
+@pytest.fixture
+def plan(slabs):
+    """Two sections: a slab, a slab for screen 2 and an event, then the matchup."""
+    def do(what, **data):
+        return slabs.post('/api/rundown/edit', json={'do': what, **data}).get_json()
+    for s in slabs.get('/api/rundown').get_json()['sections']:
+        do('remove-section', id=s['id'])
+    slabs.do = do
+    slabs.look = lambda: slabs.get('/api/rundown').get_json()
+    slabs.press = lambda what: slabs.get(f'/api/rundown/{what}').get_json()
+    slabs.names = lambda: [[i['name'] for i in s['items']] for s in slabs.look()['sections']]
+    slabs.cued = lambda: slabs.look()['cued']['name']
+    slabs.pre, slabs.post_show = do('add-section', name='Pre-show')['id'], do('add-section', name='Post-show')['id']
+    for name, screen in (('Alpha', 1), ('Beta', 2), ('Gamma', 1)):
+        p = save(slabs, name, slab={'design': 'event', 'screen': screen, 'text': {'headline': name}})
+        do('add', preset=p['id'], section=slabs.pre)
+    do('add', preset='matchup', section=slabs.post_show)
+    return slabs
+
+
+def ids(plan):
+    return {i['name']: i['id'] for s in plan.look()['sections'] for i in s['items']}
+
+
+def test_a_new_rundown_is_filled_in(slabs):
+    now = slabs.get('/api/rundown').get_json()
+    assert [s['name'] for s in now['sections']] == ['Pre-show', 'Post-show'] and now['cued']['name'] == 'Matchup'
+    assert not any(i['why'] == 'The preset was deleted' for s in now['sections'] for i in s['items'])
+    assert slabs.get('/rundown').status_code == 200
+
+
+def test_take_next_and_last(plan):
+    up = lambda: [s['on'] and s['graphic']['headline'] for s in plan.look()['screens']]
+    assert plan.names() == [['Alpha', 'Beta', 'Gamma'], ['Matchup']] and plan.cued() == 'Alpha' and up() == [False, False]
+    assert 'top of the rundown' in plan.press('last')['error'] and plan.look()['note']
+    assert plan.press('take')['success'] and up() == ['Alpha', False] and not plan.look()['note']
+    plan.press('next')
+    assert plan.cued() == 'Beta' and up() == ['Alpha', False]                 # moving doesn't touch the air
+    plan.press('take')
+    assert up() == ['Alpha', 'Beta']
+    assert [(i['on'], i['done']) for i in plan.look()['sections'][0]['items']] == [(True, True), (True, True), (False, False)]
+    plan.get('/api/slab/hide?screen=1')
+    assert up() == [False, 'Beta'] and [i['on'] for i in plan.look()['sections'][0]['items']] == [False, True, False]
+    plan.press('next'), plan.press('next')
+    assert plan.cued() == 'Matchup' and 'end of the rundown' in plan.press('next')['error']      # on into the next section
+    plan.press('last')
+    assert plan.cued() == 'Gamma'
+    # A take can move on by itself
+    plan.do('advance', on=True)
+    plan.press('take')
+    assert up() == ['Gamma', 'Beta'] and plan.cued() == 'Matchup'
+    # A new game starts it over
+    plan.post('/api/reset')
+    assert plan.cued() == 'Alpha' and not any(i['done'] for i in plan.look()['sections'][0]['items'])
+
+
+def test_a_take_that_cannot_be_shown_leaves_the_air_alone(plan):
+    plan.press('take')
+    empty = plan.do('add', design='player', after=ids(plan)['Alpha'])['id']
+    star = plan.do('add', preset='player-of-the-game', after=empty)['id']
+    for item, why in ((empty, 'Not filled in yet'), (star, 'Choose the player of the game')):
+        plan.do('cue', id=item)
+        assert plan.look()['cued']['why'] == why and why in plan.press('take')['error']
+        assert plan.look()['screens'][0]['graphic']['headline'] == 'Alpha'
+    # A deleted preset is marked, not dropped
+    plan.delete('/api/graphics/presets/player-of-the-game')
+    assert plan.look()['cued']['why'] == 'The preset was deleted' and not plan.press('take')['success']
+
+
+def test_changing_an_item_leaves_its_preset_alone(plan):
+    alpha = ids(plan)['Alpha']
+    slab = plan.get(f'/api/rundown/item/{alpha}').get_json()['item']['slab']
+    plan.do('change', id=alpha, slab=slab)
+    assert not plan.look()['cued']['changed']                                 # nothing was different
+    plan.do('change', id=alpha, slab={**slab, 'text': {'headline': 'Tonight only'}}, name='Special')
+    now = plan.look()['cued']
+    assert (now['changed'], now['name'], now['graphic']['headline']) == (True, 'Special', 'Tonight only')
+    assert plan.press('take')['success'] and plan.look()['screens'][0]['graphic']['headline'] == 'Tonight only'
+    assert next(p for p in plan.get('/api/graphics').get_json()['presets'] if p['name'] == 'Alpha')['slab'] == slab
+    plan.do('revert', id=alpha)
+    assert plan.cued() == 'Alpha' and plan.look()['cued']['graphic']['headline'] == 'Alpha'
+    save(plan, 'Alpha', preset=plan.look()['cued']['preset'], slab={**slab, 'text': {'headline': 'New words'}})
+    assert plan.look()['cued']['graphic']['headline'] == 'New words'            # and it follows the preset again
+
+
+def test_rundown_order_and_restart(plan, tmp_path):
+    import rundown
+    at = ids(plan)
+    plan.do('cue', id=at['Beta'])
+    plan.do('move', id=at['Gamma'], section=plan.pre, before=at['Alpha'])
+    plan.do('move', id=at['Beta'], section=plan.post_show)
+    assert plan.names() == [['Gamma', 'Alpha'], ['Matchup', 'Beta']] and plan.cued() == 'Beta'
+    plan.do('move-section', id=plan.post_show, by=-1)
+    plan.do('name-section', id=plan.post_show, name='After the game')
+    plan.do('copy', id=at['Gamma'])
+    assert plan.names() == [['Matchup', 'Beta'], ['Gamma', 'Gamma', 'Alpha']]
+    plan.do('remove', id=at['Beta'])
+    assert plan.cued() == 'Gamma'                                              # what came after it
+    again = rundown.Rundown(str(tmp_path / 'rundown.json')).all()
+    assert [s['name'] for s in again['sections']] == ['After the game', 'Pre-show'] and again['cue'] == at['Gamma']
+    assert 'no longer' in plan.do('move', id='gone', section=plan.pre)['error'] and 'does not know' in plan.do('explode')['error']
+    for section in (plan.pre, plan.post_show):
+        plan.do('remove-section', id=section)
+    assert plan.look()['cued'] is None and 'empty' in plan.press('take')['error'] and 'empty' in plan.press('next')['error']
+    assert plan.do('add', design='event')['success'] and plan.names() == [['Event']]
+    (tmp_path / 'rundown.json').write_text('{broken')
+    assert rundown.Rundown(str(tmp_path / 'rundown.json')).all()['sections'] and (tmp_path / 'rundown.json.unreadable').exists()

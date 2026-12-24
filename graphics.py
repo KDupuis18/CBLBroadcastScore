@@ -228,7 +228,7 @@ class Presets:
             try:
                 live = saved.get(self._key(screen))
                 if live:
-                    self._data[self._key(screen)] = {'preset': str(live.get('preset') or ''), 'slab': clean({**live['slab'], 'screen': screen})}
+                    self._data[self._key(screen)] = {'preset': str(live.get('preset') or ''), 'slab': clean({**live['slab'], 'screen': screen}), 'item': str(live.get('item') or '')}
             except (AttributeError, KeyError, TypeError, ValueError):
                 pass
 
@@ -335,8 +335,9 @@ class Presets:
             self._write()
             return gone
 
-    def show(self, preset_id='', slab=None, screen=1):
-        """Load a preset, or an unsaved slab, on the screen it is set to. Neither clears the given screen."""
+    def show(self, preset_id='', slab=None, screen=1, item=''):
+        """Load a preset, or an unsaved slab, on the screen it is set to. Neither clears the given screen.
+        item is where it came from in the rundown."""
         with self._lock:
             if preset_id:
                 found = next((p for p in self._data['presets'] if p['id'] == preset_id), None)
@@ -350,7 +351,7 @@ class Presets:
                 if old != screen:
                     self._data[self._key(old)] = None
                     self.on_air.discard(old)
-            self._data[self._key(screen)] = {'preset': preset_id, 'slab': slab} if slab else None
+            self._data[self._key(screen)] = {'preset': preset_id, 'slab': slab, 'item': item} if slab else None
             if not slab:
                 self.on_air.discard(screen)
             self._write()
