@@ -144,7 +144,7 @@ class Presets:
         self.path = path
         self._lock = threading.RLock()
         self.on_air = set()         # the screens with a graphic up; never saved: a restart must not put a graphic up by itself
-        self._data = {'presets': [], 'live': None, 'live_2': None, 'given': [], 'bug': {'on': True, 'sponsor': ''}}
+        self._data = {'presets': [], 'live': None, 'live_2': None, 'given': [], 'bug': self._clean_bug(None)}
         self._read()
         # Each ready-made one is added once, so deleting it is for good
         for p in READY_MADE:
@@ -186,10 +186,11 @@ class Presets:
     @staticmethod
     def _clean_bug(bug):
         bug = bug if isinstance(bug, dict) else {}
-        return {'on': bug.get('on') is not False, 'sponsor': _text(bug.get('sponsor'))}
+        return {'on': bug.get('on') is not False, 'homeruns': bug.get('homeruns') is not False,
+                'sponsor': _text(bug.get('sponsor')), 'hr_sponsor': _text(bug.get('hr_sponsor'))}
 
     def bug(self, **change):
-        """Whether the scorebug is up, and its sponsor slot. Saved, so it is still up after a restart mid-game."""
+        """Whether the scorebug is up and plays home runs, and its sponsor slots. Saved, so it is still up after a restart mid-game."""
         with self._lock:
             if change:
                 self._data['bug'] = self._clean_bug({**self._data['bug'], **change})

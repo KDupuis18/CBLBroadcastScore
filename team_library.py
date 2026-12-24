@@ -12,7 +12,7 @@ import shutil
 import threading
 import uuid
 
-ASSET_KINDS = ('logo', 'logo_alt', 'background', 'headshot', 'video', 'other')
+ASSET_KINDS = ('logo', 'logo_alt', 'wordmark', 'background', 'headshot', 'video', 'other')
 # No SVG/HTML: these files are served from the scoreboard's own address.
 ALLOWED_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp4', '.mov', '.webm'}
 VIDEO_EXTENSIONS = {'.mp4', '.mov', '.webm'}

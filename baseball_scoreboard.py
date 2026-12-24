@@ -125,7 +125,7 @@ CBL_TEAM_COLORS = {
     'TORONTOMAPLELEAFS':       {'primary': '#003e6d', 'secondary': '#000838'},
     'WELLANDJACKFISH':         {'primary': '#2ab56a', 'secondary': '#0a7a00'},
     # Not in the spreadsheet — reasonable defaults until official values arrive
-    'CHATHAMKENTBARNSTORMERS': {'primary': '#c8102e', 'secondary': '#0b2341'},
+    'CHATHAMKENTBARNSTORMERS': {'primary': '#c8102e', 'secondary': '#cf9b2f'},
     'HAMILTONTHUNDERBIRDS':    {'primary': '#1d3f6e', 'secondary': '#c8102e'},
     'BURLINGTONHERD':          {'primary': '#005f3c', 'secondary': '#f5a800'},
     'BURLINGTONTWINS':         {'primary': '#002b5c', 'secondary': '#d31145'},
@@ -2917,7 +2917,9 @@ def score_home_run(team):
     charge_runs(runs)
 
     side = 'away' if game_state['top_inning'] else 'home'
-    trigger_vmix_homerun(side)
+    bug = slabs.bug()
+    if not (bug['on'] and bug['homeruns']):      # otherwise the scorebug plays it
+        trigger_vmix_homerun(side)
     trigger_vmix_bases()
     # season_hr is the total before today; today's are in game_stats
     hr_num = (batter.get('season_hr') or 0) + batter['game_stats'].get('HR', 0)
@@ -2928,6 +2930,7 @@ def score_home_run(team):
         'season_hr': hr_num,
         'season_hr_label': f'{ordinal(hr_num)} Home Run of the Season',
         'team': side,
+        'at': time.time(),
     }
 
 def _field_out(result):
@@ -5236,9 +5239,15 @@ def scorebug_page():
     return html_page('scorebug.html')
 
 def bug_logo(team_name):
-    """The alternate logo from the Teams tab if there is one: a simple mark reads better this small."""
-    simple = first_asset(team_library.find(team_name), 'logo_alt')
-    return circle_logo(team_name, simple['path'] if simple else '')
+    """The logo for the team's own colour: the alternate from the Teams tab, or the CBL's version for dark backgrounds."""
+    saved = first_asset(team_library.find(team_name), 'logo_alt')
+    if not saved and first_asset(team_library.find(team_name), 'logo'):
+        return circle_logo(team_name)
+    return circle_logo(team_name, saved['path'] if saved else get_team_assets(team_name)['logoDark'])
+
+def wordmark(team_name):
+    saved = first_asset(team_library.find(team_name), 'wordmark')
+    return circle_logo(team_name, saved['path']) if saved else ''
 
 @app.route('/api/scorebug')
 def scorebug_state():
@@ -5248,11 +5257,17 @@ def scorebug_state():
            'bases': [bool(f[f'base_{n}']) for n in (1, 2, 3)], **{k: f[k] for k in ('inning', 'balls', 'strikes', 'outs')}}
     for side in ('away', 'home'):
         team = f[f'{side}_team']
-        out[side] = {'colour': on_air_colour(team), 'logo': bug_logo(team), 'abbr': f[f'{side}_abbr'], 'runs': f[f'{side}_runs'], 'name': '', 'stat': ''}
+        out[side] = {'colour': on_air_colour(team), 'logo': bug_logo(team), 'abbr': f[f'{side}_abbr'], 'runs': f[f'{side}_runs'], 'name': '', 'stat': '',
+                     'colour2': get_team_assets(team)['secondary'] or '#242432', 'wordmark': wordmark(team), 'nickname': split_team(team)[1] or team}
     if f['batter']:
         out[batting].update(name=f"{f['batter_order']}. {split_name(f['batter'])[1]}", stat=f['batter_stat'])
     if f['pitcher']:
         out[fielding].update(name=split_name(f['pitcher'])[1], stat=f['pitch_count'])
+    hr = game_state.get('last_homerun') or {}
+    out['hr_sponsor'] = sponsor_picture({'sponsor': bug['hr_sponsor']})
+    # The page plays a new one while it is fresh. Undo puts the one before it back, which stops it.
+    out['homerun'] = {'id': hr['at'], 'fresh': 0 <= time.time() - hr['at'] < 5, 'side': hr['team'], 'type': hr['type'], 'name': hr['batter_name'],
+                      'label': hr['season_hr_label']} if hr.get('at') and bug['homeruns'] else None
     return jsonify(out)
 
 @app.route('/api/scorebug/<any(show, hide, toggle):action>', methods=['GET', 'POST'])
@@ -5261,9 +5276,10 @@ def scorebug_button(action):
     on = action == 'show' or action == 'toggle' and not slabs.bug()['on']
     return jsonify({'success': True, 'on': slabs.bug(on=on)['on']})
 
-@app.route('/api/scorebug/sponsor', methods=['POST'])
-def scorebug_sponsor():
-    return jsonify({'success': True, **slabs.bug(sponsor=(request.json or {}).get('sponsor'))})
+@app.route('/api/scorebug/settings', methods=['POST'])
+def scorebug_settings():
+    data = request.json or {}
+    return jsonify({'success': True, **slabs.bug(**{k: data[k] for k in ('sponsor', 'hr_sponsor', 'homeruns') if k in data})})
 
 @app.route('/graphics')
 def graphics_page():

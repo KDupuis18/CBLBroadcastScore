@@ -68,7 +68,9 @@ Anything typed replaces the automatic words. Showing a graphic takes out the one
 
 **In vMix:** Add Input > Web Browser, `http://localhost:5000/onair1`, 1920 x 1080. Leave it on an overlay all game. It is see-through and shows nothing until a graphic is on.
 
-**Scorebug:** add `http://localhost:5000/scorebug` as its own Web Browser input, 1920 x 1080, on its own overlay. It follows the scoreboard: runs, bases, inning, outs, count, the pitcher with pitch count and the batter with today's line. It is up from the start; hide it from the Graphics page or with `/api/scorebug/toggle` (also `/show`, `/hide`), and choose its sponsor slot there. It uses a team's **Alternate logo** from the Teams tab if there is one, otherwise the main logo. If the scoreboard stops, the last score stays up.
+**Scorebug:** add `http://localhost:5000/scorebug` as its own Web Browser input, 1920 x 1080, on its own overlay. It follows the scoreboard: runs, bases, inning, outs, count, the pitcher with pitch count and the batter with today's line. It is up from the start; hide it from the Graphics page or with `/api/scorebug/toggle` (also `/show`, `/hide`), and choose its sponsor slot there. It uses a team's **Alternate logo** from the Teams tab if there is one, otherwise the CBL's logo for dark backgrounds. If the scoreboard stops, the last score stays up.
+
+**Home runs** play inside the scorebug for about 15 seconds when HR is pressed: the team's script, the kind of home run, the sponsor with the batter and season total, then the runners come around and the score counts up. Undo stops it. The colours are the team's two colours from the Teams tab, and the script is its **Script or wordmark** file there; without one the team's name is used. While this is on, the vMix home run input is not played. Untick **Play home runs in the scorebug** on the Graphics page to go back to it.
 
 **Two graphics at once:** add `http://localhost:5000/onair2` as a second Web Browser input on another overlay, and set one of the two presets to **Screen 2**. Its Stream Deck address stays the same. Whichever overlay is higher in vMix covers the other where they overlap.
 

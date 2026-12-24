@@ -1865,7 +1865,35 @@ def test_scorebug(slabs, tmp_path):
     assert look()['away']['name'] == ''                                                  # nobody pitching yet
 
     assert slabs.get('/api/scorebug/toggle').get_json()['on'] is False and look()['on'] is False
-    slabs.post('/api/scorebug/sponsor', json={'sponsor': 'commentary'})
-    assert graphics.Presets(str(tmp_path / 'graphics.json')).bug() == {'on': False, 'sponsor': 'commentary'}   # kept over a restart
+    slabs.post('/api/scorebug/settings', json={'sponsor': 'commentary', 'hr_sponsor': 'inning', 'homeruns': False})
+    assert graphics.Presets(str(tmp_path / 'graphics.json')).bug() == {
+        'on': False, 'homeruns': False, 'sponsor': 'commentary', 'hr_sponsor': 'inning'}      # kept over a restart
     assert slabs.get('/api/scorebug/show').get_json()['on'] is True and slabs.get('/api/graphics').get_json()['bug']['on']
     assert slabs.get('/api/scorebug/blink').status_code == 404
+
+
+def test_scorebug_home_run(slabs, monkeypatch):
+    fired = []
+    monkeypatch.setattr(sb, 'trigger_vmix_homerun', fired.append)
+    look = lambda: slabs.get('/api/scorebug').get_json()
+    assert look()['homerun'] is None
+    sb.game_state['away']['lineup'][0]['season_hr'] = 3
+    play(slabs, 'hit', type='hr')
+    hr = look()['homerun']
+    assert (hr['side'], hr['type'], hr['label'], hr['fresh']) == ('away', 'SOLO HOME RUN', '4th Home Run of the Season', True)
+    assert fired == []                                              # the scorebug has it
+    sb.game_state['last_homerun']['at'] -= 60
+    assert look()['homerun']['fresh'] is False                      # a page opened later doesn't play it
+    slabs.post('/api/undo')
+    assert look()['homerun'] is None
+    for off in ({'homeruns': False}, {'homeruns': True, 'on': False}):
+        sb.slabs.bug(**off)
+        play(slabs, 'hit', type='hr')
+    assert fired == ['away', 'away'] and sb.slabs.bug(homeruns=False) and look()['homerun'] is None
+
+
+def test_scorebug_uses_the_logo_for_dark_backgrounds(slabs, monkeypatch):
+    monkeypatch.setattr(sb, 'get_team_assets', lambda name: {'logo': 'https://x/navy.png', 'logoDark': 'https://x/white.png', 'primary': '#000825', 'secondary': '#000838'})
+    monkeypatch.setattr(sb, 'trim_logo', lambda source, path: None)
+    away = slabs.get('/api/scorebug').get_json()['away']
+    assert (away['logo'], away['colour']) == ('https://x/white.png', '#000825')

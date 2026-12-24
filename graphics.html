@@ -90,6 +90,7 @@
     .tag { padding:2px 10px; background:var(--up); color:#fff; font-size:17px; border-radius:3px; }
     .now .save button { flex:1; }
     .now label { display:block; margin-top:12px; }
+    .now label.tick { display:flex; margin-top:8px; line-height:1.2; } .tick input { flex:none; }
     .deck { display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:10px 14px; margin-top:12px; }
     .deck input { font-size:16px; }
 
@@ -116,7 +117,9 @@
         <p class="msg" id="list-msg" role="status"></p>
         <div class="now gap" id="bug"><h2>Scorebug<span class="tag" hidden>On air</span></h2><div class="slab" style="aspect-ratio:680/200;"><iframe src="/scorebug?preview" title="Scorebug"></iframe></div>
             <label><span class="lab">Sponsor logo from</span><select id="bug-sponsor"></select></label>
-            <div class="save"><button class="go" id="bug-air">Show</button></div>
+            <label><span class="lab">Home run sponsor from</span><select id="bug-hr_sponsor"></select></label>
+            <label class="tick"><input type="checkbox" id="bug-homeruns">Play home runs in the scorebug instead of the vMix input</label>
+            <div class="save"><button class="go" id="bug-air">Show</button><button id="bug-try">Preview home run</button></div>
         </div>
     </section>
     <section>
@@ -532,13 +535,22 @@
 
     let heard = Date.now();
     function paintBug() {
-        const bug = state.bug || {}, choices = opt('', 'No sponsor', bug.sponsor) + slots.map(s => opt(s.id, s.name, bug.sponsor)).join('');
+        const bug = state.bug || {};
         byId('bug').querySelector('.tag').hidden = !bug.on;
         byId('bug-air').textContent = bug.on ? 'Hide' : 'Show'; byId('bug-air').className = bug.on ? '' : 'go';
-        if (byId('bug-sponsor').shown !== choices && document.activeElement !== byId('bug-sponsor')) byId('bug-sponsor').innerHTML = byId('bug-sponsor').shown = choices;
+        byId('bug-homeruns').checked = !!bug.homeruns;
+        for (const k of ['sponsor', 'hr_sponsor']) {
+            const el = byId('bug-' + k), choices = opt('', 'No sponsor', bug[k]) + slots.map(s => opt(s.id, s.name, bug[k])).join('');
+            if (el.shown !== choices && document.activeElement !== el) el.innerHTML = el.shown = choices;
+        }
     }
     byId('bug-air').onclick = async () => { const r = await api('/api/scorebug/' + (state.bug && state.bug.on ? 'hide' : 'show'), {}); if (!r.success) say(r.error, true, 'list-msg'); refresh(); };
-    byId('bug-sponsor').onchange = async e => { const r = await api('/api/scorebug/sponsor', {sponsor: e.target.value}); if (!r.success) say(r.error, true, 'list-msg'); e.target.blur(); refresh(); };
+    for (const k of ['sponsor', 'hr_sponsor', 'homeruns']) byId('bug-' + k).onchange = async e => {
+        const r = await api('/api/scorebug/settings', {[k]: k === 'homeruns' ? e.target.checked : e.target.value});
+        if (!r.success) say(r.error, true, 'list-msg');
+        e.target.blur(); refresh();
+    };
+    byId('bug-try').onclick = () => byId('bug').querySelector('iframe').contentWindow.postMessage({homerun: true}, location.origin);
 
     async function refresh() {
         const d = await api('/api/graphics');
