@@ -3223,3 +3223,68 @@ def test_practice_leaves_the_real_game_alone(rehearsal, tmp_path):
     assert 'under way' in start()['error']
     play(client, 'reset'), start(5), play(client, 'reset')
     assert not sb.is_practice() and sb.game_state['inning'] == 1
+
+
+def live_night(client):
+    setup_game(client)
+    sb.live_status.update(enabled=True, first_sync=True, team_hits=True)
+    sb.live_apply(box([line(), line('Away Player2')], [line('Bo Bullpen', outs=0)]))
+    return sb.game_state, sb.game_state['away']['lineup'], sb.game_state['home']['pitchers'][0]
+
+
+def test_a_hit_the_cbl_posts_first_counts_once(client):
+    g, (first, second, *_), pitcher = live_night(client)
+    try:
+        # The CBL has the double up before it is pressed here
+        sb.live_apply(box([line(ab=1, h=1, **{'2b': 1}), line('Away Player2')], [line('Bo Bullpen', outs=0, h=1)]))
+        play(client, 'hit', type='double')
+        assert (first['hits'], first['plate_appearances'], first['game_stats']['2B'], g['away']['score']['H']) == (1, 1, 1, 1)
+        assert g['bases']['second'] and pitcher['hits_allowed'] == 1 and pitcher['pitch_count'] == 1
+        play(client, 'next-batter')
+        # A home run: the runs still go on the board, and nobody's line gets them twice
+        sb.live_apply(box([line(ab=1, h=1, r=1, **{'2b': 1}), line('Away Player2', ab=1, h=1, hr=1, r=1, rbi=2)], [line('Bo Bullpen', outs=0, h=2, r=2)]))
+        play(client, 'hit', type='hr')
+        assert g['away']['score'] == {**g['away']['score'], 'R': 2, 'H': 2}
+        assert (second['game_stats']['HR'], second['rbi'], second['runs'], first['runs'], pitcher['runs_allowed']) == (1, 2, 1, 1, 2)
+        assert g['last_homerun']['season_hr'] == 1
+        # Undo and press again: still once
+        play(client, 'undo'), play(client, 'hit', type='hr')
+        assert sb.game_state['away']['lineup'][1]['game_stats']['HR'] == 1 and sb.game_state['away']['score']['R'] == 2
+    finally:
+        sb.live_disconnect()
+
+
+def test_a_late_cbl_line_is_not_taken_for_the_next_at_bat(client):
+    g, (first, *_), _ = live_night(client)
+    try:
+        play(client, 'in-play', out=True)
+        for _ in range(9):
+            play(client, 'next-batter')
+        # His first at-bat only turns up while he bats again
+        sb.live_apply(box([line(ab=1)]))
+        assert g['away']['current_batter_index'] == 0 and first['at_bats'] == 1
+        play(client, 'hit', type='single')
+        assert (first['hits'], first['at_bats'], g['away']['score']['H']) == (1, 2, 1)
+    finally:
+        sb.live_disconnect()
+
+
+def test_a_hit_the_cbl_rules_an_error_leaves_the_team_total(client):
+    g, (first, *_), _ = live_night(client)
+    try:
+        play(client, 'hit', type='single')
+        assert g['away']['score']['H'] == 1
+        sb.live_apply(box([line(ab=0)]))                    # not posted yet, so it stays
+        assert g['away']['score']['H'] == 1
+        sb.live_apply(box([line(ab=1)]))
+        assert first['hits'] == 0 and g['away']['score']['H'] == 0
+        play(client, 'team-score', team='away', stat='H', delta=1)
+        sb.live_apply(box([line(ab=1)]))
+        assert g['away']['score']['H'] == 1                 # a total put in by hand is left alone
+        # With team hits left to the scorer, the CBL never touches them
+        sb.live_status['team_hits'] = False
+        play(client, 'next-batter'), play(client, 'hit', type='single')
+        sb.live_apply(box([line(ab=1), line('Away Player2', ab=1)]))
+        assert g['away']['score']['H'] == 2
+    finally:
+        sb.live_disconnect()

@@ -19,7 +19,7 @@ import threading
 from urllib.parse import parse_qsl, quote, urlencode
 from xml.sax.saxutils import escape
 
-from flask import Flask, Response, g as this_request, jsonify, redirect, request, send_file, send_from_directory
+from flask import Flask, Response, g as this_request, has_request_context, jsonify, redirect, request, send_file, send_from_directory
 from flask_cors import CORS
 import requests as http_requests
 
@@ -703,6 +703,8 @@ def refresh_career():
 
 def check_pitcher_milestones(pitcher, delta_k=1):
     """Load career stats for pitcher if needed and check K milestones."""
+    if is_held(pitcher):
+        return
     def _run(p=pitcher, dk=delta_k):
         if not p.get('career_k_loaded') and p.get('name') and career_ready('pitching'):
             career = find_career('pitching', p['name'])
@@ -822,6 +824,8 @@ def check_milestones_for_player(player, delta_hr=0, delta_rbi=0, delta_sb=0, del
     otherwise fetched in a background thread and cached back onto the player.
     Game totals come from game_stats and rbi/sb fields.
     """
+    if is_held(player):
+        return
     def _run(p=player, dhr=delta_hr, drbi=delta_rbi, dsb=delta_sb, dh=delta_h, dr=delta_r):
         # Ensure career stats are loaded
         if not p.get('career_loaded') and p.get('name') and career_ready('batting'):
@@ -2272,7 +2276,39 @@ def right_batter():
             return jsonify({'success': False, 'error': 'Double tap ignored'})
         cancel_advance()
         next_batter()
+    if play in PITCHES | RESULTS:
+        hold_posted_lines()
     return None
+
+# What the CBL box score fills in. Pitch counts are always the scorer's.
+CBL_BATTING = ('at_bats', 'plate_appearances', 'hits', 'rbi', 'runs', 'sb', 'game_stats', 'at_bat_log')
+CBL_PITCHING = ('outs_recorded', 'strikeouts', 'walks', 'hits_allowed', 'runs_allowed')
+
+def hold_posted_lines():
+    """The CBL can post an at-bat before it is scored here. Its lines already include the play then,
+    so scoring it moves the runners, outs and score but must not add to the lines a second time."""
+    team = batting_team()
+    if not (live_status['enabled'] and team['lineup'][team['current_batter_index']].get('cbl_posted')):
+        return
+    sides = ('away', 'home') if game_state['top_inning'] else ('home', 'away')
+    players = [(sides[0], p, CBL_BATTING) for p in team['lineup'] + team.get('substituted_players', [])]
+    players += [(sides[1], p, CBL_PITCHING) for p in fielding_team()['pitchers']]
+    this_request.held = [(p, copy.deepcopy({f: p[f] for f in fields if f in p}))
+                         for side, p, fields in players if (side, p.get('name')) in _live_followed]
+    this_request.held_hits = (team['score'], team['score']['H'])
+
+def is_held(player):
+    """Whether this player's line already has the play being scored, from the CBL."""
+    return has_request_context() and any(p is player for p, _ in this_request.get('held', []))
+
+@app.after_request
+def restore_posted_lines(reply):
+    for player, line in this_request.get('held', []):
+        player.update(line)
+    if this_request.get('held') and live_status['team_hits']:
+        score, hits = this_request.held_hits
+        score['H'] = hits
+    return reply
 
 @app.route('/api/ball', methods=['POST'])
 def add_ball():
@@ -2312,7 +2348,7 @@ def strikeout(reached=False):
         pitcher['strikeouts'] += 1
         check_pitcher_milestones(pitcher, delta_k=1)
         game_state['last_strikeout'] = {'at': time.time(), 'side': 'home' if game_state['top_inning'] else 'away',
-                                        'name': pitcher['name'], 'count': pitcher['strikeouts']}
+                                        'name': pitcher['name'], 'count': pitcher['strikeouts'] - is_held(pitcher)}
     record_at_bat('K', is_out=not reached)
     clear_count()
     bug = slabs.bug()
@@ -2366,7 +2402,7 @@ def score_home_run(team):
         trigger_vmix_homerun(side)
     trigger_vmix_bases()
     # season_hr is the total before today; today's are in game_stats
-    hr_num = (batter.get('season_hr') or 0) + batter['game_stats'].get('HR', 0)
+    hr_num = (batter.get('season_hr') or 0) + batter['game_stats'].get('HR', 0) - is_held(batter)
     game_state['last_homerun'] = {
         'type': {1: 'SOLO HOME RUN', 4: 'GRAND SLAM'}.get(runs, f'{runs}-RUN HOME RUN'),
         'batter_name': batter.get('name', ''),
@@ -3046,9 +3082,11 @@ def end_half_inning():
 def finish_batter():
     """At the end of a half, move on to who leads off next time. A batter whose turn was cut
     short by a runner making the third out leads off again."""
+    team = batting_team()
+    if not game_state.get('batter_leads_off'):
+        turn_over(team['lineup'][team['current_batter_index']])
     practice_turn(half_over=True)
     _live_wake.set()
-    team = batting_team()
     if not game_state.get('batter_leads_off'):
         team['current_batter_index'] = (team['current_batter_index'] + 1) % 9
     game_state['batter_done'] = game_state['batter_leads_off'] = False
@@ -3202,7 +3240,14 @@ def advance_bases_hit(bases):
     clear_count()
     trigger_vmix_bases()
 
+def turn_over(batter):
+    """Count the batter's trips here, to tell when the CBL has posted one that isn't scored yet."""
+    batter['turns'] = batter.get('turns', 0) + 1
+    batter.pop('cbl_posted', None)
+
 def next_batter():
+    if batting_team()['lineup']:
+        turn_over(batting_team()['lineup'][batting_team()['current_batter_index']])
     practice_turn()
     _live_wake.set()                    # look for the finished at-bat in the CBL box score now
     team = batting_team()
@@ -6189,6 +6234,7 @@ _live_wake = threading.Event()
 _live_lock = threading.Lock()
 _live_thread = None
 _live_seen = None
+_live_followed = set()          # (side, name) of everyone whose line is the CBL's
 
 def live_public_status():
     out = {k: live_status[k] for k in ('enabled', 'game_id', 'label', 'error', 'team_hits', 'unmatched', 'kept')}
@@ -6213,13 +6259,24 @@ def live_apply(box, force=False):
     unmatched, kept = [], []
     for side in ('away', 'home'):
         team, lines = game_state[side], box[side]
-        used = []
+        used, dropped = [], 0
+        # The batter at the plate, unless already scored, and the two after, in case the scoring here is behind
+        at = team['current_batter_index'] + bool(team is batting_team() and game_state.get('batter_done'))
+        coming_up = [team['lineup'][(at + n) % 9] for n in range(3)] if len(team['lineup']) == 9 else []
         for p in team['lineup'] + team.get('substituted_players', []):
             line = find_line(p, lines['batters'])
             if not line:
                 continue
             used.append(id(line))
+            hits, trips = p.get('hits') or 0, p.get('plate_appearances') or 0
             gained = merge_batter(p, line, live_status['version'], game_state['inning'], half, force)
+            (_live_followed.discard if gained is None else _live_followed.add)((side, p['name']))
+            if gained is not None:
+                dropped += max(0, hits - p['hits'])
+                if quiet:
+                    p['turns'] = max(p.get('turns', 0), p['plate_appearances'])
+                elif p['plate_appearances'] > trips and p['plate_appearances'] > p.get('turns', 0) and any(p is b for b in coming_up):
+                    p['cbl_posted'] = True
             if gained is None:
                 kept.append(p['name'])
             elif gained and not quiet:
@@ -6230,6 +6287,7 @@ def live_apply(box, force=False):
                 continue
             used.append(id(line))
             strikeouts = merge_pitcher(p, line, force)
+            (_live_followed.discard if strikeouts is None else _live_followed.add)((side, p['name']))
             if strikeouts is None:
                 kept.append(p['name'])
             elif strikeouts and not quiet:
@@ -6237,7 +6295,8 @@ def live_apply(box, force=False):
         unmatched += [f"{l['name']} ({team['abbr']})" for l in lines['batters'] + lines['pitchers']
                       if id(l) not in used]
         if live_status['team_hits']:
-            team['score']['H'] = max(team['score']['H'], sum(l['h'] for l in lines['batters']))
+            # A hit scored here that the CBL ruled an error comes off the team's total too
+            team['score']['H'] = max(team['score']['H'] - dropped, sum(l['h'] for l in lines['batters']))
     live_status.update(first_sync=False, unmatched=sorted(set(unmatched)), kept=sorted(set(kept)))
 
 def live_sync(force=False):
@@ -6269,6 +6328,7 @@ def start_live(game_id, label=''):
     """Follow a CBL game's box score."""
     global _live_thread, _live_seen
     _live_seen = None
+    _live_followed.clear()
     live_status.update(enabled=True, game_id=str(game_id), label=str(label or ''),
                        last_ok=0, error='', first_sync=True, unmatched=[], kept=[])
     if _live_thread is None:

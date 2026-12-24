@@ -240,7 +240,8 @@ Press **Find today's game** on Game setup once the CBL scorekeeper has opened th
 
 Balls, strikes, outs, runs, errors, base runners and your pitch count are never changed by the CBL. The result buttons still work, so use them if the connection drops:
 
-- If you are ahead of the CBL, your entry stays until the CBL catches up.
+- If you are ahead of the CBL, your entry stays until the CBL catches up. If the CBL scores the play differently, the player's line and the team's hits follow the CBL; runners stay where you put them.
+- If the CBL posts a play before you press the button, press it as usual. It is only counted once.
 - A player you edit by hand stays as you left them until you press **Use CBL stats**.
 - **Use CBL for all** replaces every manual entry. Undo reverses it.
 - Team hits come from the CBL too, unless you untick **Team hits (H) too**.
