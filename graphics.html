@@ -193,7 +193,7 @@
     const pic = src => /^https?:/.test(src || '') ? src : src ? '/api/graphics/picture?path=' + encodeURIComponent(src) : '';
     /* The part of the 1920x1080 screen each graphic covers: x, y, width, height */
     const VIEWS = {slab: [83, 608, 510, 428], text_slab: [83, 608, 510, 428], stats: [200, 830, 1540, 240], info: [200, 830, 1540, 240], crew: [340, 865, 1240, 182],
-        event: [350, 745, 1224, 300], series: [180, 585, 1560, 430], matchup: [180, 585, 1560, 465], lineup: [0, 30, 1920, 1023], pitchers: [180, 60, 1560, 955], week: [180, 60, 1560, 955], star: [200, 800, 1540, 270], change: [200, 760, 1540, 310], due: [200, 800, 1540, 270]};
+        event: [350, 745, 1224, 300], series: [180, 585, 1560, 430], matchup: [180, 585, 1560, 465], lineup: [0, 30, 1920, 1023], pitchers: [180, 60, 1560, 955], week: [180, 60, 1560, 955], star: [200, 800, 1540, 270], change: [200, 760, 1540, 310], due: [50, 790, 1820, 290]};
     const message = g => ({graphic: g || null, view: g ? VIEWS[g.design] : undefined});
     const drawn = {};
     function slab(id, graphic, empty, design) {
@@ -221,7 +221,7 @@
         series: 'Teams and records fill in from tonight\'s game. Lines left blank fill in from CBL results.', week: 'Choose the two players. The CBL does not publish these awards.',
         event: 'Leave the headline blank to use the next home game from your schedule sheet.', crew: 'Names and roles come from Game setup. A second line that starts with @ gets the Instagram mark.',
         lineup: 'The batting order and fielders come from Game setup. Each player goes to the position they are listed at.',
-        due: 'The next three batters, from the lineup. Shows today\'s results, or season numbers for anyone who has not been up yet.',
+        due: 'The next three batters, from the lineup. Between innings it opens with the runs, hits, errors and left on base from the half that just ended, then rolls out.',
         change: 'Fills in when you change pitchers on the scoreboard: season numbers, who they replaced, the score and the runners.',
         star: 'Choose the player on the left, under Every game. Two names switch it to the version for two players.',
         info: 'Height, weight and hometown come from the CBL.'};

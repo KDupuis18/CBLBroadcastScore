@@ -1826,6 +1826,37 @@ def test_due_up_graphic(slabs):
     assert look()['why'] == 'The game is over'
 
 
+def test_break_graphic(slabs):
+    """The half that just ended, from its third out until the next one gets under way."""
+    look = lambda: slabs.post('/api/graphics/preview', json={'slab': {'design': 'due'}}).get_json()['graphic']
+    bug = lambda g: [g[f'bug_{k}'] for k in ('R', 'H', 'E', 'LOB')]
+    assert 'bug' not in look()
+    away, home = sb.game_state['away'], sb.game_state['home']
+    away['score'].update(R=2, H=3)
+    home['score'].update(E=1)
+    sb.game_state['bases'].update(first='Player1', third='Player2')
+    sb.game_state.update(outs=3, batter_done=True)
+    before = look()
+    assert bug(before) == ['2', '3', '1', '2'] and before['bug_title'] == 'Middle of the 1st'
+    assert before['bug_score'].endswith('Barnstormers 0') and before['p1_last'].startswith('Hitter')
+    sb.change_inning()
+    assert look() == before                                 # the sides change without a jump on air
+    sb.game_state['bases']['second'] = 'Hitter9'            # an extra innings runner is not a play
+    assert look() == before
+    sb.game_state['balls'] = 1
+    assert 'bug' not in look()
+    sb.game_state.update(balls=0, outs=3, batter_done=True)
+    home['score']['H'] = 1
+    g = look()
+    assert bug(g) == ['0', '1', '0', '1'] and g['bug_title'] == 'End of the 1st'
+    sb.change_inning()
+    away['score'].update(R=3, H=4)
+    sb.game_state['outs'] = 3
+    assert bug(look()) == ['1', '1', '0', '0']              # only this half, not the game
+    sb.game_state['inning'] = 7                             # moved by hand, so its start is not known
+    assert 'bug' not in look()
+
+
 def test_pitching_change(slabs):
     preview = lambda: slabs.post('/api/graphics/preview', json={'slab': {'design': 'change'}}).get_json()
     assert preview()['why'] == 'No pitching change yet for Barnstormers'
