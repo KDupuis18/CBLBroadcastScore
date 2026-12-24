@@ -6,6 +6,7 @@ import re
 import shutil
 import sys
 import tempfile
+import time
 import types
 import xml.etree.ElementTree as ET
 
@@ -38,6 +39,7 @@ import baseball_scoreboard as sb
 import live_stats
 import lineup_photo
 
+sb.BREAK_DELAY = sb.STRIKEOUT_TIME = 999
 sb.DOUBLE_TAP = 0          # tests press faster than people do
 
 
@@ -945,7 +947,6 @@ def test_intentional_walk_adds_no_pitch(client):
 
 # ── The automatic next batter and change of sides ────────────────────────────
 def wait_for(check, seconds=3):
-    import time
     end = time.time() + seconds
     while not check() and time.time() < end:
         time.sleep(.01)
@@ -960,7 +961,6 @@ def test_next_batter_comes_up_once_with_no_device_open(client, monkeypatch):
     monkeypatch.setattr(sb, 'NEXT_BATTER_DELAY', .3)
     play(client, 'hit', type='single')
     play(client, 'next-batter')                    # pressed on another device before the wait is over
-    import time
     time.sleep(.6)
     assert fields(client)['name'] == 'Away Player3'
     play(client, 'ground-out')
@@ -1574,7 +1574,7 @@ def test_slab_never_comes_on_by_itself(slabs):
     assert on_air(slabs)['on']
     assert graphics.Presets(sb.slabs.path).on_air == set()              # not after a restart
     pitchers, sb.game_state['home']['pitchers'] = sb.game_state['home']['pitchers'], []
-    assert on_air(slabs) == {'on': False, 'preset': 'pitcher', 'graphic': None, 'why': 'There is nobody to show yet'}
+    assert on_air(slabs) == {'on': False, 'cut': 0, 'preset': 'pitcher', 'graphic': None, 'why': 'There is nobody to show yet'}
     assert slabs.get('/api/slab/show').get_json()['error'] == 'There is nobody to show yet'
     sb.game_state['home']['pitchers'] = pitchers
     assert on_air(slabs)['graphic'] and not on_air(slabs)['on']
@@ -1764,7 +1764,7 @@ def test_on_air_page_ids_are_unique():
     import graphics
     ids = re.findall(r'\bid="([^"]+)"', open(os.path.join(os.path.dirname(sb.__file__), 'onair.html'), encoding='utf-8').read())
     assert len(ids) == len(set(ids))
-    assert {'air-' + d for d in graphics.DESIGNS if d not in ('text_slab', 'warming')} <= set(ids)     # those two share another's
+    assert {'air-' + d for d in graphics.DESIGNS if d != 'text_slab'} <= set(ids)
 
 
 def test_matchup_logo_loses_its_clear_border(slabs, monkeypatch, tmp_path):
@@ -1989,7 +1989,7 @@ def test_scorebug(slabs, tmp_path):
     assert slabs.get('/api/scorebug/toggle').get_json()['on'] is False and look()['on'] is False
     slabs.post('/api/scorebug/settings', json={'sponsor': 'commentary', 'hr_sponsor': 'inning', 'homeruns': False})
     assert graphics.Presets(str(tmp_path / 'graphics.json')).bug() == {
-        'on': False, 'homeruns': False, 'strikeouts': True, 'sponsor': 'commentary', 'hr_sponsor': 'inning', 'k_sponsor': ''}      # kept over a restart
+        'on': False, 'homeruns': False, 'strikeouts': True, 'breaks': True, 'sponsor': 'commentary', 'hr_sponsor': 'inning', 'k_sponsor': ''}      # kept over a restart
     assert slabs.get('/api/scorebug/show').get_json()['on'] is True and slabs.get('/api/graphics').get_json()['bug']['on']
     assert slabs.get('/api/scorebug/blink').status_code == 404
 
@@ -2141,3 +2141,58 @@ def test_warming_up_goes_off_when_they_come_in(client):
     assert 'in the game now' in drawn(client, 'warming')['why'] and not client.get('/api/onair').get_json()['on']
     client.post('/api/reset')
     assert client.get('/api/graphics').get_json()['warming']['name'] == ''
+
+
+def until(what, seconds=3):
+    end = time.time() + seconds
+    while not what() and time.time() < end:
+        time.sleep(.01)
+    return what()
+
+
+def test_break_swaps_the_scorebug_for_due_up(client, monkeypatch):
+    setup_game(client)
+    monkeypatch.setattr(sb, 'BREAK_DELAY', .05)
+    monkeypatch.setattr(sb, 'BUG_LEAVES', .05)
+    bug, air = lambda: client.get('/api/scorebug').get_json(), lambda: client.get('/api/onair').get_json()
+    client.post('/api/scorebug/show')
+    def half():
+        for _ in range(3):
+            play(client, 'ground-out')
+    half()
+    assert bug()['on'] and until(lambda: air()['on'])
+    assert not bug()['on'] and air()['graphic']['design'] == 'due' and air()['graphic']['bug']
+    play(client, 'undo')                                        # it wasn't the third out
+    assert bug()['on'] and not air()['on']
+    play(client, 'ground-out')
+    assert until(lambda: air()['on'])
+    assert client.get('/api/roll-break').get_json()['success']
+    assert not bug()['on'] and not air()['on'] and bug()['cut'] == air()['cut'] > 0
+    play(client, 'change-inning')                               # still in the break
+    time.sleep(.2)
+    assert not bug()['on'] and not air()['on']
+    play(client, 'ball')
+    assert bug()['on'] and not air()['on']
+    half()                                                      # rolled before due up came on
+    client.get('/api/roll-break')
+    time.sleep(.2)
+    assert not bug()['on'] and not air()['on']
+
+
+def test_no_break_when_turned_off_or_the_game_is_over(client, monkeypatch):
+    setup_game(client)
+    monkeypatch.setattr(sb, 'BREAK_DELAY', .02)
+    monkeypatch.setattr(sb, 'BUG_LEAVES', .02)
+    client.post('/api/scorebug/show')
+    client.post('/api/scorebug/settings', json={'breaks': False})
+    for _ in range(3):
+        play(client, 'ground-out')
+    time.sleep(.1)
+    assert client.get('/api/scorebug').get_json()['on'] and not client.get('/api/onair').get_json()['on']
+    client.post('/api/scorebug/settings', json={'breaks': True})
+    play(client, 'change-inning')
+    sb.game_state.update(inning=9, top_inning=True, outs=2)
+    sb.game_state['home']['score']['R'] = 3
+    play(client, 'ground-out')                                  # home leads, so that's the game
+    time.sleep(.1)
+    assert client.get('/api/scorebug').get_json()['on'] and not client.get('/api/onair').get_json()['on']

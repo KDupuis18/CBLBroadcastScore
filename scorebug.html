@@ -14,6 +14,7 @@
     svg { display:block; width:1920px; height:1080px; transform-origin:0 0; font-family:'Bug',sans-serif; font-weight:600; fill:#fff; }
     #bug { opacity:0; transform:translateY(-40px); transition:opacity .3s, transform .4s cubic-bezier(.3,0,.8,.2); }
     #bug.on { opacity:1; transform:none; transition:opacity .3s, transform .5s cubic-bezier(.16,1,.3,1); }
+    .cut * { transition:none !important; }
     .narrow { font-family:'Bug Narrow',sans-serif; }
     .score, #inning { transform-box:fill-box; transform-origin:center; }
     .base { fill:rgba(214,207,95,0); stroke:#cfcfcf; stroke-width:1.6; transition:fill .25s, stroke .25s; }
@@ -440,13 +441,25 @@
         byId('bug').classList.toggle('on', g.on || preview);
     }
 
+    /* Roll break: off at once, with no animation */
+    let lastCut;
+    function cut(g) {
+        if (!preview && g.cut && lastCut !== undefined && g.cut !== lastCut) {
+            byId('stage').classList.add('cut');
+            byId('bug').classList.remove('on');
+            byId('bug').getBoundingClientRect();
+            if (hr) stopHr();
+            byId('stage').classList.remove('cut');
+        }
+        lastCut = g.cut;
+    }
     /* If the scoreboard stops answering, the last score stays up until it is back */
     (async () => {
         await document.fonts.ready.catch(() => {});
         await Promise.all(["500 20px 'Bug'", "600 20px 'Bug'", "600 20px 'Bug Narrow'", "20px 'Bug Caps'"].map(f => document.fonts.load(f))).catch(() => {});
         for (;;) {
             const stop = new AbortController(), limit = setTimeout(() => stop.abort(), 3000);
-            try { fill(await (await fetch('/api/scorebug', {signal: stop.signal, cache: 'no-store'})).json()); } catch (e) { /* asked again below */ }
+            try { const g = await (await fetch('/api/scorebug', {signal: stop.signal, cache: 'no-store'})).json(); cut(g); fill(g); } catch (e) { /* asked again below */ }
             clearTimeout(limit);
             await wait(preview ? 1000 : 150);
         }

@@ -17,7 +17,7 @@ import threading
 from urllib.parse import parse_qsl, quote, urlencode
 from xml.sax.saxutils import escape
 
-from flask import Flask, Response, jsonify, redirect, request, send_file, send_from_directory
+from flask import Flask, Response, g as this_request, jsonify, redirect, request, send_file, send_from_directory
 from flask_cors import CORS
 import requests as http_requests
 
@@ -4542,16 +4542,23 @@ def left_on(side):
     over = game_state['outs'] > 2 and game_state[side] is batting_team()
     return game_state[side].get('lob', 0) + (sum(1 for runner in game_state['bases'].values() if runner) if over else 0)
 
+def half_over():
+    """(inning, whether it was the top) from a third out until the next half gets under way. None the rest of the time."""
+    if game_state.get('game_final'):
+        return None
+    if game_state['outs'] > 2:
+        return game_state['inning'], game_state['top_inning']
+    last = game_state.get('last_half')
+    started = game_state['outs'] or game_state['balls'] or game_state['strikes'] or game_state.get('batter_done')
+    if not last or started or batting_team()['current_batter_index'] != last['next']:
+        return None
+    return last['inning'], last['top']
+
 def break_line():
-    """Both teams' runs, hits, errors and left on base, from a third out until the next half gets
-    under way. None the rest of the time."""
-    ended = (game_state['inning'], game_state['top_inning'])
-    if game_state['outs'] < 3:
-        last = game_state.get('last_half')
-        started = game_state['outs'] or game_state['balls'] or game_state['strikes'] or game_state.get('batter_done')
-        if not last or started or batting_team()['current_batter_index'] != last['next']:
-            return None
-        ended = (last['inning'], last['top'])
+    """Both teams' runs, hits, errors and left on base while a half is over, or None."""
+    ended = half_over()
+    if not ended:
+        return None
     return {'bug': True, 'bug_title': f"{'Middle' if ended[1] else 'End'} of the {ordinal(ended[0])}", **both_lines()}
 
 def both_lines():
@@ -4675,7 +4682,7 @@ def change_graphic(slab):
             'replaces': f"Replaces {split_name(before['name'])[1]}: {today_line(before, 'pitch')[1]}" if before.get('name') else ''}
 
 def warming_graphic(slab):
-    """Whoever was chosen as warming up, and who is pitching now. Goes off by itself once they come in."""
+    """Whoever was chosen as warming up. Goes off by itself once they come in."""
     both_teams()
     chosen = slabs.warming()
     side = next((s for s in ('away', 'home') if _norm_team_id(game_state[s]['name']) == _norm_team_id(chosen['team'])), '')
@@ -4686,9 +4693,7 @@ def warming_graphic(slab):
     if plain(now.get('name')) == plain(chosen['name']):
         raise NothingToShow(f"{chosen['name']} is in the game now. Choose who is warming up")
     p = player_in_game(team['name'], chosen['name'], 'pitch')[1] or {**player_from_season(chosen['name'], 'pitch'), 'number': chosen['number']}
-    thrown = now.get('pitch_count') or 0
-    return {**pitcher_card(team, p), 'title': 'Now Warming Up', 'stands': how_it_stands(side), 'key': [team['name'], p['name']],
-            'replaces': f"Pitching: {split_name(now['name'])[1]}, {thrown} pitch{'' if thrown == 1 else 'es'}" if now.get('name') else ''}
+    return {**pitcher_card(team, p), 'title': 'Now Warming Up', 'key': [team['name'], p['name']]}
 
 def home_players():
     """{plain name: (their record, 'bat' or 'pitch')} for everyone who has played for the home team today."""
@@ -4751,7 +4756,7 @@ def on_air(screen=1):
         why = str(e)
     if not graphic:
         slabs.on_air.discard(screen)
-    return {'on': screen in slabs.on_air, 'preset': live['preset'] if live else '', 'graphic': graphic, 'why': why}
+    return {'on': screen in slabs.on_air, 'cut': cut_at, 'preset': live['preset'] if live else '', 'graphic': graphic, 'why': why}
 
 @app.route('/onair')
 @app.route('/onair1')
@@ -4885,7 +4890,7 @@ def scorebug_state():
     league.refresh(SUPABASE_SEASON)
     f, bug = scoreboard_fields(), slabs.bug()
     batting, fielding = ('away', 'home') if f['is_top'] else ('home', 'away')
-    out = {'on': bug['on'], 'sponsor': sponsor_picture(bug), 'top': bool(f['is_top']), 'final': bool(f['game_final']),
+    out = {'on': bug['on'], 'cut': cut_at, 'sponsor': sponsor_picture(bug), 'top': bool(f['is_top']), 'final': bool(f['game_final']),
            'bases': [bool(f[f'base_{n}']) for n in (1, 2, 3)], **{k: f[k] for k in ('inning', 'balls', 'strikes', 'outs')}}
     for side in ('away', 'home'):
         team = f[f'{side}_team']
@@ -4910,7 +4915,104 @@ def scorebug_button(action):
 @app.route('/api/scorebug/settings', methods=['POST'])
 def scorebug_settings():
     data = request.json or {}
-    return jsonify({'success': True, **slabs.bug(**{k: data[k] for k in ('sponsor', 'hr_sponsor', 'k_sponsor', 'homeruns', 'strikeouts') if k in data})})
+    return jsonify({'success': True, **slabs.bug(**{k: data[k] for k in ('sponsor', 'hr_sponsor', 'k_sponsor', 'homeruns', 'strikeouts', 'breaks') if k in data})})
+
+# ── Going to break ────────────────────────────────────────────────────────────
+BREAK_DELAY = 6                # seconds the scorebug stays up after a half inning ends
+STRIKEOUT_TIME = 7.6           # or this many, so a strikeout that ends it plays to the end
+BUG_LEAVES = .5                # how long the scorebug takes to go
+
+cut_at = 0                     # when Roll break was last pressed. The pages drop everything at once when this changes.
+_break_lock = threading.RLock()
+_break = {'timer': None, 'due': 0, 'bug': False}       # waiting to go, the screen due up was put on, whether the scorebug should come back
+
+def cancel_break():
+    with _break_lock:
+        if _break['timer']:
+            _break['timer'].cancel()
+        _break['timer'] = None
+
+def hide_bug():
+    if slabs.bug()['on']:
+        _break['bug'] = True
+        slabs.bug(on=False)
+    out_of_town['until'] = 0
+
+def game_ending():
+    """Whether the third out that is in was the last one."""
+    away, home = (game_state[s]['score']['R'] for s in ('away', 'home'))
+    return game_state['outs'] > 2 and game_state['inning'] >= 9 and (home > away if game_state['top_inning'] else home != away)
+
+def start_break():
+    """The scorebug goes a few seconds after a half ends, then due up comes on."""
+    cancel_break()
+    if not slabs.bug()['breaks'] or game_ending() or _break['due'] or _break['bug']:
+        return
+    struck = (game_state.get('last_strikeout') or {}).get('at') or 0
+    playing = slabs.bug()['on'] and slabs.bug()['strikeouts'] and time.time() - struck < 1
+
+    def later(seconds, action):
+        def run():
+            with _break_lock:
+                if _break['timer'] is timer:            # not undone, and break not rolled already
+                    _break['timer'] = None
+                    action()
+        timer = _break['timer'] = threading.Timer(seconds, run)
+        timer.daemon = True
+        timer.start()
+    def bug_out():
+        try:
+            coming_up()
+        except NothingToShow:
+            return                                      # no lineup, so the scorebug stays
+        hide_bug()
+        later(BUG_LEAVES, due_in)
+    def due_in():
+        preset = next((p['id'] for p in slabs.all()['presets'] if p['slab']['design'] == 'due'), '')
+        _break['due'] = slabs.show(preset, None if preset else {'design': 'due'})
+        slabs.on_air.add(_break['due'])
+    with _break_lock:
+        later(max(BREAK_DELAY, STRIKEOUT_TIME if playing else 0), bug_out)
+
+def end_break():
+    """Play is under way again, or the third out was undone: due up goes and the scorebug is back."""
+    with _break_lock:
+        cancel_break()
+        if _break['due'] and ((slabs.live(_break['due']) or {}).get('slab') or {}).get('design') == 'due':
+            slabs.on_air.discard(_break['due'])
+        if _break['bug']:
+            slabs.bug(on=True)
+        _break.update(due=0, bug=False)
+
+@app.route('/api/roll-break', methods=['GET', 'POST'])
+def roll_break():
+    """Stream Deck button: every graphic and the scorebug off at once, with no animation."""
+    global cut_at
+    with _break_lock:
+        cancel_break()
+        cut_at = time.time()
+        slabs.on_air.clear()
+        hide_bug()
+        _break['due'] = 0
+    return jsonify({'success': True})
+
+@app.before_request
+def before_play():
+    if request.method == 'POST':
+        this_request.half = half_over()
+
+@app.after_request
+def after_play(reply):
+    """Start a break when a half ends, and finish it when the next one starts."""
+    if request.method != 'POST' or 'half' not in this_request or not reply.is_json:
+        return reply
+    before, after, name = this_request.half, half_over(), request.path.removeprefix('/api/')
+    if not after:
+        if before or name in PITCHES | RESULTS and (reply.get_json() or {}).get('success'):
+            end_break()
+    elif after != before and name in PITCHES | RESULTS | {'runner-out', 'manual-out', 'change-inning', 'next-batter'}:
+        start_break()
+    return reply
 
 @app.route('/graphics')
 def graphics_page():

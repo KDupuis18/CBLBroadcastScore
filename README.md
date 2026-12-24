@@ -52,7 +52,7 @@ Open `http://<this PC's IP>:5000/graphics`. Pick a graphic, fill in what it asks
 
 **Linescore** shows runs by inning with runs, hits, errors and left on base. The half inning being played is lit up, and extra innings squeeze in. To fix an inning, open Linescore under Controls on the scoreboard.
 
-**Warming up** shows the pitcher chosen under **Warming up** on the Graphics page, with who is pitching now and the score. It goes off by itself once they come in.
+**Warming up** shows the pitcher chosen under **Warming up** on the Graphics page. It goes off by itself once they come in.
 
 These two replace the old `linescore.html` and `warming-up.html` pages, and the Preshow tab with its `highlight.html` is gone. Take those browser inputs out of vMix.
 
@@ -85,6 +85,8 @@ Anything typed replaces the automatic words. Showing a graphic takes out the one
 **Out of town scores** make the scorebug longer: its end slides out to the right with the inning on it, and the scores open up behind it. Point a Stream Deck button at `/api/scorebug/scores`: each of today's other games that has started shows for 5 seconds, games being played first and then finals, and it closes by itself. Press it again to close it early. Nothing comes out if no other game has a score. Scores come from the CBL about every 45 seconds.
 
 **Due up** (`/api/scorebug/due`) and **hits, errors and left on base** (`/api/scorebug/line`) slide out of the scorebug the same way, for 10 and 8 seconds. Press again to close early; pressing a different one swaps to it.
+
+**Going to break:** 6 seconds after a half inning ends the scorebug goes off and Due up comes on (a strikeout that ends the half finishes playing first). Point the Stream Deck button that rolls the break at `/api/roll-break` as well: every graphic and the scorebug disappear at once, with no animation. The scorebug comes back with the first pitch or play after that, or sooner with `/api/scorebug/show`. Undoing the third out puts everything back. Nothing happens when the game is over, and it can be turned off under Scorebug on the Graphics page.
 
 **Two graphics at once:** add `http://localhost:5000/onair2` as a second Web Browser input on another overlay, and set one of the two presets to **Screen 2**. Its Stream Deck address stays the same. Whichever overlay is higher in vMix covers the other where they overlap.
 
