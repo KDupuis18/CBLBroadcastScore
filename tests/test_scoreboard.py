@@ -1829,7 +1829,7 @@ def test_due_up_graphic(slabs):
 def test_break_graphic(slabs):
     """Both teams' line, from a third out until the next half gets under way."""
     look = lambda: slabs.post('/api/graphics/preview', json={'slab': {'design': 'due'}}).get_json()['graphic']
-    line = lambda g, side: ' '.join(g[f'{side}_{k}'] for k in 'RHEL')
+    line = lambda g, side: ' '.join(g[f'{side}_{k}'] for k in ('R', 'H', 'E', 'LOB'))
     assert 'bug' not in look()
     away, home = sb.game_state['away'], sb.game_state['home']
     away['score'].update(R=2, H=3)
@@ -2040,6 +2040,25 @@ def test_scorebug_out_of_town(slabs, monkeypatch):
     assert look() is None                                           # and it closes by itself
     sb.slabs.bug(on=False)
     assert press()['success'] is False
+
+
+def test_scorebug_due_and_line(slabs, monkeypatch):
+    monkeypatch.setattr(sb, 'out_of_town', {**sb.out_of_town, 'until': 0})
+    press, look = lambda what: slabs.get(f'/api/scorebug/{what}').get_json(), lambda: slabs.get('/api/scorebug').get_json()['scores']
+    away, home = sb.game_state['away'], sb.game_state['home']
+    away['lineup'][8].update(plate_appearances=3, at_bats=3, hits=1, game_stats={**sb.empty_game_stats(), '2B': 1})
+    away.update(current_batter_index=8, lob=4)
+    home['score'].update(H=7, E=2)
+    assert press('due')['success']
+    out = look()
+    assert out['kind'] == 'due' and [(b['order'], b['name'], b['line']) for b in out['games'][0]['batters']] == [
+        (9, 'Player9', '1-3, 2B'), (1, 'Player1', ''), (2, 'Player2', '')]
+    assert press('line')['success']                                 # another button swaps to that one
+    game = look()['games'][0]
+    assert look()['kind'] == 'line' and [game['away']['LOB'], game['home']['H'], game['home']['E']] == [4, 7, 2]
+    assert press('line')['success'] and look() is None              # the same one closes it
+    sb.game_state['game_final'] = True
+    assert press('due') == {'success': False, 'error': 'The game is over'} and press('line')['success']
 
 
 def test_scorebug_wordmarks(slabs):

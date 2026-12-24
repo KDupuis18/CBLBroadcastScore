@@ -78,6 +78,8 @@ Anything typed replaces the automatic words. Showing a graphic takes out the one
 
 **Out of town scores** make the scorebug longer: its end slides out to the right with the inning on it, and the scores open up behind it. Point a Stream Deck button at `/api/scorebug/scores`: each of today's other games that has started shows for 5 seconds, games being played first and then finals, and it closes by itself. Press it again to close it early. Nothing comes out if no other game has a score. Scores come from the CBL about every 45 seconds.
 
+**Due up** (`/api/scorebug/due`) and **hits, errors and left on base** (`/api/scorebug/line`) slide out of the scorebug the same way, for 10 and 8 seconds. Press again to close early; pressing a different one swaps to it.
+
 **Two graphics at once:** add `http://localhost:5000/onair2` as a second Web Browser input on another overlay, and set one of the two presets to **Screen 2**. Its Stream Deck address stays the same. Whichever overlay is higher in vMix covers the other where they overlap.
 
 **Stream Deck:** add a Website action, paste an address from the Graphics page and tick "GET request in background".

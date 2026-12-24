@@ -121,13 +121,14 @@
         <select id="extra"></select>
         <div class="save pair"><button id="extra-load" disabled>Load</button><button id="extra-edit" disabled>Edit</button></div>
         <p class="msg" id="list-msg" role="status"></p>
-        <div class="now gap" id="bug"><h2>Scorebug<span class="tag" hidden>On air</span></h2><div class="slab" style="aspect-ratio:930/200;"><iframe src="/scorebug?preview" title="Scorebug"></iframe></div>
+        <div class="now gap" id="bug"><h2>Scorebug<span class="tag" hidden>On air</span></h2><div class="slab" style="aspect-ratio:1070/200;"><iframe src="/scorebug?preview" title="Scorebug"></iframe></div>
             <label><span class="lab">Sponsor logo from</span><select id="bug-sponsor"></select></label>
             <label><span class="lab">Home run sponsor from</span><select id="bug-hr_sponsor"></select></label>
             <label><span class="lab">Strikeout sponsor from</span><select id="bug-k_sponsor"></select></label>
             <label class="tick"><input type="checkbox" id="bug-homeruns">Play home runs in the scorebug instead of the vMix input</label>
             <label class="tick"><input type="checkbox" id="bug-strikeouts">Play strikeouts in the scorebug instead of the vMix input</label>
             <div class="save pair"><button class="go" id="bug-air">Show</button><button id="bug-scores">Out of town scores</button></div>
+            <div class="save pair"><button id="bug-due">Due up</button><button id="bug-line">H, E, LOB</button></div>
             <div class="save pair"><button id="bug-try">Preview home run</button><button id="bug-try-k">Preview strikeout</button></div>
         </div>
     </section>
@@ -487,7 +488,7 @@
     });
     function paintDeck() {
         const base = 'http://localhost:' + (location.port || 80) + '/api/slab/';
-        const links = [...[...state.presets].sort((a, b) => b.every_game - a.every_game).map(p => [p.name, base + 'toggle?preset=' + encodeURIComponent(p.id)]), ['Show or hide the scorebug', base.replace('slab/', 'scorebug/toggle')], ['Out of town scores on the scorebug', base.replace('slab/', 'scorebug/scores')], ['Show or hide whatever is loaded on screen 1', base + 'toggle'], ['Show or hide whatever is loaded on screen 2', base + 'toggle?screen=2'], ['Hide both screens', base + 'hide'],
+        const links = [...[...state.presets].sort((a, b) => b.every_game - a.every_game).map(p => [p.name, base + 'toggle?preset=' + encodeURIComponent(p.id)]), ['Show or hide the scorebug', base.replace('slab/', 'scorebug/toggle')], ['Out of town scores on the scorebug', base.replace('slab/', 'scorebug/scores')], ['Due up on the scorebug', base.replace('slab/', 'scorebug/due')], ['Hits, errors and left on base on the scorebug', base.replace('slab/', 'scorebug/line')], ['Show or hide whatever is loaded on screen 1', base + 'toggle'], ['Show or hide whatever is loaded on screen 2', base + 'toggle?screen=2'], ['Hide both screens', base + 'hide'],
             ['vMix Web Browser input for the scorebug, 1920 x 1080', base.replace('api/slab/', 'scorebug')], ['vMix Web Browser input for screen 1, 1920 x 1080', base.replace('api/slab/', 'onair1')], ['vMix Web Browser input for screen 2, 1920 x 1080', base.replace('api/slab/', 'onair2')]];
         const html = links.map(([name, url]) => `<label><span class="lab">${esc(name)}</span><input readonly value="${esc(url)}"></label>`).join('');
         if (byId('deck').shown !== html) byId('deck').innerHTML = byId('deck').shown = html;
@@ -583,7 +584,7 @@
         e.target.blur(); refresh();
     };
     for (const [id, play] of [['bug-try', 'hr'], ['bug-try-k', 'k']]) byId(id).onclick = () => byId('bug').querySelector('iframe').contentWindow.postMessage({play}, location.origin);
-    byId('bug-scores').onclick = async () => { const r = await api('/api/scorebug/scores', {}); if (!r.success) say(r.error, true, 'list-msg'); };
+    for (const what of ['scores', 'due', 'line']) byId('bug-' + what).onclick = async () => { const r = await api('/api/scorebug/' + what, {}); if (!r.success) say(r.error, true, 'list-msg'); };
 
     async function refresh() {
         const d = await api('/api/graphics');

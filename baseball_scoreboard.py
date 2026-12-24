@@ -5194,12 +5194,16 @@ def side_up():
     """The side at bat, or once the third out is in, the side coming up."""
     return 'away' if game_state['top_inning'] == (game_state['outs'] < 3) else 'home'
 
+def left_on(side):
+    """A team's left on base. Runners still on count once the third out is in."""
+    over = game_state['outs'] > 2 and game_state[side] is batting_team()
+    return game_state[side].get('lob', 0) + (sum(1 for runner in game_state['bases'].values() if runner) if over else 0)
+
 def break_line():
     """Both teams' runs, hits, errors and left on base, from a third out until the next half gets
     under way. None the rest of the time."""
-    over, up = game_state['outs'] > 2, 'away' if game_state['top_inning'] else 'home'
     ended = (game_state['inning'], game_state['top_inning'])
-    if not over:
+    if game_state['outs'] < 3:
         last = game_state.get('last_half')
         started = game_state['outs'] or game_state['balls'] or game_state['strikes'] or game_state.get('batter_done')
         if not last or started or batting_team()['current_batter_index'] != last['next']:
@@ -5208,25 +5212,41 @@ def break_line():
     out = {'bug': True, 'bug_title': f"{'Middle' if ended[1] else 'End'} of the {ordinal(ended[0])}"}
     for side in ('away', 'home'):
         team = game_state[side]
-        still_on = sum(1 for runner in game_state['bases'].values() if runner) if over and side == up else 0
         out.update({f'{side}_nick': split_team(team['name'])[1], f'{side}_logo': web_picture(vmix_logo(team['name'])),
-                    f'{side}_colour': on_air_colour(team['name']), f'{side}_L': str(team.get('lob', 0) + still_on),
+                    f'{side}_colour': on_air_colour(team['name']), f'{side}_LOB': str(left_on(side)),
                     **{f'{side}_{k}': str(team['score'][k]) for k in ('R', 'H', 'E')}})
     return out
 
-def due_graphic(slab):
-    """The next three batters, with what they have done today, or their season if they haven't been up."""
+def coming_up():
+    """The side coming to bat and its next three batters."""
     both_teams()
     if game_state.get('game_final'):
         raise NothingToShow('The game is over')
     side = side_up()
-    team, inning = game_state[side], game_state['inning'] + (game_state['outs'] > 2 and not game_state['top_inning'])
+    team = game_state[side]
     order = team['lineup']
     first = team['current_batter_index'] + bool(game_state.get('batter_done') and game_state['outs'] < 3)
     coming = [order[(first + i) % len(order)] for i in range(min(3, len(order)))]
     coming = [p for p in coming if p.get('name')]
     if not coming:
         raise NothingToShow(f"{team['name']} has no lineup yet")
+    return side, coming
+
+def batter_note(p):
+    """What a batter has done today, such as '1-3, 2B', or their season if they haven't been up."""
+    if p.get('plate_appearances'):
+        did = batter_stat_line(p, 'today')
+        extra = [(k, did[k]) for k in ('HR', 'RBI', '3B', '2B', 'R', 'BB', 'SB') if did[k]][:2]
+        return ', '.join([f"{did['H']}-{did['AB']}", *(k if v == 1 else f'{v} {k}' for k, v in extra)])
+    season = batter_stat_line(p, 'season') if 'season_ab' in p else {}
+    if season.get('AB') in (None, 0, NO_STAT):
+        return ''
+    return ', '.join([season['AVG'], *(f'{season[k]} {k}' for k in ('HR', 'RBI') if season[k] not in (0, NO_STAT))])
+
+def due_graphic(slab):
+    """The next three batters, with what they have done today, or their season if they haven't been up."""
+    side, coming = coming_up()
+    team, inning = game_state[side], game_state['inning'] + (game_state['outs'] > 2 and not game_state['top_inning'])
     out = {'colour': on_air_colour(team['name']), 'logo': web_picture(vmix_logo(team['name'])), 'title': 'Due Up',
            'tab': f"{'Top' if side == 'away' else 'Bottom'} of the {ordinal(inning)}", 'key': [team['name'], *(p['name'] for p in coming)]}
     line = break_line()
@@ -5235,14 +5255,7 @@ def due_graphic(slab):
         out['key'].append('break')
     for i, p in enumerate(coming, 1):
         first_name, last = split_name(p['name'])
-        if p.get('plate_appearances'):
-            did = batter_stat_line(p, 'today')
-            extra = [(k, did[k]) for k in ('HR', 'RBI', '3B', '2B', 'R', 'BB', 'SB') if did[k]][:2]
-            line = 'Today: ' + ', '.join([f"{did['H']}-{did['AB']}", *(k if v == 1 else f'{v} {k}' for k, v in extra)])
-        else:
-            season = batter_stat_line(p, 'season') if 'season_ab' in p else {}
-            line = 'First time up' if season.get('AB') in (None, 0, NO_STAT) else ', '.join(
-                [season['AVG'], *(f'{season[k]} {k}' for k in ('HR', 'RBI') if season[k] not in (0, NO_STAT))])
+        line = ('Today: ' if p.get('plate_appearances') else '') + batter_note(p) or 'First time up'
         out.update({f'p{i}_first': first_name, f'p{i}_last': last, f'p{i}_number': str(p.get('number') or ''), f'p{i}_line': line,
                     f'p{i}_position': str(p.get('position') or '').upper(),
                     f'p{i}_shot': web_picture(cut_out(headshot_path({'name': team['name']}, p['name'])))})
@@ -5432,8 +5445,8 @@ def scorebug_play(bug):
     last = max(plays, key=lambda p: p['id'])
     return {**last, 'fresh': 0 <= time.time() - last['id'] < 5}      # so a page opened later doesn't play it
 
-SCORE_SECONDS = 5                                    # each out of town game
-out_of_town = {'id': 0, 'until': 0, 'games': []}     # what the last press of the button put up
+SCORE_SECONDS, DUE_SECONDS, LINE_SECONDS = 5, 10, 8       # each out of town game, due up, and hits, errors and left on
+out_of_town = {'id': 0, 'until': 0, 'kind': 'games', 'seconds': SCORE_SECONDS, 'games': []}     # what the last press of a button slid out
 
 def other_scores():
     """Today's other games that have a score: the ones being played, then the finals."""
@@ -5443,20 +5456,39 @@ def other_scores():
                                        for s in ('away', 'home')}}
             for g in sorted(games, key=lambda g: g['status'].startswith('Final'))]
 
-@app.route('/api/scorebug/scores', methods=['GET', 'POST'])
-def scorebug_scores():
-    """Stream Deck button: goes through the other games once and closes. Pressed while it is out, it closes."""
-    now = time.time()
-    if now < out_of_town['until']:
+def bug_due():
+    """The next three batters, for the scorebug."""
+    side, coming = coming_up()
+    team = game_state[side]
+    return [{'colour': on_air_colour(team['name']), 'logo': bug_logo(team['name']),
+             'batters': [{'order': team['lineup'].index(p) + 1, 'name': split_name(p['name'])[1], 'line': batter_note(p)} for p in coming]}]
+
+def bug_line():
+    """Hits, errors and left on base for both teams. The runs are already on the scorebug."""
+    both_teams()
+    return [{side: {'abbr': team_abbr(team['name']), 'colour': on_air_colour(team['name']), 'logo': bug_logo(team['name']),
+                    'H': team['score']['H'], 'E': team['score']['E'], 'LOB': left_on(side)}
+             for side, team in (('away', game_state['away']), ('home', game_state['home']))}]
+
+@app.route('/api/scorebug/<any(scores, due, line):what>', methods=['GET', 'POST'])
+def scorebug_scores(what):
+    """Stream Deck buttons for what slides out of the end of the scorebug: the other games, due up, or both teams' hits,
+    errors and left on base. It closes by itself, or when pressed again. Another one's button swaps to that one."""
+    now, kind = time.time(), {'scores': 'games'}.get(what, what)
+    if now < out_of_town['until'] and out_of_town['kind'] == kind:
         out_of_town['until'] = 0
         return jsonify({'success': True, 'games': 0})
     if not slabs.bug()['on']:
         return jsonify({'success': False, 'error': 'The scorebug is hidden. Show it first'})
-    games = other_scores()
-    if not games:
+    build, seconds = {'games': (other_scores, SCORE_SECONDS), 'due': (bug_due, DUE_SECONDS), 'line': (bug_line, LINE_SECONDS)}[kind]
+    try:
+        cards = build()
+    except NothingToShow as e:
+        return jsonify({'success': False, 'error': str(e)})
+    if not cards:
         return jsonify({'success': False, 'error': 'No other games have a score right now'})
-    out_of_town.update(id=now, until=now + len(games) * SCORE_SECONDS + .5, games=games)
-    return jsonify({'success': True, 'games': len(games)})
+    out_of_town.update(id=now, until=now + len(cards) * seconds + .5, kind=kind, seconds=seconds, games=cards)
+    return jsonify({'success': True, 'games': len(cards)})
 
 @app.route('/api/scorebug')
 def scorebug_state():
@@ -5476,7 +5508,7 @@ def scorebug_state():
     for k in ('hr_sponsor', 'k_sponsor'):
         out[k] = sponsor_picture({'sponsor': bug[k]})
     out['play'] = scorebug_play(bug)
-    out['scores'] = {'id': out_of_town['id'], 'seconds': SCORE_SECONDS, 'games': out_of_town['games']} if time.time() < out_of_town['until'] else None
+    out['scores'] = {k: out_of_town[k] for k in ('id', 'kind', 'seconds', 'games')} if time.time() < out_of_town['until'] else None
     return jsonify(out)
 
 @app.route('/api/scorebug/<any(show, hide, toggle):action>', methods=['GET', 'POST'])
