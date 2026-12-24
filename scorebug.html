@@ -42,17 +42,16 @@
     <clipPath id="hr-old"><polygon id="hr-old-shape"/></clipPath><clipPath id="hr-new"><polygon id="hr-new-shape"/></clipPath>
     <linearGradient id="steel" x2="0" y2="1"><stop offset=".25" stop-color="#fff"/><stop offset=".85" stop-color="#d3dae1"/></linearGradient>
     <linearGradient id="gleam"><stop stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-    <linearGradient id="trail"><stop stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".85"/></linearGradient>
     <!-- Bevel: a lit rim on the top left, a dark one on the bottom right, then the shadow -->
     <filter id="bevel" x="-5%" y="-12%" width="112%" height="136%" color-interpolation-filters="sRGB">
-        <feOffset in="SourceAlpha" dx="1.9" dy="2.1" result="down"/><feComposite in="SourceAlpha" in2="down" operator="out" result="top"/><feFlood flood-color="#fff"/><feComposite in2="top" operator="in" result="lit"/>
-        <feOffset in="SourceAlpha" dx="-1.9" dy="-2.1" result="up"/><feComposite in="SourceAlpha" in2="up" operator="out" result="low"/><feFlood flood-color="#4c5560" flood-opacity=".9"/><feComposite in2="low" operator="in" result="dark"/>
+        <feOffset in="SourceAlpha" dx="1.1" dy="1.2" result="down"/><feComposite in="SourceAlpha" in2="down" operator="out" result="top"/><feFlood flood-color="#fff"/><feComposite in2="top" operator="in" result="lit"/>
+        <feOffset in="SourceAlpha" dx="-1.1" dy="-1.2" result="up"/><feComposite in="SourceAlpha" in2="up" operator="out" result="low"/><feFlood flood-color="#4c5560" flood-opacity=".65"/><feComposite in2="low" operator="in" result="dark"/>
         <feMerge result="metal"><feMergeNode in="SourceGraphic"/><feMergeNode in="dark"/><feMergeNode in="lit"/></feMerge>
         <feDropShadow in="metal" dx="3.5" dy="4.5" stdDeviation="2" flood-opacity=".75"/>
     </filter>
     <filter id="bevel-small" x="-5%" y="-12%" width="112%" height="136%" color-interpolation-filters="sRGB">
-        <feOffset in="SourceAlpha" dx="1.1" dy="1.2" result="down"/><feComposite in="SourceAlpha" in2="down" operator="out" result="top"/><feFlood flood-color="#fff"/><feComposite in2="top" operator="in" result="lit"/>
-        <feOffset in="SourceAlpha" dx="-1.1" dy="-1.2" result="up"/><feComposite in="SourceAlpha" in2="up" operator="out" result="low"/><feFlood flood-color="#4c5560" flood-opacity=".9"/><feComposite in2="low" operator="in" result="dark"/>
+        <feOffset in="SourceAlpha" dx=".65" dy=".7" result="down"/><feComposite in="SourceAlpha" in2="down" operator="out" result="top"/><feFlood flood-color="#fff"/><feComposite in2="top" operator="in" result="lit"/>
+        <feOffset in="SourceAlpha" dx="-.65" dy="-.7" result="up"/><feComposite in="SourceAlpha" in2="up" operator="out" result="low"/><feFlood flood-color="#4c5560" flood-opacity=".65"/><feComposite in2="low" operator="in" result="dark"/>
         <feMerge result="metal"><feMergeNode in="SourceGraphic"/><feMergeNode in="dark"/><feMergeNode in="lit"/></feMerge>
         <feDropShadow in="metal" dx="2.5" dy="3" stdDeviation="1.4" flood-opacity=".75"/>
     </filter>
@@ -98,7 +97,7 @@
         <g id="hr-art">
         <!-- Every team: a slanted block of its second colour, and its logo faded across the bar -->
         <g id="hr-plain"><polygon points="560,78 900,78 900,201 526,201" fill="url(#hr-arrow)"/><path d="M548 78L514 201" fill="none" class="s-edge" stroke-width="3" opacity=".7"/></g>
-        <image id="hr-ghost" x="226" y="-20" width="320" height="320" opacity=".24"/>
+        <image id="hr-ghost" x="176" y="-90" width="460" height="460" opacity=".28"/>
         <!-- The Barnstormers instead have the K and star from their own logo -->
         <g id="hr-back"><circle cx="110" cy="139" r="92" fill="none" class="s-lit" stroke-width="14" opacity=".35"/><circle cx="110" cy="139" r="60" fill="none" class="s-lit" stroke-width="5" opacity=".35"/>
             <path d="M330 78H430L330 170Z" class="c-lit s-edge" stroke-width="2.5" opacity=".85"/><path d="M330 200L392 146 454 200Z" class="c-lit s-edge" stroke-width="2.5" opacity=".6"/></g>
@@ -118,7 +117,6 @@
         <polygon id="hr-wipe-1" class="c-pale"/><polygon id="hr-wipe-2" class="c-deep"/><polygon id="hr-gleam" fill="url(#gleam)"/>
     </g></g>
 </g>
-<g id="hr-ball" display="none"><path id="hr-trail" fill="url(#trail)"/><g id="hr-spin"><circle r="16" fill="#fff" stroke="#b9b9b9"/><path d="M-9.5-13Q-1 0-9.5 13M9.5-13Q1 0 9.5 13" fill="none" stroke="#c9202c" stroke-width="2.3"/></g></g>
 </g>
 </svg>
 <script>
@@ -190,7 +188,7 @@
         });
     }
     function gleam(t, from) {
-        const x = -140 + 1050 * part(t, from, 650);
+        const x = -140 + 1050 * inOut(part(t, from, 1500));
         shape('hr-gleam', slab(x, x + 70));
     }
 
@@ -205,13 +203,6 @@
         if (homer) byId(hr.side + '-flash').style.opacity = .7 * Math.sin(Math.PI * part(t, 0, 420));
         place('hr-back', 1, `translate(${-t * .0025} 0)`); byId('hr-ghost').setAttribute('transform', `translate(${20 - t * .0035} ${-t * .0012})`); place('hr-front', 1, `translate(${30 - t * .0035} 0)`);
 
-        /* The ball leaves over the crowd */
-        const u = part(t, 260, 900), at = v => [(cell[0] + cell[1]) / 2 + 1500 * v, 138 - 215 * v + 80 * v * v], [x, y] = at(u), [x0, y0] = at(Math.max(0, u - .2));
-        show('hr-ball', homer && u > 0 && u < 1);
-        byId('hr-ball').style.opacity = 1 - part(u, .8, .2);
-        byId('hr-spin').setAttribute('transform', `translate(${x} ${y}) rotate(${t * .9})`);
-        byId('hr-trail').setAttribute('d', `M${x0} ${y0}L${x} ${y - 14}L${x} ${y + 14}Z`);
-
         /* A pair of stripes crosses the bar, taking one part off and leaving the next */
         const second = t >= HR.name, w = part(t, second || !homer ? HR.name : HR.kind, 520), edge = homer ? -60 + 860 * inOut(w) : 420 + 380 * inOut(w), crossing = w > 0 && w < 1;
         shape('hr-wipe-1', crossing ? slab(edge, edge + 46) : ''); shape('hr-wipe-2', crossing ? slab(edge - 34, edge) : '');
@@ -225,7 +216,7 @@
         if (hr.script) slam(hr.script, t - HR.script);
         else { const p = part(t, HR.script, 380); place('hr-script', Math.min(1, p * 3), zoom(1 + .7 * (1 - out(p)) - .03 + t * .00002)); }
         if (homer) { place('hr-kind', 1, zoom(.97 + Math.max(0, t - HR.kind) * .000014)); slam(hr.kind, t - HR.kind - 130); }
-        gleam(t, second ? HR.name + 1500 : t >= HR.kind ? HR.kind + 1300 : HR.script + 900);
+        gleam(t, second ? HR.name + 1500 : t >= HR.kind ? HR.kind + 1300 : HR.script + (homer ? 900 : 400));
 
         const n = t - HR.name, off = Math.pow(part(t, HR.close, 260), 2), slide = (id, from) => { const p = out(part(n, from, 480)); place(id, p * (1 - off), `translate(${90 * (1 - p) + 120 * off} 0)`); };
         const p = part(n, 240, 420);
@@ -284,7 +275,7 @@
     }
     function stopHr() {
         if (hr) byId(hr.side + '-flash').style.opacity = '';
-        hr = null; show('hr', false); show('hr-ball', false);
+        hr = null; show('hr', false);
         if (now) fill(now);
     }
     let now = null;                    // the latest from the scoreboard
