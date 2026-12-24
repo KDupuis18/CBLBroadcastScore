@@ -2487,3 +2487,44 @@ def test_only_a_walk_goes_back_to_the_pitcher_who_left(slabs):
     # The batting team naming its next pitcher changes nothing
     post('/api/add-player-entry', team='away', role='pitcher', name='Next Half', number='9')
     assert (sb.game_state['balls'], sb.game_state['walk_to']) == (3, {'name': 'Fixed Name'})
+
+
+def test_pinch_hitter_in_the_middle_of_an_at_bat(slabs):
+    setup_game(slabs)
+    g = sb.game_state
+    post = lambda url, **d: slabs.post(url, json=d).get_json()
+    line = lambda p: (p['plate_appearances'], p['at_bats'], p['game_stats'].get('K', 0))
+    def pinch(slot, balls, strikes, *names):
+        g['away'].update(current_batter_index=slot, substituted_players=[])
+        g['away']['lineup'][slot].update(name='First Batter')
+        g.update(balls=balls, strikes=strikes, outs=0, bases=sb.empty_bases(), batter_done=False, strikeout_to={}, walk_to={})
+        for name in names:
+            post('/api/add-player-entry', team='away', role='batter', name=name, number='30')
+        assert (g['balls'], g['strikes']) == (balls, strikes)
+        return g['away']['substituted_players'], g['away']['lineup'][slot]
+
+    # Two strikes: the strikeout and the at-bat belong to the batter who left, whoever else follows
+    subs, now = pinch(0, 1, 2, 'Pinch Hitter', 'Second Pinch')
+    post('/api/strike')
+    assert [line(p) for p in subs] == [(1, 1, 1), (0, 0, 0)] and line(now) == (0, 0, 0)
+    assert g['outs'] == 1 and g['home']['pitchers'][0]['strikeouts'] == 1 and not g['strikeout_to']
+
+    # Fewer than two strikes, or anything but a strikeout, is the pinch hitter's
+    subs, now = pinch(1, 0, 1, 'Pinch Hitter')
+    post('/api/strike'), post('/api/strike')
+    assert line(subs[0]) == (0, 0, 0) and line(now) == (1, 1, 1)
+    subs, now = pinch(2, 3, 2, 'Pinch Hitter')
+    post('/api/ball')
+    assert line(subs[0]) == (0, 0, 0) and line(now) == (1, 0, 0) and not g['strikeout_to']
+
+    # A dropped third strike: the strikeout is the first batter's, the runner is the pinch hitter
+    subs, now = pinch(3, 0, 2, 'Pinch Hitter')
+    post('/api/strikeout', reached=True)
+    assert line(subs[0]) == (1, 1, 1) and g['bases']['first'] == sb.runner_label(g['away'], now) and g['outs'] == 0
+
+    # A pitching change and a pinch hitter in the same at-bat both follow their own rule
+    subs, now = pinch(4, 3, 1)
+    post('/api/add-player-entry', team='home', role='pitcher', name='Reliever', number='9')
+    post('/api/add-player-entry', team='away', role='batter', name='Pinch Hitter', number='30')
+    post('/api/ball')
+    assert [p['walks'] for p in g['home']['pitchers']] == [2, 0]         # one from the full count above

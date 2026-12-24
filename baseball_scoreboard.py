@@ -1070,6 +1070,7 @@ game_state = {
     'record': {},                # who was pitching for each side when the lead last changed hands
     'put_on_by': {},             # {runner: the pitcher who let them on}
     'walk_to': {},               # {'name': the pitcher a walk goes to, when it isn't the one on the mound}
+    'strikeout_to': {},          # {'sub': place in substituted_players of a batter who left with two strikes}
     'last_half': None,           # the half that ended last, and who leads off this one
     'last_milestone': {
         'player_name': '',
@@ -2125,7 +2126,7 @@ def add_out():
 
 def clear_count():
     game_state['balls'] = game_state['strikes'] = 0
-    game_state['walk_to'] = {}
+    game_state['walk_to'], game_state['strikeout_to'] = {}, {}
 
 # A reliever who comes in on one of these isn't charged if the batter walks
 BEHIND_IN_THE_COUNT = {(2, 0), (2, 1), (3, 0), (3, 1), (3, 2)}
@@ -2798,11 +2799,13 @@ def add_player_entry():
             team.setdefault('substituted_players', []).append({
                 **old, 'batting_order_slot': idx + 1, 'subbed_out_inning': game_state['inning'],
                 'subbed_out_half': 'top' if game_state['top_inning'] else 'bottom'})
+            # The count carries over, and with two strikes a strikeout still goes to the batter who left
+            if team is batting_team() and game_state['strikes'] == 2 and not game_state.get('strikeout_to'):
+                game_state['strikeout_to'] = {'sub': len(team['substituted_players']) - 1}
         player = {**init_player(), **who, 'position': data.get('position') or old.get('position', '')}
         with keep_runners(team):
             team['lineup'][idx] = player
         threading.Thread(target=hydrate_player, args=(player,), daemon=True).start()
-        clear_count()
     return jsonify({'success': True})
 
 @app.route('/api/game-line-mode', methods=['GET'])
@@ -2991,6 +2994,9 @@ def record_at_bat(result, is_out=False, is_hit=False):
 
     team = batting_team()
     batter = team['lineup'][team['current_batter_index']]
+    left_with_two = (game_state.get('strikeout_to') or {}).get('sub')
+    if result == 'K' and left_with_two is not None:
+        batter = team['substituted_players'][left_with_two]
     batter_is_done(result)
     is_ab = result not in NON_AB_STATS
     batter['plate_appearances'] = batter.get('plate_appearances', 0) + 1
