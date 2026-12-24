@@ -21,9 +21,7 @@
     .hr { font-family:'Bug Caps',sans-serif; font-weight:400; fill:url(#steel); }
     .bevel { filter:url(#bevel); } .bevel.small { filter:url(#bevel-small); }
     .flash { opacity:0; fill:#fff; }
-    #scores { transform:translateX(-240px); visibility:hidden; transition:transform .5s cubic-bezier(.6,0,.8,.3), visibility 0s .5s; }
-    #scores.on { transform:none; visibility:visible; transition:transform .6s cubic-bezier(.16,1,.3,1); }
-    #scores .game { opacity:0; transition:opacity .5s; } #scores .game.on { opacity:1; }
+    .game { opacity:0; transition:opacity .5s; } .game.on { opacity:1; }
 </style>
 </head>
 <body>
@@ -34,7 +32,9 @@
     <linearGradient id="grey" x2="0" y2="1"><stop stop-color="#4c4c4e"/><stop offset="1" stop-color="#666668"/></linearGradient>
     <clipPath id="in-away"><path d="M72.5 85.7H261V193.3H72.5a7 7 0 0 1-7-7V92.7a7 7 0 0 1 7-7Z"/></clipPath>
     <clipPath id="in-home"><path d="M261 85.7H456V193.3H261Z"/></clipPath>
-    <clipPath id="in-scores"><rect x="753.5" y="60" width="300" height="200"/></clipPath><clipPath id="in-score"><path d="M740 85.7H968a7 7 0 0 1 7 7V186.3a7 7 0 0 1-7 7H740Z"/></clipPath>
+    <clipPath id="in-scores"><rect id="scores-window" x="748" y="85.7" height="107.6"/></clipPath><clipPath id="past-end"><rect x="749" y="80" width="400" height="120"/></clipPath>
+    <linearGradient id="k-shadow"><stop stop-opacity=".85"/><stop offset="1" stop-opacity="0"/></linearGradient>
+    <clipPath id="in-info"><path d="M456 85.7H741a7 7 0 0 1 7 7V186.3a7 7 0 0 1-7 7H456Z"/></clipPath>
     <clipPath id="in-hr"><polygon id="hr-window"/></clipPath>
     <clipPath id="in-panel"><rect x="65.5" y="85.7" width="682.5" height="107.6" rx="7"/></clipPath>
     <linearGradient id="hr-base"><stop class="c-deep"/><stop offset=".12" class="c-main"/><stop offset=".42" class="c-deep"/></linearGradient>
@@ -62,9 +62,7 @@
 <!-- Positions are the ones measured from the original scorebug, scaled to 1920 x 1080 -->
 <g transform="translate(4 0) scale(.916)"><g id="bug" filter="url(#lift)">
     <g id="sponsor" display="none"><rect x="67" y="41.5" width="194" height="43.5" fill="#fff"/><image id="sponsor-logo" x="68" y="42.5" width="192" height="41.5"/></g>
-    <!-- Out of town scores: slides out from behind the right end -->
-    <g clip-path="url(#in-scores)"><g id="scores"><path d="M740 85.7H968a7 7 0 0 1 7 7V186.3a7 7 0 0 1-7 7H740Z" fill="url(#dark)"/><rect x="753.5" y="194.3" width="219.5" height="37.4" fill="url(#grey)"/><g id="scores-games"></g></g></g>
-    <rect x="61" y="94" width="691.5" height="91" rx="9" fill="#121314" stroke="#4a4b4d" stroke-width="1.5"/>
+    <rect id="base" x="61" y="94" width="691.5" height="91" rx="9" fill="#121314" stroke="#4a4b4d" stroke-width="1.5"/>
     <g clip-path="url(#in-away)">
         <rect id="away-colour" x="65" y="85" width="196" height="109"/><image id="away-ghost" x="186" y="60" width="170" height="170" opacity=".22"/>
         <rect x="65" y="85" width="196" height="109" fill="url(#shade)"/><rect id="away-flash" class="flash" x="65" y="85" width="196" height="109"/>
@@ -77,7 +75,9 @@
         <image id="home-logo" x="352" y="93" width="100" height="93"/><text id="home-abbr" x="402" y="152" font-size="38" text-anchor="middle" data-w="98"></text>
         <text id="home-runs" class="score" x="306" y="165" font-size="72" font-weight="500" text-anchor="middle" data-w="80"></text>
     </g>
-    <path d="M456 85.7H741a7 7 0 0 1 7 7V186.3a7 7 0 0 1-7 7H456Z" fill="url(#dark)"/>
+    <path id="info" d="M456 85.7H741a7 7 0 0 1 7 7V186.3a7 7 0 0 1-7 7H456Z" fill="url(#dark)"/>
+    <!-- Out of town scores: the end cap slides out and the scores open up behind it -->
+    <g id="scores-rows" clip-path="url(#in-scores)"></g><g clip-path="url(#past-end)"><g id="scores-cap"></g></g>
     <g id="game">
         <path id="base-2" class="base" d="M506.3 92.8l18.2 18.2-18.2 18.2-18.2-18.2Z"/><path id="base-1" class="base" d="M528.4 115l18.2 18.2-18.2 18.2-18.2-18.2Z"/><path id="base-3" class="base" d="M484.2 115l18.2 18.2-18.2 18.2-18.2-18.2Z"/>
         <path id="half" fill="#d6cf5f"/><text id="inning" x="509" y="181.5" font-size="36"></text>
@@ -91,9 +91,10 @@
         <g id="away-player"><rect x="67" y="194.3" width="190.6" height="37.4" fill="url(#grey)"/><text id="away-name" x="73" y="220.5" data-w="122"></text><text id="away-stat" x="248" y="220.5" text-anchor="end" data-w="60"></text></g>
         <g id="home-player"><rect x="262" y="194.3" width="192.4" height="37.4" fill="url(#grey)"/><text id="home-name" x="267" y="220.5" data-w="122"></text><text id="home-stat" x="441" y="220.5" text-anchor="end" data-w="60"></text></g>
     </g>
-    <!-- Home runs and strikeouts: the whole bar, opened out from the team's box -->
+    <!-- Home runs take the whole bar, opened out from the team's box. Strikeouts stay in the grey part, so the scores can still be read. -->
     <g id="hr" clip-path="url(#in-panel)" display="none"><polygon id="hr-stripe-1" class="c-pale"/><polygon id="hr-stripe-2" class="c-deep"/><g clip-path="url(#in-hr)">
         <rect x="65" y="85" width="684" height="109" fill="url(#hr-base)"/>
+        <g id="hr-art">
         <!-- Every team: a slanted block of its second colour, and its logo faded across the bar -->
         <g id="hr-plain"><polygon points="560,78 900,78 900,201 526,201" fill="url(#hr-arrow)"/><path d="M548 78L514 201" fill="none" class="s-edge" stroke-width="3" opacity=".7"/></g>
         <image id="hr-ghost" x="226" y="-20" width="320" height="320" opacity=".24"/>
@@ -102,11 +103,17 @@
             <path d="M330 78H430L330 170Z" class="c-lit s-edge" stroke-width="2.5" opacity=".85"/><path d="M330 200L392 146 454 200Z" class="c-lit s-edge" stroke-width="2.5" opacity=".6"/></g>
         <g id="hr-front"><path d="M442 139.5L505 78H900V201H505Z" fill="url(#hr-arrow)" class="s-edge" stroke-width="3"/><path d="M470 139.5L518 92H900V187H518Z" fill="none" class="s-edge" stroke-width="1.5" opacity=".6"/>
             <polygon class="c-mix" opacity=".75" points="560.0,109.5 567.1,129.8 588.5,130.2 571.4,143.2 577.6,163.8 560.0,151.5 542.4,163.8 548.6,143.2 531.5,130.2 552.9,129.8"/></g>
+        </g>
         <rect x="65" y="85" width="684" height="109" fill="url(#shade)" opacity=".55"/>
         <g id="hr-a"><g id="hr-script"><image id="hr-wordmark" x="95" y="87" width="624" height="105" class="bevel"/><g class="bevel"><text id="hr-nickname" class="hr" x="406.5" y="171" font-size="86" text-anchor="middle" data-w="610"></text></g></g></g>
         <g id="hr-b"><g id="hr-kind"><g class="bevel"><text id="hr-type" class="hr" x="406.5" y="171" font-size="88" text-anchor="middle" data-w="590"></text></g></g></g>
         <g id="hr-c"><g id="hr-left"><image id="hr-sponsor" x="80" y="91" width="230" height="97" filter="url(#ink)"/></g>
-            <g id="hr-one"><g class="bevel small"><text id="hr-name" class="hr" x="732" y="134" font-size="51" text-anchor="end" data-w="400"></text></g></g><g id="hr-two"><g class="bevel small"><text id="hr-label" class="hr" x="732" y="180" font-size="36" text-anchor="end" data-w="400"></text></g></g><g id="hr-big"><g class="bevel"><text id="hr-count" class="hr" x="730" y="173" font-size="92" text-anchor="end" data-w="130"></text></g></g></g>
+            <g id="hr-one"><g class="bevel small"><text id="hr-name" class="hr" x="732" y="134" font-size="51" text-anchor="end" data-w="400"></text></g></g><g id="hr-two"><g class="bevel small"><text id="hr-label" class="hr" x="732" y="180" font-size="36" text-anchor="end" data-w="400"></text></g></g></g>
+        <g id="hr-d"><g id="k-left"><image id="k-sponsor" x="466" y="93" width="128" height="93" filter="url(#ink)"/></g>
+            <g id="k-one"><g class="bevel small"><text id="k-name" class="hr" x="670" y="115" font-size="29" text-anchor="middle" data-w="134"></text></g></g>
+            <g id="k-big"><g class="bevel small"><text id="k-count" class="hr" x="668" y="165" font-size="62" text-anchor="middle" data-w="134"></text></g></g>
+            <g id="k-two"><g class="bevel small"><text id="k-label" class="hr" x="670" y="187" font-size="23" text-anchor="middle" data-w="134"></text></g></g></g>
+        <rect id="k-edge" x="456" y="85" width="14" height="109" fill="url(#k-shadow)"/>
         <polygon id="hr-wipe-1" class="c-pale"/><polygon id="hr-wipe-2" class="c-deep"/><polygon id="hr-gleam" fill="url(#gleam)"/>
     </g></g>
 </g>
@@ -117,7 +124,7 @@
     const byId = id => document.getElementById(id), preview = location.search.includes('preview');
     const wait = ms => new Promise(done => setTimeout(done, ms));
     /* The preview on the Graphics page is this same page, zoomed in on the scorebug */
-    function size() { if (preview) byId('stage').style.transform = `scale(${innerWidth / 880}) translate(-36px,-26px)`; }
+    function size() { if (preview) byId('stage').style.transform = `scale(${innerWidth / 930}) translate(-36px,-26px)`; }
     addEventListener('resize', size); size();
 
     function light(hex) {
@@ -187,14 +194,14 @@
     }
 
     function drawHr(t) {
-        const HR = hr.times, homer = hr.play === 'hr', cell = hr.side === 'away' ? [65, 261] : [261, 456], closing = t >= HR.close;
+        const HR = hr.times, homer = hr.play === 'hr', cell = !homer ? [440, 440] : hr.side === 'away' ? [65, 261] : [261, 456], closing = t >= HR.close;
         /* The bar opens from the team's box behind two stripes, and closes back into it */
         const spread = late => closing ? 1 - inOut(part(t, HR.close + 120 - late / 3, 600)) : out(part(t, HR.wipe + late, 560));
         [['hr-stripe-1', 0], ['hr-stripe-2', 60], ['hr-window', 120]].forEach(([id, late]) => {
-            const p = spread(late), lean = Math.min(1, p * 5), l = cell[0] + (15 - cell[0]) * p, r = cell[1] + (790 - cell[1]) * p;
+            const p = spread(late), lean = Math.min(1, p * 5), l = cell[0] + (homer ? 15 - cell[0] : -20) * p, r = cell[1] + (790 - cell[1]) * p;
             shape(id, p > 0 ? `${l + LEAN * lean},${TOP} ${r + LEAN * lean},${TOP} ${r},${LOW} ${l},${LOW}` : '');
         });
-        byId(hr.side + '-flash').style.opacity = .7 * Math.sin(Math.PI * part(t, 0, 420));
+        if (homer) byId(hr.side + '-flash').style.opacity = .7 * Math.sin(Math.PI * part(t, 0, 420));
         place('hr-back', 1, `translate(${-t * .0025} 0)`); byId('hr-ghost').setAttribute('transform', `translate(${20 - t * .0035} ${-t * .0012})`); place('hr-front', 1, `translate(${30 - t * .0035} 0)`);
 
         /* The ball leaves over the crowd */
@@ -205,15 +212,15 @@
         byId('hr-trail').setAttribute('d', `M${x0} ${y0}L${x} ${y - 14}L${x} ${y + 14}Z`);
 
         /* A pair of stripes crosses the bar, taking one part off and leaving the next */
-        const second = t >= HR.name, w = part(t, second || !homer ? HR.name : HR.kind, 520), edge = -60 + 860 * inOut(w), crossing = w > 0 && w < 1;
+        const second = t >= HR.name, w = part(t, second || !homer ? HR.name : HR.kind, 520), edge = homer ? -60 + 860 * inOut(w) : 420 + 380 * inOut(w), crossing = w > 0 && w < 1;
         shape('hr-wipe-1', crossing ? slab(edge, edge + 46) : ''); shape('hr-wipe-2', crossing ? slab(edge - 34, edge) : '');
-        shape('hr-old-shape', slab(edge + 20, 900)); shape('hr-new-shape', slab(-60, edge));
+        shape('hr-old-shape', slab(edge + 20, 900)); shape('hr-new-shape', slab(-90, edge));
         const seen = (id, yes, clip) => { show(id, yes); byId(id).setAttribute('clip-path', crossing ? `url(#${clip})` : ''); };
         seen('hr-a', t < (homer ? HR.kind : HR.name) + 520, 'hr-old');
         seen('hr-b', homer && t >= HR.kind && t < HR.name + 520, second ? 'hr-old' : 'hr-new');
-        seen('hr-c', second, 'hr-new');
+        seen('hr-c', homer && second, 'hr-new'); seen('hr-d', !homer && second, 'hr-new');
 
-        place('hr-script', 1, zoom(.97 + t * .00002));
+        place('hr-script', 1, zoom(.97 + t * .00002, homer ? 406.5 : 602));
         if (hr.script) slam(hr.script, t - HR.script);
         else { const p = part(t, HR.script, 380); place('hr-script', Math.min(1, p * 3), zoom(1 + .7 * (1 - out(p)) - .03 + t * .00002)); }
         if (homer) { place('hr-kind', 1, zoom(.97 + Math.max(0, t - HR.kind) * .000014)); slam(hr.kind, t - HR.kind - 130); }
@@ -221,13 +228,16 @@
 
         const n = t - HR.name, off = Math.pow(part(t, HR.close, 260), 2), slide = (id, from) => { const p = out(part(n, from, 480)); place(id, p * (1 - off), `translate(${90 * (1 - p) + 120 * off} 0)`); };
         const p = part(n, 240, 420);
-        place('hr-left', (p > 0 ? 1 : 0) * (1 - off), zoom(Math.max(.01, back(p)) * (1 - .3 * off), 195));
-        slide('hr-one', 330); slide('hr-two', 460);
-        if (!homer) {                  // the pitcher's total, going up by one
+        if (homer) {
+            place('hr-left', (p > 0 ? 1 : 0) * (1 - off), zoom(Math.max(.01, back(p)) * (1 - .3 * off), 195));
+            slide('hr-one', 330); slide('hr-two', 460);
+        } else {
+            place('k-left', (p > 0 ? 1 : 0) * (1 - off), zoom(Math.max(.01, back(p)) * (1 - .3 * off), 530));
+            slide('k-one', 330); slide('k-big', 430); slide('k-two', 530);
+            /* The pitcher's total goes up by one */
             const up = t >= HR.tick, bump = up ? out(part(t, HR.tick, 420)) : 1;
-            slide('hr-big', 560);
-            if (n > 560 && bump < 1) place('hr-big', 1, zoom(1 + .45 * (1 - bump), 728));
-            byId('hr-count').textContent = up ? hr.count : hr.count - 1;
+            if (bump < 1) place('k-big', 1, zoom(1 + .5 * (1 - bump), 668));
+            byId('k-count').textContent = up ? hr.count : hr.count - 1;
             return;
         }
 
@@ -246,18 +256,20 @@
         byId('stage').querySelectorAll('[class*="c-"],[class*="s-"]').forEach(el => (el.getAttribute('class').match(/\b[cs]-(\w+)/g) || []).forEach(k => {
             if (tint[k.slice(2)]) el.style[k[0] === 's' ? 'stroke' : el.tagName === 'stop' ? 'stopColor' : 'fill'] = tint[k.slice(2)];
         }));
-        ['hr', 'hr-a', 'hr-b', 'hr-c'].forEach(id => show(id, true));      // text can only be measured while it is there
+        ['hr', 'hr-a', 'hr-b', 'hr-c', 'hr-d'].forEach(id => show(id, true));      // text can only be measured while it is there
         const write = (id, text) => { byId(id).style.display = ''; byId(id).said = undefined; put(id, text.toUpperCase()); };
         const own = team.nickname === 'Barnstormers';
         const homer = h.kind === 'hr';
         show('hr-back', own); show('hr-front', own); show('hr-plain', !own); picture('hr-ghost', own ? '' : team.logo);
+        byId('hr-nickname').setAttribute('x', homer ? 406.5 : 602); byId('hr-nickname').dataset.w = homer ? 610 : 258;
         const script = picture('hr-wordmark', homer && team.wordmark);
         write('hr-nickname', script ? '' : homer ? team.nickname : 'Strikeout'); write('hr-type', homer ? h.type : '');
-        write('hr-count', homer ? '' : String(h.count));
-        const edge = homer ? 732 : 712 - byId('hr-count').getComputedTextLength();       // the name and label end beside the number
-        for (const id of ['hr-name', 'hr-label']) { byId(id).setAttribute('x', edge); byId(id).dataset.w = edge - 332; }
-        write('hr-name', h.name); write('hr-label', homer ? h.label : h.count === 1 ? 'Strikeout' : 'Strikeouts');
-        picture('hr-sponsor', (homer ? g.hr_sponsor : g.k_sponsor) || team.logo);
+        write('hr-name', homer ? h.name : ''); write('hr-label', homer ? h.label : '');
+        write('k-name', homer ? '' : h.name); write('k-count', homer ? '' : String(h.count)); write('k-label', homer ? '' : h.count === 1 ? 'Strikeout' : 'Strikeouts');
+        picture(homer ? 'hr-sponsor' : 'k-sponsor', (homer ? g.hr_sponsor : g.k_sponsor) || team.logo);
+        byId('hr').setAttribute('clip-path', homer ? 'url(#in-panel)' : 'url(#in-info)');
+        show('k-edge', !homer);
+        byId('hr-art').setAttribute('transform', homer ? '' : 'translate(138 0)');
         const runners = [0, ...[1, 2, 3].filter(n => prev.bases[n - 1])];
         const mine = hr = {play: h.kind, times: TIMES[h.kind], count: h.count, side: h.side, id: h.id, before: prev[h.side].runs, runs: prev[h.side].runs, bases: prev.bases, runners, steps: 0, script: letters('hr-nickname'), kind: letters('hr-type')};
         if (script) hr.script = null;
@@ -299,30 +311,54 @@
         parent.append(el);
         return el;
     }
+    const ROWS = 190, CAP = 84;        // how wide the scores and the end cap are
     function card(game) {
-        const g = draw('g', {class: 'game'}, byId('scores-games')), rows = draw('g', {'clip-path': 'url(#in-score)'}, g);
-        [['away', 85.7], ['home', 139.5]].forEach(([side, y]) => {
+        const rows = draw('g', {class: 'game'}, byId('scores-rows')), cap = draw('g', {class: 'game'}, byId('scores-cap'));
+        [['away', 85], ['home', 139.5]].forEach(([side, y]) => {
             const t = game[side], ink = light(t.colour) ? '#1b1c1e' : '#fff';
-            draw('rect', {x: 740, y, width: 240, height: 54, fill: t.colour}, rows);
-            draw('rect', {x: 740, y, width: 240, height: 54, fill: 'url(#shade)'}, rows);
-            if (t.logo) { const logo = draw('image', {x: 762, y: y + 4, width: 56, height: 46, href: t.logo}, rows); logo.onerror = () => logo.remove(); }
-            draw('text', {x: 828, y: y + 38, 'font-size': 32, fill: ink}, rows, t.abbr);
-            draw('text', {x: 958, y: y + 41.5, 'font-size': 42, 'text-anchor': 'end', fill: ink}, rows, t.runs);
+            draw('rect', {x: 748, y, width: ROWS, height: 54.5, fill: t.colour}, rows);
+            draw('rect', {x: 748, y, width: ROWS, height: 54.5, fill: 'url(#shade)'}, rows);
+            if (t.logo) { const logo = draw('image', {x: 755, y: y + 4, width: 56, height: 46, href: t.logo}, rows); logo.onerror = () => logo.remove(); }
+            draw('text', {x: 820, y: y + 38, 'font-size': 31, fill: ink}, rows, t.abbr);
+            draw('text', {x: 926, y: y + 41.5, 'font-size': 42, 'text-anchor': 'end', fill: ink}, rows, t.runs);
         });
-        draw('text', {class: 'narrow', x: 863, y: 220.5, 'font-size': 23, 'text-anchor': 'middle'}, g, game.status.toUpperCase());
-        return g;
+        /* The inning looks like ours: an arrow and a number. Anything else is words. */
+        const [, half, inning] = /^(Top|Bot) (\d+)/.exec(game.status) || [], middle = 748 + ROWS + CAP / 2 - 1;
+        if (half) {
+            draw('path', {d: half === 'Top' ? 'M-24 8H-6L-15 -8.5Z' : 'M-24 -8.5H-6L-15 8Z', fill: '#d6cf5f', transform: `translate(${middle} 139.5)`}, cap);
+            draw('text', {x: middle + 11, y: 152.5, 'font-size': 36, 'text-anchor': 'middle'}, cap, inning);
+        } else game.status.toUpperCase().split(' ').forEach((word, i, all) =>
+            draw('text', {x: middle, y: 149 + (i - (all.length - 1) / 2) * 28, 'font-size': word.length > 5 ? 19 : 27, 'text-anchor': 'middle'}, cap, word));
+        return [rows, cap];
     }
-    function closeScores() { board = null; byId('scores').classList.remove('on'); }
+    let longer = 0, stretch = 0;       // how far the end has moved out
+    function reach(x) {
+        longer = x;
+        byId('base').setAttribute('width', 691.5 + x);
+        byId('info').setAttribute('d', `M456 85.7H${741 + x}a7 7 0 0 1 7 7V186.3a7 7 0 0 1-7 7H456Z`);
+        byId('scores-window').setAttribute('width', Math.max(0, x - CAP));
+        byId('scores-cap').setAttribute('transform', `translate(${x - ROWS - CAP} 0)`);
+    }
+    function extend(to) {
+        const from = longer, start = performance.now(), mine = ++stretch;
+        (function frame() {
+            if (mine !== stretch) return;
+            const p = part(performance.now() - start, 0, 700);
+            reach(from + (to - from) * (to ? out(p) : inOut(p)));
+            if (p < 1) requestAnimationFrame(frame);
+        })();
+    }
+    function closeScores() { board = null; extend(0); }
     async function scores(s) {
         if (!s) { if (board) closeScores(); return; }
         if (s.id === lastBoard) return;
         lastBoard = s.id;
         const mine = board = {};
-        byId('scores-games').replaceChildren();
+        byId('scores-rows').replaceChildren(); byId('scores-cap').replaceChildren();
         const cards = s.games.map(card);
-        byId('scores').classList.add('on');
+        extend(ROWS + CAP);
         for (const one of cards) {
-            cards.forEach(c => c.classList.toggle('on', c === one));
+            cards.forEach(c => c.forEach(el => el.classList.toggle('on', c === one)));
             await wait(s.seconds * 1000);
             if (board !== mine) return;
         }

@@ -5261,7 +5261,7 @@ def scorebug_play(bug):
     if hr.get('at') and bug['homeruns']:
         plays.append({'kind': 'hr', 'id': hr['at'], 'side': hr['team'], 'type': hr['type'], 'name': hr['batter_name'], 'label': hr['season_hr_label']})
     if k and bug['strikeouts']:
-        plays.append({'kind': 'k', 'id': k['at'], 'side': k['side'], 'name': k['name'], 'count': k['count']})
+        plays.append({'kind': 'k', 'id': k['at'], 'side': k['side'], 'name': split_name(k['name'])[1], 'count': k['count']})
     if not plays:
         return None
     last = max(plays, key=lambda p: p['id'])

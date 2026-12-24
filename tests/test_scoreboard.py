@@ -1898,7 +1898,7 @@ def test_scorebug_strikeout(slabs, monkeypatch):
     look = lambda: slabs.get('/api/scorebug').get_json()['play']
     play(slabs, 'strikeout')
     k = look()
-    assert (k['kind'], k['side'], k['count'], k['fresh']) == ('k', 'home', 1, True) and k['name'] == sb.active_pitcher()['name']
+    assert (k['kind'], k['side'], k['count'], k['fresh']) == ('k', 'home', 1, True) and k['name'] == sb.split_name(sb.active_pitcher()['name'])[1]
     for _ in range(3):
         play(slabs, 'strike')
     assert look()['count'] == 2 and fired == []
