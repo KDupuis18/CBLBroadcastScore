@@ -94,11 +94,16 @@
     .deck { display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:10px 14px; margin-top:12px; }
     .deck input { font-size:16px; }
 
+    .from { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin-bottom:12px; } .from .lab, .from .note { margin:0; } .from .seg { width:230px; } .from .note { flex:1 1 180px; }
+    #hand:not([hidden]) { display:grid; grid-template-columns:repeat(auto-fit, minmax(330px, 1fr)); gap:10px; margin:4px 0 12px; } #hand section { padding:8px 10px; } #hand h3 { margin-bottom:4px; font-size:17px; }
+    #hand section > div { display:grid; grid-template-columns:repeat(auto-fit, minmax(94px, 1fr)); gap:6px 8px; align-items:end; } #hand section.pics > div { display:flex; flex-wrap:wrap; } #hand section.pics > div > * { flex:1 1 94px; min-width:0; } #hand section.pics .pic { flex:1 1 150px; min-width:150px; } @media (min-width:760px) { #hand section.words { grid-column:span 2; } } #hand section.words > div { grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); } #hand .lab { font-size:15px; line-height:1.1; } #hand input[type=color] { width:100%; padding:3px; } #hand input[type=checkbox] { width:26px; height:26px; min-height:0; display:block; margin:9px 0; }
+    #hand .shot { display:flex; gap:4px; align-items:center; } #hand .shot img { width:36px; height:40px; object-fit:contain; } #hand .shot button { flex:1; min-width:0; padding:0 6px; }
     .named { display:none; } .item-only .named { display:block; align-self:center; margin:0; }
     /* Inside the Rundown page: only the form */
     .item-only { background:var(--plate-2); padding:0; overflow:hidden auto; } .item-only #builder { padding:8px 12px; }
     .item-only #one:not([hidden]) { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:0 14px; }
     .item-only #lines fieldset > div { display:flex; flex-wrap:wrap; gap:8px; } .item-only #lines select { flex:0 0 170px; } .item-only .chips { flex:1; margin:0; } .item-only #lines input { flex:1; margin:0 !important; }
+    .item-only.item-only { scrollbar-gutter:stable; } .item-only .from { margin-bottom:6px; }
     .item-only .row, .item-only #about { margin-bottom:8px !important; }
     .item-only header, .item-only .offline, .item-only main > section:not(#builder), .item-only #build-title, .item-only #two > div:last-child, .item-only #send, .item-only label.tick, .item-only #update, .item-only #delete, .item-only #new { display:none !important; }
     .item-only main, .item-only .two { display:block; } .item-only #builder { border:0; }
@@ -157,6 +162,7 @@
         <h2 id="build-title">New graphic</h2>
         <div class="two" id="two">
             <div>
+                <div class="from"><span class="lab">Data</span><div class="seg" id="from"><button data-from="live">Live link</button><button data-from="manual">Manual</button></div><p class="note" id="from-note"></p><button id="refill">Copy live data again</button></div>
                 <div class="fields"><label><span class="lab">Graphic</span><select id="design"></select></label>
                     <label><span class="lab">Sponsor logo from</span><select id="sponsor"></select></label>
                     <label><span class="lab">Screen</span><select id="screen"><option value="1">1, the usual one</option><option value="2">2, to go up alongside another</option></select></label></div>
@@ -174,6 +180,7 @@
             <div><span class="lab">Preview</span><div class="slab" id="preview"><iframe src="/onair?preview" title="Preview"></iframe><p class="note"></p></div></div>
         </div>
         <div id="lines"></div>
+        <div id="hand" hidden></div>
         <div class="save"><button id="send">Use without saving</button></div>
         <label class="tick"><input type="checkbox" id="every">Use every game (a button on the left, not in the extras list)</label>
         <div class="save"><span class="lab named">Name</span><input id="name" maxlength="40" placeholder="Preset name" aria-label="Preset name" autocomplete="off">
@@ -291,6 +298,12 @@
         byId('about').textContent = ABOUT[draft.design] || '';
         byId('type-row').hidden = !['slab', 'text_slab'].includes(draft.design);
         byId('header-row').hidden = byId('type-row').hidden && draft.design !== 'player';
+        const hand = !!draft.manual;
+        document.querySelectorAll('#from button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.from === 'manual') === hand));
+        byId('from-note').textContent = hand ? 'Nothing here changes by itself.' : 'Fills in from the CBL and the scoreboard.';
+        byId('refill').hidden = byId('hand').hidden = !hand;
+        byId('fields').hidden = byId('lines').hidden = byId('about').hidden = hand;
+        if (hand) { byId('one').hidden = true; paintHand(); return preview(); }
         paintFields(d);
         if (!one()) { byId('lines').innerHTML = ''; return preview(); }
         document.querySelectorAll('#type button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === draft.type));
@@ -309,6 +322,41 @@
         paintLines();
         preview();
     }
+    /* Every field on the graphic, to type over */
+    function paintHand() {
+        const field = f => {
+            const v = draft.manual[f.key], name = `data-hand="${f.key}"`;
+            if (f.kind === 'picture') return `<div class="pic"><span class="lab">${esc(f.label)}</span><div class="shot">${v ? `<img src="${esc(v)}" alt="">` : ''}<button data-shot="${f.key}" aria-label="${v ? 'Change' : 'Add'} ${esc(f.label)}">${v ? 'Change' : 'Add'}</button>${v ? `<button data-unshot="${f.key}" aria-label="Remove ${esc(f.label)}">&#10005;</button>` : ''}</div></div>`;
+            if (f.kind === 'tick') return `<label><span class="lab">${esc(f.label)}</span><input type="checkbox" ${name}${v ? ' checked' : ''}></label>`;
+            return `<label><span class="lab">${esc(f.label)}</span><input ${f.kind === 'colour' ? 'type="color"' : 'maxlength="120" autocomplete="off"'} ${name} value="${esc(v || (f.kind === 'colour' ? '#35506b' : ''))}"></label>`;
+        };
+        byId('hand').innerHTML = options.manual[draft.design].map(g => `<section${g.title === 'Words' ? ' class="words"' : g.fields.some(f => f.kind === 'picture') ? ' class="pics"' : ''}><h3>${esc(g.title)}</h3><div>${g.fields.map(field).join('')}</div></section>`).join('');
+    }
+    async function goManual() {
+        const from = draft, d = await api('/api/graphics/manual', {slab: draft});
+        if (from !== draft) return;
+        if (!d.success) return say(d.error, true);
+        draft.manual = d.manual;
+        paint();
+        say('');
+    }
+    byId('from').onclick = e => {
+        const to = e.target.dataset.from;
+        if (!to || (to === 'manual') === !!draft.manual) return;
+        if (to === 'manual') return goManual();
+        if (!confirm('Go back to live data? What you typed here will be lost.')) return;
+        delete draft.manual;
+        if (item && !ready()) api('/api/rundown/edit', {do: 'empty', id: item.id}).then(() => parent.postMessage('item saved', location.origin));
+        say(''); paint(); loadPlayers(); loadRosters();
+    };
+    byId('refill').onclick = () => { if (confirm('Copy live data over what you typed?')) goManual(); };
+    byId('hand').oninput = e => { const k = e.target.dataset.hand; if (k) { draft.manual[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; preview(); } };
+    let shotFor = '';
+    byId('hand').onclick = e => {
+        const {shot, unshot} = e.target.dataset;
+        if (shot) { shotFor = shot; byId('photo').value = ''; byId('photo').click(); }
+        if (unshot) { draft.manual[unshot] = ''; paint(); }
+    };
     const rosters = {};
     function paintFields(d) {
         let html = '';
@@ -337,7 +385,7 @@
         if (missing.length && draft.design === 'week') paint();
     }
     byId('design').onchange = e => {
-        draft.design = e.target.value;
+        draft.design = e.target.value; delete draft.manual;
         draft.sponsor = options.designs[draft.design].sponsor; draft.text = {}; draft.source = draft.design === 'weather' ? 'now' : 'season'; draft.lines = linesFor(draft.design);
         if (['stats', 'info', 'player'].includes(draft.design)) { draft.type = 'player'; if (draft.team[0] === '@') draft.team = options.playing[0] || options.teams[0]; }
         say(''); fit(); paint(); loadPlayers(); loadRosters();
@@ -360,9 +408,12 @@
         const form = new FormData();
         if (!e.target.files[0]) return;
         form.append('file', e.target.files[0]);
+        const from = draft;
+        if (draft.manual) form.append('clear', '1');
         say('Uploading…');
         const d = await fetch('/api/graphics/image', {method: 'POST', body: form}).then(r => r.json()).catch(() => ({error: 'The photo did not upload. Try again.'}));
-        if (d.success) { draft.image = d.image; say(''); paint(); } else say(d.error, true);
+        if (from !== draft) return;
+        if (d.success) { if (d.address) draft.manual[shotFor] = d.address; else draft.image = d.image; say(''); paint(); } else say(d.error, true);
     };
     function paintLines() {
         const cat = options.catalog[role()] || {};
@@ -373,25 +424,26 @@
         if (draft.design === 'player') byId('lines').innerHTML += `<fieldset data-i="0"${draft.lines[0].stats.length ? '' : ' hidden'}><legend>Arrow</legend><div class="chips">${draft.lines[0].stats.map(s => `<button data-mark="${esc(s)}" aria-pressed="${draft.marked.includes(s)}">${esc(s)}</button>`).join('')}</div></fieldset>`;
     }
 
+    const ready = () => draft.manual || (one() ? draft.type === 'team' || draft.name : draft.design !== 'week' || draft.people.every(p => p.name));
     let wait, asked = 0;
     function preview() {
         clearTimeout(wait);
         wait = setTimeout(async () => {
-            const turn = ++asked, ready = one() ? draft.type === 'team' || draft.name : draft.design !== 'week' || draft.people.every(p => p.name);
-            byId('send').disabled = byId('save').disabled = byId('update').disabled = !ready;
-            if (!ready) return slab('preview', null, draft.design === 'week' ? 'Choose both players to start' : 'Choose a player to start', draft.design);
+            const turn = ++asked;
+            byId('send').disabled = byId('save').disabled = byId('update').disabled = !ready();
+            if (!ready()) return slab('preview', null, draft.design === 'week' ? 'Choose both players to start' : 'Choose a player to start', draft.design);
             const d = await api('/api/graphics/preview', {slab: draft});
             if (turn !== asked) return;
             if (!d.success) return say(d.error, true);
             if (item && touched) saveItem({slab: draft});
             byId('header').placeholder = !draft.header && d.graphic && d.graphic.heading || 'Automatic';
             byId('fields').querySelectorAll('[data-word]').forEach(x => { if (!x.value) x.placeholder = d.graphic && d.graphic[x.dataset.word] || ''; });
-            slab('preview', d.graphic, one() && draft.name[0] === '@' && draft.design !== 'info' ? 'Nobody is up yet. This fills in during the game.' : d.why, draft.design);
+            slab('preview', d.graphic, !draft.manual && one() && draft.name[0] === '@' && draft.design !== 'info' ? 'Nobody is up yet. This fills in during the game.' : d.why, draft.design);
         }, 120);
     }
     async function loadPlayers() {
         const team = draft.team;
-        if (!one() || draft.type !== 'player' || !team) return;
+        if (draft.manual || !one() || draft.type !== 'player' || !team) return;
         const d = await api('/api/graphics/players?team=' + encodeURIComponent(team));
         if (team !== draft.team) return;
         players = d.players || [];
@@ -637,7 +689,7 @@
     if (inRundown) {
         for (const kind of ['input', 'change', 'click']) byId('builder').addEventListener(kind, e => { if (e.target.id !== 'name' && (kind !== 'click' || e.target.closest('button'))) touched = true; }, true);
         /* Shrink the form until all of it shows */
-        const shrink = () => { const page = document.querySelector('main'), all = document.documentElement; for (let z = 100; z >= 40; z -= 4) { page.style.zoom = z / 100; if (all.scrollHeight <= all.clientHeight) break; } };
+        const shrink = () => { const page = document.querySelector('main'), all = document.documentElement; for (let z = 100; z >= (draft.manual ? 72 : 40); z -= 4) { page.style.zoom = z / 100; if (all.scrollHeight <= all.clientHeight) break; } };
         new MutationObserver(shrink).observe(byId('builder'), {childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'class']});
         window.addEventListener('resize', shrink);
         byId('name').placeholder = 'Name in the rundown';

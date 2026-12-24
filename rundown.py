@@ -201,6 +201,12 @@ class Rundown:
                 item['name'] = _text(name)
             self._write()
 
+    def empty(self, item_id):
+        """Back to waiting to be filled in, or to its preset."""
+        with self._lock:
+            self._find(item_id)[2]['slab'] = None
+            self._write()
+
     def revert(self, item_id):
         with self._lock:
             item = self._find(item_id)[2]

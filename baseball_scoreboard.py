@@ -25,6 +25,7 @@ import requests as http_requests
 import graphics
 import league
 import people
+import manual
 import rundown
 import schedule_sheet
 import weather
@@ -4277,7 +4278,7 @@ def slab_fields(slab):
     for i in range(1, graphics.LINES + 1):
         fields.update(dict.fromkeys([f'line_{i}', f'line_{i}_title'] + [
             f'line_{i}_{part}_{n}' for n in range(1, graphics.STATS_PER_LINE + 1) for part in ('value', 'label')], ''))
-    if not slab or slab['design'] not in graphics.ONE_SUBJECT:
+    if not slab or slab.get('manual') or slab['design'] not in graphics.ONE_SUBJECT:
         return fields
     team_name, abbr, p, in_game = slab_subject(slab)
     brand = get_team_assets(team_name)
@@ -4420,6 +4421,11 @@ class NothingToShow(ValueError):
 def build_graphic(slab):
     """What the on-air page draws. Raises NothingToShow with the reason when it would be empty."""
     design = slab['design']
+    if slab.get('manual'):
+        graphic = manual.build(design, slab['manual'])
+        if not graphic:
+            raise NothingToShow('Nothing is typed in yet')
+        return {**graphic, 'design': design, 'sponsor': sponsor_picture(slab)}
     graphic = {'slab': slab_graphic, 'text_slab': slab_graphic, 'stats': slab_graphic, 'info': slab_graphic, 'player': player_graphic, 'pitchers': pitchers_graphic,
                'matchup': matchup_graphic, 'lineup': lineup_graphic, 'series': series_graphic, 'week': week_graphic, 'schedule': schedule_graphic, 'event': event_graphic, 'crew': crew_graphic,
                'due': due_graphic, 'change': change_graphic, 'star': star_graphic, 'linescore': linescore_graphic, 'warming': warming_graphic, 'weather': weather_graphic,
@@ -5412,7 +5418,7 @@ def graphics_options():
     return jsonify({'teams': playing + sorted(names - set(playing)), 'playing': playing,
                     'designs': {k: {'name': name, 'text': list(text), 'sponsor': slot, 'most': graphics.MOST_STATS.get(k, graphics.STATS_PER_LINE)}
                                 for k, (name, text, slot) in graphics.DESIGNS.items()},
-                    'views': graphics.VIEWS,
+                    'views': graphics.VIEWS, 'manual': {k: manual.form(k) for k in graphics.DESIGNS},
                     'catalog': {role: {src: list(picks) for src, picks in sources.items()} for role, sources in graphics.CATALOG.items()},
                     'leaders': {k: title for k, (title, _) in graphics.LEADERS.items()},
                     'years': {'season': season_year(SUPABASE_SEASON), 'last_season': season_year(LAST_SEASON)}})
@@ -5450,6 +5456,20 @@ def graphics_preview():
             return {'fields': slab_fields(slab), 'graphic': None, 'why': str(e)}
     return _slab_reply(look)
 
+@app.route('/api/graphics/manual', methods=['POST'])
+def graphics_manual():
+    """The fields to start typing over: the graphic as live data fills it in now, or just its titles and labels."""
+    def start():
+        slab = {k: v for k, v in ((request.json or {}).get('slab') or {}).items() if k != 'manual'}
+        if slab.get('design') not in graphics.DESIGNS:
+            raise ValueError('Choose a graphic')
+        with contextlib.suppress(ValueError):
+            graphic = build_graphic(graphics.clean(slab))
+            if graphic:
+                return {'manual': manual.take(slab['design'], graphic), 'filled': True}
+        return {'manual': manual.take(slab['design'], graphic_example(slab['design']), blank=True), 'filled': False}
+    return _slab_reply(start)
+
 @app.route('/api/graphics/image', methods=['POST'])
 def graphics_image():
     """A photo for an event graphic, kept on this PC."""
@@ -5462,6 +5482,10 @@ def graphics_image():
         picture.thumbnail((1600, 1600))
         name = f'event-{uuid.uuid4().hex[:8]}.jpg'
         os.makedirs(GRAPHIC_IMAGES, exist_ok=True)
+        if request.form.get('clear'):                   # a logo or a cut-out photo keeps its clear background
+            path = os.path.join(GRAPHIC_IMAGES, f'manual-{uuid.uuid4().hex[:8]}.png')
+            picture.convert('RGBA').save(path)
+            return jsonify({'success': True, 'address': web_picture(path)})
         flat = Image.new('RGB', picture.size, 'white')
         picture = picture.convert('RGBA')
         flat.paste(picture, mask=picture)
@@ -5495,7 +5519,7 @@ def rundown_item(item, presets):
     preset = presets.get(item['preset'])
     slab = item['slab'] or (preset['slab'] if preset else None)
     design = slab['design'] if slab else item['design']
-    return {'id': item['id'], 'preset': item['preset'], 'changed': bool(item['preset'] and item['slab']), 'slab': slab, 'design': design,
+    return {'id': item['id'], 'manual': bool(slab and slab.get('manual')), 'preset': item['preset'], 'changed': bool(item['preset'] and item['slab']), 'slab': slab, 'design': design,
             'name': item['name'] or (preset['name'] if preset else '') or graphics.DESIGNS[design][0], 'screen': slab['screen'] if slab else 1,
             'why': '' if slab else 'The preset was deleted' if item['preset'] else 'Not filled in yet'}
 
@@ -5631,7 +5655,7 @@ def rundown_edit():
                 'add-section': lambda: running_order.add_section(text('name'))['id'], 'name-section': lambda: running_order.name_section(text('id'), text('name')),
                 'move-section': lambda: running_order.move_section(text('id'), -1 if data.get('by') == -1 else 1), 'remove-section': lambda: running_order.remove_section(text('id')),
                 'save-usual': lambda: running_order.save_usual(text('id')), 'remove-usual': lambda: running_order.remove_usual(text('id')),
-                'load-usual': lambda: running_order.load_usual(text('id')), 'load-all-usual': running_order.load_all_usual}
+                'empty': lambda: running_order.empty(text('id')), 'load-usual': lambda: running_order.load_usual(text('id')), 'load-all-usual': running_order.load_all_usual}
         if text('do') not in todo:
             raise ValueError('The scoreboard does not know that change')
         made = todo[text('do')]()

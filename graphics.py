@@ -9,6 +9,8 @@ import shutil
 import threading
 import uuid
 
+import manual
+
 LINES = 3
 STATS_PER_LINE = 3
 FOLLOW = {'player': ('@batter', '@pitcher'), 'team': ('@home', '@away')}
@@ -116,6 +118,18 @@ def _text(value, limit=80):
 
 def clean(spec):
     """A slab with only the parts we know. Raises ValueError with a message for the operator."""
+    if not isinstance(spec, dict) or not isinstance(spec.get('manual'), dict):
+        return _clean(spec)
+    try:
+        out = _clean(spec)              # what live data would show, for switching back
+    except ValueError:
+        if spec.get('design') not in DESIGNS:
+            raise
+        out = {'design': spec['design'], 'screen': 2 if str(spec.get('screen')) == '2' else 1, 'sponsor': _text(spec.get('sponsor'))}
+    return {**out, 'manual': manual.clean(out['design'], spec['manual'])}
+
+
+def _clean(spec):
     spec = spec if isinstance(spec, dict) else {}
     design = spec.get('design') or 'slab'
     if design not in DESIGNS:

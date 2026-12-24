@@ -108,6 +108,7 @@ Anything typed replaces the automatic words. Showing a graphic takes out the one
 
 - **Take** puts the selected item on air, on the screen it is set to. **Next** and **Last** only move the selection. Tick **Move on after each take** to run a section with one button.
 - An item follows its preset. Changing it in the rundown changes only that item, marked with a *, until **Go back to the preset** is pressed.
+- **Live link / Manual**, above the selected item's settings, chooses where the graphic gets its words. **Live link** fills in from the CBL and the scoreboard. **Manual** starts with what live data says now and lets you type over every field, change the photos and logos, and pick the colours. A manual item says **Manual** in the running order and never changes by itself, so check it before the next game. The Graphics page has the same switch.
 - **Rename** changes the selected item's name in the rundown. Clear it to go back to the preset's name.
 - **Sections** holds the usual sections, kept from game to game. Add one to the rundown, save a section you have set up as a usual one, or start again with all of them.
 - If an item can't be shown yet, its row says why, and taking it leaves whatever is on air alone.

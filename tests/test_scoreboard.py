@@ -2750,3 +2750,80 @@ def test_every_preset_and_template_can_be_looked_at(slabs):
         assert sb.graphic_example(design)['design'] == design
     assert look(design='player')['example'] and look(preset='player-of-the-game')['example'] and not look(preset='matchup')['example']
     assert 'deleted' in look(preset='gone')['error']
+
+
+# ── Manual graphics ───────────────────────────────────────────
+def test_every_design_can_be_typed_by_hand(slabs):
+    import graphics
+    import manual
+    options = slabs.get('/api/graphics/options').get_json()['manual']
+    unused = {('stats', 'heading'), ('info', 'heading'), ('info', 'tab'), ('player', 'heading'), ('summary', 'away_nick'), ('summary', 'home_nick')}      # sent, but not drawn
+    for design in graphics.DESIGNS:
+        example = {**sb.graphic_example(design), 'sponsor': ''}
+        typed = manual.take(design, example)
+        assert [f['key'] for g in options[design] for f in g['fields']] == list(typed)
+        drawn = manual.build(design, typed)
+        # Nothing on the graphic is out of reach, and copying it loses nothing
+        for k, v in example.items():
+            if k not in ('key', 'design', 'sponsor', 'team', 'rows', 'innings', 'away_runs', 'home_runs', 'now', 'batting', 'type') and v and (design, k) not in unused:
+                assert drawn.get(k) == v, (design, k)
+        if 'rows' in example and design != 'info':
+            for was, now in zip(example['rows'], drawn['rows'], strict=design != 'lineup'):
+                assert all(now.get(k) == v for k, v in was.items() if v), (design, was, now)
+        # Blank, it has nothing to show
+        d = slabs.post('/api/graphics/preview', json={'slab': {'design': design, 'manual': manual.take(design, example, blank=True)}}).get_json()
+        assert d['graphic'] is None and d['why'] == 'Nothing is typed in yet', design
+
+
+def test_manual_and_live(plan):
+    matchup = ids(plan)['Matchup']
+    plan.do('cue', id=matchup)
+    slab = plan.get(f'/api/rundown/item/{matchup}').get_json()['item']['slab']
+    start = plan.post('/api/graphics/manual', json={'slab': slab}).get_json()
+    assert start['filled'] and start['manual']['home_last'] == plan.look()['cued']['graphic']['home_last']
+    plan.do('change', id=matchup, slab={**slab, 'manual': {**start['manual'], 'venue': 'Labatt Park', 'home_colour': 'red;', 'nonsense': 'x'}})
+    now = plan.look()['cued']
+    assert now['manual'] and now['changed'] and now['graphic']['venue'] == 'Labatt Park'
+    assert now['graphic']['home_colour'] == '' and 'nonsense' not in now['slab']['manual']
+    # The game moves on and it doesn't
+    sb.game_state['home']['name'] = 'London Majors'
+    assert plan.look()['cued']['graphic']['home_last'] == start['manual']['home_last']
+    assert plan.press('take')['success'] and plan.look()['screens'][0]['graphic']['venue'] == 'Labatt Park'
+    plan.do('change', id=matchup, slab=slab)
+    assert not plan.look()['cued']['manual'] and plan.look()['cued']['graphic']['home_last'] == 'Majors'
+
+
+def test_manual_needs_no_player(plan, tmp_path):
+    import rundown
+    item = plan.do('add', design='player', section=plan.pre)['id']
+    plan.do('cue', id=item)
+    start = plan.post('/api/graphics/manual', json={'slab': {'design': 'player', 'type': 'player', 'name': ''}}).get_json()
+    assert not start['filled'] and start['manual']['title'] and not start['manual']['last_name'] and not start['manual']['rows.0.value']
+    typed = {**start['manual'], 'last_name': 'Guest', 'rows.0.label': 'Home Runs', 'rows.0.value': '12', 'rows.0.mark': True}
+    assert plan.do('change', id=item, slab={'design': 'player', 'manual': typed})['success']
+    graphic = plan.look()['cued']['graphic']
+    assert graphic['last_name'] == 'Guest' and graphic['rows'] == [{'label': 'Home Runs', 'value': '12', 'mark': True}]
+    assert plan.press('take')['success'] and plan.get('/api/graphics').status_code == 200
+    kept = [i for s in rundown.Rundown(str(tmp_path / 'rundown.json')).all()['sections'] for i in s['items'] if i['id'] == item][0]
+    assert kept['slab']['manual']['last_name'] == 'Guest'
+    plan.do('empty', id=item)
+    assert plan.look()['cued']['why'] == 'Not filled in yet'
+
+
+def test_manual_pictures_keep_a_clear_background(slabs, tmp_path, monkeypatch):
+    from PIL import Image
+    monkeypatch.setattr(sb, 'GRAPHIC_IMAGES', str(tmp_path / 'pictures'))
+    f = io.BytesIO()
+    Image.new('RGBA', (20, 20), (0, 0, 0, 0)).save(f, 'PNG')
+    f.seek(0)
+    d = slabs.post('/api/graphics/image', data={'file': (f, 'a.png'), 'clear': '1'}).get_json()
+    got = slabs.get(d['address'])
+    assert got.status_code == 200 and Image.open(io.BytesIO(got.data)).getpixel((5, 5))[3] == 0
+
+
+def test_manual_linescore_keeps_every_inning():
+    import manual
+    assert manual.INNINGS == sb.LINESCORE_INNINGS
+    innings = [str(n) for n in range(4, 19)]
+    drawn = manual.build('linescore', manual.take('linescore', {'innings': innings, 'away_runs': ['0'] * 15, 'home_runs': ['1'] * 15, 'away_nick': 'Majors'}))
+    assert drawn['innings'] == innings and drawn['home_runs'] == ['1'] * 15
