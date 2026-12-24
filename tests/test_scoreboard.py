@@ -2895,3 +2895,28 @@ def test_standings_graphic(slabs, monkeypatch):
     # Last season's
     monkeypatch.setattr(sb.league, '_teams', {sb.LAST_SEASON: {'B': {'rank': 2, 'teamName': 'B'}, 'A': {'rank': 1, 'teamName': 'A'}}})
     assert [r['rank'] for r in preview(slabs, 'standings', source='last_season')['graphic']['rows']] == ['1.', '2.']
+
+
+def test_defensive_lineup_goes_off_by_itself(slabs, monkeypatch):
+    clock = [100.0]
+    monkeypatch.setattr(sb.time, 'monotonic', lambda: clock[0])
+    spots = ['CF', 'LF', 'RF', '1B', '2B', '3B', 'SS', 'C', 'DH']
+    setup_game(slabs, home={'name': 'Barnstormers', 'pitcher': {'name': 'Al Arm'}, 'lineup': [{'name': f'Home Player{i}', 'position': s} for i, s in enumerate(spots)]})
+    show = lambda: (sb.slabs.show(slab={'design': 'defense', 'side': 'home'}), sb.slabs.on_air.add(1))
+    up = lambda after: (clock.__setitem__(0, clock[0] + after), slabs.get('/api/onair').get_json()['on'])[1]
+    show()
+    assert up(0) and up(24) and not up(1)
+    show()                                                              # from the start again
+    assert up(1) and up(24) and not up(1)
+    # Taken off halfway, it starts over next time
+    show()
+    assert up(0) and up(12)
+    sb.slabs.on_air.discard(1)
+    assert not up(1)
+    show()
+    assert up(0) and up(20) and not up(5)
+    # Nothing else goes off by itself
+    sb.slabs.show(slab={'design': 'bar', 'side': 'home', 'text': {'headline': 'Hi'}})
+    sb.slabs.on_air.add(1)
+    assert up(0) and up(500)
+    assert f'const EACH_GROUP = {sb.DEFENSE_SECONDS * 1000};' in open('onair.html', encoding='utf-8').read()

@@ -1105,7 +1105,7 @@
         el.querySelector('.below').setAttribute('transform', `translate(0 ${-spare})`);
         el.style.setProperty('--down', spare + bar + 'px');
     }
-    /* The defensive lineup shows its groups of fielders in turn and stays on the last. One with nobody in it is passed over. */
+    /* The defensive lineup shows its groups of fielders in turn, then the scoreboard takes it off. A group with nobody in it is passed over. */
     const EACH_GROUP = 8000;
     let turning;
     function groups(g, loop) {

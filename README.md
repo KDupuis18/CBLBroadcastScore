@@ -78,7 +78,7 @@ These two replace the old `linescore.html` and `warming-up.html` pages, and the 
 | Player info lower third | Height, weight and hometown from the CBL. It won't show for a player the CBL has none for |
 | Starting pitchers | Both starters from Game setup, with ERA, IP, K, BB, WHIP and GS |
 | Starting lineup | The batting order and each starter on the field at their position, from Game setup. One preset for each team |
-| Defensive lineup lower third | Whoever is in the field now, with photos: the outfield left to right, the infield 8 seconds later, then the catcher, pitcher and DH. It stays on the last group until you take it off. One preset for each team |
+| Defensive lineup lower third | Whoever is in the field now, with photos: the outfield left to right, the infield 8 seconds later, then the catcher, pitcher and DH. It goes off by itself 8 seconds after that, or sooner if you hide it. One preset for each team |
 | Head coach lower third | The coach's name if the CBL lists one this season. Type the name, first season and earlier record once and it is remembered for that team; the season count and record then keep up by themselves |
 | Specialty bar lower third | The team's logo, or the CBL's; you type the line |
 | CBL standings full screen | Every team with logo, record, percentage, games back, last 10 and streak. Tonight's two teams are highlighted. This season or last |

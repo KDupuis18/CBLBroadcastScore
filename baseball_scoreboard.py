@@ -5189,6 +5189,21 @@ def graphics_decisions():
 def graphics_warming():
     return jsonify({'success': True, 'warming': slabs.warming(request.json or {})})
 
+DEFENSE_GROUPS = (('lf', 'cf', 'rf'), ('3b', 'ss', '2b', '1b'), ('c', 'p', 'dh'))
+DEFENSE_SECONDS = 8                     # for each group; the same as EACH_GROUP in onair.html
+_defense_up = {}                        # screen -> (which lineup, when it went up)
+
+def defense_done(screen, graphic):
+    """Whether the defensive lineup has shown every group and should go off by itself."""
+    if screen not in slabs.on_air or not graphic or graphic['design'] != 'defense':
+        _defense_up.pop(screen, None)
+        return False
+    now = time.monotonic()
+    if _defense_up.get(screen, (None,))[0] != graphic['key']:
+        _defense_up[screen] = (graphic['key'], now)
+    groups = sum(any(graphic.get(f'f{s}_last') for s in spots) for spots in DEFENSE_GROUPS)
+    return now - _defense_up[screen][1] > groups * DEFENSE_SECONDS + .5       # and a moment for the graphic to open
+
 def on_air(screen=1):
     """What the on-air page should be showing. Goes off by itself once there is nobody to show, so it can't pop back up later."""
     prepare_bullpens()
@@ -5203,8 +5218,9 @@ def on_air(screen=1):
         graphic = build_graphic(live['slab']) if live else None
     except NothingToShow as e:
         why = str(e)
-    if not graphic:
+    if not graphic or defense_done(screen, graphic):
         slabs.on_air.discard(screen)
+        _defense_up.pop(screen, None)
     return {'on': screen in slabs.on_air, 'cut': cut_at, 'preset': live['preset'] if live else '', 'graphic': graphic, 'why': why}
 
 @app.route('/onair')
