@@ -5052,12 +5052,13 @@ def matchup_graphic(slab):
     stadium, city = people.stadium(names['home'])
     now = playoff_now()
     if now:
-        city, game_day = now['label'], now['words'] or nice_date(game_state['game_date'])
+        city, game_day = '', now['words'] or nice_date(game_state['game_date'])
     else:
         city, game_day = city_words(city), nice_date(game_state['game_date'])
     # The network's logo stands in for the title, until one is typed
     out.update(title=text['title'] or 'Barnstormers TV', network_logo='' if text['title'] else NETWORK_LOGO, venue=text['venue'] or stadium,
-               city=text['city'] or city, date=text['date'] or game_day)
+               city=text['city'] or city, date=text['date'] or game_day,
+               round=now['label'] if now and not text['city'] else '')
     return out
 
 # Our regular season games against each team up to the end of 2026, won and lost. The CBL's own lists are missing some of these.

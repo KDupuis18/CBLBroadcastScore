@@ -68,7 +68,7 @@ def _series(teams, met=()):
 
 def _six_teams(played, names, table):
     """The first round, semifinals and final. A team not known yet is ''. None if the games don't fit.
-    First beside the bye for 1st is 4th against 5th, and beside the one for 2nd is 3rd against 6th, unless the CBL's games say otherwise."""
+    1st waits for the winner of 3rd and 6th, and 2nd for the winner of 4th and 5th, unless the CBL's games say otherwise."""
     table = list(table)
     pairs, last, found = {}, {}, {1: [], 2: [], 3: []}
     for g in played:
@@ -84,7 +84,7 @@ def _six_teams(played, names, table):
     first, semis, final = found[1], found[2], found[3]
     if len(first) > 2 or len(semis) > 2 or len(final) > 1:
         return None
-    out = [_choices(names, 1, 'First Round', 3), _choices(names, 2, 'Semifinals', 7), _choices(names, 3, 'Championship Series', 7)]
+    out = [_choices(names, 1, 'First Round', 3), _choices(names, 2, 'Semi-Finals', 7), _choices(names, 3, 'Dominico Cup Finals', 7)]
     def rank(t):
         return table.index(t) if t in table else 99
     def settle(found, best, later):
@@ -97,10 +97,10 @@ def _six_teams(played, names, table):
     byes = sorted([*byes, *(t for t in table if t not in playing and t not in byes)][:2], key=rank)
     rest = [t for t in table[:6] if t not in playing and t not in byes]
     if not first and len(rest) == 4:
-        first = [_series((rest[1], rest[2])), _series((rest[0], rest[3]))]
+        first = [_series((rest[0], rest[3])), _series((rest[1], rest[2]))]
     elif len(first) == 1 and len(rest) == 2:
         first.append(_series(rest))
-    first.sort(key=lambda s: -min(map(rank, s['teams'])))
+    first.sort(key=lambda s: min(map(rank, s['teams'])))
     byes, first = (byes + ['', ''])[:2], (first + [_series(('', '')), _series(('', ''))])[:2]
     # A semifinal that is under way shows which first round series it came from
     if any(i != n and t and t in first[n]['teams'] and byes[i] in s['teams'] and byes[i] for s in semis for t in s['teams'] for i in (0, 1) for n in (0, 1)):
