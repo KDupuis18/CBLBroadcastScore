@@ -101,12 +101,29 @@
     #air-defense.on .page:not(.now) .plate { transform:translateY(80px); transition:transform .22s ease-in .15s; }
     #air-defense.on .page:not(.now) .rise { transform:translateY(101%); transition:transform .28s ease-in; }
     #air-defense.on .page:not(.now) .in { opacity:0; transform:translateX(-24px); transition:transform .2s ease-in, opacity .16s; }
+    /* The background video: blades in the teams' colours cross the screen and leave it behind them, and later take it away again.
+       It is filmed in grey and takes its colours from here. */
+    #film { position:absolute; inset:0; overflow:hidden; visibility:hidden; }
+    #film.in, #film.out { visibility:visible; }
+    #reel { position:absolute; inset:0; background:#1b1b1d; isolation:isolate; clip-path:polygon(-400px 0, 2353px 0, 1960px 1080px, -400px 1080px); }
+    #reel video { position:absolute; inset:0; width:1920px; height:1080px; object-fit:cover; } #reel i { position:absolute; inset:0; }
+    #reel .tint { mix-blend-mode:color; background:linear-gradient(110deg, var(--film-a) 30%, var(--film-b) 70%); }
+    #reel .glow { mix-blend-mode:soft-light; opacity:.75; background:linear-gradient(110deg, var(--film-a) 30%, var(--film-b) 70%); }
+    #reel .dim { background:radial-gradient(closest-side, rgba(0,0,0,.5) 60%, rgba(0,0,0,.12)); }
+    #film b { position:absolute; left:0; top:0; height:1080px; transform-origin:0 100%; transform:translateX(calc(1960px + var(--at))) skewX(-20deg); }
+    #film.in #reel { animation:film-in .9s cubic-bezier(.55,.05,.25,1) both; } #film.out #reel { animation:film-out .8s cubic-bezier(.55,.05,.35,1) both; }
+    #film.in b { animation:film-blade .9s cubic-bezier(.55,.05,.25,1) both; } #film.out b { animation:film-blade .8s cubic-bezier(.55,.05,.35,1) both; }
+    @keyframes film-in { from { clip-path:polygon(-1400px 0, -607px 0, -1000px 1080px, -1400px 1080px); } to { clip-path:polygon(-1400px 0, 2353px 0, 1960px 1080px, -1400px 1080px); } }
+    @keyframes film-out { from { clip-path:polygon(-607px 0, 2400px 0, 2400px 1080px, -1000px 1080px); } to { clip-path:polygon(2353px 0, 2400px 0, 2400px 1080px, 1960px 1080px); } }
+    @keyframes film-blade { from { transform:translateX(calc(-1000px + var(--at))) skewX(-20deg); } to { transform:translateX(calc(1960px + var(--at))) skewX(-20deg); } }
+    .preview #film *, .cut #film * { animation:none !important; } .preview #film b { display:none; }
     .preview *, .cut * { transition:none !important; }
     [hidden] { display:none; }
 </style>
 </head>
 <body>
 <div id="stage">
+<div id="film"><div id="reel"><video muted loop playsinline preload="auto"></video><i class="glow"></i><i class="tint"></i><i class="dim"></i></div><b style="--at:-4px;width:210px;background:var(--film-a)"></b><b style="--at:206px;width:26px;background:#fff"></b><b style="--at:232px;width:150px;background:#1d1d1d"></b><b style="--at:382px;width:70px;background:var(--film-b)"></b></div>
 <div class="g" id="air-slab"><div id="slab">
     <svg id="tabclip" viewBox="0 0 1920 1080"><g id="tab"><rect id="tab-box" x="297" y="620" width="203" height="31" rx="2" fill="url(#g-tab)"/><rect x="297" y="620" width="203" height="31" rx="2" fill="url(#g-texture)"/><text class="ink" id="t-tab" x="308.8" y="640.5" font-size="17.8" data-w="180"></text></g></svg>
     <svg id="body" viewBox="0 0 1920 1080"><defs>
@@ -1420,6 +1437,25 @@
         return {...g, ...Object.fromEntries(names.map((k, i) => [k, found[i]]))};
     }
 
+    /* The background video goes up before the graphic and comes down after it. It stays up between two graphics that both have it. */
+    const film = byId('film'), reel = film.querySelector('video');
+    let resting;
+    function thread(g) { if (g && g.video && reel.getAttribute('src') !== g.video) reel.src = g.video; }
+    function roll(g) {
+        clearTimeout(resting);
+        if (!g || !g.video) {
+            if (!film.classList.contains('in')) return;
+            film.className = preview || stage.classList.contains('cut') ? '' : 'out';
+            resting = setTimeout(() => { film.className = ''; reel.pause(); }, 820);
+            return;
+        }
+        thread(g);
+        const own = g.colour || '#35506b';
+        film.style.setProperty('--film-a', g.away_colour || g.left_colour || own); film.style.setProperty('--film-b', g.home_colour || g.right_colour || own);
+        reel.play().catch(() => {});            // a page that isn't allowed to play it still has its first picture
+        film.className = 'in';
+    }
+
     /* A different graphic, player, team or choice of stats goes out and comes back in. New numbers just change. */
     const who = g => JSON.stringify([g.design, g.key]);
     let want = null, shown = null, busy = false;
@@ -1430,12 +1466,19 @@
             for (;;) {
                 const next = want;
                 if (shown && (!next || who(next) !== who(shown))) {
+                    const up = film.classList.contains('in');
                     box(shown).classList.remove('on');
                     shown = null;
-                    await wait(620);
+                    await wait(up ? 380 : 620);
+                    if (up && !(want && want.video)) { roll(null); await wait(840); } else if (up) await wait(240);
                 } else if (next && !shown) {
                     const g = await ready(next);
                     if (!want || who(want) !== who(next)) continue;         // changed its mind while loading
+                    if (next.video && !film.classList.contains('in')) {
+                        roll(next);
+                        await wait(560);
+                        if (!want || who(want) !== who(next)) continue;
+                    } else roll(want);
                     fill(g);
                     groups(g);
                     stage.getBoundingClientRect();
@@ -1444,8 +1487,10 @@
                     await wait(1200);
                 } else if (next && JSON.stringify(next) !== JSON.stringify(shown)) {
                     fill(await ready(next));
+                    roll(next);
                     shown = next;
-                } else break;
+                } else if (!next && film.classList.contains('in')) roll(null);           // taken off before the graphic was up
+                else break;
             }
         } finally { busy = false; }
     }
@@ -1455,6 +1500,7 @@
     function cut() {
         stage.classList.add('cut');
         document.querySelectorAll('.g.on').forEach(x => x.classList.remove('on'));
+        roll(null); film.className = '';
         shown = null;
         stage.getBoundingClientRect();
         stage.classList.remove('cut');
@@ -1470,6 +1516,7 @@
                 ahead = state.now - Date.now() / 1000;
                 if (state.cut && lastCut !== undefined && state.cut !== lastCut) cut();
                 lastCut = state.cut;
+                thread(state.graphic);
                 if (state.graphic) ready(state.graphic);        // pictures are waiting before the button is pressed
             } catch (e) {
                 /* Nothing can take it off once the scoreboard is gone, so take it off here */
@@ -1492,6 +1539,7 @@
             if (mine !== turn) return;
             const same = g && e.data.loop && box(g).classList.contains('on');       // still typing: stay on the group that is up
             document.querySelectorAll('.g.on').forEach(x => x.classList.remove('on'));
+            roll(g);
             if (!g) return;
             if (e.data.view) { view = e.data.view; size(); }
             fill(g);

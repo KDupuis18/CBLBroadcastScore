@@ -19,7 +19,7 @@ _work = tempfile.mkdtemp()
 for f in os.listdir(ROOT):
     if f.endswith(('.py', '.html')) or f == 'graphic_examples.json':
         shutil.copy(os.path.join(ROOT, f), _work)
-for f in ('weather_icons', 'wordmarks'):
+for f in ('weather_icons', 'wordmarks', 'backgrounds'):
     shutil.copytree(os.path.join(ROOT, f), os.path.join(_work, f))
 sys.path.insert(0, _work)
 os.chdir(_work)
@@ -3334,3 +3334,35 @@ def test_a_hit_the_cbl_rules_an_error_leaves_the_team_total(client):
         assert g['away']['score']['H'] == 2
     finally:
         sb.live_disconnect()
+
+
+def test_background_video(slabs):
+    keys = {'design': 'keys', 'text': {'home1': 'Throw strikes'}}
+    assert 'video' not in preview(slabs, **keys)['graphic']         # off unless asked for
+    on = preview(slabs, **keys, video=True)['graphic']['video']
+    film = slabs.get(on)
+    assert film.status_code == 200 and film.data[:4] == b'\x1aE\xdf\xa3' and 'video/webm' in film.content_type
+    assert slabs.get('/backgrounds/..%2Fgame_state.json').status_code == 404
+    # Starting soon has its own cover, which the video replaces
+    soon = {'design': 'soon', 'source': 'soon', 'behind': 'cover'}
+    assert preview(slabs, **soon)['graphic']['cover'] and not preview(slabs, **soon, video=True)['graphic']['cover']
+    # Typed in by hand works the same. Lower thirds have no use for it.
+    form = slabs.post('/api/graphics/manual', json={'slab': keys}).get_json()['manual']
+    assert preview(slabs, **keys, video=True, manual=form)['graphic']['video'] == on
+    assert 'video' not in sb.graphics.clean({'design': 'due', 'video': True})
+
+
+def test_background_video_switch(slabs):
+    saved = slabs.post('/api/graphics/presets', json={'name': 'Our keys', 'slab': {'design': 'keys', 'text': {'home1': 'Throw strikes'}, 'video': True}}).get_json()['preset']
+    slabs.get('/api/slab/show?preset=Our keys')
+    air = lambda: slabs.get('/api/onair').get_json()
+    assert air()['on'] and air()['graphic']['video']
+    key = air()['graphic']['key']
+    assert slabs.get('/api/slab/background').get_json()['on'] is False
+    assert air()['on'] and 'video' not in air()['graphic'] and air()['graphic']['key'] == key      # the graphic itself stays up
+    assert slabs.post('/api/slab/background', json={'on': True}).get_json()['on'] is True
+    slabs.post('/api/slab/background', json={'on': False})
+    slabs.get('/api/slab/show?preset=Our keys')
+    assert air()['graphic']['video'] and saved          # the preset kept its own setting
+    slabs.post('/api/graphics/live', json={'slab': {'design': 'due'}})
+    assert not slabs.get('/api/slab/background').get_json()['success']

@@ -4545,8 +4545,21 @@ def nice_date(text):
 class NothingToShow(ValueError):
     """Why a graphic can't go up yet, for the operator."""
 
+BACKGROUNDS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backgrounds')
+BACKGROUND_VIDEO = 'baseball.webm'      # grey, so the page can tint it with the teams' colours
+
+@app.route('/backgrounds/<name>')
+def background_file(name):
+    return send_from_directory(BACKGROUNDS, name, max_age=86400)
+
 def build_graphic(slab):
     """What the on-air page draws. Raises NothingToShow with the reason when it would be empty."""
+    graphic = draw_graphic(slab)
+    if slab.get('video'):
+        graphic.update(video=f'/backgrounds/{BACKGROUND_VIDEO}', cover=False)
+    return graphic
+
+def draw_graphic(slab):
     design = slab['design']
     if slab.get('manual'):
         graphic = manual.build(design, slab['manual'])
@@ -5876,7 +5889,7 @@ def graphics_options():
     return jsonify({'teams': playing + sorted(names - set(playing)), 'playing': playing,
                     'designs': {k: {'name': name, 'text': list(text), 'sponsor': slot, 'most': graphics.MOST_STATS.get(k, graphics.STATS_PER_LINE)}
                                 for k, (name, text, slot) in graphics.DESIGNS.items()},
-                    'views': graphics.VIEWS, 'manual': {k: manual.form(k) for k in graphics.DESIGNS},
+                    'full_screen': graphics.FULL_SCREEN, 'views': graphics.VIEWS, 'manual': {k: manual.form(k) for k in graphics.DESIGNS},
                     'catalog': {role: {src: list(picks) for src, picks in sources.items()} for role, sources in graphics.CATALOG.items()},
                     'leaders': {k: title for k, (title, _) in graphics.LEADERS.items()},
                     'years': {'season': season_year(SUPABASE_SEASON), 'last_season': season_year(LAST_SEASON)}})
@@ -5968,6 +5981,11 @@ def graphics_save_preset():
 @app.route('/api/graphics/presets/<preset_id>', methods=['DELETE'])
 def graphics_delete_preset(preset_id):
     return jsonify({'success': slabs.delete(preset_id)})
+
+@app.route('/api/slab/background', methods=['GET', 'POST'])
+def slab_background():
+    """The background video behind whatever is loaded on ?screen=, on or off. Turns it over unless told which with {"on": true}."""
+    return _slab_reply(lambda: {'on': slabs.video(asked_screen(), (request.get_json(silent=True) or {}).get('on'))})
 
 # ── Rundown ───────────────────────────────────────────────────────────────────
 _rundown_note = {'text': '', 'at': 0}       # why the last button did nothing, for the page: a Stream Deck can't say

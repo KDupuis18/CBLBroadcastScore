@@ -77,6 +77,8 @@ VIEWS = {
     'defense': (110, 665, 1700, 380), 'coach': (160, 850, 1600, 200), 'bar': (195, 850, 1530, 200), 'standings': (160, 90, 1600, 900),
     'bumper': (0, 580, 900, 500), 'soon': (0, 0, 1920, 1080), 'guest': (160, 850, 1600, 200), 'versus': (160, 90, 1600, 900), 'keys': (160, 90, 1600, 900), 'umpires': (83, 508, 510, 528), 'leaders': (83, 508, 510, 528),
 }
+# These can have the looping background video behind them, in place of the camera
+FULL_SCREEN = ('soon', 'standings', 'versus', 'keys', 'player', 'schedule', 'summary', 'lineup', 'pitchers', 'week')
 STANDINGS_ROWS = 12         # the CBL has nine teams; this leaves room for more
 SCREENS = (1, 2)            # each is its own page and its own vMix input, so two graphics can be up together
 ONE_SUBJECT = ('slab', 'text_slab', 'stats', 'info', 'player')
@@ -141,6 +143,11 @@ def _text(value, limit=80):
 
 def clean(spec):
     """A slab with only the parts we know. Raises ValueError with a message for the operator."""
+    out = _clean_words(spec)
+    return {**out, 'video': True} if spec.get('video') and out['design'] in FULL_SCREEN else out
+
+
+def _clean_words(spec):
     if not isinstance(spec, dict) or not isinstance(spec.get('manual'), dict):
         return _clean(spec)
     try:
@@ -382,6 +389,17 @@ class Presets:
     def live(self, screen=1):
         with self._lock:
             return copy.deepcopy(self._data[self._key(screen)])
+
+    def video(self, screen, on=None):
+        """Turn the background video behind the loaded graphic on or off, or over with None. The preset keeps its own setting."""
+        with self._lock:
+            live = self._data[self._key(screen)]
+            if not live or live['slab']['design'] not in FULL_SCREEN:
+                raise ValueError('Load a full screen graphic first')
+            on = not live['slab'].get('video') if on is None else bool(on)
+            live['slab'] = clean({**live['slab'], 'video': on})
+            self._write()
+            return on
 
     def screens_with(self, preset_id):
         with self._lock:

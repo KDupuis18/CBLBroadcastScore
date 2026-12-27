@@ -109,6 +109,8 @@ Anything typed replaces the automatic words. Showing a graphic takes out the one
 
 **Scorebug:** add `http://localhost:5000/scorebug` as its own Web Browser input, 1920 x 1080, on its own overlay. It follows the scoreboard: runs, bases, inning, outs, count, the pitcher with pitch count and the batter with today's line. It is up from the start; hide it from the Graphics page or with `/api/scorebug/toggle` (also `/show`, `/hide`), and choose its sponsor slot there. It uses a team's **Alternate logo** from the Teams tab if there is one, otherwise the CBL's logo for dark backgrounds. If the scoreboard stops, the last score stays up.
 
+**Background video:** full screen graphics can have a looping video behind them in place of the camera. Blades in the two teams' colours cross the screen and bring it in, the graphic opens on top, and it all leaves the same way. Choose it under **Background video** when you make a graphic (off unless you turn it on), or tick it under the screen on the left to change only what is loaded now. It works for Starting soon, Standings, Team comparison, Keys to the game, Player full screen, Schedule, Game summary, Starting lineup, Starting pitchers and Players of the week. Two graphics in a row that both have it change over without the video leaving.
+
 **Home runs** play inside the scorebug for about 15 seconds when HR is pressed: the team's script, the kind of home run, the sponsor with the batter and season total, then the runners come around and the score counts up. Undo stops it. Behind it is the team's logo, faded; the Barnstormers have the K design from their own. The colours are the team's two colours from the Teams tab, and the nine CBL teams' wordmarks come with the scoreboard in `wordmarks/`. A **Script or wordmark** file on the Teams tab is used instead if there is one; a team with neither gets its name in letters. While this is on, the vMix home run input is not played. Untick **Play home runs in the scorebug** on the Graphics page to go back to it.
 
 **Strikeouts** play for about 7 seconds in the grey part of the scorebug, so both scores can still be read, when a strikeout is scored (K, K+1B or a third strike), in the pitching team's colours: STRIKEOUT, then the strikeout sponsor with the pitcher and their strikeouts in this game, going up by one. Undo stops it, and it has its own sponsor slot and checkbox.
@@ -156,6 +158,7 @@ Anything typed replaces the automatic words. Showing a graphic takes out the one
 | `/api/slab/toggle?preset=batter`, `batter-info`, `pitchers`, `due-up`, `pitching-change`, `player-of-the-game`, `lineup-away`, `lineup-home`, `matchup`, `series`, `crew`, `event` | The ready-made presets |
 | `/api/slab/toggle?preset=<name>` | The same for any preset |
 | `/api/slab/show`, `/toggle` | Whatever is loaded on screen 1. Add `?screen=2` for screen 2 |
+| `/api/slab/background` | Background video on or off behind whatever is loaded on screen 1. Add `?screen=2` for screen 2 |
 | `/api/slab/hide` | Hides both screens. Add `?screen=1` or `?screen=2` for just one |
 
 - The slab has room for three rows: the first three stats or lines of words picked, in order.
@@ -169,7 +172,7 @@ Anything typed replaces the automatic words. Showing a graphic takes out the one
 - Batters' season numbers include today. Pitchers' season and career numbers are coming into today.
 - Sponsor logos are uploaded at the bottom of the page. Add a slot for each place a sponsor appears. New slots go on the end; deleting one moves the slots after it up a row in vMix.
 - **Inning sponsor** is one row whose logo follows the inning: one each for 1 to 9, and one for extra innings. It changes when the scoreboard moves to the next full inning, and is blank for an inning with no logo. Any graphic can use it: choose **Current inning sponsor** under *Sponsor logo from*. If an inning has a sponsor and its bumper hasn't been up by the third out in the top half, the Game tab says so until you show or skip it. Only the Sponsor bumper set to Current inning sponsor counts, and it has to be up for 4 seconds.
-- Presets are kept in `graphics.json` and event photos in `graphic_images/` on this PC. `graphics.html`, `onair.html`, `scorebug.html` and the `wordmarks` folder have to sit beside `index.html`.
+- Presets are kept in `graphics.json` and event photos in `graphic_images/` on this PC. `graphics.html`, `onair.html`, `scorebug.html` and the `wordmarks` and `backgrounds` folders have to sit beside `index.html`.
 
 ## Schedule sheet
 
