@@ -49,7 +49,8 @@
     td input { width:100%; } td img { display:block; width:110px; height:48px; object-fit:contain; background:#fff; padding:4px; border-radius:3px; }
     td button { min-height:44px; }
     .round { margin-bottom:14px; } .round p { padding:4px 0; }
-    @media (max-width:1100px) { .check { padding:4px 0; } #groups .plate { padding:10px 12px; } }
+    .days { white-space:nowrap; }
+    @media (max-width:1100px) { .days input { display:block; margin:2px 0; height:40px; } .check { padding:4px 0; } #groups .plate { padding:10px 12px; } }
 </style>
 </head>
 <body>
@@ -57,6 +58,7 @@
 <p class="bar" id="offline" role="alert" hidden>The scoreboard isn't answering. This may be out of date.</p>
 <div role="tablist" aria-label="Game day">
     <button role="tab" id="t-check" aria-controls="check">Pre-game check</button><button role="tab" id="t-plays" aria-controls="plays">Highlights</button>
+    <button role="tab" id="t-ads" aria-controls="ads">Ad breaks</button>
     <button role="tab" id="t-sponsors" aria-controls="sponsors">Sponsor report</button><button role="tab" id="t-playoffs" aria-controls="playoffs">Playoffs</button>
     <button role="tab" id="t-backup" aria-controls="backup">Backup</button>
 </div>
@@ -80,11 +82,28 @@
         </div>
     </section>
 
+    <section id="ads" role="tabpanel" aria-labelledby="t-ads" hidden>
+        <div class="plate row">
+            <p id="ad-now" style="flex:1; min-width:260px;" role="status"></p>
+            <label class="row" style="gap:8px;"><input type="checkbox" id="ad-on">Fill the List by itself</label>
+            <label><span class="lab">vMix List</span><select id="ad-list" style="max-width:190px;"></select></label>
+            <label><span class="lab">Longest break</span><input id="ad-longest" type="number" min="15" max="600" step="15" style="width:90px;"></label>
+            <button id="ad-load">Load it now</button>
+        </div>
+        <p class="bad" id="ad-problem" role="alert" hidden></p>
+        <div class="cols">
+            <div class="plate"><h2>Ads</h2><div class="scroll"><table><thead><tr><th>Video</th><th>Sponsor</th><th>Per game</th><th>First and last day</th><th class="n">Tonight</th><th>Use</th></tr></thead><tbody id="ad-rows"></tbody></table>
+                <p class="note" id="ad-none"></p></div>
+                <p class="note" style="margin-top:8px;">Leave Per game blank for an ad that fills whatever time is left, such as a team promo. Videos are in <span id="ad-folder"></span> <button id="ad-move" style="min-height:36px;">Change folder</button></p></div>
+            <div class="plate"><h2>Breaks</h2><div class="scroll" id="ad-breaks"></div></div>
+        </div>
+    </section>
+
     <section id="sponsors" role="tabpanel" aria-labelledby="t-sponsors" hidden>
         <div class="plate row"><span id="sum" style="flex:1;"></span><select id="year" aria-label="Season"></select><a class="button" id="csv" href="/api/sponsor-report.csv">Save as a spreadsheet</a></div>
-        <div class="plate scroll"><table><thead><tr><th>Logo</th><th>Sponsor</th><th>Where</th><th class="n">Games</th><th class="n">Times on screen</th><th class="n">Time on screen</th></tr></thead><tbody id="spots"></tbody></table>
+        <div class="plate scroll"><table><thead><tr><th>Logo</th><th>Sponsor</th><th>Where</th><th class="n">Games</th><th class="n">Times on screen</th><th class="n">Time on screen</th><th class="n">Ads played</th></tr></thead><tbody id="spots"></tbody></table>
             <p class="note" id="no-spots">Nothing yet. Logos are counted while they are on the Graphics screens or the scorebug and the page is open in vMix.</p></div>
-        <p class="note">Practice games are left out. Logos placed straight into vMix can't be seen from here. Give two logos the same sponsor name to count them together.</p>
+        <p class="note">Practice games are left out. Logos placed straight into vMix can't be seen from here. Logos and ads with the same sponsor name are counted together.</p>
     </section>
 
     <section id="playoffs" role="tabpanel" aria-labelledby="t-playoffs" hidden>
@@ -109,10 +128,11 @@
 </main>
 <script>
     'use strict';
-    const byId = id => document.getElementById(id), TABS = ['check', 'plays', 'sponsors', 'playoffs', 'backup'];
+    const byId = id => document.getElementById(id), TABS = ['check', 'plays', 'ads', 'sponsors', 'playoffs', 'backup'];
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
     const post = async (url, body) => { try { return await (await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})).json(); } catch { return {success: false, error: 'The scoreboard isn\'t answering'}; } };
-    let tab = 'check', drawn = {};
+    const time = s => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
+    let tab = 'check', drawn = {}, breaks = [];
     /* Only draws what changed, and never over something being typed */
     function put(id, html) {
         if (drawn[id] === html || byId(id).contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return false;
@@ -141,6 +161,35 @@
             byId('chapters').value = d.chapters.join('\n') || (d.start ? 'YouTube needs at least three chapters. They come in as the game goes on.' : 'Set when the stream started first.');
             byId('copy').disabled = !d.chapters.length;
         },
+        async ads() {
+            const d = await get('/api/ads'), typing = id => document.activeElement === byId(id), plain = x => x.replace(/\.[^.]+$/, '');
+            const first = d.coming[0], ready = first && first.name === d.next ? first : null;
+            byId('ad-now').innerHTML = d.playing ? `<b>${esc(plain(d.playing.name))}</b>, ${time(d.playing.left)} left<br>${d.playing.next ? `Then ${esc(plain(d.playing.next))}. ` : 'Last one. '}<b>${time(d.playing.total)} left in the break</b>`
+                : `<b>${esc(d.next)}</b>${ready ? `, ${time(ready.seconds)}<br>${d.loaded ? 'Ready in vMix' : !d.vmix ? 'vMix is turned off in Settings' : !d.settings.input ? 'Choose the vMix List that plays your ads' : d.settings.on && !d.started ? 'Goes into vMix after the first pitch' : 'Not in vMix yet'}` : '<br>This break has played'}`;
+            const short = d.ads.filter(a => a.short).map(a => `${a.sponsor || plain(a.name)} (${a.short})`);
+            byId('ad-problem').textContent = [d.error, short.length && `Not enough room tonight for every ad sold: ${short.join(', ')}.`].filter(Boolean).join(' ');
+            byId('ad-problem').hidden = !byId('ad-problem').textContent;
+            byId('ad-on').checked = d.settings.on;
+            const lists = [...new Set([d.settings.input, ...d.lists])].filter(Boolean);
+            put('ad-list', `<option value="">Choose</option>` + lists.map(x => `<option${x === d.settings.input ? ' selected' : ''}>${esc(x)}</option>`).join(''));
+            if (!typing('ad-longest')) byId('ad-longest').value = d.settings.longest;
+            byId('ad-load').disabled = !d.settings.input || !ready || !ready.ads.length || !!d.playing;
+            byId('ad-folder').textContent = d.settings.folder;
+            byId('ad-none').textContent = d.ads.length ? '' : 'No videos yet. Export each ad as its own MP4 or MOV and put it in the folder below.';
+            put('ad-rows', d.ads.map(a => `<tr${a.ready ? '' : ' style="opacity:.6"'}><td>${esc(plain(a.name))}<br><span class="note">${a.measured ? time(a.seconds)
+                    : `<input data-ad="${esc(a.name)}" data-key="seconds" inputmode="numeric" value="${a.seconds || ''}" placeholder="Seconds" aria-label="Seconds long" style="width:90px;">`}</span></td>
+                <td><input data-ad="${esc(a.name)}" data-key="sponsor" maxlength="60" value="${esc(a.sponsor)}" aria-label="Sponsor" style="min-width:120px;"></td>
+                <td><input data-ad="${esc(a.name)}" data-key="per_game" inputmode="numeric" value="${a.per_game || ''}" aria-label="Times per game" style="width:56px;"></td>
+                <td class="days"><input type="date" data-ad="${esc(a.name)}" data-key="start" value="${esc(a.start)}" aria-label="First day" style="width:136px; padding:0 6px;"> <input type="date" data-ad="${esc(a.name)}" data-key="end" value="${esc(a.end)}" aria-label="Last day" style="width:136px; padding:0 6px;"></td>
+                <td class="n">${a.full}${a.per_game ? ` of ${a.per_game}` : ''}${a.cut ? `<br><span class="note">${a.cut} cut short</span>` : ''}</td>
+                <td><input type="checkbox" data-ad="${esc(a.name)}" data-key="off" aria-label="Use this ad"${a.off ? '' : ' checked'}></td></tr>`).join(''));
+            const label = x => { const a = d.ads.find(y => y.name === x); return esc(plain(x)) + (a ? ` <span class="note">${time(a.seconds)}</span>` : ''); };
+            breaks = d.coming;
+            put('ad-breaks', d.coming.map(b => `<div class="round"><div class="row" style="justify-content:space-between;"><b>${esc(b.name)}</b><span class="note">${time(b.seconds)}${b.edited ? ', set by you' : ''}</span></div>
+                ${b.ads.map((x, i) => `<div class="row" style="flex-wrap:nowrap; padding:2px 0;"><span style="flex:1; min-width:0;">${label(x)}</span>${i ? `<button data-up="${b.n},${i}" aria-label="Move ${esc(plain(x))} up">↑</button>` : ''}<button data-out="${b.n},${i}" aria-label="Take out ${esc(plain(x))}">✕</button></div>`).join('') || '<p class="note">No ads</p>'}
+                <div class="row"><select data-add="${b.n}" aria-label="Add an ad to ${esc(b.name)}"><option value="">Add an ad</option>${d.ads.filter(a => a.ready).map(a => `<option value="${esc(a.name)}">${esc(plain(a.name))}</option>`).join('')}</select>${b.edited ? `<button data-auto="${b.n}">Back to automatic</button>` : ''}</div></div>`).join('')
+                + [...d.done].reverse().map(b => `<div class="round note"><b>${esc(b.name)}</b> played<br>${b.plays.map(p => esc(plain(p.name)) + (p.full ? '' : ` (cut short at ${time(p.seconds)})`)).join(', ')}</div>`).join(''));
+        },
         async sponsors() {
             const d = await get('/api/sponsor-report?year=' + encodeURIComponent(byId('year').value));
             put('year', d.years.map(y => `<option${y === d.year ? ' selected' : ''}>${esc(y)}</option>`).join(''));
@@ -150,8 +199,9 @@
             byId(d.sponsors.length ? 'no-spots' : 'csv').hidden = true;
             byId('sum').innerHTML = d.year ? `<b>${esc(d.year)} season</b>, ${d.games} game${d.games === 1 ? '' : 's'}` : '';
             put('spots', d.sponsors.map(s => `<tr><td>${s.logos.map(l => `<img src="/api/sponsor-report/logo/${encodeURIComponent(l.file)}" alt="">`).join('')}</td>
-                <td><input data-logos="${esc(s.logos.map(l => l.id).join(','))}" maxlength="60" value="${esc(s.name)}" placeholder="Type the sponsor's name" aria-label="Sponsor"></td>
-                <td class="note">${s.places.map(p => `${esc(p.place)}: ${p.times}, ${esc(p.clock)}`).join('<br>')}</td><td class="n">${s.games.length}</td><td class="n">${s.times}</td><td class="n"><b>${esc(s.clock)}</b></td></tr>`).join(''));
+                <td>${s.logos.length ? `<input data-logos="${esc(s.logos.map(l => l.id).join(','))}" maxlength="60" value="${esc(s.name)}" placeholder="Type the sponsor's name" aria-label="Sponsor">` : esc(s.name)}</td>
+                <td class="note">${s.places.map(p => `${esc(p.place)}: ${p.times}, ${esc(p.clock)}`).join('<br>')}</td><td class="n">${Math.max(s.games.length, s.ads ? s.ads.games.length : 0)}</td><td class="n">${s.times}</td><td class="n"><b>${esc(s.clock)}</b></td>
+                <td class="n">${s.ads ? `<b>${s.ads.full}</b>, ${esc(s.ads.clock)}${s.ads.cut ? `<br><span class="note">${s.ads.cut} cut short</span>` : ''}` : ''}</td></tr>`).join(''));
         },
         async playoffs() {
             const d = await get('/api/playoffs');
@@ -203,6 +253,23 @@
         byId('copied').textContent = 'Copied.'; byId('copied').classList.remove('bad');
     };
 
+    /* ── Ad breaks ── */
+    const ad = async (what, body) => { const r = await post('/api/ads/' + what, body); if (document.activeElement) document.activeElement.blur(); await look(); if (!r.success) { byId('ad-problem').textContent = r.error; byId('ad-problem').hidden = false; } };
+    byId('ad-on').onchange = e => ad('settings', {on: e.target.checked});
+    byId('ad-list').onchange = e => ad('settings', {input: e.target.value});
+    byId('ad-longest').onchange = e => ad('settings', {longest: e.target.value});
+    byId('ad-load').onclick = () => ad('load', {});
+    byId('ad-move').onclick = () => { const folder = prompt('The folder on the broadcast PC with your ads. Leave it blank for the usual one.', byId('ad-folder').textContent); if (folder !== null) ad('settings', {folder}); };
+    byId('ad-rows').onchange = e => { const {ad: name, key} = e.target.dataset; if (name) ad('ad', {name, [key]: key === 'off' ? !e.target.checked : e.target.value}); };
+    const setBreak = (n, change) => { const names = [...breaks.find(b => b.n === n).ads]; change(names); ad('break', {n, ads: names}); };
+    byId('ad-breaks').onclick = e => {
+        const {up, out, auto} = e.target.dataset, [n, i] = (up || out || '').split(',').map(Number);
+        if (up) setBreak(n, a => a.splice(i - 1, 2, a[i], a[i - 1]));
+        if (out) setBreak(n, a => a.splice(i, 1));
+        if (auto) ad('break', {n: Number(auto), ads: null});
+    };
+    byId('ad-breaks').onchange = e => { if (e.target.dataset.add && e.target.value) setBreak(Number(e.target.dataset.add), a => a.push(e.target.value)); };
+
     /* ── Sponsors and playoffs ── */
     byId('year').onchange = () => { byId('year').blur(); look(); };
     byId('spots').onchange = async e => { if (e.target.dataset.logos) { const r = await post('/api/sponsor-report/name', {logos: e.target.dataset.logos.split(','), name: e.target.value}); if (r.success) { e.target.blur(); look(); } } };
@@ -228,7 +295,7 @@
     };
 
     show(location.hash.slice(1));
-    (async () => { for (;;) { await new Promise(r => setTimeout(r, 4000)); if (!document.hidden) await look(); } })();
+    (async () => { for (;;) { await new Promise(r => setTimeout(r, tab === 'ads' ? 1000 : 4000)); if (!document.hidden) await look(); } })();
 </script>
 </body>
 </html>

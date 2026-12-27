@@ -11,7 +11,7 @@ python baseball_scoreboard.py
 
 Open `http://<this PC's IP>:5000`. The first run asks for your team name. After that, every new game opens on **Game setup**.
 
-Settings, team files and saved games stay on this PC (`config.json`, `career_history.json`, `team_library/`, `saved_games/`, `headshots/`, `sponsors/`, `sponsor_report/`, `graphics.json`, `rundown.json`, `playoffs.json`, `backups/`) and are not committed to git.
+Settings, team files and saved games stay on this PC (`config.json`, `career_history.json`, `team_library/`, `saved_games/`, `headshots/`, `sponsors/`, `sponsor_report/`, `graphics.json`, `rundown.json`, `playoffs.json`, `ads/`, `ads.json`, `ad_report.json`, `backups/`) and are not committed to git.
 
 ## Game day
 
@@ -46,9 +46,20 @@ Logos, backgrounds, headshots and videos are uploaded on the **Teams** tab and c
 
 - **Pre-game check** marks each thing green, yellow (worth a look) or red (needs fixing): lineups, starters, names not on the CBL roster, headshots, logos, CBL stats, vMix, the scorebug and graphics pages, sponsor logos, auto-save, disk space and the last backup.
 - **Highlights** lists each half inning, run, home run and strikeout as you score it. **Mark this moment** adds anything else; for a Stream Deck button use `/api/highlights/mark?text=Great%20catch`. Undo takes a play back out but leaves marks. **Copy chapters** gives you YouTube chapters to paste into the video's description. Times count from the start of the stream, which fills in when vMix starts streaming while the scoreboard is running; otherwise press **Stream started now** or type the time. Copy the chapters before pressing New Game.
+- **Ad breaks** fills a vMix List with the ads for each commercial break and counts what was played. See below.
 - **Sponsor report** adds up how often and how long each logo was on the Graphics screens and the scorebug, by game and season, and saves as a spreadsheet. Practice games are left out, and logos placed straight into vMix can't be counted.
 - **Playoffs** follows the CBL's playoff games. In one, the Matchup and Series matchup graphics show the round and where the series stands, and **Playoff series** (`/api/scorebug/series`) slides the wins out of the scorebug for 8 seconds. The full-screen **Playoff bracket** is a ready-made preset. From 2027 it follows the six-team format: a best of 3 first round, byes to the semifinals for the top two, best of 7 after that, and no reseeding (1st plays the winner of 3rd and 6th, 2nd the winner of 4th and 5th). Change a round's name or length here. If the CBL hasn't listed tonight's game, choose **Is a playoff game**.
 - **Backup** saves presets, rundown, sponsors, teams, logos, uploaded headshots, saved games and settings in one file. Load it on another PC or Mac running the scoreboard to carry on there. Loading backs up that computer first, into `backups/`, and is refused during a game. Keys are never in the file; type them again in Settings.
+
+### Ad breaks
+
+1. Export each ad once, as its own MP4 or MOV, and put it in the `ads` folder beside the scoreboard (or choose another folder on the page). It has to be on the PC that runs vMix.
+2. Type each ad's sponsor and how many times it was sold per game. Leave Per game blank for anything that can fill spare time, such as team promos. First and last day are optional.
+3. In vMix, add an empty **List** input for the ads and choose it on the page. Tick **Fill the List by itself**. Everything already in that List is replaced, so don't choose one you fill by hand.
+
+After the first pitch of each half inning the next break goes into the List, ready for your usual button and stinger. The List is never changed while it is on screen. Sold ads are spread evenly over the first 16 breaks, up to the longest break you set; the rest of the time goes to the fill-in ads, taking turns. The page warns you if more was sold than fits. Any break can be changed by hand.
+
+An ad counts once it has played to its end on air. One you cut away from is marked as cut short and comes back in a later break. Totals by sponsor are in the Sponsor report, by game in its spreadsheet. A practice game fills the List the same way but nothing goes in the report. The videos themselves are not in a backup.
 
 ## Practice game
 

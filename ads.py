@@ -1,0 +1,281 @@
+"""Commercial breaks: which ads go in each one, and what vMix really played.
+
+    ads/                the ad videos, one file each. Another folder can be chosen on the Game day page
+    ads.json            each ad's sponsor, dates and times per game, and the settings
+    ad_report.json      every ad vMix played
+
+An ad is known by its file name.
+"""
+import json
+import os
+import re
+import shutil
+import struct
+import threading
+import time
+import xml.etree.ElementTree as ET
+from collections import Counter
+
+VIDEOS = ('.mp4', '.mov', '.m4v', '.mpg', '.mpeg', '.avi', '.wmv', '.mxf', '.mkv')
+SOLD_BREAKS = 16            # sold ads are all in by the end of the 8th, since the 9th may not be played out
+SHOWN_BREAKS = 17           # the middle of the 9th picks up anything that was missed
+FULL = 2.5                  # an ad this close to its end when last seen was played in full: vMix is asked once a second
+SLIP = 2                    # on screen for less than this isn't counted at all
+
+
+def number(inning, top):
+    return inning * 2 - bool(top)
+
+
+def seconds_of(path):
+    """How long an MP4 or MOV runs, or 0 when it can't be told."""
+    def boxes(f, end):
+        while f.tell() + 8 <= end:
+            start = f.tell()
+            size, kind = struct.unpack('>I4s', f.read(8))
+            if size == 1:
+                size = struct.unpack('>Q', f.read(8))[0]
+            stop = start + size if size else end
+            if stop <= start or stop > end:
+                return
+            yield kind, stop
+            f.seek(stop)
+    try:
+        with open(path, 'rb') as f:
+            for kind, stop in boxes(f, os.path.getsize(path)):
+                if kind != b'moov':
+                    continue
+                for inner, _ in boxes(f, stop):
+                    if inner == b'mvhd':
+                        version = f.read(4)[0]
+                        f.read(16 if version else 8)
+                        scale, length = struct.unpack('>IQ' if version else '>II', f.read(12 if version else 8))
+                        return round(length / scale, 2) if scale else 0
+    except (OSError, struct.error, IndexError):
+        pass
+    return 0
+
+
+def fill(ads, count, n, longest):
+    """The ads for break n. Sold ones are spread over the breaks that are left, then the rest fill up the time."""
+    left = max(1, SOLD_BREAKS - n + 1)
+    owed = {a['name']: a['per_game'] - count[a['name']] for a in ads if a['per_game']}
+    goal = sum(max(0, owed[a['name']]) * a['seconds'] for a in ads if a['per_game']) / left
+    def turn(i, a):         # how far behind an even pace it is, with a different starting point for each
+        return a['per_game'] * min(n, SOLD_BREAKS) / SOLD_BREAKS - count[a['name']] - i * .618 % 1
+    sold = sorted((( -(owed[a['name']] >= left), -turn(i, a), i, a) for i, a in enumerate(ads) if a['per_game'] and owed[a['name']] > 0), key=lambda x: x[:3])
+    spare = sorted(((count[a['name']], i, a) for i, a in enumerate(ads) if not a['per_game']), key=lambda x: x[:2])
+    picked = []
+    def add(a, twice):
+        sponsors = {p['sponsor'].lower() for p in picked if p['sponsor']}
+        if a not in picked and sum(p['seconds'] for p in picked) + a['seconds'] <= longest + .9 and (twice or a['sponsor'].lower() not in sponsors):
+            picked.append(a)
+    for twice in (False, True):         # one sponsor twice in a break only if there is no other way
+        for must, _, _, a in sold:
+            if must or sum(p['seconds'] for p in picked) < goal - .5:
+                add(a, twice)
+    for *_, a in spare:
+        add(a, False)
+    return [a['name'] for a in picked]
+
+
+def plan(ads, played, first, longest, edits):
+    """({break: [names]} from the first one still to come, {name: how many of the times sold don't fit})."""
+    known, count, out = {a['name'] for a in ads}, Counter(played), {}
+    for n in range(first, max(first, SHOWN_BREAKS) + 1):
+        out[n] = [x for x in edits[n] if x in known] if n in edits else fill(ads, count, n, longest)
+        count.update(out[n])
+    return out, {a['name']: a['per_game'] - count[a['name']] for a in ads if a['per_game'] > count[a['name']]}
+
+
+def read_vmix(text, wanted):
+    """(titles of the Lists in vMix, how the wanted one is doing or None)."""
+    root = ET.fromstring(text)
+    inputs = {i.get('number'): i for i in root.iter('input') if i.get('number')}
+    lists = [i for i in inputs.values() if i.get('type') == 'VideoList']
+    # A List is called "Ads - clip.mp4" after the clip that is up. The short title stays the same
+    titles = [i.get('shortTitle') or i.get('title') or i.get('number') for i in lists]
+    want = str(wanted).strip().lower()
+    found = next((i for i, t in zip(lists, titles) if want and want in (t.lower(), i.get('number'), (i.get('key') or '').lower())), None)
+    if found is None:
+        return titles, None
+    active = inputs.get(root.findtext('active'))
+    up = {o.text for o in root.iterfind('overlays/overlay')}
+    inside = {o.get('key') for o in active.iter('overlay')} if active is not None else set()
+    items = [re.split(r'[\\/]', i.text or '')[-1] for i in found.iterfind('list/item')]
+    at = int(found.get('selectedIndex') or 0)
+    return titles, {'items': items, 'index': at, 'name': items[at - 1] if 0 < at <= len(items) else '', 'running': found.get('state') == 'Running',
+                    'on_air': found is active or found.get('number') in up or found.get('key') in inside,
+                    'position': int(found.get('position') or 0) / 1000, 'seconds': int(found.get('duration') or 0) / 1000}
+
+
+def _load(path, empty):
+    try:
+        with open(path, encoding='utf-8') as f:
+            saved = json.load(f)
+        if isinstance(saved, dict):
+            return {**empty, **saved}
+        raise ValueError
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError):
+        shutil.copyfile(path, path + '.unreadable')
+        print(f'[Ads] {os.path.basename(path)} could not be read; copied to {os.path.basename(path)}.unreadable')
+    return empty
+
+
+def _save(path, data):
+    with open(path + '.part', 'w', encoding='utf-8') as f:
+        json.dump(data, f, indent=1)
+    os.replace(path + '.part', path)
+
+
+class Ads:
+    def __init__(self, beside):
+        self.default = os.path.join(beside, 'ads')
+        self.path, self.log = os.path.join(beside, 'ads.json'), os.path.join(beside, 'ad_report.json')
+        self._lock = threading.RLock()
+        self._lengths, self._up, self._practice = {}, None, []
+        self.data = _load(self.path, {'on': False, 'input': '', 'folder': '', 'longest': 90, 'ads': {}, 'edits': {}})
+        self.report = _load(self.log, {'plays': []})
+
+    @property
+    def folder(self):
+        return self.data['folder'] or self.default
+
+    def all(self):
+        """Every video in the folder, with what is known about it."""
+        try:
+            files = sorted((f for f in os.listdir(self.folder) if f.lower().endswith(VIDEOS) and not f.startswith('.')), key=str.lower)
+        except OSError:
+            files = []
+        out = []
+        for name in files:
+            path = os.path.join(self.folder, name)
+            try:
+                stamp = (path, os.path.getmtime(path), os.path.getsize(path))
+            except OSError:
+                continue
+            if stamp not in self._lengths:
+                self._lengths[stamp] = seconds_of(path)
+            d = self.data['ads'].get(name) or {}
+            out.append({'name': name, 'sponsor': d.get('sponsor', ''), 'per_game': d.get('per_game', 0), 'start': d.get('start', ''), 'end': d.get('end', ''), 'off': d.get('off', False),
+                        'measured': bool(self._lengths[stamp]), 'seconds': self._lengths[stamp] or d.get('seconds', 0)})
+        return out
+
+    def ready(self, day):
+        return [a for a in self.all() if a['seconds'] and not a['off'] and (not a['start'] or a['start'] <= day) and (not a['end'] or day <= a['end'])]
+
+    def save(self, name, given):
+        if name not in {a['name'] for a in self.all()}:
+            raise ValueError('That video is not in the folder any more')
+        with self._lock:
+            ad = dict(self.data['ads'].get(name) or {})
+            if 'sponsor' in given:
+                ad['sponsor'] = ' '.join(str(given['sponsor'] or '').split())[:60]
+            for key, most in (('per_game', 20), ('seconds', 600)):
+                if key in given:
+                    if not re.fullmatch(r'\d{0,3}', str(given[key] or '')) or int(given[key] or 0) > most:
+                        raise ValueError(f'Use a whole number up to {most}')
+                    ad[key] = int(given[key] or 0)
+            for key in ('start', 'end'):
+                if key in given:
+                    if not re.fullmatch(r'(\d{4}-\d\d-\d\d)?', str(given[key] or '')):
+                        raise ValueError('That is not a date')
+                    ad[key] = str(given[key] or '')
+            if 'off' in given:
+                ad['off'] = bool(given['off'])
+            self.data['ads'][name] = ad
+            _save(self.path, self.data)
+
+    def settings(self, given):
+        with self._lock:
+            new = dict(self.data)
+            if 'folder' in given:
+                new['folder'] = str(given['folder'] or '').strip().strip('"')
+                if new['folder'] and not os.path.isdir(new['folder']):
+                    raise ValueError('That folder is not on this PC')
+            if 'longest' in given:
+                if not re.fullmatch(r'\d{2,3}', str(given['longest'])) or not 15 <= int(given['longest']) <= 600:
+                    raise ValueError('A break can be 15 to 600 seconds')
+                new['longest'] = int(given['longest'])
+            if 'input' in given:
+                new['input'] = str(given['input'] or '').strip()[:100]
+            if 'on' in given:
+                new['on'] = bool(given['on'])
+            _save(self.path, new)
+            self.data = new
+
+    def edits(self, game):
+        kept = self.data['edits']
+        return {int(n): names for n, names in kept.get('breaks', {}).items()} if kept.get('game') == game else {}
+
+    def edit(self, game, n, names):
+        """Set a break's ads by hand. None puts it back to automatic."""
+        with self._lock:
+            breaks = self.edits(game)
+            if names is None:
+                breaks.pop(n, None)
+            else:
+                known = {a['name'] for a in self.all()}
+                breaks[n] = [x for x in names if x in known][:20]
+            self.data['edits'] = {'game': game, 'breaks': {str(k): v for k, v in breaks.items()}}
+            _save(self.path, self.data)
+
+    def plays(self, game):
+        with self._lock:
+            return [p for p in (*self.report['plays'], *self._practice) if p['game'] == game]
+
+    def watch(self, now_playing, game, n, now=None):
+        """vMix was just asked. game is {id, day, away, home, practice}. An ad counts while its List is on air."""
+        now = now or time.time()
+        with self._lock:
+            up, v = self._up, now_playing
+            on = bool(v and v['on_air'] and v['name'])
+            if up:
+                same = on and v['index'] == up['index'] and v['name'] == up['name'] and v['position'] >= up['position'] - .5
+                if same:
+                    up.update(seen=now, position=v['position'], seconds=v['seconds'] or up['seconds'])
+                if not same or not v['running'] and up['seconds'] and up['position'] >= up['seconds'] - FULL:
+                    self._close(now)
+            if not self._up and on and v['running'] and v['position'] < max(v['seconds'] - FULL, 1):
+                self._up = {'game': game, 'break': n, 'at': now, 'seen': now, 'index': v['index'], 'name': v['name'], 'position': v['position'], 'seconds': v['seconds']}
+
+    def _close(self, now):
+        up, self._up = self._up, None
+        # vMix may have been slow to answer, so an ad that had time to finish since it was last seen did
+        full = bool(up['seconds']) and (up['position'] >= up['seconds'] - FULL or up['position'] + now - up['seen'] >= up['seconds'] - .5)
+        if not full and up['position'] < SLIP:
+            return
+        g = up['game']
+        play = {'game': g['id'], 'day': g['day'], 'teams': f"{g['away']} at {g['home']}", 'break': up['break'], 'at': round(up['at']), 'name': up['name'],
+                'sponsor': (self.data['ads'].get(up['name']) or {}).get('sponsor', ''), 'seconds': round(up['seconds'] if full else up['position'], 1), 'full': full}
+        if g['practice']:
+            self._practice.append(play)
+            return
+        self.report['plays'].append(play)
+        try:
+            _save(self.log, self.report)
+        except OSError as e:
+            print(f'[Ads] The report could not be saved: {e}')
+
+    def busy(self):
+        return self._up is not None
+
+    def totals(self, year=''):
+        """({year: ...} seen, [{name, full, cut, seconds, games}]) for the ads with a sponsor's name."""
+        with self._lock:
+            plays = [dict(p) for p in self.report['plays']]
+        found = {}
+        for p in plays:
+            # The name as it is now, so a sponsor typed in later still counts
+            sponsor = (self.data['ads'].get(p['name']) or {}).get('sponsor') or p['sponsor']
+            if not sponsor or not p['day'].startswith(year):
+                continue
+            s = found.setdefault(sponsor.lower(), {'name': sponsor, 'full': 0, 'cut': 0, 'seconds': 0, 'games': {}})
+            for total in (s, s['games'].setdefault((p['day'], p['teams']), {'day': p['day'], 'teams': p['teams'], 'full': 0, 'cut': 0, 'seconds': 0})):
+                total['full' if p['full'] else 'cut'] += 1
+                total['seconds'] += p['seconds'] if p['full'] else 0
+        for s in found.values():
+            s['games'] = list(s['games'].values())
+        return sorted({p['day'][:4] for p in plays}, reverse=True), list(found.values())

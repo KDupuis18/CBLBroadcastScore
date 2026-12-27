@@ -10,6 +10,9 @@ headshots/
 graphics.json
 rundown.json
 playoffs.json
+/ads/
+ads.json
+ad_report.json
 sponsor_report/
 backups/
 graphic_images/

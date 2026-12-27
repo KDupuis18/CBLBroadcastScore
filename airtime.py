@@ -149,18 +149,26 @@ class Airtime:
         return {'years': years, 'year': year, 'games': len(games), 'sponsors': sponsors}
 
     def table(self, year=''):
-        """The report as a spreadsheet file: a total for each sponsor, then each game."""
-        # A spreadsheet would run a name that starts like a formula
-        safe = lambda text: "'" + text if text[:1] in ('=', '+', '-', '@') else text
-        out = io.StringIO()
-        w = csv.writer(out, lineterminator='\r\n')
-        w.writerow(['Sponsor', 'Date', 'Game', 'Times on screen', 'Time on screen', 'Seconds'])
-        sponsors = self.report(year)['sponsors']
-        for i, s in enumerate(sponsors, 1):
-            name = safe(s['name'] or f'Sponsor {i}')
-            w.writerow([name, 'Season', f"{len(s['games'])} games", s['times'], s['clock'], round(s['seconds'])])
-            for p in s['places']:
-                w.writerow([name, 'Season', safe(p['place']), p['times'], p['clock'], round(p['seconds'])])
-            for g in s['games']:
-                w.writerow([name, g['day'], safe(f"{g['away']} at {g['home']}"), g['times'], g['clock'], round(g['seconds'])])
-        return out.getvalue()
+        return table(self.report(year)['sponsors'])
+
+
+def table(sponsors):
+    """The report as a spreadsheet file: a total for each sponsor, then each game. ads is there for a sponsor whose ads were played."""
+    # A spreadsheet would run a name that starts like a formula
+    safe = lambda text: "'" + text if text[:1] in ('=', '+', '-', '@') else text
+    out = io.StringIO()
+    w = csv.writer(out, lineterminator='\r\n')
+    w.writerow(['Sponsor', 'Date', 'Game', 'Times on screen', 'Time on screen', 'Seconds'])
+    for i, s in enumerate(sponsors, 1):
+        name = safe(s['name'] or f'Sponsor {i}')
+        w.writerow([name, 'Season', f"{len(s['games'])} games", s['times'], s['clock'], round(s['seconds'])])
+        for p in s['places']:
+            w.writerow([name, 'Season', safe(p['place']), p['times'], p['clock'], round(p['seconds'])])
+        for g in s['games']:
+            w.writerow([name, g['day'], safe(f"{g['away']} at {g['home']}"), g['times'], g['clock'], round(g['seconds'])])
+        if s.get('ads'):
+            for a, day, where in ((s['ads'], 'Season', ''), *((g, g['day'], f"{g['teams']}, ") for g in s['ads']['games'])):
+                w.writerow([name, day, safe(where + 'ads played in full'), a['full'], clock(a['seconds']), round(a['seconds'])])
+                if a['cut']:
+                    w.writerow([name, day, safe(where + 'ads cut short'), a['cut'], '', ''])
+    return out.getvalue()

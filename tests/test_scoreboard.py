@@ -3808,3 +3808,203 @@ def test_old_backups_are_tidied_but_nothing_else(pc):
     pc.get('/api/backup')
     left = sorted(os.listdir(folder))
     assert 'my own copy.zip' in left and len([f for f in left if f.startswith('scoreboard-')]) == 5
+
+
+# ── Commercial breaks ─────────────────────────────────────────
+def clip(path, seconds):
+    """The parts of an MP4 that say how long it is."""
+    import struct
+    box = lambda kind, data: struct.pack('>I4s', 8 + len(data), kind) + data
+    path.write_bytes(box(b'ftyp', b'isom') + box(b'mdat', b'x' * 50) + box(b'moov', box(b'mvhd', struct.pack('>IIIII', 0, 0, 0, 600, int(seconds * 600)) + bytes(80))))
+
+
+def ad(name, seconds=30, per_game=0, sponsor=''):
+    return {'name': name, 'seconds': seconds, 'per_game': per_game, 'sponsor': sponsor or name if per_game else ''}
+
+
+def test_sold_ads_are_spread_over_the_game():
+    import ads
+    sold = [ad('A', 30, 16), ad('B', 15, 8), ad('C1', 15, 3, 'C'), ad('C2', 15, 3, 'C'), ad('D', 30, 4), ad('E', 30, 1)]
+    promos = [ad('p1', 15), ad('p2', 30), ad('p3', 15)]
+    length = {a['name']: a['seconds'] for a in sold + promos}
+    coming, short = ads.plan(sold + promos, [], 1, 90, {})
+    everything = [x for names in coming.values() for x in names]
+    assert short == {} and list(coming) == list(range(1, 18))
+    assert {a['name']: everything.count(a['name']) for a in sold} == {a['name']: a['per_game'] for a in sold}
+    for n, names in coming.items():
+        assert (75 if n < 17 else 60) <= sum(length[x] for x in names) <= 90 and len(set(names)) == len(names) and not {'C1', 'C2'} <= set(names), n
+        assert n == 17 or 'A' in names
+    early = [x for n in range(1, 9) for x in coming[n]]
+    assert 3 <= early.count('B') <= 5 and 1 <= early.count('D') <= 3                    # not all at the start
+    # One that was missed is made up, and too many sold is said out loud
+    late, short = ads.plan(sold + promos, ['A'] * 13 + ['B'] * 8 + ['C1', 'C2'] * 3 + ['D'] * 4 + ['E'], 15, 90, {})
+    assert short == {} and [x for n in late for x in late[n]].count('A') == 3
+    assert sum(ads.plan([ad('A', 30, 20), ad('B', 30, 20), ad('C', 30, 20)], [], 1, 60, {})[1].values()) == 60 - 34
+    # Set by hand, with a video that has gone since
+    assert ads.plan(promos, [], 1, 90, {2: ['p2', 'gone']})[0][2] == ['p2']
+
+
+def test_ad_lengths(tmp_path):
+    import ads
+    clip(tmp_path / 'a.mp4', 15.5)
+    (tmp_path / 'b.mov').write_bytes(b'not a video at all')
+    (tmp_path / 'c.mp4').write_bytes(b'')
+    assert [ads.seconds_of(str(tmp_path / n)) for n in ('a.mp4', 'b.mov', 'c.mp4', 'none.mp4')] == [15.5, 0, 0, 0]
+
+
+class FakeVmix:
+    """A vMix with one List, answering as version 27 does."""
+    def __init__(self):
+        self.items, self.at, self.air, self.running, self.position, self.sent, self.broken = ['C:\\old\\yesterday.mp4'], 1, False, False, 0, [], False
+
+    def get(self, url, **kw):
+        from urllib.parse import parse_qsl, urlparse
+        q = dict(parse_qsl(urlparse(url).query))
+        what = q.get('Function')
+        if q.get('Input') == 'Ads':
+            self.sent.append(what)
+        if what == 'ListRemoveAll':
+            self.items, self.at = [], 1
+        if what == 'ListAdd' and not self.broken:
+            self.items.append(q['Value'])
+        if what == 'SelectIndex':
+            self.at, self.position = int(q['Value']), 0
+        name = self.items[self.at - 1] if self.items else ''
+        items = ''.join(f'<item selected="{n == self.at}">{sb.escape(p)}</item>' for n, p in enumerate(self.items, 1))
+        return types.SimpleNamespace(ok=True, status_code=200, text=f"""<vmix><inputs><input key="a" number="1" type="Capture" title="Camera" state="Running"/>
+            <input key="b" number="2" type="VideoList" title="Ads - {sb.escape(name[-9:])}" shortTitle="Ads" state="{'Running' if self.running else 'Paused'}" position="{int(self.position * 1000)}" duration="15000" selectedIndex="{self.at}"><list>{items}</list></input></inputs>
+            <overlays><overlay number="1"/></overlays><active>{2 if self.air else 1}</active></vmix>""")
+
+    def play(self, now, seconds):
+        """The List on air for this long, asked once a second."""
+        self.air = self.running = True
+        for _ in range(seconds):
+            sb.ad_round()
+            now[0] += 1
+            self.position += 1
+            if self.position >= 15:
+                self.at, self.position = self.at + 1, 0
+                if self.at > len(self.items):
+                    self.at, self.position, self.running = len(self.items), 15, False
+                    break
+        sb.ad_round()
+        self.air = self.running = False
+        sb.ad_round()
+
+
+@pytest.fixture
+def vmix(slabs, tmp_path, monkeypatch):
+    import ads
+    folder = tmp_path / 'pc' / 'ads'
+    folder.mkdir(parents=True)
+    for name in ('Diner & Co, 15.mp4', 'Hardware.mp4', 'Promo.mov'):
+        clip(folder / name, 15)
+    made = ads.Ads(str(tmp_path / 'pc'))
+    made.settings({'input': 'Ads', 'on': True, 'longest': '45'})
+    made.save('Diner & Co, 15.mp4', {'sponsor': 'Diner & Co', 'per_game': '16'})
+    made.save('Hardware.mp4', {'sponsor': 'Hardware', 'per_game': 16})
+    monkeypatch.setattr(sb, 'ad_breaks', made)
+    monkeypatch.setattr(sb, 'ad_link', {'lists': [], 'error': '', 'loaded': None, 'now': None, 'try_at': 0, 'asked': False})
+    fake = FakeVmix()
+    monkeypatch.setattr(sb.http_requests, 'get', fake.get)
+    fake.c, fake.now = slabs, at(monkeypatch)
+    return fake
+
+
+def end_half(c):
+    for _ in range(3):
+        c.post('/api/strikeout')
+        c.post('/api/next-batter')
+
+
+def test_breaks_go_into_vmix_and_are_counted(vmix):
+    c, now = vmix.c, vmix.now
+    state = lambda: c.get('/api/ads').get_json()
+    sb.ad_round()
+    assert vmix.sent == [] and state()['lists'] == ['Ads'] and not state()['loaded']         # their own pre-game videos are left alone
+    c.post('/api/ball')
+    sb.ad_round()
+    names = [os.path.basename(p) for p in vmix.items]
+    assert sorted(names) == ['Diner & Co, 15.mp4', 'Hardware.mp4', 'Promo.mov'] and all(os.path.isfile(p) for p in vmix.items)
+    assert vmix.sent == ['ListRemoveAll', *['ListAdd'] * 3, 'AutoPlayNextOn', 'SelectIndex'] and state()['loaded']
+    vmix.sent.clear()
+    c.post('/api/ball')
+    sb.ad_round()
+    end_half(c)
+    sb.ad_round()
+    assert vmix.sent == [] and state()['next'] == 'Middle of the 1st'
+    vmix.play(now, 60)
+    d = state()
+    assert vmix.sent == [] and d['begun'] and [(p['name'], p['full']) for p in d['done'][0]['plays']] == [(n, True) for n in names]
+    # The next half has started: the next break goes in. This time it is cut off ten seconds into the second ad
+    c.post('/api/ball')
+    sb.ad_round()
+    assert vmix.sent[0] == 'ListRemoveAll' and state()['next'] == 'End of the 1st' and state()['loaded']
+    end_half(c)
+    vmix.play(now, 25)
+    second = [(p['full'], p['seconds']) for p in state()['done'][1]['plays']]
+    assert second[0] == (True, 15) and second[1][0] is False and 9 <= second[1][1] <= 11
+    # Undo is for the scoring only
+    c.post('/api/undo')
+    assert len(state()['done'][1]['plays']) == 2
+    # In the report beside the logo time, and still there after a restart
+    sb.ad_breaks = type(sb.ad_breaks)(os.path.dirname(sb.ad_breaks.path))
+    report = {s['name']: s['ads'] for s in c.get('/api/sponsor-report').get_json()['sponsors'] if s.get('ads')}
+    assert set(report) == {'Diner & Co', 'Hardware'} and sum(a['full'] for a in report.values()) >= 3
+    assert 'ads played in full' in c.get('/api/sponsor-report.csv').data.decode()
+
+
+def test_the_list_is_never_changed_on_air(vmix):
+    c = vmix.c
+    c.post('/api/ball')
+    vmix.air = vmix.running = True
+    sb.ad_round()
+    assert vmix.sent == [] and 'on screen now' in c.post('/api/ads/load', json={}).get_json()['error']
+    vmix.air = vmix.running = False
+    vmix.broken = True
+    with pytest.raises(ValueError, match="didn't take all"):
+        sb.ad_round()
+    tries = len(vmix.sent)
+    sb.ad_round()
+    assert len(vmix.sent) == tries                  # not over and over
+    vmix.broken, vmix.now[0] = False, vmix.now[0] + 11
+    sb.ad_round()
+    assert len(vmix.items) == 3
+    # A break changed by hand goes in again
+    r = c.post('/api/ads/break', json={'n': 1, 'ads': ['Promo.mov']}).get_json()
+    vmix.now[0] += 11
+    sb.ad_round()
+    assert r['success'] and [os.path.basename(p) for p in vmix.items] == ['Promo.mov']
+
+
+def test_a_slow_vmix_does_not_lose_an_ad(tmp_path):
+    import ads
+    made = ads.Ads(str(tmp_path))
+    game = {'id': 'g', 'day': '2027-05-15', 'away': 'A', 'home': 'B', 'practice': False}
+    look = lambda i, position, **over: {'items': ['a', 'b'], 'index': i, 'name': 'ab'[i - 1], 'running': True, 'on_air': True, 'position': position, 'seconds': 15, **over}
+    made.watch(look(1, 0), game, 1, 100)
+    made.watch(look(1, 9), game, 1, 109)
+    made.watch(look(2, 1), game, 1, 116)            # no answer for seven seconds
+    made.watch(look(2, 5, running=False), game, 1, 120)         # paused, not over
+    made.watch(look(2, 5), game, 1, 130)
+    made.watch(look(2, 8, on_air=False), game, 1, 133)
+    assert [(p['name'], p['full']) for p in made.plays('g')] == [('a', True), ('b', False)]
+    made.watch(look(1, 0, on_air=False), game, 2, 200)          # previewed only
+    made.watch(look(1, 9, on_air=False), game, 2, 209)
+    made.watch(look(1, 0), {**game, 'id': 'p', 'practice': True}, 1, 300)
+    made.watch(look(1, 14.5, running=False), {**game, 'id': 'p', 'practice': True}, 1, 315)
+    assert len(made.plays('g')) == 2 and len(made.plays('p')) == 1 and len(ads.Ads(str(tmp_path)).report['plays']) == 2
+
+
+def test_ad_settings(vmix):
+    c = vmix.c
+    change = lambda what, **d: c.post(f'/api/ads/{what}', json=d).get_json()
+    ready = lambda: {a['name'] for a in c.get('/api/ads').get_json()['ads'] if a['ready']}
+    day = str(sb.game_state['game_date'])[:10]
+    assert len(ready()) == 3
+    assert change('ad', name='Promo.mov', end='2020-01-01')['success'] and 'Promo.mov' not in ready()
+    assert change('ad', name='Promo.mov', end=day, start=day)['success'] and 'Promo.mov' in ready()
+    assert change('ad', name='Hardware.mp4', off=True)['success'] and 'Hardware.mp4' not in ready()
+    assert 'whole number' in change('ad', name='Promo.mov', per_game='lots')['error'] and 'not in the folder' in change('ad', name='../config.json', sponsor='x')['error']
+    assert 'not on this PC' in change('settings', folder='/no/such/place')['error'] and '15 to 600' in change('settings', longest='5')['error']
+    assert not change('break', n='1', ads=[])['success']

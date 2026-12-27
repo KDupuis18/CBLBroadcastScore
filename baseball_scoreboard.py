@@ -25,6 +25,7 @@ from flask import Flask, Response, g as this_request, has_request_context, jsoni
 from flask_cors import CORS
 import requests as http_requests
 
+import ads
 import airtime
 import backup
 import graphics
@@ -1246,7 +1247,7 @@ def autosave():
 class _NotOnAirChecks(logging.Filter):
     """The on-air page asks several times a second, which would bury everything else in the window."""
     def filter(self, record):
-        return not re.search('/api/(onair|scorebug|gameday) ', record.getMessage())
+        return not re.search('/api/(onair|scorebug|gameday|ads) ', record.getMessage())
 
 logging.getLogger('werkzeug').addFilter(_NotOnAirChecks())
 
@@ -6929,15 +6930,161 @@ def edit_highlight():
                 state['highlights'] = [{**e, 'text': text or e['text']} if e['id'] == data['id'] else e for e in state.get('highlights') or []]
     return _slab_reply(edit)
 
+# ── Commercial breaks ─────────────────────────────────────────────────────────
+ad_breaks = ads.Ads(os.path.dirname(os.path.abspath(CONFIG_PATH)))
+ad_link = {'lists': [], 'error': '', 'loaded': None, 'now': None, 'try_at': 0, 'asked': False}      # loaded is (game, break, ads) as last put in vMix
+
+def ad_game():
+    return {'id': game_state['game_id'], 'day': str(game_state.get('game_date') or league.game_day())[:10], 'away': game_state['away']['name'], 'home': game_state['home']['name'], 'practice': is_practice()}
+
+def next_break():
+    """The break that is on, or the one coming up."""
+    return ads.number(*(half_over() or (game_state['inning'], game_state['top_inning'])))
+
+def ad_plan():
+    game, n = ad_game(), next_break()
+    plays = ad_breaks.plays(game['id'])
+    # Once this break's ads have started it stays as it was, and the plan is for the ones after it
+    begun = any(p['break'] == n for p in plays) or ad_breaks.busy()
+    ready = ad_breaks.ready(game['day'])
+    coming, short = ads.plan(ready, [p['name'] for p in plays if p['full']], n + begun, ad_breaks.data['longest'], ad_breaks.edits(game['id']))
+    return {'game': game, 'n': n, 'begun': begun, 'coming': coming, 'short': short, 'plays': plays, 'ready': ready}
+
+def _vmix_ask(function='', **values):
+    query = '&'.join(f"{k}={quote(str(v), safe='')}" for k, v in {'Function': function, **values}.items()) if function else ''
+    reply = http_requests.get(f"http://{vmix_config['host']}:{vmix_config['port']}/api/" + (f'?{query}' if query else ''), timeout=3)
+    if not reply.ok:
+        raise ValueError(f'vMix answered with error {reply.status_code}' + (f' to {function}' if function else ''))
+    return reply.text
+
+def load_break(names):
+    """Swap what is in the vMix List for these ads, and look that they are really there."""
+    to = ad_breaks.data['input']
+    _vmix_ask('ListRemoveAll', Input=to)
+    for name in names:
+        _vmix_ask('ListAdd', Input=to, Value=os.path.join(ad_breaks.folder, name))
+    _vmix_ask('AutoPlayNextOn', Input=to)
+    _vmix_ask('SelectIndex', Input=to, Value=1)
+    _, there = ads.read_vmix(_vmix_ask(), to)
+    if not there or there['items'] != names:
+        raise ValueError("vMix didn't take all the ads. Check that vMix is on this PC and can open the ads folder")
+
+def ad_round():
+    """Once a second: see what the List is playing, and put the next break in it when it is free."""
+    lists, there = ads.read_vmix(_vmix_ask(), ad_breaks.data['input'])
+    ad_link.update(lists=lists, now=there)
+    ad_breaks.watch(there, ad_game(), next_break())
+    if not there:
+        ad_link['error'] = f"There is no List called {ad_breaks.data['input']} in vMix" if ad_breaks.data['input'] else ''
+        return
+    p = ad_plan()
+    names, wanted = p['coming'].get(p['n']), None
+    if names and (ad_link['asked'] or ad_breaks.data['on'] and _game_started() and not game_state.get('game_final')):
+        wanted = (p['game']['id'], p['n'], tuple(names))
+    if not wanted or there['on_air'] or wanted == ad_link['loaded'] and not ad_link['asked']:
+        # Never touched while it is on screen
+        if ad_link['error'].startswith('There is no List'):
+            ad_link['error'] = ''
+        return
+    if time.time() < ad_link['try_at'] and not ad_link['asked']:
+        return
+    ad_link.update(asked=False, try_at=time.time() + 10)
+    load_break(list(names))
+    ad_link.update(loaded=wanted, error='')
+
+ADS_EVERY = 1                   # seconds
+
+def _watch_ads():
+    while True:
+        try:
+            if vmix_config['enabled'] and (ad_breaks.data['input'] or time.time() - _page_seen.get('ads', 0) < 10):
+                ad_round()
+        except http_requests.RequestException:
+            ad_link.update(error='vMix is not answering', now=None)
+        except (ValueError, ET.ParseError) as e:
+            ad_link['error'] = str(e)
+        except Exception as e:                  # whatever goes wrong here, keep watching
+            print(f'[Ads] {type(e).__name__}: {e}')
+            ad_link['error'] = 'Something went wrong with the ads. It is trying again'
+        time.sleep(ADS_EVERY)
+
+def break_name(n):
+    return f"{'Middle' if n % 2 else 'End'} of the {ordinal((n + 1) // 2)}"
+
+@app.route('/api/ads')
+def ads_state():
+    _page_seen['ads'] = time.time()
+    p, now = ad_plan(), ad_link['now']
+    seconds = {a['name']: a['seconds'] for a in ad_breaks.all()}
+    full, cut = (Counter(x['name'] for x in p['plays'] if x['full'] == f) for f in (True, False))
+    ready = {a['name'] for a in p['ready']}
+    done = {}
+    for x in p['plays']:
+        done.setdefault(x['break'], []).append({'name': x['name'], 'full': x['full'], 'seconds': x['seconds']})
+    playing = None
+    if now and now['on_air'] and now['name']:
+        after = now['items'][now['index']:]
+        left = max(0, now['seconds'] - now['position'])
+        playing = {'name': now['name'], 'left': left, 'next': after[0] if after else '', 'total': left + sum(seconds.get(x, 0) for x in after)}
+    edits = ad_breaks.edits(p['game']['id'])
+    names = p['coming'].get(p['n'])
+    return jsonify({'settings': {**{k: ad_breaks.data[k] for k in ('on', 'input', 'longest')}, 'folder': ad_breaks.folder}, 'lists': ad_link['lists'], 'vmix': vmix_config['enabled'],
+                    'error': ad_link['error'], 'playing': playing, 'started': _game_started(), 'next': break_name(p['n']), 'begun': p['begun'],
+                    'loaded': bool(names) and ad_link['loaded'] == (p['game']['id'], p['n'], tuple(names)),
+                    'ads': [{**a, 'ready': a['name'] in ready, 'full': full[a['name']], 'cut': cut[a['name']], 'short': p['short'].get(a['name'], 0)} for a in ad_breaks.all()],
+                    'done': [{'n': n, 'name': break_name(n), 'plays': plays} for n, plays in sorted(done.items())],
+                    'coming': [{'n': n, 'name': break_name(n), 'ads': names, 'edited': n in edits, 'seconds': sum(seconds.get(x, 0) for x in names)} for n, names in p['coming'].items()]})
+
+@app.route('/api/ads/<any(ad, settings, break, load):what>', methods=['POST'])
+def change_ads(what):
+    data = request.json or {}
+    def change():
+        if what == 'ad':
+            ad_breaks.save(str(data.get('name')), data)
+        elif what == 'settings':
+            ad_breaks.settings(data)
+            ad_link.update(loaded=None, error='', try_at=0)
+        elif what == 'break':
+            names = data.get('ads')
+            if not isinstance(data.get('n'), int) or names is not None and not isinstance(names, list):
+                raise ValueError('Choose a break')
+            ad_breaks.edit(game_state['game_id'], data['n'], names)
+        else:
+            if not ad_breaks.data['input']:
+                raise ValueError('Choose the List first')
+            if ad_link['now'] and ad_link['now']['on_air']:
+                raise ValueError('That List is on screen now')
+            ad_link['asked'] = True
+    return _slab_reply(change)
+
+def full_sponsor_report(year=''):
+    """Time on screen for the logos, with the ads each sponsor had."""
+    logo_years = sponsor_time.report()['years']
+    ad_years, _ = ad_breaks.totals()
+    years = sorted({*logo_years, *ad_years}, reverse=True)
+    year = year if year in years else (years or [''])[0]
+    out = sponsor_time.report(year) if year in logo_years else {'games': 0, 'sponsors': []}
+    out.update(years=years, year=year)
+    by_name = {s['name'].lower(): s for s in out['sponsors'] if s['name']}
+    for a in ad_breaks.totals(year)[1] if year else []:
+        s = by_name.get(a['name'].lower())
+        if not s:
+            s = {'name': a['name'], 'logos': [], 'times': 0, 'seconds': 0, 'clock': '0:00', 'places': [], 'games': []}
+            out['sponsors'].append(s)
+        s['ads'] = {**a, 'clock': airtime.clock(a['seconds'])}
+        out['games'] = max(out['games'], len(a['games']))
+    return out
+
 # ── Sponsor report ──
 @app.route('/api/sponsor-report')
 def sponsor_report():
-    return jsonify(sponsor_time.report(request.args.get('year', '')))
+    return jsonify(full_sponsor_report(request.args.get('year', '')))
 
 @app.route('/api/sponsor-report.csv')
 def sponsor_report_csv():
-    year = sponsor_time.report(request.args.get('year', ''))['year']
-    return Response('\ufeff' + sponsor_time.table(year), mimetype='text/csv', headers={'Content-Disposition': f'attachment; filename="sponsors-{year or "none"}.csv"'})
+    found = full_sponsor_report(request.args.get('year', ''))
+    year = found['year']
+    return Response('\ufeff' + airtime.table(found['sponsors']), mimetype='text/csv', headers={'Content-Disposition': f'attachment; filename="sponsors-{year or "none"}.csv"'})
 
 @app.route('/api/sponsor-report/name', methods=['POST'])
 def sponsor_report_name():
@@ -7020,7 +7167,7 @@ def download_backup():
 @app.route('/api/restore', methods=['POST'])
 def restore_backup():
     """Load a backup made here or on another PC. What was here is backed up first."""
-    global team_library, slabs, running_order, sponsors, sponsor_time
+    global team_library, slabs, running_order, sponsors, sponsor_time, ad_breaks
     if from_elsewhere():
         return jsonify({'success': False, 'error': 'Open the Game day page to load a backup'}), 403
     request.max_content_length = backup.MOST_BYTES
@@ -7047,7 +7194,7 @@ def restore_backup():
         beside = backup_places()
         team_library, sponsors = TeamLibrary(beside['team_library']), Sponsors(beside['sponsors'])
         slabs, running_order = graphics.Presets(beside['graphics.json']), rundown.Rundown(beside['rundown.json'])
-        sponsor_time = airtime.Airtime(beside['sponsor_report'])
+        sponsor_time, ad_breaks = airtime.Airtime(beside['sponsor_report']), ads.Ads(os.path.dirname(beside['ads.json']))
         team_library.dress(setup_state().get('looks') or {})
         _apply_config()
     return reply
@@ -7116,6 +7263,11 @@ def pre_game_checks():
     check('Sponsors', 'Sponsor slots', 'look' if empty else 'good', f'No logo in {some(empty)}' if empty else '')
     blank = [k for s in slots if s['id'] == 'inning' for k, v in s['innings'].items() if not v and k != 'extra']
     check('Sponsors', 'Inning sponsors', 'look' if blank else 'good', '' if not blank else 'None yet' if len(blank) == 9 else f"No logo for inning{'s' if len(blank) > 1 else ''} {', '.join(blank)}")
+    if ad_breaks.data['on']:
+        p = ad_plan()
+        wrong = [ad_link['error']] if ad_link['error'] else [] if ad_breaks.data['input'] else ['No vMix List chosen']
+        wrong += [f"No room for {sum(p['short'].values())} of the ads sold"] if p['short'] else []
+        check('Sponsors', 'Ad breaks', 'bad' if wrong else 'good' if p['ready'] else 'look', '; '.join(wrong) or ('' if p['ready'] else 'No ads to play today'))
     check('This PC', 'Auto-save', 'bad' if autosave_error else 'good', autosave_error)
     with contextlib.suppress(OSError):
         free = shutil.disk_usage(os.path.abspath(GAMES_DIR)).free / 1024 ** 3
@@ -7151,6 +7303,8 @@ if __name__ == '__main__':
         find_unfinished_game()
         follow_league_season()
         threading.Thread(target=_watch_vmix, daemon=True).start()
+        os.makedirs(ad_breaks.default, exist_ok=True)
+        threading.Thread(target=_watch_ads, daemon=True).start()
         weather.refresh()
         league.refresh(SUPABASE_SEASON)
         league.refresh_schedule()
