@@ -94,6 +94,9 @@ These two replace the old `linescore.html` and `warming-up.html` pages, and the 
 | Keys to the game full screen | Nothing but the teams: type up to three points for each. Change them for each game |
 | Head coach lower third | The coach's name if the CBL lists one this season. Type the name, first season and earlier record once and it is remembered for that team; the season count and record then keep up by themselves |
 | Specialty bar lower third | The team's logo, or the CBL's; you type the line |
+| Around the CBL full screen | The other CBL games today, with scores and innings that keep up, or every result from the last day games were played. Up to six games. One preset for each |
+| Tale of the tape full screen | Whoever is batting against whoever is pitching: photos, height and weight if the CBL has both, season numbers, and what each has done today. Last season's numbers stand in until this season has some |
+| Sign-off full screen | Thanks for Watching, the score, your next home game with its theme night, and the ticket address. Type your social handle once and save it with the preset |
 | CBL standings full screen | Every team with logo, record, percentage, games back, last 10 and streak. Tonight's two teams are highlighted. This season or last |
 | Matchup | Teams, records, stadium, city and date |
 | Series matchup | Teams, records, the season series, the all-time series, the last meeting and each team's last 10. Both series count regular season games only. All-time is our record up to 2026 (`ALL_TIME` in `baseball_scoreboard.py`) plus the CBL's results since |
@@ -124,6 +127,15 @@ Anything typed replaces the automatic words. Showing a graphic takes out the one
 **Due up** (`/api/scorebug/due`) and **hits, errors and left on base** (`/api/scorebug/line`) slide out of the scorebug the same way, for 10 and 8 seconds. Press again to close early; pressing a different one swaps to it.
 
 **Going to break:** 6 seconds after a half inning ends the scorebug goes off and Due up comes on (a strikeout that ends the half finishes playing first). Point the Stream Deck button that rolls the break at `/api/roll-break` as well: every graphic and the scorebug disappear at once, with no animation. The scorebug comes back with the first pitch or play after that, or sooner with `/api/scorebug/show`. Undoing the third out puts everything back. Nothing happens when the game is over, and it can be turned off under Scorebug on the Graphics page.
+
+## Social posts
+
+**Social posts**, at the top of the Graphics page, makes pictures to post from the same game data, in the Barnstormers TV look:
+
+- **YouTube thumbnail**, 1280 x 720
+- **Live tonight**, **Starting lineup** and **Final score**, 1080 x 1350
+
+Press **Save image** and post it yourself; nothing is sent anywhere. You can change each headline, where to watch, and the bottom line, and that computer remembers them. Starting lineup has either team. Until the game is over, the final score post shows the inning in place of its headline.
 
 ## Rundown
 
@@ -174,7 +186,7 @@ Anything typed replaces the automatic words. Showing a graphic takes out the one
 - Batters' season numbers include today. Pitchers' season and career numbers are coming into today.
 - Sponsor logos are uploaded at the bottom of the page. Add a slot for each place a sponsor appears. New slots go on the end; deleting one moves the slots after it up a row in vMix.
 - **Inning sponsor** is one row whose logo follows the inning: one each for 1 to 9, and one for extra innings. It changes when the scoreboard moves to the next full inning, and is blank for an inning with no logo. Any graphic can use it: choose **Current inning sponsor** under *Sponsor logo from*. If an inning has a sponsor and its bumper hasn't been up by the third out in the top half, the Game tab says so until you show or skip it. Only the Sponsor bumper set to Current inning sponsor counts, and it has to be up for 4 seconds.
-- Presets are kept in `graphics.json` and event photos in `graphic_images/` on this PC. `graphics.html`, `onair.html`, `scorebug.html` and the `wordmarks` and `backgrounds` folders have to sit beside `index.html`.
+- Presets are kept in `graphics.json` and event photos in `graphic_images/` on this PC. `graphics.html`, `social.html`, `onair.html`, `scorebug.html` and the `wordmarks` and `backgrounds` folders have to sit beside `index.html`.
 
 ## Schedule sheet
 

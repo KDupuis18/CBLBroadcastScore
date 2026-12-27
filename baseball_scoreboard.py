@@ -4,6 +4,7 @@ import copy
 import hashlib
 import csv
 import io
+import itertools
 import os
 import re
 import sys
@@ -4574,7 +4575,7 @@ def draw_graphic(slab):
                'matchup': matchup_graphic, 'lineup': lineup_graphic, 'defense': defense_graphic, 'coach': coach_graphic, 'bar': bar_graphic, 'bumper': bumper_graphic, 'standings': standings_graphic,
                'soon': soon_graphic, 'guest': guest_graphic, 'versus': versus_graphic, 'keys': keys_graphic, 'series': series_graphic, 'week': week_graphic, 'schedule': schedule_graphic, 'event': event_graphic, 'crew': crew_graphic,
                'due': due_graphic, 'change': change_graphic, 'star': star_graphic, 'linescore': linescore_graphic, 'warming': warming_graphic, 'weather': weather_graphic,
-               'umpires': umpires_graphic, 'leaders': leaders_graphic, 'summary': summary_graphic}[design](slab)
+               'umpires': umpires_graphic, 'leaders': leaders_graphic, 'summary': summary_graphic, 'around': around_graphic, 'tape': tape_graphic, 'signoff': signoff_graphic}[design](slab)
     graphic.update(design=design, sponsor=sponsor_picture(slab))
     return graphic
 
@@ -4865,6 +4866,106 @@ def versus_graphic(slab):
         raise NothingToShow(f'The CBL has no {season_year(season)} team stats yet')
     return out
 
+def around_graphic(slab):
+    """The other CBL games today, or every result from the last day there were any."""
+    league.refresh(SUPABASE_SEASON)
+    league.refresh_schedule()
+    day, known = league.game_day(), lambda name: get_team_assets(name)['teamName'] or name
+    if slab['source'] == 'last':
+        done = [g for g in league.schedule() if g['day'] < day and g['away_score'] is not None and g['home_score'] is not None]
+        day = max((g['day'] for g in done), default='')
+        games = [{**g, 'status': 'Final'} for g in done if g['day'] == day]
+        if not games:
+            raise NothingToShow('The CBL has no results from the last week')
+    else:
+        games = other_games()
+        if not games:
+            raise NothingToShow('There are no other CBL games today')
+    rows = []
+    for g in games[:graphics.AROUND_GAMES]:
+        row = {'status': g['status']}
+        for side, other in (('away', 'home'), ('home', 'away')):
+            name, runs = known(g[side]), g[f'{side}_score']
+            row.update({side: split_team(name)[1], f'{side}_score': str(runs), f'{side}_logo': circle_logo(name), f'{side}_colour': on_air_colour(name),
+                        f'{side}_won': g['status'].startswith('Final') and runs > g[f'{other}_score']})
+        rows.append(row)
+    us = load_config().get('team_name') or 'Chatham-Kent Barnstormers'
+    return {'title': slab['text']['title'] or 'Around the CBL', 'heading': nice_date(day), 'colour': on_air_colour(game_state['home']['name'] if setup_state()['complete'] else us),
+            'rows': rows, 'key': [slab['source'], day]}
+
+def tape_graphic(slab):
+    """The batter against the pitcher. The visitor is always on the left, whichever of the two they are."""
+    names = both_teams()
+    up, batter = current_batter()
+    arm = active_pitcher()
+    if not batter or not batter.get('name'):
+        raise NothingToShow(f'{names[up]} has no lineup yet')
+    if not arm or not arm.get('name'):
+        raise NothingToShow('Choose the pitcher on the scoreboard first')
+    out = {'title': slab['text']['title'] or 'Tale of the Tape', 'colour': on_air_colour(names['home']), 'key': [batter['name'], arm['name']]}
+    seasons, numbers, bodies = {}, {}, {}
+    for side, team_name in names.items():
+        p, hits = (batter, True) if side == up else (arm, False)
+        first, last = split_name(p['name'])
+        out.update(side_card(side, team_name, first, last))
+        # Last season's numbers stand in until this one has some, so opening day isn't all zeros
+        new = p.get('season_ab') if hits else 'season_era' in p
+        old = not new and (last_season_stats if hits else last_season_pitching)(p['name'])
+        source = 'last_season' if old else 'season'
+        known = new or old or hits and p.get('plate_appearances')
+        values = (batter_stat_line if hits else pitcher_stat_line)(p, source) if known else {}
+        numbers[side] = [(k, str(values[k])) for k in (('AVG', 'HR', 'RBI', 'OPS') if hits else ('ERA', 'W-L', 'K', 'WHIP')) if values.get(k) not in (None, '', NO_STAT)]
+        if numbers[side]:
+            seasons[side] = source_titles()[source]
+        bodies[side] = people.details(p['name'], team_name)
+        position = str(p.get('position') or '').upper() if hits else 'P'
+        out.update({f'{side}_logo': circle_logo(team_name), f'{side}_shot': web_picture(cut_out(headshot_path({'name': team_name}, p['name']))),
+                    f'{side}_tag': ' '.join(x for x in (position, f"#{p['number']}" if p.get('number') else '') if x),
+                    f'{side}_line': f"Today: {today_line(p, 'bat' if hits else 'pitch', 2)[1]}" if p.get('plate_appearances' if hits else 'outs_recorded') else ''})
+    same = set(seasons.values())
+    out['heading'] = same.pop() if len(same) == 1 else ''
+    blank = {'label': '', 'away_label': '', 'home_label': '', 'away': '', 'home': ''}
+    out['rows'] = [{**blank, 'label': k.title(), **{s: bodies[s][k] for s in names}} for k in ('height', 'weight') if all(bodies[s].get(k) for s in names)]
+    for away, home in itertools.zip_longest(numbers['away'], numbers['home'], fillvalue=('', '')):
+        out['rows'].append({**blank, 'away_label': away[0], 'away': away[1], 'home_label': home[0], 'home': home[1]})
+    if not out['rows']:
+        raise NothingToShow(f"The CBL has no numbers for {batter['name']} or {arm['name']} yet")
+    return out
+
+TICKETS = 'ckbarnstormers.com/single-game-tickets'
+
+def our_team():
+    return get_team_assets(load_config().get('team_name') or 'Chatham-Kent Barnstormers')['teamName']
+
+def coming_games(home=False):
+    """Our games still to play, soonest first. Tonight's is left out once it is over."""
+    today = datetime.strptime(league.game_day(), '%Y-%m-%d').date()
+    return [g for g in team_schedule(our_team()) if not g['score'] and not g['off'] and (g['home'] or not home)
+            and (g['day'] > today or g['day'] == today and not _game_started())]
+
+def signoff_graphic(slab):
+    """Good night: the score, our next home game, and where to find us."""
+    names, text = both_teams(), slab['text']
+    if not _game_started():
+        raise NothingToShow('The game has not started yet')
+    final, inning = game_state.get('game_final'), game_state['inning']
+    half = half_over()
+    runs = {s: game_state[s]['score']['R'] for s in names}
+    out = {'title': text['title'] or 'Thanks for Watching', 'network_logo': NETWORK_LOGO, 'link': text['link'] or TICKETS, 'handle': text['handle'],
+           'colour': on_air_colour(names['home']), 'key': [*names.values()],
+           'tag': (f'Final/{inning}' if inning > 9 else 'Final') if final else f"{('Mid' if half[1] else 'End') if half else 'Top' if game_state['top_inning'] else 'Bot'} {ordinal(half[0] if half else inning)}"}
+    for side, other in (('away', 'home'), ('home', 'away')):
+        out.update({f'{side}_nick': split_team(names[side])[1], f'{side}_R': str(runs[side]), f'{side}_logo': circle_logo(names[side]),
+                    f'{side}_colour': on_air_colour(names[side]), f'{side}_won': bool(final and runs[side] > runs[other])})
+    game = next(iter(coming_games(home=True)), None)
+    if game:
+        opponent = get_team_assets(game['opponent'])['teamName'] or game['opponent']
+        out.update(next_title='Next Home Game', next_name=f'vs {split_team(opponent)[1]}', next_logo=circle_logo(opponent), next_date=f"{game['day']:%A, %B} {game['day'].day}",
+                   next_time=game['time'] or 'Time TBA', next_info=game['theme'])
+    else:
+        out.update(next_title='', next_name='', bye='See you next time')
+    return out
+
 def standings_graphic(slab):
     names, last = both_teams(), slab['source'] == 'last_season'
     season = LAST_SEASON if last else SUPABASE_SEASON
@@ -4992,7 +5093,7 @@ def team_schedule(club):
     known = sorted({_norm_team_id(g[s]) for g in league.schedule() for s in ('home', 'away')})
     team_id = lambda name: _match_team(name, known) or _norm_team_id(name)       # "Barnstormers" is enough
     ours = team_id(club)
-    us = ours == team_id(get_team_assets(load_config().get('team_name') or 'Chatham-Kent Barnstormers')['teamName'])
+    us = ours == team_id(our_team())
     sheet = schedule_sheet.upcoming(schedule_link(), '') if us else []
     themes = {g['day'].isoformat(): g['theme'] for g in sheet if g['theme']}
     games = []
@@ -5063,7 +5164,7 @@ def event_graphic(slab):
     game = next((g for g in next_games() if g['home']), None)
     if not text['headline'] and not game:
         raise NothingToShow('Type a headline, or add the schedule sheet in Settings')
-    out = {'headline': text['headline'], 'date': text['date'], 'details': text['details'], 'link': text['link'] or 'ckbarnstormers.com/single-game-tickets'}
+    out = {'headline': text['headline'], 'date': text['date'], 'details': text['details'], 'link': text['link'] or TICKETS}
     if game and not text['headline']:
         stadium = people.stadium(us)[0] or 'Fergie Jenkins Field'
         when = f"{game['day']:%a, %b} {game['day'].day}" + (f" | {schedule_sheet.time_text(game['time'])[:-2]} {schedule_sheet.time_text(game['time'])[-2:].upper()}" if game['time'] else '')
@@ -5671,10 +5772,16 @@ def scorebug_milestone(bug):
 SCORE_SECONDS, DUE_SECONDS, LINE_SECONDS = 5, 10, 8       # each out of town game, due up, and hits, errors and left on
 out_of_town = {'id': 0, 'until': 0, 'kind': 'games', 'seconds': SCORE_SECONDS, 'games': []}     # what the last press of a button slid out
 
+def other_games():
+    """Today's CBL games without the one on the scoreboard."""
+    def ours(g):
+        teams = {_norm_team_id(g[s]) for s in ('away', 'home')}
+        return {_match_team(game_state[s]['name'], teams) for s in ('away', 'home')} == teams       # "Barnstormers" is enough
+    return [g for g in league.games() if not ours(g)]
+
 def other_scores():
     """Today's other games that have a score: the ones being played, then the finals."""
-    ours = {_norm_team_id(game_state[s]['name']) for s in ('away', 'home')}
-    games = [g for g in league.games() if g['away_score'] != '' and {_norm_team_id(g['away']), _norm_team_id(g['home'])} != ours]
+    games = [g for g in other_games() if g['away_score'] != '']
     return [{'status': g['status'], **{s: {'abbr': team_abbr(g[s]), 'colour': on_air_colour(g[s]), 'logo': bug_logo(g[s]), 'runs': g[f'{s}_score']}
                                        for s in ('away', 'home')}}
             for g in sorted(games, key=lambda g: g['status'].startswith('Final'))]
@@ -5860,6 +5967,24 @@ def slab_output(fmt):
     if fmt == 'csv':  return field_csv(fields)
     if fmt == 'xml':  return field_xml('slab', fields)
     return jsonify({'error': 'Use .csv, .xml or .json'}), 404
+
+@app.route('/social')
+def social_page():
+    return html_page('social.html')
+
+@app.route('/api/social')
+def social_state():
+    """What the posts are drawn from: the same graphics that go on air, and why any of them can't be made yet."""
+    def look(design, **choices):
+        try:
+            return {'graphic': draw_graphic(graphics.clean({'design': design, **choices}))}
+        except NothingToShow as e:
+            return {'why': str(e)}
+    names = {s: game_state[s]['name'] for s in ('away', 'home')}
+    sides = {_norm_team_id(name): s for s, name in reversed(names.items())}
+    return jsonify({'matchup': look('matchup'), 'final': look('summary'), 'lineups': {s: look('lineup', side=s) for s in names},
+                    'pitchers': {s: starting_pitcher_row(s) for s in names}, 'ours': sides.get(_match_team(our_team(), sides), 'home'),
+                    'time': time_words(setup_state()['first_pitch']), 'is_final': bool(game_state.get('game_final')), 'practice': is_practice()})
 
 @app.route('/api/graphics/picture')
 def graphics_picture():

@@ -1978,7 +1978,7 @@ def test_every_game_graphics_and_extras(slabs):
     import graphics
     main = lambda: [p['id'] for p in slabs.get('/api/graphics').get_json()['presets'] if p['every_game']]
     ready = ['starting-soon', 'matchup', 'lineup-away', 'lineup-home', 'defense-away', 'defense-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'pitching-change',
-             'warming-up', 'linescore', 'player-of-the-game', 'umpires', 'game-summary', 'schedule', 'sponsor-bumper', 'interview']
+             'warming-up', 'linescore', 'player-of-the-game', 'umpires', 'game-summary', 'schedule', 'sponsor-bumper', 'interview', 'sign-off']
     assert main() == ready
     save = lambda **over: slabs.post('/api/graphics/presets', json={'id': 'series', 'name': 'Series', 'slab': {'design': 'series'}, **over})
     save()
@@ -2645,6 +2645,104 @@ def test_schedule_knows_tonights_result_and_the_theme_nights(slabs, monkeypatch)
     assert (rows()[3]['tag'], rows()[3]['time']) == ('W', '5-3')
 
 
+def test_around_the_cbl(slabs, monkeypatch):
+    import league
+    monkeypatch.setattr(league, 'game_day', lambda: '2027-06-09')
+    ask = lambda **over: shown(slabs, design='around', **over)
+    monkeypatch.setattr(league, 'games', lambda: [])
+    assert 'no other' in ask()['why'] and 'no results' in ask(source='last')['why']
+    game = lambda away, home, a, h, status: {'away': away, 'home': home, 'away_score': a, 'home_score': h, 'status': status, 'start': ''}
+    setup_game(slabs)
+    sb.game_state['away']['name'], sb.game_state['home']['name'] = 'London Majors', 'Barnstormers'
+    monkeypatch.setattr(league, 'games', lambda: [game('London Majors', US, 1, 0, 'Top 2nd'), game('Barrie Baycats', 'Guelph Royals', 12, 9, 'Final/10'),
+                                                  game('Toronto Maple Leafs', 'Hamilton Cardinals', '', '', '7:35 PM')])
+    g = ask()['graphic']                                         # ours is already on the scorebug
+    assert [(r['away'], r['away_score'], r['home'], r['home_score'], r['status'], r['away_won'], r['home_won']) for r in g['rows']] == [
+        ('Baycats', '12', 'Royals', '9', 'Final/10', True, False), ('Maple Leafs', '', 'Cardinals', '', '7:35 PM', False, False)]
+    assert g['title'] == 'Around the CBL' and g['heading'] == 'Wednesday, June 9th, 2027'
+    # The last results are from the last day anyone finished a game, ours included, and never today
+    monkeypatch.setattr(league, '_schedule', cbl_schedule(
+        ('2027-06-05', '7:05 PM', 'Barrie Baycats', US, 1, 2), ('2027-06-06', '1:35 PM', 'Barrie Baycats', US, 4, 6), ('2027-06-06', '7:05 PM', 'London Majors', 'Guelph Royals', 3, 2),
+        ('2027-06-07', '7:05 PM', 'London Majors', 'Guelph Royals', None, None, 'postponed'), ('2027-06-09', '7:05 PM', 'Barrie Baycats', 'Guelph Royals', 5, 0)))
+    last = ask(source='last')['graphic']
+    assert last['heading'] == 'Sunday, June 6th, 2027' and [(r['away'], r['home'], r['home_won']) for r in last['rows']] == [('Baycats', 'Barnstormers', True), ('Majors', 'Royals', False)]
+    assert last['key'] != g['key']
+
+
+def test_tale_of_the_tape(slabs, monkeypatch):
+    import people
+    home = sb.game_state['home']['name']
+    sb.game_state['home']['name'] = 'Home'
+    assert 'Set up the game' in shown(slabs, design='tape')['why']
+    sb.game_state['home']['name'] = home
+    setup_game(slabs)
+    state = sb.game_state
+    batter, arm = state['away']['lineup'][0], sb.active_pitcher()
+    assert 'no numbers' in shown(slabs, design='tape')['why']
+    batter.update(season_ab=100, season_h=30, season_hr=5, season_rbi=20, position='cf', number='4')
+    g = shown(slabs, design='tape')['graphic']
+    assert f"{g['away_first']} {g['away_last']}" == batter['name'] and f"{g['home_first']} {g['home_last']}" == arm['name']
+    assert [(r['away_label'], r['away'], r['home']) for r in g['rows']][:3] == [('AVG', '.300', ''), ('HR', '5', ''), ('RBI', '20', '')]
+    assert g['away_tag'] == 'CF #4' and g['away_line'] == ''
+    batter.update(plate_appearances=2, at_bats=2, hits=1)
+    assert shown(slabs, design='tape')['graphic']['away_line'] == 'Today: 1-2'
+    # On opening day last season's numbers stand in
+    monkeypatch.setitem(sb._last_season_cache, sb.LAST_SEASON, {people.plain(batter['name']): {f'season_{k}': v for k, v in dict(
+        avg='.312', obp='.400', slg='.500', ops='.900', hr=9, rbi=40, h=50, runs=30, sb=4, bb=20, ab=160, gp=40, **{'2b': 8, '3b': 1}).items()}})
+    batter['season_ab'] = 0
+    opening = shown(slabs, design='tape')['graphic']
+    assert opening['rows'][0]['away'] == '.312' and opening['heading'] == sb.source_titles()['last_season']
+    batter['season_ab'] = 100
+    # Height and weight only when both are known, so nobody is compared with a blank
+    CBL['player details'] = {people.plain(batter['name']): [('', {'height': '6\'2"', 'weight': '', 'hometown': ''})], people.plain(arm['name']): [('', {'height': '6\'4"', 'weight': '220 lbs', 'hometown': ''})]}
+    rows = shown(slabs, design='tape')['graphic']['rows']
+    assert (rows[0]['label'], rows[0]['away'], rows[0]['home']) == ('Height', '6\'2"', '6\'4"') and rows[1]['label'] == ''
+    # The other side bats, and the visitor stays on the left
+    state['top_inning'] = False
+    state['home']['lineup'][0].update(season_ab=10, season_h=4)
+    after = shown(slabs, design='tape')['graphic']
+    assert after['home_last'] == sb.split_name(state['home']['lineup'][0]['name'])[1] and after['home_tag'].startswith(state['home']['lineup'][0].get('position') or '#') and after['key'] != g['key']
+
+
+def test_sign_off(slabs, monkeypatch):
+    import league
+    import schedule_sheet as ss
+    monkeypatch.setattr(league, 'game_day', lambda: '2027-06-09')
+    monkeypatch.setattr(ss, 'refresh', lambda link, now=False: None)
+    ask = lambda **over: shown(slabs, design='signoff', **over)
+    setup_game(slabs)
+    state = sb.game_state
+    assert 'not started' in ask()['why']
+    state['away']['name'], state['home']['name'], state['inning'] = 'London Majors', US, 10
+    state['away']['score']['R'], state['home']['score']['R'] = 3, 5
+    assert ask()['graphic']['tag'] == 'Top 10th' and not ask()['graphic']['home_won']
+    state['game_final'] = True
+    g = ask()['graphic']
+    assert (g['tag'], g['away_R'], g['home_R'], g['home_won'], g['away_won'], g['bye']) == ('Final/10', '3', '5', True, False, 'See you next time') and not g['next_name']
+    monkeypatch.setattr(league, '_schedule', cbl_schedule(('2027-06-09', '7:05 PM', 'London Majors', US), ('2027-06-10', '7:05 PM', US, 'Guelph Royals'),
+                                                          ('2027-06-11', '7:05 PM', 'Guelph Royals', US, None, None, 'postponed'), ('2027-06-12', '1:35 PM', 'Barrie Baycats', US)))
+    g = ask(text={'handle': '@us'})['graphic']                   # not tonight's, the road game or the one called off
+    assert (g['next_name'], g['next_date'], g['next_time'], g['handle'], g['link']) == ('vs Baycats', 'Saturday, June 12', '1:35 PM', '@us', sb.TICKETS)
+
+
+def test_social_posts(slabs, monkeypatch):
+    look = lambda: slabs.get('/api/social').get_json()
+    assert b'/api/social' in slabs.get('/social').data
+    state = sb.game_state
+    state['home']['name'] = 'Home'
+    assert 'Set up the game' in look()['matchup']['why'] and look()['final']['why']
+    setup_game(slabs)
+    state['away']['name'], state['home']['name'] = US, 'London Majors'
+    monkeypatch.setattr(sb, 'load_config', lambda: {'team_name': 'Barnstormers'})
+    d = look()
+    assert d['ours'] == 'away' and d['matchup']['graphic']['home_last'] == 'Majors' and 'not started' in d['final']['why'] and not d['is_final'] and not d['practice']
+    assert [r['name'] for r in d['lineups']['home']['graphic']['rows']] == [p['name'] for p in state['home']['lineup']] and d['pitchers']['home']['name']
+    state['away']['score']['R'], state['game_final'], state['inning'] = 2, True, 9
+    monkeypatch.setattr(sb, 'is_practice', lambda: True)
+    d = look()
+    assert d['is_final'] and d['practice'] and d['final']['graphic']['tag'] == 'Final' and d['final']['graphic']['away_won']
+
+
 # ── Rundown ───────────────────────────────────────────────────
 def save(c, name, slab, preset=''):
     return c.post('/api/graphics/presets', json={'id': preset, 'name': name, 'slab': slab}).get_json()['preset']
@@ -2762,14 +2860,14 @@ def test_rundown_order_and_restart(plan, tmp_path):
 def test_usual_sections_and_renaming(plan, tmp_path):
     import rundown
     usual = lambda: [(u['name'], u['count']) for u in plan.look()['usual']]
-    assert usual() == [('Pre-show', 10), ('Post-show', 6)]
+    assert usual() == [('Pre-show', 10), ('Post-show', 7)]
     alpha = ids(plan)['Alpha']
     plan.do('change', id=alpha, name='Opening')
     assert plan.cued() == 'Opening' and not plan.look()['cued']['changed']
     # Saving takes the place of the one with that name, and later changes don't touch it
     plan.do('save-usual', id=plan.pre)
     plan.do('change', id=alpha, name='Tonight')
-    assert usual() == [('Pre-show', 3), ('Post-show', 6)]
+    assert usual() == [('Pre-show', 3), ('Post-show', 7)]
     pre, post_show = [u['id'] for u in plan.look()['usual']]
     first, second = plan.do('load-usual', id=pre)['id'], plan.do('load-usual', id=pre)['id']
     assert first != second and plan.names()[2:] == [['Opening', 'Beta', 'Gamma']] * 2

@@ -92,6 +92,20 @@ FIELDS = {
     'versus': [_group('Words', ('title', 'Title'), ('heading', 'Small heading')), *_sides('City', 'Team'), _group('Behind it', ('colour', 'Colour', COLOUR)),
                *_rows(7, 'Stat', ('label', 'Stat'), ('away', 'Left'), ('home', 'Right'), ('away_best', 'Left leads', TICK), ('home_best', 'Right leads', TICK))],
     'keys': [_group('Words', ('title', 'Title')), *(_side(s, 'City', 'Team', *((f'{s}{n}', f'Key {n}') for n in (1, 2, 3))) for s in ('away', 'home')), _group('Behind it', ('colour', 'Colour', COLOUR))],
+    'around': [_group('Words', ('title', 'Title'), ('heading', 'Small heading')), _group('Behind it', ('colour', 'Colour', COLOUR)),
+               *_rows(6, 'Game', ('away', 'Away team'), ('away_score', 'Away score'), ('home', 'Home team'), ('home_score', 'Home score'), ('status', 'Final, inning or time'),
+                      ('away_won', 'Away won', TICK), ('home_won', 'Home won', TICK), ('away_logo', 'Away logo', PICTURE), ('home_logo', 'Home logo', PICTURE),
+                      ('away_colour', 'Away colour', COLOUR), ('home_colour', 'Home colour', COLOUR))],
+    'tape': [_group('Words', ('title', 'Title'), ('heading', 'Small heading')),
+             *(_side(s, 'First name', 'Last name', (f'{s}_tag', 'Position and number'), (f'{s}_line', 'Under the name'), (f'{s}_shot', 'Photo', PICTURE)) for s in ('away', 'home')),
+             _group('Behind it', ('colour', 'Colour', COLOUR)),
+             *_rows(6, 'Line', ('label', 'Both sides'), ('away_label', 'Or left'), ('home_label', 'and right'), ('away', 'Left'), ('home', 'Right'))],
+    'signoff': [_group('Words', ('title', 'Title'), ('network_logo', 'Network logo', PICTURE), ('tag', 'Final or inning'), ('link', 'Web address'), ('handle', 'Social handle')),
+                *(_group('Away team' if s == 'away' else 'Home team', (f'{s}_nick', 'Team'), (f'{s}_R', 'Runs'), (f'{s}_won', 'Won', TICK), (f'{s}_logo', 'Logo', PICTURE), (f'{s}_colour', 'Colour', COLOUR))
+                  for s in ('away', 'home')),
+                _group('Next home game', ('next_title', 'Heading'), ('next_name', 'Game, such as vs Red Sox'), ('next_date', 'Date'), ('next_time', 'Time'), ('next_info', 'Theme night'),
+                       ('next_logo', 'Logo', PICTURE), ('bye', 'Words when there is no next game')),
+                _group('Behind it', ('colour', 'Colour', COLOUR))],
     'coach': [_group('Words', ('line1', 'Line 1'), ('line2', 'Line 2')), _group('Coach', ('first_name', 'First name'), ('last_name', 'Last name')), LOOK],
     'bumper': [_group('Home team', ('colour', 'Colour', COLOUR), ('colour2', 'Edge colour', COLOUR))],
     'bar': [_group('Words', ('headline', 'Headline')), LOOK],
@@ -107,7 +121,7 @@ FIELDS = {
 # Set on the page and never typed
 FIXED = {'umpires': {'league': True}, 'linescore': {'now': -1, 'batting': 'away'}, 'slab': {'type': 'player'}, 'text_slab': {'type': 'player'}}
 # A row in these always keeps its place, even when it is blank
-SET_ROWS = ('versus', 'lineup', 'pitchers', 'schedule')
+SET_ROWS = ('versus', 'lineup', 'pitchers', 'schedule', 'around', 'tape')
 # Titles and labels, which a blank graphic still starts with. The rest is for the operator to type
 LABELS = re.compile(r'(title\d?|head\d|label|pill|dow|innings\.\d+|\w+_caption|f\w+_position|\w*logo|\w*colour)$')
 
@@ -184,6 +198,8 @@ def build(design, typed):
         out.update(two=two, one=not two, a_name=f"{out['a_first']} {out['a_last']}".strip())
     if design == 'versus':
         out['rows'] = [r for r in out['rows'] if r['label'] and (r['away'] or r['home'])]
+    if design in ('around', 'tape'):
+        out['rows'] = [r for r in out['rows'] if r['away'] or r['home']]
     if design in ('leaders', 'bar', 'guest'):
         out['league'] = not out['logo']
     # Different words are a different graphic, so one manual graphic after another animates in like any other
