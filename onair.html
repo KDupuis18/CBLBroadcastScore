@@ -102,14 +102,14 @@
     #air-defense.on .page:not(.now) .rise { transform:translateY(101%); transition:transform .28s ease-in; }
     #air-defense.on .page:not(.now) .in { opacity:0; transform:translateX(-24px); transition:transform .2s ease-in, opacity .16s; }
     /* The background video: blades in the Barnstormers TV colours cross the screen and leave it behind them, and later take it away again.
-       The logo is up whenever there is no graphic on top of it. */
+       The logo shows once, as it comes in. */
     #film { position:absolute; inset:0; overflow:hidden; visibility:hidden; }
     #film.in, #film.out { visibility:visible; }
     #reel { position:absolute; inset:0; background:#1b1b1d; isolation:isolate; clip-path:polygon(-400px 0, 2353px 0, 1960px 1080px, -400px 1080px); }
     #reel video { position:absolute; inset:0; width:1920px; height:1080px; object-fit:cover; } #reel i { position:absolute; inset:0; }
-    #ident { position:absolute; left:410px; top:356px; width:1100px; height:368px; filter:drop-shadow(0 10px 14px rgba(0,0,0,.7)); }
-    #film.in #ident { animation:ident 1.5s cubic-bezier(.16,1,.3,1) .15s both; transition:opacity .3s .3s; }
-    #film.busy #ident, .preview #ident { opacity:0; transition:opacity .22s; }
+    #ident { position:absolute; left:410px; top:356px; width:1100px; height:368px; opacity:0; transition:opacity .22s; filter:drop-shadow(0 10px 14px rgba(0,0,0,.7)); }
+    #film.in:not(.busy) #ident { opacity:1; transition:none; } #film.in #ident { animation:ident 1.5s cubic-bezier(.16,1,.3,1) .15s both; }
+    .preview #film #ident { opacity:0; }
     @keyframes ident { from { transform:translateX(-60px) scale(1.1); } to { transform:none; } }
     /* The colours of the network, the same on every graphic, the scorebug and the replay wipe */
     #stage { --red:linear-gradient(#b30a0a, #890000 50%, #4d0000); --gold:linear-gradient(#ecd3a0, #d0ad73 45%, #8a6c3c); }
@@ -1471,7 +1471,7 @@
                     box(shown).classList.remove('on');
                     shown = null;
                     await wait(up ? 380 : 620);
-                    if (up && !(want && want.video)) { roll(null); await wait(840); } else if (up) { film.classList.remove('busy'); await wait(1150); }
+                    if (up && !(want && want.video)) { roll(null); await wait(840); } else if (up) await wait(240);
                 } else if (next && !shown) {
                     const g = await ready(next);
                     if (!want || who(want) !== who(next)) continue;         // changed its mind while loading
