@@ -17,8 +17,9 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 
 VIDEOS = ('.mp4', '.mov', '.m4v', '.mpg', '.mpeg', '.avi', '.wmv', '.mxf', '.mkv')
-SOLD_BREAKS = 16            # sold ads are all in by the end of the 8th, since the 9th may not be played out
-SHOWN_BREAKS = 17           # the middle of the 9th picks up anything that was missed
+PRE, NINTH, POST = 0, 17, 99            # breaks are numbered 1 for the top of the 1st, 2 for the bottom, and so on
+# Sold ads are planned without the top of the 9th, since the game may end there. It picks up anything that was missed
+STRETCH = (0, 8, 15, 30)                # seconds a break may run over, only when what was sold won't fit otherwise
 FULL = 2.5                  # an ad this close to its end when last seen was played in full: vMix is asked once a second
 SLIP = 2                    # on screen for less than this isn't counted at all
 
@@ -56,14 +57,47 @@ def seconds_of(path):
     return 0
 
 
-def fill(ads, count, n, longest):
-    """The ads for break n. Sold ones are spread over the breaks that are left, then the rest fill up the time."""
-    left = max(1, SOLD_BREAKS - n + 1)
+MONTHS = ('jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec')
+_DAY = r'([a-z]+)\.?\s*(\d{1,2})'
+
+
+def _month_day(month, day):
+    if month[:3] not in MONTHS or not 1 <= int(day) <= 31:
+        raise ValueError('Type dates like "May 15+23, June 6" or "until July 10"')
+    return f'{MONTHS.index(month[:3]) + 1:02d}-{int(day):02d}'
+
+
+def runs_on(text, day):
+    """Whether an ad with these dates runs on a day (2027-05-15). Raises ValueError for dates that make no sense.
+    'May 15+23, June 6' is only those days. 'from June 1', 'until July 10' and 'June 1 to July 10' are spans."""
+    text, day = ' '.join(text.lower().replace('until', 'to').replace('till', 'to').split()), day[5:]
+    if not text:
+        return True
+    span = re.fullmatch(rf'(?:(?:from )?{_DAY})?\s*(?:to {_DAY})?', text)
+    if span and (span[3] or text.startswith('from')):
+        return (not span[1] or _month_day(span[1], span[2]) <= day) and (not span[3] or day <= _month_day(span[3], span[4]))
+    days, month = set(), ''
+    for part in re.split(r'[,+&]| and ', text):
+        found = re.fullmatch(r'([a-z]*)\.?\s*(\d{1,2})', part.strip())
+        month = found[1] or month if found else ''
+        days.add(_month_day(month, found[2] if found else 0))
+    return day in days
+
+
+def slots(skip, first=PRE):
+    """The breaks from one on, in order. Extra innings only have a place once they are reached."""
+    usual = [n for n in range(first, NINTH + 1) if n not in skip]
+    return [*(usual or ([first] if first < POST else [])), *([POST] if first <= POST else [])]
+
+
+def fill(ads, count, left, pace, longest):
+    """The ads for one break. Sold ones are spread over the breaks that are left, then the rest fill up the time.
+    pace is how much of the game's ad time should be used once this break is over, from 0 to 1."""
     owed = {a['name']: a['per_game'] - count[a['name']] for a in ads if a['per_game']}
     goal = sum(max(0, owed[a['name']]) * a['seconds'] for a in ads if a['per_game']) / left
     def turn(i, a):         # how far behind an even pace it is, with a different starting point for each
-        return a['per_game'] * min(n, SOLD_BREAKS) / SOLD_BREAKS - count[a['name']] - i * .618 % 1
-    sold = sorted((( -(owed[a['name']] >= left), -turn(i, a), i, a) for i, a in enumerate(ads) if a['per_game'] and owed[a['name']] > 0), key=lambda x: x[:3])
+        return a['per_game'] * pace - count[a['name']] - i * .618 % 1
+    sold = sorted(((-(owed[a['name']] >= left), -turn(i, a), i, a) for i, a in enumerate(ads) if a['per_game'] and owed[a['name']] > 0), key=lambda x: x[:3])
     spare = sorted(((count[a['name']], i, a) for i, a in enumerate(ads) if not a['per_game']), key=lambda x: x[:2])
     picked = []
     def add(a, twice):
@@ -79,13 +113,26 @@ def fill(ads, count, n, longest):
     return [a['name'] for a in picked]
 
 
-def plan(ads, played, first, longest, edits):
-    """({break: [names]} from the first one still to come, {name: how many of the times sold don't fit})."""
+def _plan(ads, played, first, longest, edits, skip, pre):
     known, count, out = {a['name'] for a in ads}, Counter(played), {}
-    for n in range(first, max(first, SHOWN_BREAKS) + 1):
-        out[n] = [x for x in edits[n] if x in known] if n in edits else fill(ads, count, n, longest)
+    counted = [n for n in slots(skip) if n != NINTH]
+    for n in slots(skip, first):
+        left = max(1, sum(x >= n for x in counted))
+        out[n] = [x for x in edits[n] if x in known] if n in edits else fill(ads, count, left, sum(x <= n for x in counted) / len(counted), pre if n == PRE else longest)
         count.update(out[n])
     return out, {a['name']: a['per_game'] - count[a['name']] for a in ads if a['per_game'] > count[a['name']]}
+
+
+def plan(ads, played, first, longest, edits, skip=(), pre=120):
+    """({break: [names]} from the first one still to come, {name: how many of the times sold don't fit}, seconds added to each break)."""
+    best = None
+    for extra in STRETCH:
+        out, short = _plan(ads, played, first, longest + extra, edits, skip, pre + extra)
+        if best is None or sum(short.values()) < sum(best[1].values()):
+            best = out, short, extra
+        if not short:
+            break
+    return best
 
 
 def read_vmix(text, wanted):
@@ -136,7 +183,7 @@ class Ads:
         self.path, self.log = os.path.join(beside, 'ads.json'), os.path.join(beside, 'ad_report.json')
         self._lock = threading.RLock()
         self._lengths, self._up, self._practice = {}, None, []
-        self.data = _load(self.path, {'on': False, 'input': '', 'folder': '', 'longest': 90, 'ads': {}, 'edits': {}})
+        self.data = _load(self.path, {'on': False, 'input': '', 'folder': '', 'longest': 90, 'pre': 120, 'skip': [4, 8], 'ads': {}, 'edits': {}})
         self.report = _load(self.log, {'plays': []})
 
     @property
@@ -144,7 +191,7 @@ class Ads:
         return self.data['folder'] or self.default
 
     def all(self):
-        """Every video in the folder, with what is known about it."""
+        """Every video in the folder, with what is known about it, then any that were sold but have no video."""
         try:
             files = sorted((f for f in os.listdir(self.folder) if f.lower().endswith(VIDEOS) and not f.startswith('.')), key=str.lower)
         except OSError:
@@ -159,12 +206,19 @@ class Ads:
             if stamp not in self._lengths:
                 self._lengths[stamp] = seconds_of(path)
             d = self.data['ads'].get(name) or {}
-            out.append({'name': name, 'sponsor': d.get('sponsor', ''), 'per_game': d.get('per_game', 0), 'start': d.get('start', ''), 'end': d.get('end', ''), 'off': d.get('off', False),
+            out.append({'name': name, 'sponsor': d.get('sponsor', ''), 'per_game': d.get('per_game', 0), 'dates': d.get('dates', ''), 'off': d.get('off', False), 'missing': False,
                         'measured': bool(self._lengths[stamp]), 'seconds': self._lengths[stamp] or d.get('seconds', 0)})
+        for name, d in self.data['ads'].items():
+            if name not in files and d.get('per_game') and not d.get('off'):
+                out.append({'name': name, 'sponsor': d.get('sponsor', ''), 'per_game': d['per_game'], 'dates': d.get('dates', ''), 'off': False, 'missing': True, 'measured': True, 'seconds': 0})
         return out
 
+    def sold(self, day):
+        """Everything meant to run on a day, with a video or not."""
+        return [a for a in self.all() if not a['off'] and runs_on(a['dates'], day)]
+
     def ready(self, day):
-        return [a for a in self.all() if a['seconds'] and not a['off'] and (not a['start'] or a['start'] <= day) and (not a['end'] or day <= a['end'])]
+        return [a for a in self.sold(day) if a['seconds']]
 
     def save(self, name, given):
         if name not in {a['name'] for a in self.all()}:
@@ -178,11 +232,10 @@ class Ads:
                     if not re.fullmatch(r'\d{0,3}', str(given[key] or '')) or int(given[key] or 0) > most:
                         raise ValueError(f'Use a whole number up to {most}')
                     ad[key] = int(given[key] or 0)
-            for key in ('start', 'end'):
-                if key in given:
-                    if not re.fullmatch(r'(\d{4}-\d\d-\d\d)?', str(given[key] or '')):
-                        raise ValueError('That is not a date')
-                    ad[key] = str(given[key] or '')
+            if 'dates' in given:
+                dates = ' '.join(str(given['dates'] or '').split())[:300]
+                runs_on(dates, '2027-01-01')            # says so if it can't be understood
+                ad['dates'] = dates
             if 'off' in given:
                 ad['off'] = bool(given['off'])
             self.data['ads'][name] = ad
@@ -195,16 +248,23 @@ class Ads:
                 new['folder'] = str(given['folder'] or '').strip().strip('"')
                 if new['folder'] and not os.path.isdir(new['folder']):
                     raise ValueError('That folder is not on this PC')
-            if 'longest' in given:
-                if not re.fullmatch(r'\d{2,3}', str(given['longest'])) or not 15 <= int(given['longest']) <= 600:
-                    raise ValueError('A break can be 15 to 600 seconds')
-                new['longest'] = int(given['longest'])
+            for key in ('longest', 'pre'):
+                if key in given:
+                    if not re.fullmatch(r'\d{2,3}', str(given[key])) or not 15 <= int(given[key]) <= 600:
+                        raise ValueError('A break can be 15 to 600 seconds')
+                    new[key] = int(given[key])
             if 'input' in given:
                 new['input'] = str(given['input'] or '').strip()[:100]
             if 'on' in given:
                 new['on'] = bool(given['on'])
             _save(self.path, new)
             self.data = new
+
+    def skip(self, n, on):
+        """Half innings that never have a break, in every game."""
+        with self._lock:
+            self.data['skip'] = sorted({*self.data['skip'], n} if on else {*self.data['skip']} - {n})
+            _save(self.path, self.data)
 
     def edits(self, game):
         kept = self.data['edits']

@@ -11,7 +11,7 @@ python baseball_scoreboard.py
 
 Open `http://<this PC's IP>:5000`. The first run asks for your team name. After that, every new game opens on **Game setup**.
 
-Settings, team files and saved games stay on this PC (`config.json`, `career_history.json`, `team_library/`, `saved_games/`, `headshots/`, `sponsors/`, `sponsor_report/`, `graphics.json`, `rundown.json`, `playoffs.json`, `ads/`, `ads.json`, `ad_report.json`, `backups/`) and are not committed to git.
+Settings, team files and saved games stay on this PC (`config.json`, `career_history.json`, `team_library/`, `saved_games/`, `headshots/`, `sponsors/`, `sponsor_report/`, `graphics.json`, `rundown.json`, `playoffs.json`, `ads/`, `ads.json`, `ad_report.json`, `reports/`, `backups/`) and are not committed to git.
 
 ## Game day
 
@@ -54,12 +54,20 @@ Logos, backgrounds, headshots and videos are uploaded on the **Teams** tab and c
 ### Ad breaks
 
 1. Export each ad once, as its own MP4 or MOV, and put it in the `ads` folder beside the scoreboard (or choose another folder on the page). It has to be on the PC that runs vMix.
-2. Type each ad's sponsor and how many times it was sold per game. Leave Per game blank for anything that can fill spare time, such as team promos. First and last day are optional.
+2. Type each ad's sponsor and how many times it was sold per game. A sponsor owed five 15s and six 30s has two videos, one with 5 and one with 6. Leave Per game blank for anything that can fill spare time, such as team promos.
+   - **Dates** can be single days (`May 15+23, June 6`) or a span (`until July 10`, `June 1 to July 10`). Blank is every game.
+   - A sold ad whose video isn't in the folder stays on the page as **No video**.
 3. In vMix, add an empty **List** input for the ads and choose it on the page. Tick **Fill the List by itself**. Everything already in that List is replaced, so don't choose one you fill by hand.
 
-After the first pitch of each half inning the next break goes into the List, ready for your usual button and stinger. The List is never changed while it is on screen. Sold ads are spread evenly over the first 16 breaks, up to the longest break you set; the rest of the time goes to the fill-in ads, taking turns. The page warns you if more was sold than fits. Any break can be changed by hand.
+There is a pre-show break, one after each half inning, and one after the game. Bot 2 and Bot 4 start out as **No break**; that can be changed for any half inning and applies to every game. The pre-show ads go into the List once Game setup is saved. After the first pitch of each half inning the next break goes in, ready for your usual button and stinger, and the last one goes in when the game is final. The List is never changed while it is on screen.
 
-An ad counts once it has played to its end on air. One you cut away from is marked as cut short and comes back in a later break. Totals by sponsor are in the Sponsor report, by game in its spreadsheet. A practice game fills the List the same way but nothing goes in the report. The videos themselves are not in a backup.
+Sold ads are spread evenly over the game, and the rest of the time goes to the fill-in ads, taking turns. If what was sold doesn't fit in the longest break you set, breaks may run up to 30 seconds longer, and the page says so. It warns you if some still don't fit. Top 9 is kept for making up missed ads, since the game may end there. Any break can be changed by hand.
+
+An ad counts once it has played to its end on air. One you cut away from is marked as cut short and comes back in a later break. A practice game fills the List the same way but nothing goes in the report. The videos themselves are not in a backup.
+
+### Sponsor PDF
+
+When a game goes final, a PDF is saved in `reports/`: a summary by sponsor, every ad break as it aired, a confirmation of ads owed and played with the time each one aired, and the time each logo was on screen. It is updated by itself for the break after the game and the post-show, until the next game is started. A game called early gets its PDF when you press New Game, or press **Make tonight's PDF now** on the Sponsor report tab. Practice games have none. It needs `reportlab`, so run `pip install -r requirements.txt` once after updating.
 
 ## Practice game
 

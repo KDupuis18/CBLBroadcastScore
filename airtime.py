@@ -148,6 +148,23 @@ class Airtime:
             s['clock'] = clock(s['seconds'])
         return {'years': years, 'year': year, 'games': len(games), 'sponsors': sponsors}
 
+    def one_game(self, day, away, home):
+        """[{name, file, places, times, seconds, clock}] for the logos in one game."""
+        with self._lock:
+            data = copy.deepcopy(self._data)
+        found = {}
+        for logo, places in (data['games'].get('|'.join((day, away, home))) or {'logos': {}})['logos'].items():
+            known = data['logos'].get(logo) or {'name': '', 'file': ''}
+            s = found.setdefault(known['name'].lower() or logo, {'name': known['name'], 'file': os.path.join(self.root, known['file']), 'times': 0, 'seconds': 0, 'places': {}})
+            for place, (times, seconds) in places.items():
+                for total in (s, s['places'].setdefault(place, {'times': 0, 'seconds': 0})):
+                    total['times'] += times
+                    total['seconds'] += seconds
+        for s in found.values():
+            s['places'] = sorted(({'place': k, **v, 'clock': clock(v['seconds'])} for k, v in s['places'].items()), key=lambda p: -p['seconds'])
+            s['clock'] = clock(s['seconds'])
+        return sorted(found.values(), key=lambda s: -s['seconds'])
+
     def table(self, year=''):
         return table(self.report(year)['sponsors'])
 

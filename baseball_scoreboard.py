@@ -4,6 +4,7 @@ import copy
 import hashlib
 import csv
 import io
+import importlib.util
 import itertools
 import os
 import re
@@ -2703,6 +2704,7 @@ def reset_game():
     end_practice()
     cancel_advance()
     keep_unfinished()
+    last_sponsor_pdf()
     slabs.stars({})
     running_order.restart()
     slabs.warming({})
@@ -6939,7 +6941,12 @@ def ad_game():
 
 def next_break():
     """The break that is on, or the one coming up."""
-    return ads.number(*(half_over() or (game_state['inning'], game_state['top_inning'])))
+    if game_state.get('game_final'):
+        return ads.POST
+    half = half_over()
+    if not half and not _game_started():
+        return ads.PRE
+    return ads.slots(ad_breaks.data['skip'], ads.number(*(half or (game_state['inning'], game_state['top_inning']))))[0]
 
 def ad_plan():
     game, n = ad_game(), next_break()
@@ -6947,8 +6954,9 @@ def ad_plan():
     # Once this break's ads have started it stays as it was, and the plan is for the ones after it
     begun = any(p['break'] == n for p in plays) or ad_breaks.busy()
     ready = ad_breaks.ready(game['day'])
-    coming, short = ads.plan(ready, [p['name'] for p in plays if p['full']], n + begun, ad_breaks.data['longest'], ad_breaks.edits(game['id']))
-    return {'game': game, 'n': n, 'begun': begun, 'coming': coming, 'short': short, 'plays': plays, 'ready': ready}
+    d = ad_breaks.data
+    coming, short, extra = ads.plan(ready, [p['name'] for p in plays if p['full']], n + begun, d['longest'], ad_breaks.edits(game['id']), d['skip'], d['pre'])
+    return {'game': game, 'n': n, 'begun': begun, 'coming': coming, 'short': short, 'extra': extra, 'plays': plays, 'ready': ready}
 
 def _vmix_ask(function='', **values):
     query = '&'.join(f"{k}={quote(str(v), safe='')}" for k, v in {'Function': function, **values}.items()) if function else ''
@@ -6979,7 +6987,7 @@ def ad_round():
         return
     p = ad_plan()
     names, wanted = p['coming'].get(p['n']), None
-    if names and (ad_link['asked'] or ad_breaks.data['on'] and _game_started() and not game_state.get('game_final')):
+    if names and (ad_link['asked'] or ad_breaks.data['on'] and setup_state()['complete']):
         wanted = (p['game']['id'], p['n'], tuple(names))
     if not wanted or there['on_air'] or wanted == ad_link['loaded'] and not ad_link['asked']:
         # Never touched while it is on screen
@@ -7006,10 +7014,14 @@ def _watch_ads():
         except Exception as e:                  # whatever goes wrong here, keep watching
             print(f'[Ads] {type(e).__name__}: {e}')
             ad_link['error'] = 'Something went wrong with the ads. It is trying again'
+        try:
+            keep_sponsor_pdf()
+        except Exception as e:
+            print(f'[Sponsor PDF] {type(e).__name__}: {e}')
         time.sleep(ADS_EVERY)
 
 def break_name(n):
-    return f"{'Middle' if n % 2 else 'End'} of the {ordinal((n + 1) // 2)}"
+    return {ads.PRE: 'Pre-show', ads.POST: 'After the game'}.get(n) or f"{'Top' if n % 2 else 'Bot'} {(n + 1) // 2}"
 
 @app.route('/api/ads')
 def ads_state():
@@ -7028,12 +7040,13 @@ def ads_state():
         playing = {'name': now['name'], 'left': left, 'next': after[0] if after else '', 'total': left + sum(seconds.get(x, 0) for x in after)}
     edits = ad_breaks.edits(p['game']['id'])
     names = p['coming'].get(p['n'])
-    return jsonify({'settings': {**{k: ad_breaks.data[k] for k in ('on', 'input', 'longest')}, 'folder': ad_breaks.folder}, 'lists': ad_link['lists'], 'vmix': vmix_config['enabled'],
-                    'error': ad_link['error'], 'playing': playing, 'started': _game_started(), 'next': break_name(p['n']), 'begun': p['begun'],
+    return jsonify({'settings': {**{k: ad_breaks.data[k] for k in ('on', 'input', 'longest', 'pre')}, 'folder': ad_breaks.folder}, 'lists': ad_link['lists'], 'vmix': vmix_config['enabled'],
+                    'error': ad_link['error'], 'playing': playing, 'set_up': setup_state()['complete'], 'extra': p['extra'], 'next': break_name(p['n']), 'begun': p['begun'],
                     'loaded': bool(names) and ad_link['loaded'] == (p['game']['id'], p['n'], tuple(names)),
                     'ads': [{**a, 'ready': a['name'] in ready, 'full': full[a['name']], 'cut': cut[a['name']], 'short': p['short'].get(a['name'], 0)} for a in ad_breaks.all()],
                     'done': [{'n': n, 'name': break_name(n), 'plays': plays} for n, plays in sorted(done.items())],
-                    'coming': [{'n': n, 'name': break_name(n), 'ads': names, 'edited': n in edits, 'seconds': sum(seconds.get(x, 0) for x in names)} for n, names in p['coming'].items()]})
+                    'coming': [{'n': n, 'name': break_name(n), 'ads': names, 'edited': n in edits, 'seconds': sum(seconds.get(x, 0) for x in names)} for n, names in p['coming'].items()],
+                    'skip': [{'n': n, 'name': break_name(n)} for n in ad_breaks.data['skip']]})
 
 @app.route('/api/ads/<any(ad, settings, break, load):what>', methods=['POST'])
 def change_ads(what):
@@ -7048,6 +7061,10 @@ def change_ads(what):
             names = data.get('ads')
             if not isinstance(data.get('n'), int) or names is not None and not isinstance(names, list):
                 raise ValueError('Choose a break')
+            if 'skip' in data:
+                if not ads.PRE <= data['n'] <= ads.NINTH:
+                    raise ValueError('That one is always there')
+                return ad_breaks.skip(data['n'], bool(data['skip']))
             ad_breaks.edit(game_state['game_id'], data['n'], names)
         else:
             if not ad_breaks.data['input']:
@@ -7064,7 +7081,9 @@ def full_sponsor_report(year=''):
     years = sorted({*logo_years, *ad_years}, reverse=True)
     year = year if year in years else (years or [''])[0]
     out = sponsor_time.report(year) if year in logo_years else {'games': 0, 'sponsors': []}
-    out.update(years=years, year=year)
+    out.update(years=years, year=year, pdf_error=pdf_state['error'])
+    with contextlib.suppress(OSError):
+        out['pdfs'] = sorted((f for f in os.listdir(REPORTS) if f.endswith('.pdf')), reverse=True)
     by_name = {s['name'].lower(): s for s in out['sponsors'] if s['name']}
     for a in ad_breaks.totals(year)[1] if year else []:
         s = by_name.get(a['name'].lower())
@@ -7074,6 +7093,136 @@ def full_sponsor_report(year=''):
         s['ads'] = {**a, 'clock': airtime.clock(a['seconds'])}
         out['games'] = max(out['games'], len(a['games']))
     return out
+
+# ── Sponsor PDF ──
+REPORTS = os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'reports')
+pdf_state = {'live': '', 'game': '', 'holds': None, 'next': 0, 'error': ''}      # live is the game being scored, holds is what the last PDF had in it
+_pdf_lock = threading.Lock()
+
+def sponsor_pdf_data():
+    """Everything in the PDF for the game that is loaded."""
+    game = ad_game()
+    away, home = game['away'], game['home']
+    plays, sold = ad_breaks.plays(game['id']), ad_breaks.sold(game['day'])
+    names = {a['name']: os.path.splitext(a['name'])[0] for a in sold}
+    title = lambda x: names.get(x) or os.path.splitext(x)[0]
+    at = lambda p: datetime.fromtimestamp(p['at']).strftime('%I:%M:%S %p').lstrip('0')
+    log = []
+    for a in [*sold, *({'name': n, 'sponsor': '', 'per_game': 0, 'seconds': 0, 'missing': False} for n in dict.fromkeys(p['name'] for p in plays) if n not in names)]:
+        aired = [p for p in plays if p['name'] == a['name'] and p['full']]
+        if a['per_game'] or aired:
+            log.append({'name': title(a['name']), 'sponsor': a['sponsor'] or next((p['sponsor'] for p in aired), ''), 'owed': a['per_game'], 'played': len(aired), 'missing': a['missing'],
+                        'time_owed': airtime.clock(a['per_game'] * a['seconds']) if a['per_game'] and a['seconds'] else '-', 'seconds': sum(p['seconds'] for p in aired),
+                        'time_played': airtime.clock(sum(p['seconds'] for p in aired)), 'at': [at(p) for p in aired]})
+    log.sort(key=lambda a: (not a['owed'], (a['sponsor'] or a['name']).lower(), a['name'].lower()))
+    graphics_up = sponsor_time.one_game(game['day'], away, home)
+    for i, g in enumerate(graphics_up, 1):
+        g['name'] = g['name'] or f'Logo {i} (name it on the Sponsor report page)'
+    totals = {}
+    def total(name):
+        return totals.setdefault(name.lower(), {'name': name, 'owed': 0, 'played': 0, 'seconds': 0, 'times': 0, 'logo_time': '-'})
+    for a in log:
+        if a['sponsor'] or a['owed']:
+            s = total(a['sponsor'] or a['name'])
+            s['owed'] += a['owed']
+            s['played'] += min(a['played'], a['owed']) if a['owed'] else 0
+            s['extra'] = s.get('extra', 0) + (max(0, a['played'] - a['owed']))
+            s['seconds'] += a['seconds']
+    for g in graphics_up:
+        total(g['name']).update(times=g['times'], logo_time=g['clock'])
+    for s in totals.values():
+        # A second ad played too often doesn't make up for one that wasn't
+        s['played'] += s.pop('extra', 0) if s['played'] >= s['owed'] else 0
+        s['ad_time'] = airtime.clock(s['seconds']) if s['seconds'] else '-'
+    aired = {}
+    for p in plays:
+        aired.setdefault(p['break'], []).append(p)
+    last = max([n for n in aired if n != ads.POST] + [ads.number(game_state['inning'], game_state['top_inning']) if _game_started() else 0])
+    breaks = [{'name': break_name(n), 'skip': n in ad_breaks.data['skip'], 'total': airtime.clock(sum(p['seconds'] for p in aired.get(n, []))),
+               'plays': [{'name': title(p['name']), 'full': p['full'], 'at': at(p), 'time': airtime.clock(p['seconds'])} for p in aired.get(n, [])]} for n in [*range(last + 1), ads.POST]]
+    runs = {s: game_state[s]['score']['R'] for s in ('away', 'home')}
+    day = datetime.strptime(game['day'], '%Y-%m-%d')
+    return {'title': 'Sponsor report', 'game': f'{away} at {home}, {day:%B} {day.day}, {day.year}', 'score': f"{'Final' if game_state.get('game_final') else 'Not final'}: {away} {runs['away']}, {home} {runs['home']}",
+            'made': datetime.now().strftime('%Y-%m-%d %H:%M'), 'logo': os.path.join(os.path.dirname(os.path.abspath(__file__)), 'wordmarks', 'BARNSTORMERSTV.png'),
+            'sponsors': sorted(totals.values(), key=lambda s: s['name'].lower()), 'breaks': breaks, 'total': airtime.clock(sum(p['seconds'] for p in plays)), 'ads': log, 'graphics': graphics_up}
+
+def pdf_path(game):
+    """One file per game. The second game of a doubleheader gets its own."""
+    index = os.path.join(REPORTS, 'index.json')
+    try:
+        with open(index, encoding='utf-8') as f:
+            known = json.load(f)
+    except (OSError, ValueError):
+        known = {}
+    name = next((n for n, i in known.items() if i == game['id']), None)
+    if not name:
+        plain_name = re.sub(r'[\\/:*?"<>|]', '', f"{game['day']} {game['away']} at {game['home']}")
+        name = next(n for i in itertools.count(1) if (n := plain_name + (f' game {i}' if i > 1 else '') + '.pdf') not in known and not os.path.exists(os.path.join(REPORTS, n)))
+        write_json(index, {**known, name: game['id']})
+    return os.path.join(REPORTS, name)
+
+def write_sponsor_pdf():
+    """Raises ValueError with the reason if it can't be made."""
+    if is_practice() or not setup_state()['complete']:
+        raise ValueError('There is no PDF for a practice game' if is_practice() else 'Fill in Game setup first')
+    with _pdf_lock:
+        try:
+            import sponsor_pdf as maker
+        except ImportError:
+            raise ValueError('The PDF needs one more part. On this PC run: pip install -r requirements.txt')
+        try:
+            os.makedirs(REPORTS, exist_ok=True)
+            data = sponsor_pdf_data()
+            path = pdf_path(ad_game())
+            maker.write(path, data)
+        except PermissionError:
+            raise ValueError('The PDF is open in another program. Close it there')
+        except OSError as e:
+            raise ValueError(f'The PDF could not be saved: {e}')
+        return os.path.basename(path)
+
+def keep_sponsor_pdf(now=False):
+    """Make the PDF when the game goes final, and again if more is shown after that, such as the last break and the post-show."""
+    if is_practice():
+        return
+    if _game_started() and not game_state.get('game_final'):
+        pdf_state['live'] = game_state['game_id']
+    elif pdf_state['live'] != game_state['game_id']:
+        return                  # an old game that was opened again keeps the PDF it has
+    if not now and (not game_state.get('game_final') or time.time() < pdf_state['next'] and pdf_state['game'] == game_state['game_id']):
+        return
+    game = ad_game()
+    holds = [game['id'], game_state['away']['score']['R'], game_state['home']['score']['R'], bool(game_state.get('game_final')), len(ad_breaks.plays(game['id'])),
+             [(g['times'], round(g['seconds'])) for g in sponsor_time.one_game(game['day'], game['away'], game['home'])]]
+    pdf_state.update(game=game['id'], next=time.time() + 30)
+    if holds == pdf_state['holds']:
+        return
+    try:
+        print(f'[Sponsor PDF] Saved {write_sponsor_pdf()}')
+        pdf_state.update(holds=holds, error='')
+    except ValueError as e:
+        pdf_state['error'] = str(e)
+        print(f'[Sponsor PDF] {e}')
+
+def last_sponsor_pdf():
+    """Before a game is cleared: one that was called early never went final, and still has sponsors to answer to."""
+    if _game_started() and not is_practice() and setup_state()['complete']:
+        game = ad_game()
+        if ad_breaks.plays(game['id']) or sponsor_time.one_game(game['day'], game['away'], game['home']):
+            try:
+                keep_sponsor_pdf(now=True)
+            except Exception as e:              # a new game has to start whatever happens here
+                print(f'[Sponsor PDF] {type(e).__name__}: {e}')
+
+@app.route('/api/reports', methods=['POST'])
+def make_sponsor_pdf():
+    return _slab_reply(lambda: {'file': write_sponsor_pdf()})
+
+@app.route('/reports/<name>')
+def sponsor_pdf_file(name):
+    if not name.endswith('.pdf'):
+        return jsonify({'error': 'Not found'}), 404
+    return send_from_directory(REPORTS, name)
 
 # ── Sponsor report ──
 @app.route('/api/sponsor-report')
@@ -7268,6 +7417,7 @@ def pre_game_checks():
         wrong = [ad_link['error']] if ad_link['error'] else [] if ad_breaks.data['input'] else ['No vMix List chosen']
         wrong += [f"No room for {sum(p['short'].values())} of the ads sold"] if p['short'] else []
         check('Sponsors', 'Ad breaks', 'bad' if wrong else 'good' if p['ready'] else 'look', '; '.join(wrong) or ('' if p['ready'] else 'No ads to play today'))
+    check('Sponsors', 'Sponsor PDF', 'good' if importlib.util.find_spec('reportlab') else 'bad', '' if importlib.util.find_spec('reportlab') else 'On this PC run: pip install -r requirements.txt')
     check('This PC', 'Auto-save', 'bad' if autosave_error else 'good', autosave_error)
     with contextlib.suppress(OSError):
         free = shutil.disk_usage(os.path.abspath(GAMES_DIR)).free / 1024 ** 3

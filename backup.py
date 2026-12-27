@@ -10,7 +10,7 @@ import tempfile
 import zipfile
 
 FILES = ('config.json', 'graphics.json', 'rundown.json', 'playoffs.json', 'career_history.json', 'ads.json', 'ad_report.json')
-FOLDERS = ('team_library', 'sponsors', 'sponsor_report', 'graphic_images', 'saved_games')
+FOLDERS = ('team_library', 'sponsors', 'sponsor_report', 'graphic_images', 'saved_games', 'reports')
 PICTURES = ('.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp4', '.mov', '.webm')
 MARKER = 'scoreboard-backup.json'
 MOST_FILES, MOST_BYTES = 20000, 4 * 1024 ** 3
@@ -27,7 +27,7 @@ def _wanted(name):
     if name in FILES:
         return True
     return (parts[0] in FOLDERS and len(parts) in (2, 3) and all(p and p.strip('.') and not re.search(r'[\\:*?"<>|\x00-\x1f]', p) for p in parts)
-            and parts[-1].lower().endswith((*PICTURES, '.json')))
+            and parts[-1].lower().endswith((*PICTURES, '.json', '.pdf')))
 
 
 def make(places, target, note):

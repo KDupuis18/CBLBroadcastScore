@@ -3824,24 +3824,41 @@ def ad(name, seconds=30, per_game=0, sponsor=''):
 
 def test_sold_ads_are_spread_over_the_game():
     import ads
-    sold = [ad('A', 30, 16), ad('B', 15, 8), ad('C1', 15, 3, 'C'), ad('C2', 15, 3, 'C'), ad('D', 30, 4), ad('E', 30, 1)]
+    sold = [ad('A', 38, 5), ad('C30', 30, 6, 'C'), ad('C15', 15, 5, 'C'), ad('D', 30, 4), ad('E', 15, 3), ad('F', 30, 4), ad('G', 15, 3), ad('H', 30, 4), ad('I', 30, 1)]
     promos = [ad('p1', 15), ad('p2', 30), ad('p3', 15)]
     length = {a['name']: a['seconds'] for a in sold + promos}
-    coming, short = ads.plan(sold + promos, [], 1, 90, {})
+    coming, short, extra = ads.plan(sold + promos, [], 0, 90, {}, [4, 8])
     everything = [x for names in coming.values() for x in names]
-    assert short == {} and list(coming) == list(range(1, 18))
+    assert (short, extra) == ({}, 0) and list(coming) == [0, 1, 2, 3, 5, 6, 7, *range(9, 18), 99]
     assert {a['name']: everything.count(a['name']) for a in sold} == {a['name']: a['per_game'] for a in sold}
     for n, names in coming.items():
-        assert (75 if n < 17 else 60) <= sum(length[x] for x in names) <= 90 and len(set(names)) == len(names) and not {'C1', 'C2'} <= set(names), n
-        assert n == 17 or 'A' in names
-    early = [x for n in range(1, 9) for x in coming[n]]
-    assert 3 <= early.count('B') <= 5 and 1 <= early.count('D') <= 3                    # not all at the start
-    # One that was missed is made up, and too many sold is said out loud
-    late, short = ads.plan(sold + promos, ['A'] * 13 + ['B'] * 8 + ['C1', 'C2'] * 3 + ['D'] * 4 + ['E'], 15, 90, {})
-    assert short == {} and [x for n in late for x in late[n]].count('A') == 3
-    assert sum(ads.plan([ad('A', 30, 20), ad('B', 30, 20), ad('C', 30, 20)], [], 1, 60, {})[1].values()) == 60 - 34
-    # Set by hand, with a video that has gone since
+        assert sum(length[x] for x in names) <= (120 if n == 0 else 90) and len(set(names)) == len(names) and not {'C30', 'C15'} <= set(names), n
+        assert n in (17, 99) or sum(length[x] for x in names) >= 75, n
+    early = [x for n in range(8) for x in coming.get(n, [])]
+    assert 2 <= early.count('C30') <= 4 and 1 <= early.count('D') <= 3                    # not all at the start
+    # Missed ones are made up
+    late, short, _ = ads.plan(sold + promos, [x for a in sold for x in [a['name']] * (a['per_game'] - 1)], 15, 90, {}, [4, 8])
+    assert short == {} and {x for n in late for x in late[n]} >= {a['name'] for a in sold}
+    # Breaks run over only when what was sold needs it, and beyond that it is said out loud
+    tight = [ad(x, 30, 16) for x in 'ABC'] + [ad('D', 15, 10)]
+    _, short, extra = ads.plan(tight, [], 0, 90, {}, [])
+    assert short == {} and extra == 15
+    assert sum(ads.plan([ad(x, 30, 20) for x in 'AB'], [], 0, 60, {}, [])[1].values()) == 40 - 2 * 19
+    # Set by hand, with a video that has gone since; extra innings; and after the game
     assert ads.plan(promos, [], 1, 90, {2: ['p2', 'gone']})[0][2] == ['p2']
+    assert list(ads.plan(promos, [], 20, 90, {})[0]) == [20, 99] and list(ads.plan(promos, [], 99, 90, {})[0]) == [99] and ads.plan(promos, [], 100, 90, {})[0] == {}
+
+
+def test_ad_dates():
+    import ads
+    on = lambda text, *days: [ads.runs_on(text, f'2027-{d}') for d in days]
+    assert on('', '05-15') == [True]
+    assert on('May 15+23+29, June 6+12, Aug 2', '05-15', '05-16', '05-29', '06-12', '06-15', '08-02') == [True, False, True, True, False, True]
+    assert on('until July 10', '07-10', '07-11') == on('to jul. 10', '07-10', '07-11') == [True, False]
+    assert on('from June 1', '05-31', '06-01', '09-01') == [False, True, True] and on('June 1 to July 10', '05-31', '06-15', '07-11') == [False, True, False]
+    for bad in ('whenever', 'Smarch 3', 'May', '15', 'May 45', 'until', 'May 3 to'):
+        with pytest.raises(ValueError, match='Type dates like'):
+            ads.runs_on(bad, '2027-05-15')
 
 
 def test_ad_lengths(tmp_path):
@@ -3920,8 +3937,14 @@ def end_half(c):
 def test_breaks_go_into_vmix_and_are_counted(vmix):
     c, now = vmix.c, vmix.now
     state = lambda: c.get('/api/ads').get_json()
+    sb.setup_state()['complete'] = False
     sb.ad_round()
-    assert vmix.sent == [] and state()['lists'] == ['Ads'] and not state()['loaded']         # their own pre-game videos are left alone
+    assert vmix.sent == [] and state()['lists'] == ['Ads'] and not state()['loaded']
+    sb.setup_state()['complete'] = True
+    sb.ad_round()
+    assert state()['loaded'] and state()['next'] == 'Pre-show'
+    vmix.sent.clear()
+    now[0] += 11
     c.post('/api/ball')
     sb.ad_round()
     names = [os.path.basename(p) for p in vmix.items]
@@ -3932,14 +3955,15 @@ def test_breaks_go_into_vmix_and_are_counted(vmix):
     sb.ad_round()
     end_half(c)
     sb.ad_round()
-    assert vmix.sent == [] and state()['next'] == 'Middle of the 1st'
+    assert vmix.sent == [] and state()['next'] == 'Top 1'
     vmix.play(now, 60)
     d = state()
     assert vmix.sent == [] and d['begun'] and [(p['name'], p['full']) for p in d['done'][0]['plays']] == [(n, True) for n in names]
     # The next half has started: the next break goes in. This time it is cut off ten seconds into the second ad
+    now[0] += 11
     c.post('/api/ball')
     sb.ad_round()
-    assert vmix.sent[0] == 'ListRemoveAll' and state()['next'] == 'End of the 1st' and state()['loaded']
+    assert vmix.sent[0] == 'ListRemoveAll' and state()['next'] == 'Bot 1' and state()['loaded']
     end_half(c)
     vmix.play(now, 25)
     second = [(p['full'], p['seconds']) for p in state()['done'][1]['plays']]
@@ -4002,9 +4026,112 @@ def test_ad_settings(vmix):
     ready = lambda: {a['name'] for a in c.get('/api/ads').get_json()['ads'] if a['ready']}
     day = str(sb.game_state['game_date'])[:10]
     assert len(ready()) == 3
-    assert change('ad', name='Promo.mov', end='2020-01-01')['success'] and 'Promo.mov' not in ready()
-    assert change('ad', name='Promo.mov', end=day, start=day)['success'] and 'Promo.mov' in ready()
+    assert change('ad', name='Promo.mov', dates='Jan 1')['success'] and 'Promo.mov' not in ready()
+    assert 'Type dates like' in change('ad', name='Promo.mov', dates='sometimes')['error']
+    assert change('ad', name='Promo.mov', dates=f'from Jan 1 to {datetime.date.fromisoformat(day):%B %d}')['success'] and 'Promo.mov' in ready()
     assert change('ad', name='Hardware.mp4', off=True)['success'] and 'Hardware.mp4' not in ready()
     assert 'whole number' in change('ad', name='Promo.mov', per_game='lots')['error'] and 'not in the folder' in change('ad', name='../config.json', sponsor='x')['error']
     assert 'not on this PC' in change('settings', folder='/no/such/place')['error'] and '15 to 600' in change('settings', longest='5')['error']
     assert not change('break', n='1', ads=[])['success']
+    # No break in Bot 2 and Bot 4 to begin with
+    breaks = lambda: [b['name'] for b in c.get('/api/ads').get_json()['coming']]
+    assert breaks()[:5] == ['Pre-show', 'Top 1', 'Bot 1', 'Top 2', 'Top 3'] and breaks()[-1] == 'After the game'
+    assert change('break', n=4, skip=False)['success'] and change('break', n=1, skip=True)['success'] and breaks()[1:4] == ['Bot 1', 'Top 2', 'Bot 2']
+    # Sold, but the video isn't there
+    os.remove(os.path.join(sb.ad_breaks.folder, 'Diner & Co, 15.mp4'))
+    gone, = [a for a in c.get('/api/ads').get_json()['ads'] if a['missing']]
+    assert gone['name'] == 'Diner & Co, 15.mp4' and not gone['ready']
+
+
+def read_pdf(path):
+    import re
+    import zlib
+    import base64
+    data = open(path, 'rb').read()
+    assert data.startswith(b'%PDF')
+    out = b''
+    for part in re.findall(rb'stream\r?\n(.*?)endstream', data, re.S):
+        try:
+            out += zlib.decompress(base64.a85decode(part.strip(), adobe=False) if part.strip().endswith(b'~>') is False else base64.a85decode(b'<~' + part.strip(), adobe=True))
+        except Exception:
+            pass
+    return ' '.join(x.decode('latin-1') for x in re.findall(rb'\((.*?)\) Tj', out))
+
+
+@pytest.fixture
+def pdfs(vmix, tmp_path, monkeypatch):
+    import airtime
+    pytest.importorskip('reportlab')
+    logo = tmp_path / 'logo.png'
+    from PIL import Image
+    Image.new('RGBA', (60, 20), 'red').save(logo)
+    monkeypatch.setattr(sb, 'REPORTS', str(tmp_path / 'reports'))
+    monkeypatch.setattr(sb, 'pdf_state', {'live': '', 'game': '', 'holds': None, 'next': 0, 'error': ''})
+    monkeypatch.setattr(sb, 'sponsor_time', airtime.Airtime(str(tmp_path / 'r')))
+    vmix.logo, vmix.made = str(logo), lambda: sorted(f for f in os.listdir(tmp_path / 'reports') if f.endswith('.pdf')) if (tmp_path / 'reports').exists() else []
+    return vmix
+
+
+def test_pdf_is_saved_when_the_game_ends(pdfs):
+    c, now = pdfs.c, pdfs.now
+    c.post('/api/ball')
+    sb.ad_round()
+    sb.keep_sponsor_pdf()
+    assert pdfs.made() == []
+    end_half(c)
+    pdfs.play(now, 40)
+    sb.sponsor_time.played(pdfs.logo, 'Home runs', sb.report_game(), 6.3)
+    sb.sponsor_time.name(sb.sponsor_time.report()['sponsors'][0]['logos'][0]['id'], 'Hardware')
+    sb.game_state['game_final'] = True
+    sb.keep_sponsor_pdf()
+    name, = pdfs.made()
+    assert name == f"{str(sb.game_state['game_date'])[:10]} {sb.game_state['away']['name']} at {sb.game_state['home']['name']}.pdf"
+    text = read_pdf(os.path.join(sb.REPORTS, name))
+    for words in ('Summary', 'Hardware', 'Top 1', 'After the game', 'Ad confirmation', 'Air times', '15 short', 'cut short', 'Home runs', 'Commercial time'):
+        assert words in text, words
+    # The break after the game is added to the same file, and nothing is written again without a reason
+    before = os.path.getmtime(os.path.join(sb.REPORTS, name))
+    os.utime(os.path.join(sb.REPORTS, name), (1, 1))
+    now[0] += 40
+    sb.keep_sponsor_pdf()
+    assert os.path.getmtime(os.path.join(sb.REPORTS, name)) == 1 != before
+    sb.ad_round()
+    assert c.get('/api/ads').get_json()['next'] == 'After the game' and c.get('/api/ads').get_json()['loaded']
+    pdfs.play(now, 60)
+    now[0] += 40
+    sb.keep_sponsor_pdf()
+    assert os.path.getmtime(os.path.join(sb.REPORTS, name)) > 1 and pdfs.made() == [name]
+    # An old game opened again keeps the PDF it has
+    os.utime(os.path.join(sb.REPORTS, name), (1, 1))
+    sb.pdf_state.update(live='another', holds=None, next=0)
+    sb.keep_sponsor_pdf()
+    assert os.path.getmtime(os.path.join(sb.REPORTS, name)) == 1
+    assert c.get('/api/sponsor-report').get_json()['pdfs'] == [name] and c.get('/reports/' + name).data.startswith(b'%PDF') and c.get('/reports/index.json').status_code == 404
+
+
+def test_pdf_for_a_game_called_early_and_a_doubleheader(pdfs, monkeypatch):
+    c = pdfs.c
+    c.post('/api/ball')
+    sb.sponsor_time.played(pdfs.logo, 'Home runs', sb.report_game(), 6.3)
+    c.post('/api/reset')
+    assert len(pdfs.made()) == 1
+    setup_game(c)
+    c.post('/api/ball')
+    assert c.post('/api/reports', json={}).get_json()['file'].endswith(' game 2.pdf') and len(pdfs.made()) == 2
+    # Open in another program, which Windows won't write over
+    import sponsor_pdf
+    def locked(path, data):
+        raise PermissionError
+    monkeypatch.setattr(sponsor_pdf, 'write', locked)
+    assert 'open in another program' in c.post('/api/reports', json={}).get_json()['error']
+    monkeypatch.setattr(sb, 'is_practice', lambda: True)
+    assert 'practice' in c.post('/api/reports', json={}).get_json()['error']
+
+
+def test_pdf_with_nothing_in_it_and_odd_names(tmp_path):
+    maker = pytest.importorskip('sponsor_pdf')
+    d = {'title': 'Sponsor report', 'game': 'A at B', 'score': '', 'made': '', 'logo': 'gone.png', 'sponsors': [], 'breaks': [], 'total': '0:00', 'ads': [], 'graphics': []}
+    maker.write(str(tmp_path / 'a.pdf'), d)
+    d['graphics'] = [{'name': '<b>Café & "Co" ' + 'x' * 90, 'file': str(tmp_path / 'a.pdf'), 'times': 1, 'clock': '0:06', 'places': [{'place': '<Home>', 'times': 1, 'clock': '0:06'}]}] * 40
+    maker.write(str(tmp_path / 'b.pdf'), d)
+    assert 'Caf' in read_pdf(tmp_path / 'b.pdf')
