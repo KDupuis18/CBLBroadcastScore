@@ -5148,13 +5148,16 @@ def playoff_games(year):
         tonight.update(away_score=score['away'], home_score=score['home'])
     return found, tonight
 
-def playoff_rounds(year, found):
-    """The rounds of that year's playoffs, placed by its standings."""
+def playoff_table(year):
+    """That season's standings, first place first."""
     now, last = (int(season_year(s)) for s in (SUPABASE_SEASON, LAST_SEASON))
     table = league.table(SUPABASE_SEASON) if year == now else league.table(LAST_SEASON, finished=True) if year == last else []
+    return sorted((t for t in table if t.get('rank') and t.get('teamName')), key=lambda t: t['rank'])
+
+def playoff_rounds(year, found):
+    """The rounds of that year's playoffs, placed by its standings."""
     listed = {_norm_team_id(g[s]): g[s] for g in found for s in ('away', 'home')}
-    ranked = sorted((t for t in table if t.get('rank') and t.get('teamName')), key=lambda t: t['rank'])
-    return playoffs.rounds(found, playoff_settings().get(str(year)), year, [listed.get(_match_team(t['teamName'], listed), t['teamName']) for t in ranked])
+    return playoffs.rounds(found, playoff_settings().get(str(year)), year, [listed.get(_match_team(t['teamName'], listed), t['teamName']) for t in playoff_table(year)])
 
 def playoff_now():
     """Tonight's series, or None when this isn't a playoff game."""
@@ -5187,11 +5190,12 @@ def bracket_graphic(slab):
         raise NothingToShow(f'The CBL has no {year} playoff games yet')
     table = playoff_rounds(year, found)[-playoffs.MOST_ROUNDS:]
     rows, heads = [], [r['name'] for r in table]
+    standing = {_norm_team_id(t['teamName']): f"{ordinal(t['rank'])}, {t.get('wins') or 0}-{t.get('losses') or 0}" for t in playoff_table(year)}
     def card(number, teams, series=None):
         row = {'round': str(number)}
         for side, t in zip(('away', 'home'), teams):
             row.update({side: nickname(t) if t else 'TBD', f'{side}_wins': str(series['wins'][t]) if series and series['games'] else '', f'{side}_logo': circle_logo(t) if t else '',
-                        f'{side}_colour': on_air_colour(t) if t else '#3a3a3d', f'{side}_won': bool(t and series and series['winner'] == t)})
+                        f'{side}_line': standing.get(_match_team(t, standing), '') if t else '', f'{side}_colour': on_air_colour(t) if t else '#3a3a3d', f'{side}_won': bool(t and series and series['winner'] == t)})
         rows.append(row)
     for n, r in enumerate(table, 1):
         for s in r['series']:

@@ -3689,12 +3689,13 @@ def test_six_team_bracket_graphic(slabs, monkeypatch):
     import playoffs
     names = ['Welland Jackfish', 'London Majors', 'Barrie Baycats', US, 'Hamilton Cardinals', 'Guelph Royals']
     monkeypatch.setattr(sb, 'SUPABASE_SEASON', '2027 Summer')
-    monkeypatch.setattr(sb.league, 'table', lambda season, finished=False: [{'teamName': n, 'rank': i} for i, n in enumerate(names, 1)])
+    monkeypatch.setattr(sb.league, 'table', lambda season, finished=False: [{'teamName': n, 'rank': i, 'wins': 30 - i, 'losses': 18 + i} for i, n in enumerate(names, 1)])
     monkeypatch.setattr(playoffs, 'games', lambda year: [playoff('2027-09-01', 'Hamilton Cardinals', US, 2, 5), playoff('2027-09-02', US, 'Hamilton Cardinals', 7, 1)])
     b = shown(slabs, design='bracket')['graphic']
     assert [b[f'head{n}'] for n in (1, 2, 3, 4)] == ['First Round', 'Semi-Finals', 'Dominico Cup Finals', '']
     assert [(r['round'], r['away'], r['away_wins'], r['home'], r['home_wins']) for r in b['rows']] == [
         ('1', 'Baycats', '', 'Royals', ''), ('1', 'Barnstormers', '2', 'Cardinals', '0'), ('2', 'Jackfish', '', 'TBD', ''), ('2', 'Majors', '', 'Barnstormers', ''), ('3', 'TBD', '', 'TBD', '')]
+    assert [(r['away_line'], r['home_line']) for r in b['rows']][1:4] == [('4th, 26-22', '5th, 25-23'), ('1st, 29-19', ''), ('2nd, 28-20', '4th, 26-22')]
     setup_game(slabs)
     state = sb.game_state
     state['away']['name'], state['home']['name'], state['game_date'] = 'Hamilton Cardinals', 'Barnstormers', '2027-09-02'

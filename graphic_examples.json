@@ -1151,7 +1151,9 @@
     "home": "Barnstormers",
     "home_wins": "1",
     "away_won": false,
-    "home_won": true
+    "home_won": true,
+    "away_line": "4th, 27-21",
+    "home_line": "3rd, 28-20"
    },
    {
     "away_colour": "#12123c",
@@ -1164,7 +1166,9 @@
     "home": "Barnstormers",
     "home_wins": "4",
     "away_won": false,
-    "home_won": true
+    "home_won": true,
+    "away_line": "4th, 27-21",
+    "home_line": "3rd, 28-20"
    },
    {
     "away_colour": "#12123c",
@@ -1177,7 +1181,9 @@
     "home": "Barnstormers",
     "home_wins": "2",
     "away_won": false,
-    "home_won": false
+    "home_won": false,
+    "away_line": "4th, 27-21",
+    "home_line": "3rd, 28-20"
    },
    {
     "away_colour": "#3a3a3d",
@@ -1190,7 +1196,9 @@
     "home": "Barnstormers",
     "home_wins": "",
     "away_won": false,
-    "home_won": false
+    "home_won": false,
+    "away_line": "",
+    "home_line": "3rd, 28-20"
    }
   ]
  }

@@ -101,7 +101,7 @@ FIELDS = {
              _group('Behind it', ('colour', 'Colour', COLOUR)),
              *_rows(6, 'Line', ('label', 'Both sides'), ('away_label', 'Or left'), ('home_label', 'and right'), ('away', 'Left'), ('home', 'Right'))],
     'bracket': [_group('Words', ('title', 'Title'), *((f'head{n}', f'Round {n}') for n in (1, 2, 3, 4))), _group('Behind it', ('colour', 'Colour', COLOUR)),
-                *_rows(7, 'Series', ('round', 'Round, 1 to 4'), ('away', 'Top team'), ('away_wins', 'Wins'), ('home', 'Bottom team'), ('home_wins', 'Wins'),
+                *_rows(7, 'Series', ('round', 'Round, 1 to 4'), ('away', 'Top team'), ('away_line', 'Place and record'), ('away_wins', 'Wins'), ('home', 'Bottom team'), ('home_line', 'Place and record'), ('home_wins', 'Wins'),
                        ('away_won', 'Top team won', TICK), ('home_won', 'Bottom team won', TICK), ('away_logo', 'Top logo', PICTURE), ('home_logo', 'Bottom logo', PICTURE),
                        ('away_colour', 'Top colour', COLOUR), ('home_colour', 'Bottom colour', COLOUR))],
     'signoff': [_group('Words', ('title', 'Title'), ('network_logo', 'Network logo', PICTURE), ('tag', 'Final or inning'), ('link', 'Web address'), ('handle', 'Social handle')),
