@@ -57,7 +57,7 @@
 <p class="bar" id="offline" role="alert" hidden>The scoreboard isn't answering. This may be out of date.</p>
 <div role="tablist" aria-label="Game day">
     <button role="tab" id="t-check" aria-controls="check">Pre-game check</button><button role="tab" id="t-plays" aria-controls="plays">Highlights</button>
-    <button role="tab" id="t-ads" aria-controls="ads">Ad breaks</button>
+    <button role="tab" id="t-ads" aria-controls="ads">Ad breaks</button><button role="tab" id="t-reads" aria-controls="reads">Ad reads</button>
     <button role="tab" id="t-sponsors" aria-controls="sponsors">Sponsor report</button><button role="tab" id="t-playoffs" aria-controls="playoffs">Playoffs</button>
     <button role="tab" id="t-backup" aria-controls="backup">Backup</button>
 </div>
@@ -100,6 +100,13 @@
         </div>
     </section>
 
+    <section id="reads" role="tabpanel" aria-labelledby="t-reads" hidden>
+        <p class="bad" id="read-problem" role="alert" hidden></p>
+        <div class="plate scroll"><table><thead><tr><th>When</th><th>Sponsor</th><th style="width:52%;">What to read</th><th></th></tr></thead><tbody id="read-rows"></tbody></table>
+            <p style="margin-top:12px;"><button id="read-add">Add an ad read</button></p></div>
+        <p class="note">These come up on the announcers’ stats screen during the break before they are read. Innings with a logo in the Inning sponsor row on the Graphics page are here by themselves. The break before each one is planned shorter, by the seconds under Ad read on the Ad breaks tab.</p>
+    </section>
+
     <section id="sponsors" role="tabpanel" aria-labelledby="t-sponsors" hidden>
         <div class="plate row"><span id="sum" style="flex:1;"></span><select id="year" aria-label="Season"></select><a class="button" id="csv" href="/api/sponsor-report.csv">Save as a spreadsheet</a>
             <select id="pdfs" aria-label="Open a game's PDF"></select><button id="pdf-now">Make tonight's PDF now</button></div>
@@ -131,14 +138,14 @@
 </main>
 <script>
     'use strict';
-    const byId = id => document.getElementById(id), TABS = ['check', 'plays', 'ads', 'sponsors', 'playoffs', 'backup'];
+    const byId = id => document.getElementById(id), TABS = ['check', 'plays', 'ads', 'reads', 'sponsors', 'playoffs', 'backup'];
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
     const post = async (url, body) => { try { return await (await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})).json(); } catch { return {success: false, error: 'The scoreboard isn\'t answering'}; } };
     const time = s => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
     let tab = 'check', drawn = {}, breaks = [];
     /* Only draws what changed, and never over something being typed */
     function put(id, html) {
-        if (drawn[id] === html || byId(id).contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return false;
+        if (drawn[id] === html || byId(id).contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return false;
         drawn[id] = html; byId(id).innerHTML = html;
         return true;
     }
@@ -191,11 +198,19 @@
             breaks = d.coming;
             put('ad-breaks', d.coming.map(b => `<div class="round"><div class="row" style="justify-content:space-between;"><b>${esc(b.name)}</b><span class="note">${time(b.seconds)}${b.edited ? ', set by you' : ''}</span></div>
                 ${b.ads.map((x, i) => `<div class="row" style="flex-wrap:nowrap; padding:2px 0;"><span style="flex:1; min-width:0;">${label(x)}</span>${i ? `<button data-up="${b.n},${i}" aria-label="Move ${esc(plain(x))} up">↑</button>` : ''}<button data-out="${b.n},${i}" aria-label="Take out ${esc(plain(x))}">✕</button></div>`).join('') || '<p class="note">No ads</p>'}
-                ${b.read ? `<p class="note">Ends ${b.read} seconds early for the ${esc(b.read_for)} inning ad read${b.edited ? '. You set this one, so check the time' : ''}</p>` : ''}
+                ${b.read ? `<p class="note">Ends ${b.read} seconds early for the ad read: ${esc(b.read_for.join(', '))}${b.edited ? '. You set this one, so check the time' : ''}</p>` : ''}
                 ${b.again.length ? `<p class="note">Also on in the top of the inning: ${esc(b.again.join(', '))}</p>` : ''}
                 <div class="row"><select data-add="${b.n}" aria-label="Add an ad to ${esc(b.name)}"><option value="">Add an ad</option>${d.ads.filter(a => a.ready).map(a => `<option value="${esc(a.name)}">${esc(plain(a.name))}</option>`).join('')}</select>${b.edited ? `<button data-auto="${b.n}">Back to automatic</button>` : ''}${b.n <= 17 ? `<button data-skip="${b.n}">No break</button>` : ''}</div></div>`).join('')
                 + (d.skip.length ? `<div class="round"><b>No break, every game</b>${d.skip.map(b => `<div class="row" style="justify-content:space-between; padding:2px 0;"><span>${esc(b.name)}</span><button data-back="${b.n}">Put it back</button></div>`).join('')}</div>` : '')
                 + [...d.done].reverse().map(b => `<div class="round note"><b>${esc(b.name)}</b> played<br>${b.plays.map(p => esc(plain(p.name)) + (p.full ? '' : ` (cut short at ${time(p.seconds)})`)).join(', ')}</div>`).join(''));
+        },
+        async reads() {
+            const d = await get('/api/ad-reads');
+            const boxes = (r, key) => `<td style="width:20%;"><input ${key} data-key="name" maxlength="60" value="${esc(r.name)}" aria-label="Sponsor"></td>
+                <td><textarea ${key} data-key="words" maxlength="600" rows="2" aria-label="What to read" style="min-height:64px; display:block;">${esc(r.words)}</textarea></td>`;
+            put('read-rows', d.innings.map(r => `<tr><td style="white-space:nowrap;">${esc(r.label)}<img src="${esc(r.logo)}" alt="" style="margin-top:4px;"></td>${boxes(r, `data-inning="${r.inning}"`)}<td class="note">With the bumper</td></tr>`).join('')
+                + d.reads.map(r => `<tr><td><select data-id="${r.id}" data-key="n" aria-label="When">${d.when.map((w, n) => `<option value="${n}"${n === r.n ? ' selected' : ''}>${esc(w)}</option>`).join('')}</select></td>${boxes(r, `data-id="${r.id}"`)}<td><button data-gone="${r.id}">Remove</button></td></tr>`).join('')
+                || '<tr><td colspan="4" class="note">None yet.</td></tr>');
         },
         async sponsors() {
             const d = await get('/api/sponsor-report?year=' + encodeURIComponent(byId('year').value));
@@ -282,6 +297,12 @@
         if (skip || back) ad('break', {n: Number(skip || back), skip: !!skip});
     };
     byId('ad-breaks').onchange = e => { if (e.target.dataset.add && e.target.value) setBreak(Number(e.target.dataset.add), a => a.push(e.target.value)); };
+
+    /* ── Ad reads ── */
+    const read = async body => { const r = await post('/api/ad-reads', body); byId('read-problem').hidden = r.success; byId('read-problem').textContent = r.error || ''; if (r.success) look(); };
+    byId('read-rows').onchange = e => { const {inning, id, key} = e.target.dataset; if (key) read({...(inning ? {inning} : {id}), [key]: key === 'n' ? Number(e.target.value) : e.target.value}); if (key === 'n') e.target.blur(); };
+    byId('read-rows').onclick = e => { if (e.target.dataset.gone) { e.target.blur(); read({id: e.target.dataset.gone, remove: true}); } };
+    byId('read-add').onclick = () => read({add: true});
 
     /* ── Sponsors and playoffs ── */
     byId('pdfs').onchange = e => { const f = e.target.value; e.target.value = ''; e.target.blur(); if (f) window.open('/reports/' + encodeURIComponent(f), '_blank', 'noopener'); };

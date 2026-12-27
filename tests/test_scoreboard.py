@@ -3896,7 +3896,7 @@ def test_a_break_ends_early_for_an_ad_read(vmix, monkeypatch):
     monkeypatch.setitem(sb.game_state, 'inning', 1)
     logos['1'] = 'a.png'
     coming = c.get('/api/ads').get_json()['coming']         # Bot 2 has no break, and the 1st inning's follows no break
-    assert [(b['name'], b['read'], b['read_for']) for b in coming if b['read']] == [('Bot 1', 15, '2nd')]
+    assert [(b['name'], b['read'], b['read_for']) for b in coming if b['read']] == [('Bot 1', 15, ['2nd inning sponsor'])]
     assert c.post('/api/ads/settings', json={'read': '20'}).get_json()['success'] and sb.ad_reads()[2] == 20
     assert not c.post('/api/ads/settings', json={'read': '61'}).get_json()['success'] and not c.post('/api/ads/settings', json={'read': '-5'}).get_json()['success']
     assert c.post('/api/ads/settings', json={'read': '0'}).get_json()['success'] and sb.ad_reads() == {}
@@ -3906,6 +3906,59 @@ def test_a_break_ends_early_for_an_ad_read(vmix, monkeypatch):
     length = {a['name']: a['seconds'] for a in sold + promos}
     coming, short, extra = ads.plan(sold + promos, [], 0, 90, {}, [4, 8], reads={2: 15, 6: 15})
     assert short == {} and extra == 0 and all(sum(length[x] for x in coming[n]) <= 75 for n in (2, 6)) and any(sum(length[x] for x in names) == 90 for names in coming.values())
+
+
+def test_announcers_see_the_break_and_what_to_read(vmix, monkeypatch):
+    c = vmix.c
+    logos = {'2': 'b.png'}
+    monkeypatch.setattr(sb.sponsors, 'all', lambda inning=1: [{'id': 'inning', 'name': 'Inning sponsor', 'logo': '', 'innings': logos}])
+    read = lambda **d: c.post('/api/ad-reads', json=d).get_json()
+    screen = lambda: c.get('/api/commentary').get_json()
+    names = lambda: ([r['name'] for r in screen()['reads']], screen()['read_now'])
+    assert read(inning='2', name=' Hardware  Co ')['success'] and read(inning='2', words='Come on down.')['success']
+    for n, name in ((0, 'Anthem'), (3, 'Raffle')):
+        assert read(add=True)['success']
+        one = c.get('/api/ad-reads').get_json()['reads'][-1]['id']
+        assert read(id=one, n=n, name=name)['success']
+    d = c.get('/api/ad-reads').get_json()
+    assert (d['innings'][0]['label'], d['innings'][0]['name'], d['innings'][0]['words'], d['when'][3]) == ('Top of the 2nd', 'Hardware Co', 'Come on down.', 'Bottom of the 2nd')
+    assert not read(id=one, n=40)['success'] and not read(id='gone', name='x')['success']
+    assert sb.ad_reads() == {2: 15, 3: 15}
+
+    assert names() == (['Anthem'], True) and screen()['break'] is None
+    c.post('/api/ball')
+    assert names() == (['Anthem'], True)                    # up until the first batter is done
+    sb.ad_round()
+    end_half(c)
+    assert names() == ([], True)
+    end_half(c)
+    d = screen()
+    assert names() == (['Hardware Co'], True) and d['between'] and d['reads'][0]['words'] == 'Come on down.'
+    c.post('/api/ball')
+    assert names() == (['Hardware Co'], True) and not screen()['between']
+    c.post('/api/hit', json={'type': 'single'})
+    c.post('/api/next-batter')
+    assert names() == (['Hardware Co'], False)              # its bumper never ran
+    end_half(c)
+    assert names() == (['Raffle', 'Hardware Co'], True)
+    sb.slabs.innings_done(2)
+    assert names() == (['Raffle'], True)
+    end_half(c)
+    assert names() == ([], True)
+    assert read(id=one, remove=True)['success'] and len(c.get('/api/ad-reads').get_json()['reads']) == 1
+
+
+def test_time_left_in_the_break(vmix, monkeypatch):
+    c, now = vmix.c, vmix.now
+    up = {'on_air': True, 'running': True, 'name': 'a', 'index': 1, 'position': 10, 'seconds': 30, 'paths': ['a', *(os.path.join(sb.ad_breaks.folder, f) for f in ('Hardware.mp4', 'Promo.mov'))]}
+    left = lambda **k: (sb.ad_link.update(now={**up, **k}, seen=now[0]), c.get('/api/commentary').get_json()['break'])[1]
+    rest = sum(a['seconds'] for a in sb.ad_breaks.all() if a['name'] in ('Hardware.mp4', 'Promo.mov'))
+    assert rest and left() == {'seconds': 20 + rest} and left(index=3) == {'seconds': 20}
+    now[0] += 3                         # vMix was asked 3 seconds ago
+    assert c.get('/api/commentary').get_json()['break'] == {'seconds': 17}
+    assert left(position=30, index=3, running=False) == {'seconds': 0}
+    assert left(paths=['a', 'gone.mp4']) == {'seconds': None} and left(on_air=False) is None
+    sb.ad_link['now'] = None
 
 
 def test_ad_dates():

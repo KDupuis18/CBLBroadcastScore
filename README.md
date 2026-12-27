@@ -61,7 +61,7 @@ Logos, backgrounds, headshots and videos are uploaded on the **Teams** tab and c
 
 There is a pre-show break, one after each half inning, and one after the game. Bot 2 and Bot 4 start out as **No break**; that can be changed for any half inning and applies to every game. The pre-show ads go into the List once Game setup is saved. After the first pitch of each half inning the next break goes in, ready for your usual button and stinger, and the last one goes in when the game is final. The List is never changed while it is on screen.
 
-If an inning has a logo in the **Inning sponsor** row, the break before it is planned 15 seconds shorter, so there is time to read the ad with the bumper coming back. The 2nd inning's comes off Bot 1. Nothing is taken off for the 1st, or for an inning with no break before it. Change the 15 under **Ad read**, or set it to 0 to turn it off.
+If an inning has a logo in the **Inning sponsor** row, or something is added under **Ad reads**, the break before it is planned 15 seconds shorter, so there is time to read the ad with the bumper coming back. The 2nd inning's comes off Bot 1. Nothing is taken off for the 1st, or for an inning with no break before it. Change the 15 under **Ad read**, or set it to 0 to turn it off.
 
 Sold ads are spread evenly over the game, and the rest of the time goes to the fill-in ads, taking turns. A sponsor in the top of an inning sits out the bottom and waits for the next inning, going by the sponsor name you typed, so give all of a sponsor's videos the same name. The break after the game counts as the bottom of the last inning. If a sponsor is owed more ads than there are innings left, one has to run in both halves, and the page marks where. If what was sold doesn't fit in the longest break you set, breaks may run up to 30 seconds longer, and the page says so. It warns you if some still don't fit. Top 9 is kept for making up missed ads, since the game may end there. Any break can be changed by hand.
 
@@ -237,6 +237,8 @@ Open `http://<this PC's IP>:5000/stats` on their laptop, tablet or monitor. It u
 
 - Solid green is the batter at the plate. Pale green is on deck and in the hole. After the third out, the first three batters for the other team are pale green.
 - Batters' season numbers include today. Pitchers' season numbers are coming into today.
+- While the ads play, the middle of the top row counts down the time left in the break, and turns red for the last 15 seconds. It follows the vMix List chosen under Ad breaks, whether or not the scoreboard fills it.
+- Ad reads come up during the break before them, with the logo and the words, and stay until the first batter is done. An inning sponsor whose bumper hasn't run stays on the screen as a small reminder. Type the names and words, or add other reads, under **Game day > Ad reads**.
 
 `stats.html` has to sit beside `index.html`.
 

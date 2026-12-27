@@ -3656,7 +3656,9 @@ def commentary():
     if live['enabled']:
         note = ('Player lines come from the CBL box score and can run a few minutes behind.' if not live['error'] else
                 f"CBL box score: {live['error']}. Player lines may be behind.")
-    return jsonify({'away': commentary_team('away', up_side), 'home': commentary_team('home', up_side),
+    reads, now = reads_now()
+    return jsonify({'break': break_left(), 'reads': reads, 'read_now': now, 'between': bool(half_over()),
+                    'away': commentary_team('away', up_side), 'home': commentary_team('home', up_side),
                     'period': period, 'count': count, 'inning': g['inning'], 'top': top,
                     'final': bool(g.get('game_final')), 'bases': g['bases'] if outs < 3 else empty_bases(), 'note': note,
                     'line': {'innings': line['innings'], 'away': line['away_line'], 'home': line['home_line']}})
@@ -6934,7 +6936,7 @@ def edit_highlight():
 
 # ── Commercial breaks ─────────────────────────────────────────────────────────
 ad_breaks = ads.Ads(os.path.dirname(os.path.abspath(CONFIG_PATH)))
-ad_link = {'lists': [], 'error': '', 'loaded': None, 'now': None, 'try_at': 0, 'asked': False}      # loaded is (game, break, ads) as last put in vMix
+ad_link = {'lists': [], 'error': '', 'loaded': None, 'now': None, 'seen': 0, 'try_at': 0, 'asked': False}      # loaded is (game, break, ads) as last put in vMix
 
 def ad_game():
     return {'id': game_state['game_id'], 'day': str(game_state.get('game_date') or league.game_day())[:10], 'away': game_state['away']['name'], 'home': game_state['home']['name'], 'practice': is_practice()}
@@ -6948,12 +6950,60 @@ def next_break():
         return ads.PRE
     return ads.slots(ad_breaks.data['skip'], ads.number(*(half or (game_state['inning'], game_state['top_inning']))))[0]
 
+def all_reads():
+    """{break: [what is read coming out of it]}, with 0 for before the first pitch. An inning's sponsor is read at the start of the
+    inning with its bumper, so the 2nd inning's comes out of Bot 1."""
+    logos, out = next((s['innings'] for s in sponsors.all() if 'innings' in s), {}), {}
+    for inning in range(1, max(9, game_state['inning']) + 2):
+        key = str(inning) if inning < 10 else 'extra'
+        if logos.get(key):
+            words = ad_breaks.data['words'].get(key) or {}
+            out.setdefault((inning - 1) * 2, []).append({'inning': inning, 'name': words.get('name') or f'{ordinal(inning)} inning sponsor', 'words': words.get('words', ''), 'logo': web_picture(logos[key])})
+    for r in ad_breaks.data['reads']:
+        if r['name'] or r['words']:
+            out.setdefault(r['n'], []).append({'inning': 0, 'name': r['name'] or 'Ad read', 'words': r['words'], 'logo': ''})
+    return out
+
 def ad_reads():
-    """{break: seconds it ends early} for the innings with a sponsor. The bumper is read coming out of the break before the inning,
-    so the 2nd inning's is taken off Bot 1. The 1st inning's follows the opening, not a break."""
+    """{break: seconds it ends early}, to leave time for what is read coming out of it. The pre-show isn't followed by one."""
+    return {n: ad_breaks.data['read'] * len(reads) for n, reads in all_reads().items() if n and ad_breaks.data['read']}
+
+def reads_now():
+    """(what the announcers have to read, whether it is time for it) for their screen."""
+    g = game_state
+    if g.get('game_final') or not setup_state()['complete']:
+        return [], False
+    half, reads, done = half_over(), all_reads(), slabs.innings_done()
+    n = ads.number(*half) if half else ads.number(g['inning'], g['top_inning']) - 1
+    start = (g.get('last_half') or {}).get('next', 0)
+    # The words stay up until the first batter is done. Nobody is on base until then, so they are in nobody's way
+    fresh = bool(half) or not (g['outs'] or g.get('batter_done') or any(g['bases'].values()) or batting_team()['current_batter_index'] != start)
+    inning = n // 2 + 1
+    missed = [r for r in reads.get((inning - 1) * 2, []) if r['inning'] and inning not in done]
+    if fresh:
+        return reads.get(n, []) + (missed if n % 2 else []), True
+    if any(live and is_inning_bumper(live['slab']) for live in map(slabs.live, tuple(slabs.on_air))):
+        return [r for r in reads.get((inning - 1) * 2, []) if r['inning']], True
+    return missed, False
+
+def break_left():
+    """None if the ads aren't on air, or {'seconds': until they end}, which is None if a video's length isn't known."""
+    now = ad_link['now']
+    if not now or not now['on_air'] or not now['name']:
+        return None
+    left = now['seconds'] - now['position'] - (time.time() - ad_link['seen'] if now['running'] else 0)
+    after = [ad_breaks.length(p) for p in now['paths'][now['index']:]]
+    return {'seconds': round(max(0, left) + sum(after), 1) if all(after) else None}
+
+@app.route('/api/ad-reads', methods=['GET', 'POST'])
+def change_ad_reads():
+    if request.method == 'POST':
+        return _slab_reply(lambda: ad_breaks.read(request.json or {}))
     logos = next((s['innings'] for s in sponsors.all() if 'innings' in s), {})
-    return {(inning - 1) * 2: ad_breaks.data['read'] for inning in range(2, max(9, game_state['inning']) + 2)
-            if ad_breaks.data['read'] and logos.get(str(inning) if inning < 10 else 'extra')}
+    label = lambda n: 'Before the first pitch' if not n else f"{'Bottom' if n % 2 else 'Top'} of the {ordinal(n // 2 + 1)}"
+    return jsonify({'innings': [{'inning': k, 'label': 'Extra innings' if k == 'extra' else label((int(k) - 1) * 2), 'logo': web_picture(v), **{'name': '', 'words': '', **(ad_breaks.data['words'].get(k) or {})}}
+                                for k, v in logos.items() if v],
+                    'reads': ad_breaks.data['reads'], 'when': [label(n) for n in range(ads.NINTH + 1)]})
 
 def ad_plan():
     game, n = ad_game(), next_break()
@@ -6997,7 +7047,7 @@ def load_break(names):
 def ad_round():
     """Once a second: see what the List is playing, and put the next break in it when it is free."""
     lists, there = ads.read_vmix(_vmix_ask(), ad_breaks.data['input'])
-    ad_link.update(lists=lists, now=there)
+    ad_link.update(lists=lists, now=there, seen=time.time())
     ad_breaks.watch(there, ad_game(), next_break())
     if not there:
         ad_link['error'] = f"There is no List called {ad_breaks.data['input']} in vMix" if ad_breaks.data['input'] else ''
@@ -7062,7 +7112,7 @@ def ads_state():
                     'loaded': bool(names) and ad_link['loaded'] == (p['game']['id'], p['n'], tuple(names)),
                     'ads': [{**a, 'ready': a['name'] in ready, 'full': full[a['name']], 'cut': cut[a['name']], 'short': p['short'].get(a['name'], 0)} for a in ad_breaks.all()],
                     'done': [{'n': n, 'name': break_name(n), 'plays': plays} for n, plays in sorted(done.items())],
-                    'coming': [{'n': n, 'name': break_name(n), 'ads': names, 'again': p['again'][n], 'read': p['reads'].get(n, 0), 'read_for': ordinal(n // 2 + 1) if p['reads'].get(n) else '', 'edited': n in edits, 'seconds': sum(seconds.get(x, 0) for x in names)} for n, names in p['coming'].items()],
+                    'coming': [{'n': n, 'name': break_name(n), 'ads': names, 'again': p['again'][n], 'read': p['reads'].get(n, 0), 'read_for': [r['name'] for r in all_reads().get(n, [])] if p['reads'].get(n) else [], 'edited': n in edits, 'seconds': sum(seconds.get(x, 0) for x in names)} for n, names in p['coming'].items()],
                     'skip': [{'n': n, 'name': break_name(n)} for n in ad_breaks.data['skip']]})
 
 @app.route('/api/ads/<any(ad, settings, break, load):what>', methods=['POST'])

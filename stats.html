@@ -32,6 +32,15 @@
     .clock b { font-size:1.6rem; line-height:1.1; }
     .clock span { color:var(--gold); font-weight:600; font-size:1.25rem; }
 
+    .clock.break { background:var(--gold); color:#000; } .clock.break b { font-size:2.1rem; line-height:.95; } .clock.break span { color:#000; font-size:1.05rem; line-height:1.1; }
+    .clock.soon { background:#c22718; color:#fff; } .clock.soon span { color:#fff; }
+    .read { display:flex; flex-direction:column; justify-content:center; gap:.4rem; padding:.45rem .9rem; background:#33290a; border:1px solid var(--gold); min-width:0; }
+    .read div { display:flex; align-items:center; gap:.9rem; }
+    .read img { width:7.5rem; height:3.4rem; object-fit:contain; background:#fff; padding:.25rem; flex:none; }
+    .read b { display:block; color:var(--gold); font-size:1.3rem; }
+    .read p { font-size:1.5rem; font-weight:600; line-height:1.2; }
+    .runners .late { margin-left:auto; padding:.2rem .7rem; background:var(--gold); color:#000; font-size:1.2rem; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+
     .strip { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.5rem; margin-top:.5rem; }
     .runners { display:flex; align-items:center; gap:.9rem; padding:.35rem .9rem; background:var(--plate-2); border:1px solid var(--line); min-width:0; }
     .runners svg { width:3.4rem; height:2.6rem; flex:none; }
@@ -125,8 +134,11 @@
         const on = [['first', '1st'], ['second', '2nd'], ['third', '3rd']].filter(([b]) => d.bases[b]).map(([b, l]) => `<i>${l}</i> ${esc(d.bases[b])}`);
         const row = side => `<tr><th>${esc(d[side].abbr)}</th>${d.line[side].map((r, i) => `<td class="${i + 1 === d.inning && (side === 'away') === d.top && !d.final ? 'now' : ''}">${esc(r)}</td>`).join('')}
             <td class="rhe">${d[side].r}</td><td class="rhe">${d[side].h}</td><td class="rhe">${d[side].e}</td></tr>`;
-        return `<div class="runners"><svg viewBox="0 0 68 52" aria-hidden="true">${base('second', 26, 5)}${base('third', 7, 25)}${base('first', 45, 25)}</svg>
-            <p>${on.length ? on.join(' &nbsp; ') : d.count ? 'Bases empty' : ''}</p></div>
+        const names = d.reads.map(r => esc(r.name)).join(', ');
+        const box = d.reads.length && d.read_now ? `<div class="read">${d.reads.map(r => `<div>${r.logo ? `<img src="${esc(r.logo)}" alt="" onerror="this.remove()">` : ''}<p><b>${d.between ? 'Coming back, read' : 'Ad read'}: ${esc(r.name)}</b>${esc(r.words)}</p></div>`).join('')}</div>`
+            : `<div class="runners"><svg viewBox="0 0 68 52" aria-hidden="true">${base('second', 26, 5)}${base('third', 7, 25)}${base('first', 45, 25)}</svg>
+            <p>${on.length ? on.join(' &nbsp; ') : d.count ? 'Bases empty' : ''}</p>${names ? `<span class="late">Ad read still to do: ${names}</span>` : ''}</div>`;
+        return `${box}
             <table class="line"><thead><tr><th></th>${d.line.innings.map(i => `<th>${i}</th>`).join('')}<th>R</th><th>H</th><th>E</th></tr></thead><tbody>${row('away')}${row('home')}</tbody></table>`;
     }
 
@@ -158,7 +170,23 @@
         <tbody>${t.pitchers.map(pitcher).join('') || '<tr><td></td><td></td><td class="l dim">No pitcher entered</td><td colspan="9"></td></tr>'}</tbody></table></section>`;
 
     const shown = {};
-    function put(id, html) { if (shown[id] !== html) byId(id).innerHTML = shown[id] = html; }
+    function put(id, html) { if (shown[id] === html || !byId(id)) return false; byId(id).innerHTML = shown[id] = html; return true; }
+
+    /* The time left in the break. It counts down by itself between answers, so it doesn't jump */
+    let ends = null, quiet = '';
+    function clock(d) {
+        if (!byId('clock')) return;
+        if (d) {
+            quiet = `<b>${esc(d.period)}</b><span>${esc(d.count)}</span>`;
+            if (!d.break) ends = null;
+            else if (d.break.seconds === null) { ends = null; quiet = `<b>IN BREAK</b><span>${esc(d.period)}</span>`; }
+            else { const at = Date.now() + d.break.seconds * 1000; if (ends === null || Math.abs(at - ends) > 1200) ends = at; }
+        }
+        const left = ends === null ? null : Math.max(0, Math.ceil((ends - Date.now()) / 1000));
+        byId('clock').className = left === null ? 'clock' : left <= 15 ? 'clock break soon' : 'clock break';
+        put('clock', left === null ? quiet : `<b>${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</b><span>left in the break</span>`);
+    }
+    setInterval(() => clock(), 200);
 
     let heard = Date.now();
     async function refresh() {
@@ -168,7 +196,8 @@
             if (!res.ok) return;
             const d = await res.json();
             heard = Date.now();
-            put('score', plate(d.away, 'away') + `<div class="clock"><b>${esc(d.period)}</b><span>${esc(d.count)}</span></div>` + plate(d.home, 'home'));
+            if (put('score', plate(d.away, 'away') + '<div class="clock" id="clock"></div>' + plate(d.home, 'home'))) shown.clock = null;
+            clock(d);
             put('strip', strip(d));
             put('teams', team(d.away) + team(d.home));
             put('foot', esc(d.note));

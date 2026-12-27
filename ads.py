@@ -14,6 +14,7 @@ import shutil
 import struct
 import threading
 import time
+import uuid
 import xml.etree.ElementTree as ET
 from collections import Counter
 
@@ -200,9 +201,10 @@ def read_vmix(text, wanted):
     active = inputs.get(root.findtext('active'))
     up = {o.text for o in root.iterfind('overlays/overlay')}
     inside = {o.get('key') for o in active.iter('overlay')} if active is not None else set()
-    items = [re.split(r'[\\/]', i.text or '')[-1] for i in found.iterfind('list/item')]
+    paths = [i.text or '' for i in found.iterfind('list/item')]
+    items = [re.split(r'[\\/]', p)[-1] for p in paths]
     at = int(found.get('selectedIndex') or 0)
-    return titles, {'items': items, 'index': at, 'name': items[at - 1] if 0 < at <= len(items) else '', 'running': found.get('state') == 'Running',
+    return titles, {'items': items, 'paths': paths, 'index': at, 'name': items[at - 1] if 0 < at <= len(items) else '', 'running': found.get('state') == 'Running',
                     'on_air': found is active or found.get('number') in up or found.get('key') in inside,
                     'position': int(found.get('position') or 0) / 1000, 'seconds': int(found.get('duration') or 0) / 1000}
 
@@ -234,7 +236,7 @@ class Ads:
         self.path, self.log = os.path.join(beside, 'ads.json'), os.path.join(beside, 'ad_report.json')
         self._lock = threading.RLock()
         self._lengths, self._up, self._practice = {}, None, []
-        self.data = _load(self.path, {'on': False, 'input': '', 'folder': '', 'longest': 90, 'pre': 120, 'read': 15, 'skip': [4, 8], 'ads': {}, 'edits': {}})
+        self.data = _load(self.path, {'on': False, 'input': '', 'folder': '', 'longest': 90, 'pre': 120, 'read': 15, 'skip': [4, 8], 'ads': {}, 'edits': {}, 'words': {}, 'reads': []})
         self.report = _load(self.log, {'plays': []})
 
     @property
@@ -335,6 +337,44 @@ class Ads:
                 known = {a['name'] for a in self.all()}
                 breaks[n] = [x for x in names if x in known][:20]
             self.data['edits'] = {'game': game, 'breaks': {str(k): v for k, v in breaks.items()}}
+            _save(self.path, self.data)
+
+    def length(self, path):
+        """Seconds long, or 0 if it can't be told."""
+        with self._lock:
+            known = self.data['ads'].get(re.split(r'[\\/]', path)[-1]) or {}
+            try:
+                stamp = (path, os.path.getmtime(path), os.path.getsize(path))
+            except OSError:
+                return known.get('seconds', 0)
+            if stamp not in self._lengths:
+                self._lengths[stamp] = seconds_of(path)
+            return self._lengths[stamp] or known.get('seconds', 0)
+
+    def read(self, given):
+        """Change what the announcers read: an inning sponsor's name and words, or a read of its own."""
+        clean = {k: ' '.join(str(given[k] or '').split())[:size] for k, size in (('name', 60), ('words', 600)) if k in given}
+        with self._lock:
+            words, reads = copy.deepcopy(self.data['words']), copy.deepcopy(self.data['reads'])
+            if 'inning' in given:
+                words[str(given['inning'])[:5]] = {'name': '', 'words': '', **words.get(str(given['inning'])[:5], {}), **clean}
+            elif given.get('add'):
+                if len(reads) >= 30:
+                    raise ValueError('That is as many as fit')
+                reads.append({'id': uuid.uuid4().hex[:8], 'n': 0, 'name': '', 'words': ''})
+            else:
+                one = next((r for r in reads if r['id'] == given.get('id')), None)
+                if not one:
+                    raise ValueError('That ad read was removed')
+                if given.get('remove'):
+                    reads.remove(one)
+                else:
+                    if 'n' in given:
+                        if not isinstance(given['n'], int) or not PRE <= given['n'] <= NINTH:
+                            raise ValueError('Choose when it is read')
+                        one['n'] = given['n']
+                    one.update(clean)
+            self.data.update(words=words, reads=reads)
             _save(self.path, self.data)
 
     def plays(self, game):
