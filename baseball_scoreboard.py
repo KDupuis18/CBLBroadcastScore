@@ -6955,8 +6955,17 @@ def ad_plan():
     begun = any(p['break'] == n for p in plays) or ad_breaks.busy()
     ready = ad_breaks.ready(game['day'])
     d = ad_breaks.data
-    coming, short, extra = ads.plan(ready, [p['name'] for p in plays if p['full']], n + begun, d['longest'], ad_breaks.edits(game['id']), d['skip'], d['pre'])
-    return {'game': game, 'n': n, 'begun': begun, 'coming': coming, 'short': short, 'extra': extra, 'plays': plays, 'ready': ready}
+    # Whoever was on in the top of the inning sits out the bottom
+    tops = {p['break'] for p in plays} | ({n} if begun else set())
+    top = ads.before(n + begun, [x for x in tops if (x + 1) // 2 == game_state['inning']])
+    near = {ads.advertiser(p) for p in plays if p['break'] == top and p['sponsor']}
+    coming, short, extra = ads.plan(ready, [p['name'] for p in plays if p['full']], n + begun, d['longest'], ad_breaks.edits(game['id']), d['skip'], d['pre'], near)
+    who = {a['name']: a['sponsor'] for a in ready}
+    again, last = {}, {x.lower() for x in near}
+    for x, names in coming.items():
+        beside = {who[y].lower() for y in coming.get(ads.before(x, coming), [])} or (last if x == n + begun else set())
+        again[x] = sorted({who[y] for y in names if who.get(y) and who[y].lower() in beside})
+    return {'game': game, 'n': n, 'begun': begun, 'coming': coming, 'again': again, 'short': short, 'extra': extra, 'plays': plays, 'ready': ready}
 
 def _vmix_ask(function='', **values):
     query = '&'.join(f"{k}={quote(str(v), safe='')}" for k, v in {'Function': function, **values}.items()) if function else ''
@@ -7045,7 +7054,7 @@ def ads_state():
                     'loaded': bool(names) and ad_link['loaded'] == (p['game']['id'], p['n'], tuple(names)),
                     'ads': [{**a, 'ready': a['name'] in ready, 'full': full[a['name']], 'cut': cut[a['name']], 'short': p['short'].get(a['name'], 0)} for a in ad_breaks.all()],
                     'done': [{'n': n, 'name': break_name(n), 'plays': plays} for n, plays in sorted(done.items())],
-                    'coming': [{'n': n, 'name': break_name(n), 'ads': names, 'edited': n in edits, 'seconds': sum(seconds.get(x, 0) for x in names)} for n, names in p['coming'].items()],
+                    'coming': [{'n': n, 'name': break_name(n), 'ads': names, 'again': p['again'][n], 'edited': n in edits, 'seconds': sum(seconds.get(x, 0) for x in names)} for n, names in p['coming'].items()],
                     'skip': [{'n': n, 'name': break_name(n)} for n in ad_breaks.data['skip']]})
 
 @app.route('/api/ads/<any(ad, settings, break, load):what>', methods=['POST'])

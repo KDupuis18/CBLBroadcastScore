@@ -6,6 +6,7 @@
 
 An ad is known by its file name.
 """
+import copy
 import json
 import os
 import re
@@ -90,49 +91,96 @@ def slots(skip, first=PRE):
     return [*(usual or ([first] if first < POST else [])), *([POST] if first <= POST else [])]
 
 
-def fill(ads, count, left, pace, longest):
+def advertiser(ad):
+    return ad['sponsor'].lower() or ad['name']
+
+
+def before(n, breaks):
+    """The top of the same inning, for the bottom of one. After the game follows on from the last top."""
+    if n == POST:
+        return max((x for x in breaks if x % 2 and x != POST), default=None)
+    return n - 1 if n and n % 2 == 0 else None
+
+
+def fill(ads, count, left, innings, pace, longest, near=(), relax=False, start=0.):
     """The ads for one break. Sold ones are spread over the breaks that are left, then the rest fill up the time.
-    pace is how much of the game's ad time should be used once this break is over, from 0 to 1."""
-    owed = {a['name']: a['per_game'] - count[a['name']] for a in ads if a['per_game']}
-    goal = sum(max(0, owed[a['name']]) * a['seconds'] for a in ads if a['per_game']) / left
+    near is who is already on in the other half of the inning. They wait, unless relax is on and they would run out of innings.
+    pace is how much of the game's ad time should be used once this break is over, from 0 to 1. start varies who goes first."""
+    owed = {a['name']: max(0, a['per_game'] - count[a['name']]) for a in ads if a['per_game']}
+    goal = sum(owed[a['name']] * a['seconds'] for a in ads if a['per_game']) / left
+    whole = Counter()
+    for a in ads:
+        whole[advertiser(a)] += owed.get(a['name'], 0)
     def turn(i, a):         # how far behind an even pace it is, with a different starting point for each
-        return a['per_game'] * pace - count[a['name']] - i * .618 % 1
-    sold = sorted(((-(owed[a['name']] >= left), -turn(i, a), i, a) for i, a in enumerate(ads) if a['per_game'] and owed[a['name']] > 0), key=lambda x: x[:3])
+        return a['per_game'] * pace - count[a['name']] - (i * .618 + start) % 1
+    sold = sorted(((-(whole[advertiser(a)] >= innings), -turn(i, a), i, a) for i, a in enumerate(ads) if owed.get(a['name'])), key=lambda x: x[:3])
     spare = sorted(((count[a['name']], i, a) for i, a in enumerate(ads) if not a['per_game']), key=lambda x: x[:2])
     picked = []
-    def add(a, twice):
-        sponsors = {p['sponsor'].lower() for p in picked if p['sponsor']}
-        if a not in picked and sum(p['seconds'] for p in picked) + a['seconds'] <= longest + .9 and (twice or a['sponsor'].lower() not in sponsors):
+    def add(a, again=False, twice=False):
+        who = advertiser(a)
+        if (a not in picked and sum(p['seconds'] for p in picked) + a['seconds'] <= longest + .9
+                and (again or who not in near) and (twice or who not in {advertiser(p) for p in picked})):
             picked.append(a)
-    for twice in (False, True):         # one sponsor twice in a break only if there is no other way
-        for must, _, _, a in sold:
-            if must or sum(p['seconds'] for p in picked) < goal - .5:
-                add(a, twice)
+    for must, _, _, a in sold:
+        if must or sum(p['seconds'] for p in picked) < goal - .5:
+            add(a)
+    if relax:
+        for *_, a in sold:              # in both halves of an inning, then twice in one break, only if there is no other way
+            add(a, again=whole[advertiser(a)] > innings - 1, twice=whole[advertiser(a)] > left)
     for *_, a in spare:
-        add(a, False)
+        add(a)
+    for *_, a in spare:
+        add(a, again=not a['sponsor'])  # our own promos may repeat sooner than leave a hole
+    for *_, a in sold:                  # still a hole, so bring a sold one forward
+        if sum(p['seconds'] for p in picked) < longest - 16:
+            add(a)
     return [a['name'] for a in picked]
 
 
-def _plan(ads, played, first, longest, edits, skip, pre):
-    known, count, out = {a['name'] for a in ads}, Counter(played), {}
-    counted = [n for n in slots(skip) if n != NINTH]
-    for n in slots(skip, first):
-        left = max(1, sum(x >= n for x in counted))
-        out[n] = [x for x in edits[n] if x in known] if n in edits else fill(ads, count, left, sum(x <= n for x in counted) / len(counted), pre if n == PRE else longest)
+def _plan(ads, played, first, longest, edits, skip, pre, near, relax, start):
+    known, count, out, twice = {a['name']: a for a in ads}, Counter(played), {}, 0
+    holes = 0
+    counted, coming = [n for n in slots(skip) if n != NINTH], slots(skip, first)
+    chosen = {n: [x for x in edits[n] if x in known] for n in coming if n in edits}
+    who = lambda names: {advertiser(known[x]) for x in names if known[x]['sponsor'] or known[x]['per_game']}
+    for n in coming:
+        left = [x for x in counted if x >= n] or [n]
+        # An inning counts once, however many breaks it has
+        innings = len({x if x in (PRE, POST) else (x + 1) // 2 for x in left})
+        top = before(n, out)
+        beside = who(out[top]) if top in out else set(near) if n == first or n == POST and len(coming) == 1 else set()
+        if n in chosen:
+            out[n] = chosen[n]
+        else:
+            ahead = who(chosen[n + 1]) if n % 2 and n + 1 in chosen else set()
+            out[n] = fill(ads, count, len(left), innings, sum(x <= n for x in counted) / len(counted), pre if n == PRE else longest, beside | ahead, relax, start)
+        twice += len(who(out[n]) & beside) + 2 * (len([x for x in out[n] if known[x]['sponsor']]) - len({known[x]['sponsor'].lower() for x in out[n] if known[x]['sponsor']}))
+        holes += n not in (PRE, NINTH, POST) and n not in chosen and sum(known[x]['seconds'] for x in out[n]) < longest - 16
         count.update(out[n])
-    return out, {a['name']: a['per_game'] - count[a['name']] for a in ads if a['per_game'] > count[a['name']]}
+    return out, {a['name']: a['per_game'] - count[a['name']] for a in ads if a['per_game'] > count[a['name']]}, (twice, holes)
 
 
-def plan(ads, played, first, longest, edits, skip=(), pre=120):
-    """({break: [names]} from the first one still to come, {name: how many of the times sold don't fit}, seconds added to each break)."""
+_last = {'asked': None, 'plan': None}
+
+
+def plan(ads, played, first, longest, edits, skip=(), pre=120, near=()):
+    """({break: [names]} from the first one still to come, {name: how many of the times sold don't fit}, seconds added to each break).
+    near is the advertisers in the top of the inning, when the first break is the bottom of it."""
+    asked = repr((ads, sorted(Counter(played).items()), first, longest, sorted(edits.items()), sorted(skip), pre, sorted(near)))
+    if _last['asked'] == asked:
+        return copy.deepcopy(_last['plan'])
     best = None
     for extra in STRETCH:
-        out, short = _plan(ads, played, first, longest + extra, edits, skip, pre + extra)
-        if best is None or sum(short.values()) < sum(best[1].values()):
-            best = out, short, extra
-        if not short:
+        for relax, start in ((r, i / 8) for r in (False, True) for i in range(8)):
+            out, short, twice = _plan(ads, played, first, longest + extra, edits, skip, pre + extra, near, relax, start)
+            if best is None or (sum(short.values()), extra, twice) < best[0]:
+                best = (sum(short.values()), extra, twice), (out, short, extra)
+            if not short and twice == (0, 0):
+                break
+        if not best[0][0]:
             break
-    return best
+    _last.update(asked=asked, plan=best[1])
+    return copy.deepcopy(best[1])
 
 
 def read_vmix(text, wanted):

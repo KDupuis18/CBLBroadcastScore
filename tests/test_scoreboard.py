@@ -3833,20 +3833,56 @@ def test_sold_ads_are_spread_over_the_game():
     assert {a['name']: everything.count(a['name']) for a in sold} == {a['name']: a['per_game'] for a in sold}
     for n, names in coming.items():
         assert sum(length[x] for x in names) <= (120 if n == 0 else 90) and len(set(names)) == len(names) and not {'C30', 'C15'} <= set(names), n
-        assert n in (17, 99) or sum(length[x] for x in names) >= 75, n
+        # A break is only this short when every promo is in it and the sold ones left are waiting for a new inning
+        assert n in (17, 99) or sum(length[x] for x in names) >= 74 or {'p1', 'p2', 'p3'} <= set(names), n
     early = [x for n in range(8) for x in coming.get(n, [])]
     assert 2 <= early.count('C30') <= 4 and 1 <= early.count('D') <= 3                    # not all at the start
     # Missed ones are made up
     late, short, _ = ads.plan(sold + promos, [x for a in sold for x in [a['name']] * (a['per_game'] - 1)], 15, 90, {}, [4, 8])
     assert short == {} and {x for n in late for x in late[n]} >= {a['name'] for a in sold}
     # Breaks run over only when what was sold needs it, and beyond that it is said out loud
-    tight = [ad(x, 30, 16) for x in 'ABC'] + [ad('D', 15, 10)]
+    # 29:30 of ads, and 29:00 of breaks
+    tight = [ad(x, 30, 18) for x in 'ABC'] + [ad('D', 15, 10)]
     _, short, extra = ads.plan(tight, [], 0, 90, {}, [])
     assert short == {} and extra == 15
     assert sum(ads.plan([ad(x, 30, 20) for x in 'AB'], [], 0, 60, {}, [])[1].values()) == 40 - 2 * 19
     # Set by hand, with a video that has gone since; extra innings; and after the game
     assert ads.plan(promos, [], 1, 90, {2: ['p2', 'gone']})[0][2] == ['p2']
     assert list(ads.plan(promos, [], 20, 90, {})[0]) == [20, 99] and list(ads.plan(promos, [], 99, 90, {})[0]) == [99] and ads.plan(promos, [], 100, 90, {})[0] == {}
+
+
+def test_an_advertiser_waits_for_a_new_inning():
+    import ads
+    sold = [ad('C30', 30, 6, 'C'), ad('C15', 15, 4, 'c'), *(ad(x, 30, 4) for x in 'ABDEFG'), ad('H', 15, 5), ad('I', 38, 5)]
+    promos = [ad('p1', 15), ad('p2', 30), ad('p3', 15)]
+    who = {a['name']: (a['sponsor'] or a['name']).lower() for a in sold}
+    def both(coming, near=()):
+        return [(n, x) for n, names in coming.items() for x in names if x in who and who[x] in ({who[y] for y in coming.get(ads.before(n, coming), []) if y in who} or near)]
+    coming, short, _ = ads.plan(sold + promos, [], 0, 90, {}, [4, 8])
+    assert short == {} and both(coming) == []                          # ten ads from one sponsor, over ten innings
+    # One more than there are innings has to go somewhere, and it is said where
+    more = [{**a, 'per_game': 5} if a['name'] == 'C15' else a for a in sold]
+    coming, short, _ = ads.plan(more + promos, [], 0, 90, {}, [4, 8])
+    assert short == {} and len(both(coming)) == 1 and not any({'C30', 'C15'} <= set(names) for names in coming.values())
+    # The top of the inning has already aired, or the bottom was set by hand
+    assert 'C30' not in ads.plan(sold + promos, [], 2, 90, {}, [4, 8], near={'c'})[0][2] and 'A' not in ads.plan(sold + promos, [], 1, 90, {2: ['A']}, [4, 8])[0][1]
+    assert [ads.before(n, [15, 17]) for n in (0, 1, 2, 17, 18, 99)] == [None, None, 1, None, 17, 17]
+
+
+def test_an_advertiser_in_the_top_sits_out_the_bottom_live(vmix):
+    c, now = vmix.c, vmix.now
+    for f in os.listdir(sb.ad_breaks.folder):
+        sb.ad_breaks.save(f, {'sponsor': 'One', 'per_game': 3})
+    c.post('/api/ball')
+    sb.ad_round()
+    end_half(c)
+    vmix.play(now, 40)
+    now[0] += 11
+    c.post('/api/ball')
+    sb.ad_round()
+    d = c.get('/api/ads').get_json()
+    first, second = d['coming'][0], d['coming'][1]
+    assert first['name'] == 'Bot 1' and (first['ads'] == [] or first['again'] == ['One']) and second['again'] == []
 
 
 def test_ad_dates():
