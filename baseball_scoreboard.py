@@ -4546,7 +4546,7 @@ class NothingToShow(ValueError):
     """Why a graphic can't go up yet, for the operator."""
 
 BACKGROUNDS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backgrounds')
-BACKGROUND_VIDEO = 'baseball.webm'      # grey, so the page can tint it with the teams' colours
+BACKGROUND_VIDEO = 'barnstormers.webm'
 
 @app.route('/backgrounds/<name>')
 def background_file(name):

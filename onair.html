@@ -101,15 +101,18 @@
     #air-defense.on .page:not(.now) .plate { transform:translateY(80px); transition:transform .22s ease-in .15s; }
     #air-defense.on .page:not(.now) .rise { transform:translateY(101%); transition:transform .28s ease-in; }
     #air-defense.on .page:not(.now) .in { opacity:0; transform:translateX(-24px); transition:transform .2s ease-in, opacity .16s; }
-    /* The background video: blades in the teams' colours cross the screen and leave it behind them, and later take it away again.
-       It is filmed in grey and takes its colours from here. */
+    /* The background video: blades in the Barnstormers TV colours cross the screen and leave it behind them, and later take it away again.
+       The logo is up whenever there is no graphic on top of it. */
     #film { position:absolute; inset:0; overflow:hidden; visibility:hidden; }
     #film.in, #film.out { visibility:visible; }
     #reel { position:absolute; inset:0; background:#1b1b1d; isolation:isolate; clip-path:polygon(-400px 0, 2353px 0, 1960px 1080px, -400px 1080px); }
     #reel video { position:absolute; inset:0; width:1920px; height:1080px; object-fit:cover; } #reel i { position:absolute; inset:0; }
-    #reel .tint { mix-blend-mode:color; background:linear-gradient(110deg, var(--film-a) 30%, var(--film-b) 70%); }
-    #reel .glow { mix-blend-mode:soft-light; opacity:.75; background:linear-gradient(110deg, var(--film-a) 30%, var(--film-b) 70%); }
-    #reel .dim { background:radial-gradient(closest-side, rgba(0,0,0,.5) 60%, rgba(0,0,0,.12)); }
+    #ident { position:absolute; left:410px; top:356px; width:1100px; height:368px; filter:drop-shadow(0 10px 14px rgba(0,0,0,.7)); }
+    #film.in #ident { animation:ident 1.5s cubic-bezier(.16,1,.3,1) .15s both; transition:opacity .3s .3s; }
+    #film.busy #ident, .preview #ident { opacity:0; transition:opacity .22s; }
+    @keyframes ident { from { transform:translateX(-60px) scale(1.1); } to { transform:none; } }
+    /* The colours of the network, the same on every graphic, the scorebug and the replay wipe */
+    #stage { --red:linear-gradient(#b30a0a, #890000 50%, #4d0000); --gold:linear-gradient(#ecd3a0, #d0ad73 45%, #8a6c3c); }
     #film b { position:absolute; left:0; top:0; height:1080px; transform-origin:0 100%; transform:translateX(calc(1960px + var(--at))) skewX(-20deg); }
     #film.in #reel { animation:film-in .9s cubic-bezier(.55,.05,.25,1) both; } #film.out #reel { animation:film-out .8s cubic-bezier(.55,.05,.35,1) both; }
     #film.in b { animation:film-blade .9s cubic-bezier(.55,.05,.25,1) both; } #film.out b { animation:film-blade .8s cubic-bezier(.55,.05,.35,1) both; }
@@ -123,7 +126,7 @@
 </head>
 <body>
 <div id="stage">
-<div id="film"><div id="reel"><video muted loop playsinline preload="auto"></video><i class="glow"></i><i class="tint"></i><i class="dim"></i></div><b style="--at:-4px;width:210px;background:var(--film-a)"></b><b style="--at:206px;width:26px;background:#fff"></b><b style="--at:232px;width:150px;background:#1d1d1d"></b><b style="--at:382px;width:70px;background:var(--film-b)"></b></div>
+<div id="film"><div id="reel"><video muted loop playsinline preload="auto"></video><img id="ident" src="/wordmarks/BARNSTORMERSTV.png" alt=""></div><b style="--at:-4px;width:214px;background:var(--red)"></b><b style="--at:210px;width:50px;background:var(--gold)"></b><b style="--at:260px;width:24px;background:#f4f4f6"></b><b style="--at:284px;width:150px;background:var(--red)"></b><b style="--at:434px;width:18px;background:var(--gold)"></b></div>
 <div class="g" id="air-slab"><div id="slab">
     <svg id="tabclip" viewBox="0 0 1920 1080"><g id="tab"><rect id="tab-box" x="297" y="620" width="203" height="31" rx="2" fill="url(#g-tab)"/><rect x="297" y="620" width="203" height="31" rx="2" fill="url(#g-texture)"/><text class="ink" id="t-tab" x="308.8" y="640.5" font-size="17.8" data-w="180"></text></g></svg>
     <svg id="body" viewBox="0 0 1920 1080"><defs>
@@ -148,7 +151,7 @@
         <g class="stat" style="--i:2"><rect class="c box" x="369" y="892" width="149" height="39" rx="4"/><text class="ink" id="l2" x="156.5" y="924.6" font-size="33.7" data-w="204"></text><image class="w-hour" x="378" y="891" width="42" height="42"/><text class="ink w-rain" x="352" y="922" font-size="20" text-anchor="end" data-w="105"></text><text class="on-c" id="v2" data-mid="911.5" x="443.5" y="923.1" font-size="32.7" text-anchor="middle" data-w="138"></text></g>
         <!-- Any shape of logo is scaled to fit inside this, centred, never stretched or cropped -->
         <g id="sponsor"><rect x="137" y="950" width="401" height="66" rx="8" fill="url(#g-sponsor)"/><rect x="137" y="950" width="401" height="66" rx="8" fill="url(#g-texture)"/><image id="t-sponsor" x="150" y="961" width="376" height="44" preserveAspectRatio="xMidYMid meet"/></g></svg>
-    <svg viewBox="0 0 1920 1080"><g class="bump" id="bl"><rect x="96" y="649" width="21" height="377" rx="2" fill="url(#g-end)" class="tall"/><rect x="96" y="649" width="21" height="377" rx="2" class="tall" fill="url(#g-grain)" opacity="1"/></g><g class="bump" id="br"><rect x="559" y="649" width="20" height="377" rx="2" fill="url(#g-end)" class="tall"/><rect x="559" y="649" width="20" height="377" rx="2" class="tall" fill="url(#g-grain)" opacity="1"/></g></svg>
+    <svg viewBox="0 0 1920 1080"><g class="bump" id="bl"><rect x="96" y="649" width="21" height="377" rx="2" fill="url(#g-end)" class="tall"/><rect x="96" y="649" width="21" height="377" rx="2" class="tall" fill="url(#g-grain)" opacity="1"/><rect x="113" y="649" width="4" height="377" class="tall" fill="url(#g-gold)"/></g><g class="bump" id="br"><rect x="559" y="649" width="20" height="377" rx="2" fill="url(#g-end)" class="tall"/><rect x="559" y="649" width="20" height="377" rx="2" class="tall" fill="url(#g-grain)" opacity="1"/><rect x="559" y="649" width="4" height="377" class="tall" fill="url(#g-gold)"/></g></svg>
 </div></div>
 <svg width="0" height="0"><defs>
         <filter id="cap-bevel" x="-150%" y="-10%" width="400%" height="125%" color-interpolation-filters="sRGB">
@@ -162,7 +165,7 @@
         <linearGradient id="g-card" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d3d2d4"/><stop offset=".5" stop-color="#e9e9e9"/><stop offset="1" stop-color="#d3d2d4"/></linearGradient>
         <linearGradient id="g-mat" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dedede"/><stop offset=".5" stop-color="#fbfbfb"/><stop offset="1" stop-color="#dedede"/></linearGradient>
         <linearGradient id="g-cap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c8c7c8"/><stop offset=".5" stop-color="#f2f2f2"/><stop offset="1" stop-color="#c8c7c8"/></linearGradient>
-        <linearGradient id="g-away-in"><stop stop-color="var(--away)"/><stop offset=".55" stop-color="var(--away)" stop-opacity="0"/></linearGradient><linearGradient id="g-home-in"><stop offset=".45" stop-color="var(--home)" stop-opacity="0"/><stop offset="1" stop-color="var(--home)"/></linearGradient><linearGradient id="g-off" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#4a4a4c"/><stop offset="1" stop-color="#565659"/></linearGradient><linearGradient id="g-full" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#e2e1e5"/><stop offset=".12" stop-color="#e6e5e9"/><stop offset=".45" stop-color="#fbfbfc"/><stop offset=".75" stop-color="#ecebef"/><stop offset="1" stop-color="#cfced2"/></linearGradient><linearGradient id="g-fade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#d6d5d9" stop-opacity="0"/><stop offset="1" stop-color="#d6d5d9"/></linearGradient>
+        <linearGradient id="g-gold" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ecd3a0"/><stop offset=".45" stop-color="#d0ad73"/><stop offset="1" stop-color="#8a6c3c"/></linearGradient><linearGradient id="g-off" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#4a4a4c"/><stop offset="1" stop-color="#565659"/></linearGradient><linearGradient id="g-full" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#e2e1e5"/><stop offset=".12" stop-color="#e6e5e9"/><stop offset=".45" stop-color="#fbfbfc"/><stop offset=".75" stop-color="#ecebef"/><stop offset="1" stop-color="#cfced2"/></linearGradient><linearGradient id="g-fade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#d6d5d9" stop-opacity="0"/><stop offset="1" stop-color="#d6d5d9"/></linearGradient>
         <clipPath id="k0"><rect x="276.6" y="897.3" width="201.4" height="114.4" rx="4"/></clipPath>
         <clipPath id="k1"><rect x="240" y="780" width="238" height="231.7"/></clipPath>
         <clipPath id="k2"><rect x="1424" y="890" width="296" height="132"/></clipPath>
@@ -296,7 +299,7 @@
         <g class="in" style="--i:2"><text data-t="line2" x="832" y="998.5" font-size="45.2" data-w="535" class="ink"></text></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <g class="cap left"><rect x="223" y="885" width="27" height="141" rx="2" fill="url(#g-end)"/><rect x="223" y="885" width="27" height="141" rx="2" fill="url(#g-grain)" opacity="1"/></g><g class="cap right"><rect x="1411" y="885" width="27" height="141" rx="2" fill="url(#g-end)"/><rect x="1411" y="885" width="27" height="141" rx="2" fill="url(#g-grain)" opacity="1"/></g>
+        <g class="cap left"><rect x="223" y="885" width="27" height="141" rx="2" fill="url(#g-end)"/><rect x="223" y="885" width="27" height="141" rx="2" fill="url(#g-grain)" opacity="1"/><rect x="246" y="885" width="4" height="141" fill="url(#g-gold)"/></g><g class="cap right"><rect x="1411" y="885" width="27" height="141" rx="2" fill="url(#g-end)"/><rect x="1411" y="885" width="27" height="141" rx="2" fill="url(#g-grain)" opacity="1"/><rect x="1411" y="885" width="4" height="141" fill="url(#g-gold)"/></g>
     </svg>
 </div>
 <div class="g wide" id="air-stats" style="--l:223px;--r:1438px;--m:830px;--ml:580px;--mr:-581px">
@@ -319,7 +322,7 @@
         <g class="in" style="--i:4" data-if="label3"><text data-t="label3" x="1310.8" y="940.3" font-size="27.9" data-w="136" class="ink" text-anchor="middle"></text><rect x="1251.7" y="949.5" width="118.2" height="43.5" rx="4" class="c"/><text data-t="value3" x="1310.8" y="982.2" font-size="32.7" data-w="110" class="on-c" text-anchor="middle" data-mid="971.25"></text></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <g class="cap left"><rect x="223" y="885" width="27" height="141" rx="2" fill="url(#g-end)"/><rect x="223" y="885" width="27" height="141" rx="2" fill="url(#g-grain)" opacity="1"/></g><g class="cap right"><rect x="1411" y="885" width="27" height="141" rx="2" fill="url(#g-end)"/><rect x="1411" y="885" width="27" height="141" rx="2" fill="url(#g-grain)" opacity="1"/></g>
+        <g class="cap left"><rect x="223" y="885" width="27" height="141" rx="2" fill="url(#g-end)"/><rect x="223" y="885" width="27" height="141" rx="2" fill="url(#g-grain)" opacity="1"/><rect x="246" y="885" width="4" height="141" fill="url(#g-gold)"/></g><g class="cap right"><rect x="1411" y="885" width="27" height="141" rx="2" fill="url(#g-end)"/><rect x="1411" y="885" width="27" height="141" rx="2" fill="url(#g-grain)" opacity="1"/><rect x="1411" y="885" width="4" height="141" fill="url(#g-gold)"/></g>
     </svg>
 </div>
 <div class="g wide" id="air-pitchers" style="--l:199px;--r:1722px;--m:960px;--ml:730px;--mr:-731px">
@@ -341,7 +344,7 @@
         <g class="in" style="--i:5"><rect x="642.6" y="868.6" width="151" height="60" rx="4" class="away"/><rect x="1126.4" y="868.6" width="151" height="60" rx="4" class="home"/><text data-t="away5" x="718.1" y="918" font-size="57.1" data-w="138" class="on-away bebas" text-anchor="middle"></text><text data-t="home5" x="1201.9" y="918" font-size="57.1" data-w="138" class="on-home bebas" text-anchor="middle"></text><text data-t="label5" x="955.2" y="923.4" font-size="70.1" data-w="300" class="black bebas" text-anchor="middle"></text></g><text data-t="note" x="955.4" y="971.7" font-size="30.2" data-w="500" class="black bebas" text-anchor="middle"></text>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <g class="cap left"><rect x="199" y="77" width="31" height="920" rx="4" class="away"/><rect x="199" y="77" width="31" height="920" rx="4" fill="url(#g-grain)" opacity="1"/></g><g class="cap right"><rect x="1691" y="77" width="31" height="920" rx="4" class="home"/><rect x="1691" y="77" width="31" height="920" rx="4" fill="url(#g-grain)" opacity="1"/></g>
+        <g class="cap left"><rect x="199" y="77" width="31" height="920" rx="4" class="away"/><rect x="199" y="77" width="31" height="920" rx="4" fill="url(#g-grain)" opacity="1"/><rect x="226" y="77" width="4" height="920" fill="url(#g-gold)"/></g><g class="cap right"><rect x="1691" y="77" width="31" height="920" rx="4" class="home"/><rect x="1691" y="77" width="31" height="920" rx="4" fill="url(#g-grain)" opacity="1"/><rect x="1691" y="77" width="4" height="920" fill="url(#g-gold)"/></g>
     </svg>
 </div>
 <div class="g wide" id="air-series" style="--l:199px;--r:1722px;--m:960px;--ml:730px;--mr:-731px">
@@ -368,7 +371,7 @@
         <g class="in" style="--i:4" data-if="line4"><path d="M582 945v18l17-9z"/><text data-t="line4" x="609" y="967.5" font-size="31" data-w="725" class="black anton"></text></g></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <g class="cap left"><rect x="199" y="719" width="31" height="278" rx="4" class="away"/><rect x="199" y="719" width="31" height="278" rx="4" fill="url(#g-grain)" opacity="1"/></g><g class="cap right"><rect x="1691" y="719" width="31" height="278" rx="4" class="home"/><rect x="1691" y="719" width="31" height="278" rx="4" fill="url(#g-grain)" opacity="1"/></g>
+        <g class="cap left"><rect x="199" y="719" width="31" height="278" rx="4" class="away"/><rect x="199" y="719" width="31" height="278" rx="4" fill="url(#g-grain)" opacity="1"/><rect x="226" y="719" width="4" height="278" fill="url(#g-gold)"/></g><g class="cap right"><rect x="1691" y="719" width="31" height="278" rx="4" class="home"/><rect x="1691" y="719" width="31" height="278" rx="4" fill="url(#g-grain)" opacity="1"/><rect x="1691" y="719" width="4" height="278" fill="url(#g-gold)"/></g>
     </svg>
 </div>
 <div class="g wide" id="air-matchup" style="--l:199px;--r:1719px;--m:960px;--ml:730px;--mr:-728px">
@@ -391,7 +394,7 @@
         <g class="in" style="--i:1"><image data-i="network_logo" x="820" y="668" width="280" height="92"/></g></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <g class="cap left"><rect x="199" y="718" width="31" height="278" rx="4" class="away"/><rect x="199" y="718" width="31" height="278" rx="4" fill="url(#g-grain)" opacity="1"/></g><g class="cap right"><rect x="1688" y="718" width="31" height="278" rx="4" class="home"/><rect x="1688" y="718" width="31" height="278" rx="4" fill="url(#g-grain)" opacity="1"/></g>
+        <g class="cap left"><rect x="199" y="718" width="31" height="278" rx="4" class="away"/><rect x="199" y="718" width="31" height="278" rx="4" fill="url(#g-grain)" opacity="1"/><rect x="226" y="718" width="4" height="278" fill="url(#g-gold)"/></g><g class="cap right"><rect x="1688" y="718" width="31" height="278" rx="4" class="home"/><rect x="1688" y="718" width="31" height="278" rx="4" fill="url(#g-grain)" opacity="1"/><rect x="1688" y="718" width="4" height="278" fill="url(#g-gold)"/></g>
     </svg>
 </div>
 <div class="g wide" id="air-week" style="--l:199px;--r:1722px;--m:960px;--ml:730px;--mr:-731px">
@@ -408,7 +411,7 @@
         <g class="in" style="--i:2" data-if="sponsor"><rect x="628.8" y="785.6" width="664.4" height="194.9" rx="4" fill="url(#g-card)"/><rect x="628.8" y="785.6" width="664.4" height="194.9" rx="4" fill="url(#g-texture)"/><image data-i="sponsor" x="658" y="805" width="606" height="156"/></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <g class="cap left"><rect x="199" y="77" width="31" height="920" rx="4" fill="url(#g-end)"/><rect x="199" y="77" width="31" height="920" rx="4" fill="url(#g-grain)" opacity="1"/></g><g class="cap right"><rect x="1691" y="77" width="31" height="920" rx="4" fill="url(#g-end)"/><rect x="1691" y="77" width="31" height="920" rx="4" fill="url(#g-grain)" opacity="1"/></g>
+        <g class="cap left"><rect x="199" y="77" width="31" height="920" rx="4" fill="url(#g-end)"/><rect x="199" y="77" width="31" height="920" rx="4" fill="url(#g-grain)" opacity="1"/><rect x="226" y="77" width="4" height="920" fill="url(#g-gold)"/></g><g class="cap right"><rect x="1691" y="77" width="31" height="920" rx="4" fill="url(#g-end)"/><rect x="1691" y="77" width="31" height="920" rx="4" fill="url(#g-grain)" opacity="1"/><rect x="1691" y="77" width="4" height="920" fill="url(#g-gold)"/></g>
     </svg>
 </div>
 <div class="g wide" id="air-event" style="--l:378px;--r:1545px;--m:962px;--ml:570px;--mr:-569.2px">
@@ -422,7 +425,7 @@
         <g class="in" style="--i:3"><text data-t="link" x="833" y="991.7" font-size="25" data-w="655" class="black anton"></text></g></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <g class="cap left"><rect x="378.2" y="764.7" width="13.8" height="261.3" rx="4" fill="url(#g-end)"/><rect x="378.2" y="764.7" width="13.8" height="261.3" rx="4" fill="url(#g-grain)" opacity="1"/></g><g class="cap right"><rect x="1531.2" y="765" width="13.8" height="261.3" rx="4" fill="url(#g-end)"/><rect x="1531.2" y="765" width="13.8" height="261.3" rx="4" fill="url(#g-grain)" opacity="1"/></g>
+        <g class="cap left"><rect x="378.2" y="764.7" width="13.8" height="261.3" rx="4" fill="url(#g-end)"/><rect x="378.2" y="764.7" width="13.8" height="261.3" rx="4" fill="url(#g-grain)" opacity="1"/><rect x="389" y="764.7" width="3" height="261.3" fill="url(#g-gold)"/></g><g class="cap right"><rect x="1531.2" y="765" width="13.8" height="261.3" rx="4" fill="url(#g-end)"/><rect x="1531.2" y="765" width="13.8" height="261.3" rx="4" fill="url(#g-grain)" opacity="1"/><rect x="1531.2" y="765" width="3" height="261.3" fill="url(#g-gold)"/></g>
     </svg>
 </div>
 <div class="g wide" id="air-crew" style="--l:362px;--r:1558px;--m:960px;--ml:568px;--mr:-571px">
@@ -436,7 +439,7 @@
         <g class="in" style="--i:2" data-if="name2"><text data-t="name2" x="1288.7" y="960.1" font-size="58.1" data-w="405" class="dark2 up anton" text-anchor="middle"></text><image class="ig" x="0" y="967" width="39" height="39" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACcAAAAnCAYAAACMo1E1AAALR0lEQVR42qWYf6wc1XXHP+fOnZnd9/btrv38E2Iw/qHwwyl1gDg2RoAgPxQBQVRBpE2EVNFWVdOmKW1R0qRqnNYgIbVqGtLElfODtCgRSWkSfrgkOAG1tIkbA7Hj2BiTGD/bxe/5vf3xdt/+mLmnf9yZ3X0P1D/aka5mZmf23u/5nnO+59yRTl0B+M/7U6ZPCuV1QmWNBucO6zWNk/r2+iu6Ia3pRIgLwr6TUJzEqhI5R6SOCEesfvhrJSIlUiXGEWlKjBJqijGiCIoloWA6cmFwli2FF2Vz+CP9aXtObhmHKwvIBRYWUixvPG448DD3zZ6Qm6SnYWQgFrCqGCBwEKBYdYQooTpC1exaCfH3Ec4/y+4NgPNEkACdFK2lcKSrOhm8KjvizwJ7gE4ORJYwt/vQt/i4A2LrLY9xFLKFCiMs5QzFI+xF2TtR/iz7n/BmhwIp4ECdP19kf2Qe3XCLXGBnRpkzwGdOfDO5r2whEB2wEuFZiAaAhkBilrh25D5Sh0XfBJTLQGXAcCDZ+bX2Nv3gsefl2SuuBhpy8skE4Jrvvq/346iYuQ4PLnddpI4ocdg0Wxg3YCZCifFxFWVMWxyCwoAzXQxKRu8dkoNEQVPkrlV7ZdeG35HjDyxweE96pH0yvcyGEABBFicWxTpH0E8ZGxcqbw8Ye6ulsFawJbCxEFjFiDcoQD0cVVDxMdZTaCXobAIvt9AX5+G/Wx6UMMKgDs/GpeZfrrrEApuDV3uXLYvBqF8gyAI8SBxxQVlz7ziTv1kk3mz5vx6DuGum6LdnYNer6PE6iFnsYhTSfqDfOvUbcnD77G+1DiR7jGTAAIN3YbzCcNETKyheHS5eKQE6DhL18+aekyVoBO+KgoFoSVrUE/TDL6DfPQUSjLhZfYJcWj5g7Yne5rKmg1jLmYtKyqrHVhBnwPRkH/1iHX1+AU4n0HXQHwE3moXS9wuZFIIEiR1SNbC1iNy1Bm6ehIpFvnMN7Gyi/34uM2zEvadrV9pSs1cRlEB9rAVAkKaM/3aVeEfsl3uyhfvQGZhLljrpTTKxn1Hrh2T3SgcO9tC9R5Hf3Yh8/lf9TH+3Fb3xX6HRHYITRRZ6ka0k/UhGgaliSIgemPTrTae4O09DSzP69X8Bli4aQjJgUO6+CLZX0C8cR79wBC6JkT+5DLYug6vLyDNTi5PCgZlIE1PShHF1FDQl0hR7bdHHCuDuPwetDkiSsZIuzjBV0AS0B9oF7SLaQbTrf6eP7Cwje96G3HMx8tgO0BT90s9hvu/Zu2MdsAB0gZ4/Sw9rfM4PLFf6yM6JYQR9dcq7SJZEuhofuGMhcn0VuW4MVlu/4OF5dN/rcKrmwRcUAj+BLAv9GkfP+ndLIbJzDUobCIdZ68CiLUFyNjIGNqwdemt2BgIz4s4MnEuRX1uHuX8jbCq+IQylsQH9+1+in/kZ+twZ+OujyM5J9MGfZu7uwNQ8rBmD9eWspI7IiYBFGplqp1nwdjHVvEA7hFyLRsCpIh/fguy+YoimpzDXhTELExbKAXLfRrhxOXrDPvTe/0BJEXpDPTrf9pflOHMpQ4AqWBmAy2OqA+POv7eQArUMXHb0U3j/hiGwdoL+zSH0a6/AdMe7eftKZNdVcGkVeccyeGQHeuf3kb6OCGUCzc4I173MK3k858xJnvp9oA1RBi5NEeY8OMn/00O+do9/3k3h9n9Gv/cLr7YSwCzoo1Po0y9jnrgNrr0Quf1iuG4Z7J8a6UYS6KWLwMkAXAoqGKQOUkdkDjE1D8ZkeuYcmBqYOZA5SGeQOy+BiaxiPLAf/d6PkbiNRPNI2ISoBWEPmnO433sSWllGfmQLMA/SHWa9cyMFpZ/93htkrBVTy7Kxnyn7PD5BMv+b82Bspj1duG3TMJN3PwZFmyVSAGqQrNZgDfrSMXh5BrauhVs3AU1gzHcl2veZ/AadzL0YYDH17KYH0vMTSD9bXREzByaPuQVYX/GXZ2YRN4uGERAgGqDqexrUggaejf/6pQdnjY9nY71nNdfMpe2BASxgcnA9n0XSA/IYxFsYzECQMRd0oN3wz5aNg55DgglwAYhFNABC1FkQ68GsKo4s3gEifK+ULAEWDEB59AbjY20OzCwEc2DPZyAzcKUaTNT9qDbgxYP+WTGGbWshOQtBDUwdTBOkiZh5xLSgAGy/xL9/7HWvb9Ib1l/RkXYhQLO+m6x1NQQ1sDUo1GG8DpXGMCEMHlClBpU6rGrDd74yNHbvp6HahHgGCg0IGxA0PPsL08jHboYVWbXZ+0MwIKafzZ+CGY253J1DgIaxhlJqQLkBlQZarYNk+hMIWqmhlTparaPL5tHZF9Cnvu6fX7oJHvk8XF4BOwUyBekZiBpw7/vhLz/s43XqPDz6HEQpSA/JpcuaxeAk8G4nBmIs5SbYHhp1IepDUgdt+ffD0DMZhsPyVA7gix+Fy7bA+i1w/Y3w7cfhuWfg5BSUlsO2d3rg+fGxh+DMabDjA/kQkizTR5nLAKoFMVgtNyHoQpyD60J/zr8fF6HoIE4XJ5SbQXe9B/nTb8ClO6FcgVvueGMXNVuDP3wAvvksTEyCdnycpVmVqMSZ/qZ+YjFekrAgEZaJebAdiBLv8gRovj5coJSFQjA0DmMgOYs+eBNcexey/W5YdyXEJW/czBl47mn48iPw8zlYvRw6bb/hUfVz0IcLq36Nc81hAytmIEeW8ZZvg0MgUJ/FZ14agrvyenj1We+CAB/Ekk3iEvjJw+gLD0NpJURVaHXh3DSc64JWkfVlqDeh5mA+32sYdLKMLBvzaxw+68GZvEQaVAIsRVGM8+yEnhU99vggxOSOT6GffRbKOmQv37yoQCXwG51kGtrTnvmqgWIArR46Pw+RQ2LnjZ8HFhS56Wooew3UJw6jEniXSzZ5YLAUSAdZHOIzaKEGJ34AG2+EzTcgN38IPfRPECtY8RMM9ssCTiANvNW5jHWdj+PYgdWsmUih04S1b4Xdd4MNYK4FzxxBQlDNvJJZbxiLusR4wSyqH5MGfeqPIFnw2XPrXnjXJ2HlKv88csMRp4tHYfTch2Ibxs6jpfNwocKd18P+h2Bj1tD+47/B8dPZJwkdCnMQIO5Tmz5B4xd/RZhJjM1ZdMhV98C79ox0NTWYOwTtU9BvQtrx+4S8u3CjI2OTGEwJopVwwRWwct0w+H9wEN69G7VVoAyuiGoJ0jFYs2LKsukdBzn0ChSCATiJ1H/3OvYPvrZu+1sYX+cDfvV1/L+PXg++8XX4s6/AWAWS1BtpFFL1xl5e/aEF9hEbR4whAgk1F2i/Sz/9GDy9Hy66HS64DUqbIVwOpgAmzFRdFu9nB61QCmkKSQd6LTj/Gnr0ALJvHzx/AsZWQ1JAWj00Sf2+RBxKirn14r3invoIwJ9z4HOflrIZrR5+WPUWaaZ1oQE74YEZOyKeSz4m9dUnx0IKrT7aXIDpBZgBGlWkMQnTJZhdjjaXQ2sSXBncBLrhLS+ZL71vp5XrPgHwIOf2f4DWkS0UTAYs077Q19iBAOOA+vDLwdLvgbpkb52FowSgE76lwhhIe9DuQbuL9Ltotw+9BFyayl/s+CQwP+wi3/vlD1Bd9RrWQaSL2ctHCIQyBG1H7nPGC0BBoCjDc1GgYJBYfRYXE7SYQDGBQg+iLgQL0OvDH2z7KPB4Xm3z4yhX7bqG1b/yOJGkhOrZi0bOkUKow3KWV4xgpOMJGb4XMTQkNyByvlRGfQ/KtIE28pbScfnjG24BHsoBLf3gdo7Nv38b7Re20f3Jr+NObUVqa5FuydcU9eroHDgjvlZmSjz6ySv3foD/hpvHauAUK0osyljYYUV1lsr6nzH5tqe5/J2P8kqnPQrmfwD1zVWmxo3vSAAAAABJRU5ErkJggg=="/><text data-t="sub2" x="631" y="995.2" font-size="25" data-w="360" class="dark2 anton" text-anchor="middle"></text></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <g class="cap left"><rect x="362" y="885" width="30" height="141" rx="4" fill="url(#g-end)"/><rect x="362" y="885" width="30" height="141" rx="4" fill="url(#g-grain)" opacity="1"/></g><g class="cap right"><rect x="1531" y="885" width="27" height="141" rx="4" fill="url(#g-end)"/><rect x="1531" y="885" width="27" height="141" rx="4" fill="url(#g-grain)" opacity="1"/></g>
+        <g class="cap left"><rect x="362" y="885" width="30" height="141" rx="4" fill="url(#g-end)"/><rect x="362" y="885" width="30" height="141" rx="4" fill="url(#g-grain)" opacity="1"/><rect x="388" y="885" width="4" height="141" fill="url(#g-gold)"/></g><g class="cap right"><rect x="1531" y="885" width="27" height="141" rx="4" fill="url(#g-end)"/><rect x="1531" y="885" width="27" height="141" rx="4" fill="url(#g-grain)" opacity="1"/><rect x="1531" y="885" width="4" height="141" fill="url(#g-gold)"/></g>
     </svg>
 </div>
 <div class="g wide" id="air-warming" style="--l:223px;--r:1438px;--m:830px;--ml:580px;--mr:-581px">
@@ -461,7 +464,7 @@
         <g class="in" style="--i:4" data-if="label3"><text data-t="label3" x="1310.8" y="940.3" font-size="27.9" data-w="136" class="ink" text-anchor="middle"></text><rect x="1251.7" y="949.5" width="118.2" height="43.5" rx="4" class="c"/><text data-t="value3" x="1310.8" y="982.2" font-size="32.7" data-w="110" class="on-c" text-anchor="middle" data-mid="971.25"></text></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <g class="cap left"><rect x="223" y="885" width="27" height="141" rx="2" fill="url(#g-end)"/><rect x="223" y="885" width="27" height="141" rx="2" fill="url(#g-grain)" opacity="1"/></g><g class="cap right"><rect x="1411" y="885" width="27" height="141" rx="2" fill="url(#g-end)"/><rect x="1411" y="885" width="27" height="141" rx="2" fill="url(#g-grain)" opacity="1"/></g>
+        <g class="cap left"><rect x="223" y="885" width="27" height="141" rx="2" fill="url(#g-end)"/><rect x="223" y="885" width="27" height="141" rx="2" fill="url(#g-grain)" opacity="1"/><rect x="246" y="885" width="4" height="141" fill="url(#g-gold)"/></g><g class="cap right"><rect x="1411" y="885" width="27" height="141" rx="2" fill="url(#g-end)"/><rect x="1411" y="885" width="27" height="141" rx="2" fill="url(#g-grain)" opacity="1"/><rect x="1411" y="885" width="4" height="141" fill="url(#g-gold)"/></g>
     </svg>
 </div>
 <div class="g wide" id="air-change" style="--l:223px;--r:1438px;--m:830px;--ml:580px;--mr:-581px">
@@ -487,7 +490,7 @@
         <g class="in" style="--i:4"><text data-t="replaces" x="507" y="1003" font-size="32" data-w="470" class="black gothic" data-mid="991"></text><text data-t="stands" x="1367" y="1003" font-size="32" data-w="365" class="black gothic" text-anchor="end" data-mid="991"></text></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <g class="cap left"><rect x="223" y="835" width="27" height="191" rx="2" fill="url(#g-end)"/><rect x="223" y="835" width="27" height="191" rx="2" fill="url(#g-grain)" opacity="1"/></g><g class="cap right"><rect x="1411" y="835" width="27" height="191" rx="2" fill="url(#g-end)"/><rect x="1411" y="835" width="27" height="191" rx="2" fill="url(#g-grain)" opacity="1"/></g>
+        <g class="cap left"><rect x="223" y="835" width="27" height="191" rx="2" fill="url(#g-end)"/><rect x="223" y="835" width="27" height="191" rx="2" fill="url(#g-grain)" opacity="1"/><rect x="246" y="835" width="4" height="191" fill="url(#g-gold)"/></g><g class="cap right"><rect x="1411" y="835" width="27" height="191" rx="2" fill="url(#g-end)"/><rect x="1411" y="835" width="27" height="191" rx="2" fill="url(#g-grain)" opacity="1"/><rect x="1411" y="835" width="4" height="191" fill="url(#g-gold)"/></g>
     </svg>
 </div>
 <div class="g wide" id="air-due" style="--l:223px;--r:1438px;--m:830px;--ml:580px;--mr:-581px">
@@ -521,7 +524,7 @@
         <g data-if="p3_number"><rect x="1163" y="907" width="44" height="61" rx="4" class="c"/><text data-t="p3_position" x="1185" y="930" font-size="26" data-w="38" class="on-c" text-anchor="middle" data-mid="922.5"></text><text data-t="p3_number" x="1185" y="960" font-size="26" data-w="38" class="on-c" text-anchor="middle" data-mid="952.5"></text></g><text data-t="p3_first" x="1216" y="930" font-size="24" data-w="174" class="ink up" data-mid="918"></text><text data-t="p3_last" x="1216" y="964" font-size="37" data-w="174" class="ink up" data-mid="950"></text><rect x="1163" y="974" width="228" height="32" rx="4" class="c"/><text data-t="p3_line" x="1277" y="998" font-size="24" data-w="214" class="on-c" text-anchor="middle" data-mid="990"></text></g></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <g class="cap left"><rect x="223" y="885" width="27" height="141" rx="2" fill="url(#g-end)"/><rect x="223" y="885" width="27" height="141" rx="2" fill="url(#g-grain)" opacity="1"/></g><g class="cap right"><rect x="1411" y="885" width="27" height="141" rx="2" fill="url(#g-end)"/><rect x="1411" y="885" width="27" height="141" rx="2" fill="url(#g-grain)" opacity="1"/></g>
+        <g class="cap left"><rect x="223" y="885" width="27" height="141" rx="2" fill="url(#g-end)"/><rect x="223" y="885" width="27" height="141" rx="2" fill="url(#g-grain)" opacity="1"/><rect x="246" y="885" width="4" height="141" fill="url(#g-gold)"/></g><g class="cap right"><rect x="1411" y="885" width="27" height="141" rx="2" fill="url(#g-end)"/><rect x="1411" y="885" width="27" height="141" rx="2" fill="url(#g-grain)" opacity="1"/><rect x="1411" y="885" width="4" height="141" fill="url(#g-gold)"/></g>
     </svg>
 </div>
 <div class="g wide" id="air-defense" style="--l:133px;--r:1788px;--m:960px;--ml:799px;--mr:-800px">
@@ -614,7 +617,7 @@
         <g class="plate" style="--i:2"><rect x="1318" y="949" width="436" height="81" rx="4" fill="url(#g-lt)"/><rect x="1318" y="949" width="436" height="81" rx="4" fill="url(#g-texture)"/><rect x="1325" y="956" width="52" height="63" rx="4" class="c"/><text data-t="fdh_position" x="1351" y="980" font-size="29" data-w="44" class="on-c" text-anchor="middle" data-mid="973"></text><text data-t="fdh_number" x="1351" y="1012" font-size="29" data-w="44" class="on-c" text-anchor="middle" data-mid="1003"></text><text data-t="fdh_first" x="1387" y="984" font-size="33" data-w="357.0" class="ink up" data-mid="970.5"></text><text data-t="fdh_last" x="1387" y="1018" font-size="33" data-w="357.0" class="ink up" data-mid="1005"></text></g></g></g></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <g class="cap left"><rect x="133" y="786" width="28" height="240" rx="4" fill="url(#g-end)"/><rect x="133" y="786" width="28" height="240" rx="4" fill="url(#g-grain)" opacity="1"/></g><g class="cap right"><rect x="1760" y="786" width="28" height="240" rx="4" fill="url(#g-end)"/><rect x="1760" y="786" width="28" height="240" rx="4" fill="url(#g-grain)" opacity="1"/></g>
+        <g class="cap left"><rect x="133" y="786" width="28" height="240" rx="4" fill="url(#g-end)"/><rect x="133" y="786" width="28" height="240" rx="4" fill="url(#g-grain)" opacity="1"/><rect x="157" y="786" width="4" height="240" fill="url(#g-gold)"/></g><g class="cap right"><rect x="1760" y="786" width="28" height="240" rx="4" fill="url(#g-end)"/><rect x="1760" y="786" width="28" height="240" rx="4" fill="url(#g-grain)" opacity="1"/><rect x="1760" y="786" width="4" height="240" fill="url(#g-gold)"/></g>
     </svg>
 </div>
 <div class="g wide" id="air-break" style="--l:80px;--r:505px;--m:292px;--ml:199px;--mr:-199px">
@@ -659,10 +662,10 @@
         <g class="in" style="--i:2"><text data-t="home_nick" x="171" y="997.5" font-size="25" data-w="122" class="on-home up" data-mid="987.25"></text><rect x="299" y="970" width="42" height="34.5" rx="3" fill="url(#g-sp)"/><rect x="299" y="970" width="42" height="34.5" rx="3" fill="url(#g-texture)"/><text data-t="home_R" x="320" y="999.5" font-size="33" data-w="38" class="ink" text-anchor="middle" data-mid="987.25"></text><text data-t="home_H" x="361" y="998.5" font-size="29" data-w="34" class="on-home" text-anchor="middle" data-mid="987.25"></text><text data-t="home_E" x="397" y="998.5" font-size="29" data-w="34" class="on-home" text-anchor="middle" data-mid="987.25"></text><text data-t="home_LOB" x="436" y="998.5" font-size="29" data-w="34" class="on-home" text-anchor="middle" data-mid="987.25"></text></g>
     </svg>
     <svg class="caps late" viewBox="0 0 1920 1080">
-        <g class="cap out"><rect x="1585" y="885" width="27" height="141" rx="2" fill="url(#g-end)"/><rect x="1585" y="885" width="27" height="141" rx="2" fill="url(#g-grain)" opacity="1"/></g>
+        <g class="cap out"><rect x="1585" y="885" width="27" height="141" rx="2" fill="url(#g-end)"/><rect x="1585" y="885" width="27" height="141" rx="2" fill="url(#g-grain)" opacity="1"/><rect x="1585" y="885" width="4" height="141" fill="url(#g-gold)"/></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <g class="cap left"><rect x="80" y="885" width="27" height="141" rx="2" fill="url(#g-end)"/><rect x="80" y="885" width="27" height="141" rx="2" fill="url(#g-grain)" opacity="1"/></g><g class="cap right"><rect x="478" y="885" width="27" height="141" rx="2" fill="url(#g-end)"/><rect x="478" y="885" width="27" height="141" rx="2" fill="url(#g-grain)" opacity="1"/></g>
+        <g class="cap left"><rect x="80" y="885" width="27" height="141" rx="2" fill="url(#g-end)"/><rect x="80" y="885" width="27" height="141" rx="2" fill="url(#g-grain)" opacity="1"/><rect x="103" y="885" width="4" height="141" fill="url(#g-gold)"/></g><g class="cap right"><rect x="478" y="885" width="27" height="141" rx="2" fill="url(#g-end)"/><rect x="478" y="885" width="27" height="141" rx="2" fill="url(#g-grain)" opacity="1"/><rect x="478" y="885" width="4" height="141" fill="url(#g-gold)"/></g>
     </svg>
 </div>
 <div class="g wide" id="air-linescore" style="--l:223px;--r:1438px;--m:830px;--ml:580px;--mr:-581px">
@@ -710,7 +713,7 @@
         <g class="in" style="--i:9.0"><text data-t="inning14" x="0" y="871" font-size="24" data-w="30" class="ink" text-anchor="middle"></text><rect class="now" data-if="away_now14" x="-21" y="881" width="42" height="56" rx="3" fill="#fff" fill-opacity=".22"/><text data-t="away_run14" x="0" y="925" font-size="42" data-w="34" class="on-away" text-anchor="middle" data-mid="909"></text><rect class="now" data-if="home_now14" x="-21" y="948.5" width="42" height="56" rx="3" fill="#fff" fill-opacity=".22"/><text data-t="home_run14" x="0" y="992.5" font-size="42" data-w="34" class="on-home" text-anchor="middle" data-mid="976.5"></text></g></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <g class="cap left"><rect x="223" y="835" width="27" height="191" rx="2" fill="url(#g-end)"/><rect x="223" y="835" width="27" height="191" rx="2" fill="url(#g-grain)" opacity="1"/></g><g class="cap right"><rect x="1411" y="835" width="27" height="191" rx="2" fill="url(#g-end)"/><rect x="1411" y="835" width="27" height="191" rx="2" fill="url(#g-grain)" opacity="1"/></g>
+        <g class="cap left"><rect x="223" y="835" width="27" height="191" rx="2" fill="url(#g-end)"/><rect x="223" y="835" width="27" height="191" rx="2" fill="url(#g-grain)" opacity="1"/><rect x="246" y="835" width="4" height="191" fill="url(#g-gold)"/></g><g class="cap right"><rect x="1411" y="835" width="27" height="191" rx="2" fill="url(#g-end)"/><rect x="1411" y="835" width="27" height="191" rx="2" fill="url(#g-grain)" opacity="1"/><rect x="1411" y="835" width="4" height="191" fill="url(#g-gold)"/></g>
     </svg>
 </div>
 <div class="g wide" id="air-star" style="--l:223px;--r:1438px;--m:830px;--ml:580px;--mr:-581px">
@@ -751,7 +754,7 @@
         <g class="in" style="--i:1"><text data-t="b_name" x="1192.2" y="951" font-size="42" data-w="384" class="ink up" text-anchor="middle" data-mid="930"></text><rect x="997.5" y="960" width="389.5" height="42" rx="4" class="c"/><text data-t="b_line" x="1192.2" y="993" font-size="31" data-w="372" class="on-c" text-anchor="middle" data-mid="981"></text></g></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <g class="cap left"><rect x="223" y="885" width="27" height="141" rx="2" fill="url(#g-end)"/><rect x="223" y="885" width="27" height="141" rx="2" fill="url(#g-grain)" opacity="1"/></g><g class="cap right"><rect x="1411" y="885" width="27" height="141" rx="2" fill="url(#g-end)"/><rect x="1411" y="885" width="27" height="141" rx="2" fill="url(#g-grain)" opacity="1"/></g>
+        <g class="cap left"><rect x="223" y="885" width="27" height="141" rx="2" fill="url(#g-end)"/><rect x="223" y="885" width="27" height="141" rx="2" fill="url(#g-grain)" opacity="1"/><rect x="246" y="885" width="4" height="141" fill="url(#g-gold)"/></g><g class="cap right"><rect x="1411" y="885" width="27" height="141" rx="2" fill="url(#g-end)"/><rect x="1411" y="885" width="27" height="141" rx="2" fill="url(#g-grain)" opacity="1"/><rect x="1411" y="885" width="4" height="141" fill="url(#g-gold)"/></g>
     </svg>
 </div>
 <div class="g wide" id="air-player" style="--l:199px;--r:1716px;--m:957px;--ml:727px;--mr:-728px">
@@ -781,7 +784,7 @@
         <g data-if="mark3"><path d="M1284.8 810.0v30.5l18.5 -15.2z" class="on-c"/></g></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <g class="cap left"><rect x="199" y="118" width="31" height="844" rx="3" fill="url(#g-end)"/><rect x="199" y="118" width="31" height="844" rx="3" fill="url(#g-grain)" opacity="1"/></g><g class="cap right"><rect x="1685" y="118" width="31" height="844" rx="3" fill="url(#g-end)"/><rect x="1685" y="118" width="31" height="844" rx="3" fill="url(#g-grain)" opacity="1"/></g>
+        <g class="cap left"><rect x="199" y="118" width="31" height="844" rx="3" fill="url(#g-end)"/><rect x="199" y="118" width="31" height="844" rx="3" fill="url(#g-grain)" opacity="1"/><rect x="226" y="118" width="4" height="844" fill="url(#g-gold)"/></g><g class="cap right"><rect x="1685" y="118" width="31" height="844" rx="3" fill="url(#g-end)"/><rect x="1685" y="118" width="31" height="844" rx="3" fill="url(#g-grain)" opacity="1"/><rect x="1685" y="118" width="4" height="844" fill="url(#g-gold)"/></g>
     </svg>
 </div>
 <div class="g wide" id="air-summary" style="--l:199px;--r:1716px;--m:957px;--ml:727px;--mr:-728px">
@@ -822,7 +825,7 @@
         <g data-if="right_number"><rect x="1304.4" y="761" width="47.9" height="68.6" rx="4" class="w-right"/><text data-t="right_p" x="1328.3" y="790.4" font-size="30" data-w="40" class="on-right" text-anchor="middle" data-mid="778.4"></text><text data-t="right_number" x="1328.3" y="820.8" font-size="30" data-w="40" class="on-right" text-anchor="middle" data-mid="811.1"></text></g><text data-t="right_first" x="1363.2" y="788.2" font-size="32" data-w="250" class="ink up" data-mid="777.3"></text><text data-t="right_last" x="1363.2" y="827.4" font-size="40" data-w="250" class="ink up" data-mid="812.1"></text><text data-t="right_line0" x="1304.4" y="868.7" font-size="38" data-w="310" class="ink bebas"></text><text data-t="right_line1" x="1304.4" y="903.5" font-size="38" data-w="310" class="ink bebas"></text></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <g class="cap left"><rect x="199" y="118" width="31" height="844" rx="3" fill="url(#g-end)"/><rect x="199" y="118" width="31" height="844" rx="3" fill="url(#g-grain)" opacity="1"/></g><g class="cap right"><rect x="1685" y="118" width="31" height="844" rx="3" fill="url(#g-end)"/><rect x="1685" y="118" width="31" height="844" rx="3" fill="url(#g-grain)" opacity="1"/></g>
+        <g class="cap left"><rect x="199" y="118" width="31" height="844" rx="3" fill="url(#g-end)"/><rect x="199" y="118" width="31" height="844" rx="3" fill="url(#g-grain)" opacity="1"/><rect x="226" y="118" width="4" height="844" fill="url(#g-gold)"/></g><g class="cap right"><rect x="1685" y="118" width="31" height="844" rx="3" fill="url(#g-end)"/><rect x="1685" y="118" width="31" height="844" rx="3" fill="url(#g-grain)" opacity="1"/><rect x="1685" y="118" width="4" height="844" fill="url(#g-gold)"/></g>
     </svg>
 </div>
 <div class="g wide" id="air-schedule" style="--l:110px;--r:1810px;--m:960px;--ml:823.4px;--mr:-822px">
@@ -881,7 +884,7 @@
         <g class="in" style="--i:5"><rect x="1546.4" y="851.9" width="39.9" height="26.6" rx="4" class="c"/><text x="1597.7" y="877.5" font-size="36" class="ink bebas">HOME GAMES</text></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <g class="cap left"><rect x="110" y="128" width="26.6" height="812.2" rx="3" fill="url(#g-end)"/><rect x="110" y="128" width="26.6" height="812.2" rx="3" fill="url(#g-grain)" opacity="1"/></g><g class="cap right"><rect x="1782" y="128" width="26.6" height="812.2" rx="3" fill="url(#g-end)"/><rect x="1782" y="128" width="26.6" height="812.2" rx="3" fill="url(#g-grain)" opacity="1"/></g>
+        <g class="cap left"><rect x="110" y="128" width="26.6" height="812.2" rx="3" fill="url(#g-end)"/><rect x="110" y="128" width="26.6" height="812.2" rx="3" fill="url(#g-grain)" opacity="1"/><rect x="132.6" y="128" width="4" height="812.2" fill="url(#g-gold)"/></g><g class="cap right"><rect x="1782" y="128" width="26.6" height="812.2" rx="3" fill="url(#g-end)"/><rect x="1782" y="128" width="26.6" height="812.2" rx="3" fill="url(#g-grain)" opacity="1"/><rect x="1782" y="128" width="4" height="812.2" fill="url(#g-gold)"/></g>
     </svg>
 </div>
 <div class="g wide" id="air-list" style="--l:96px;--r:580px;--m:338px;--ml:221px;--mr:-221px">
@@ -914,7 +917,7 @@
         <g class="in" style="--i:4" data-if="sponsor"><rect x="137" y="950" width="401" height="66" rx="8" fill="url(#g-sponsor)"/><rect x="137" y="950" width="401" height="66" rx="8" fill="url(#g-texture)"/><image data-i="sponsor" x="150" y="961" width="376" height="44"/></g></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <g class="cap left"><rect x="96" y="551" width="21" height="475" rx="2" data-h="1" fill="url(#g-end)"/><rect x="96" y="551" width="21" height="475" rx="2" data-h="1" fill="url(#g-grain)" opacity="1"/></g><g class="cap right"><rect x="559" y="551" width="21" height="475" rx="2" data-h="1" fill="url(#g-end)"/><rect x="559" y="551" width="21" height="475" rx="2" data-h="1" fill="url(#g-grain)" opacity="1"/></g>
+        <g class="cap left"><rect x="96" y="551" width="21" height="475" rx="2" data-h="1" fill="url(#g-end)"/><rect x="96" y="551" width="21" height="475" rx="2" data-h="1" fill="url(#g-grain)" opacity="1"/><rect x="113" y="551" width="4" height="475" data-h="1" fill="url(#g-gold)"/></g><g class="cap right"><rect x="559" y="551" width="21" height="475" rx="2" data-h="1" fill="url(#g-end)"/><rect x="559" y="551" width="21" height="475" rx="2" data-h="1" fill="url(#g-grain)" opacity="1"/><rect x="559" y="551" width="4" height="475" data-h="1" fill="url(#g-gold)"/></g>
     </svg>
 </div>
 <div class="g wide" id="air-coach" style="--l:178px;--r:1485px;--m:960px;--ml:754px;--mr:-497px">
@@ -932,7 +935,7 @@
         <g data-unless="line2"><text data-t="line1" x="724" y="972" font-size="45.2" data-w="690" class="ink" data-mid="955.5"></text></g></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <g class="cap left"><rect x="178" y="886" width="28" height="140" rx="2" fill="url(#g-end)"/><rect x="178" y="886" width="28" height="140" rx="2" fill="url(#g-grain)" opacity="1"/></g><g class="cap right"><rect x="1457" y="886" width="28" height="140" rx="2" fill="url(#g-end)"/><rect x="1457" y="886" width="28" height="140" rx="2" fill="url(#g-grain)" opacity="1"/></g>
+        <g class="cap left"><rect x="178" y="886" width="28" height="140" rx="2" fill="url(#g-end)"/><rect x="178" y="886" width="28" height="140" rx="2" fill="url(#g-grain)" opacity="1"/><rect x="202" y="886" width="4" height="140" fill="url(#g-gold)"/></g><g class="cap right"><rect x="1457" y="886" width="28" height="140" rx="2" fill="url(#g-end)"/><rect x="1457" y="886" width="28" height="140" rx="2" fill="url(#g-grain)" opacity="1"/><rect x="1457" y="886" width="4" height="140" fill="url(#g-gold)"/></g>
     </svg>
 </div>
 <div class="g wide" id="air-bar" style="--l:214px;--r:1448px;--m:960px;--ml:718px;--mr:-460px">
@@ -948,7 +951,7 @@
         <g class="in" style="--i:1"><text data-t="headline" x="938" y="980" font-size="74" data-w="866" class="ink up" text-anchor="middle" data-mid="955.5"></text></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <g class="cap left"><rect x="214" y="886" width="28" height="140" rx="2" fill="url(#g-end)"/><rect x="214" y="886" width="28" height="140" rx="2" fill="url(#g-grain)" opacity="1"/></g><g class="cap right"><rect x="1420" y="886" width="28" height="140" rx="2" fill="url(#g-end)"/><rect x="1420" y="886" width="28" height="140" rx="2" fill="url(#g-grain)" opacity="1"/></g>
+        <g class="cap left"><rect x="214" y="886" width="28" height="140" rx="2" fill="url(#g-end)"/><rect x="214" y="886" width="28" height="140" rx="2" fill="url(#g-grain)" opacity="1"/><rect x="238" y="886" width="4" height="140" fill="url(#g-gold)"/></g><g class="cap right"><rect x="1420" y="886" width="28" height="140" rx="2" fill="url(#g-end)"/><rect x="1420" y="886" width="28" height="140" rx="2" fill="url(#g-grain)" opacity="1"/><rect x="1420" y="886" width="4" height="140" fill="url(#g-gold)"/></g>
     </svg>
 </div>
 <div class="g wide" id="air-standings" style="--l:199px;--r:1716px;--m:957px;--ml:727px;--mr:-728px">
@@ -1010,7 +1013,7 @@
         <g data-if="home11"><rect class="home band" x="259.9" y="-30" width="1394.8" height="60"/><path d="M273.0 -11v22l13-11z" class="line"/></g><text data-t="rank11" x="320.9" y="14" font-size="40" data-w="56" class="line" text-anchor="middle" data-mid="0"></text><image data-i="icon11" x="355.7" y="-24" width="48" height="48"/><text data-t="name11" x="417.7" y="15" font-size="43" data-w="500" class="line up" data-mid="0"></text><text data-t="record11" x="1019.4" y="15" font-size="42" data-w="118" class="line" text-anchor="middle" data-mid="0"></text><text data-t="pct11" x="1166.2" y="15" font-size="42" data-w="118" class="line" text-anchor="middle" data-mid="0"></text><text data-t="back11" x="1293.5" y="15" font-size="42" data-w="118" class="line" text-anchor="middle" data-mid="0"></text><text data-t="last1011" x="1423" y="15" font-size="42" data-w="118" class="line" text-anchor="middle" data-mid="0"></text><text data-t="streak11" x="1565.5" y="15" font-size="42" data-w="118" class="line" text-anchor="middle" data-mid="0"></text></g></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <g class="cap left"><rect x="199" y="118" width="31" height="844" rx="3" fill="url(#g-end)"/><rect x="199" y="118" width="31" height="844" rx="3" fill="url(#g-grain)" opacity="1"/></g><g class="cap right"><rect x="1685" y="118" width="31" height="844" rx="3" fill="url(#g-end)"/><rect x="1685" y="118" width="31" height="844" rx="3" fill="url(#g-grain)" opacity="1"/></g>
+        <g class="cap left"><rect x="199" y="118" width="31" height="844" rx="3" fill="url(#g-end)"/><rect x="199" y="118" width="31" height="844" rx="3" fill="url(#g-grain)" opacity="1"/><rect x="226" y="118" width="4" height="844" fill="url(#g-gold)"/></g><g class="cap right"><rect x="1685" y="118" width="31" height="844" rx="3" fill="url(#g-end)"/><rect x="1685" y="118" width="31" height="844" rx="3" fill="url(#g-grain)" opacity="1"/><rect x="1685" y="118" width="4" height="844" fill="url(#g-gold)"/></g>
     </svg>
 </div>
 <div class="g wide" id="air-guest" style="--l:178px;--r:1485px;--m:960px;--ml:754px;--mr:-497px">
@@ -1030,11 +1033,11 @@
         <g data-unless="line2"><text data-t="line1" x="724" y="972" font-size="45.2" data-w="690" class="ink" data-mid="955.5"></text></g></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <g class="cap left"><rect x="178" y="886" width="28" height="140" rx="2" fill="url(#g-end)"/><rect x="178" y="886" width="28" height="140" rx="2" fill="url(#g-grain)" opacity="1"/></g><g class="cap right"><rect x="1457" y="886" width="28" height="140" rx="2" fill="url(#g-end)"/><rect x="1457" y="886" width="28" height="140" rx="2" fill="url(#g-grain)" opacity="1"/></g>
+        <g class="cap left"><rect x="178" y="886" width="28" height="140" rx="2" fill="url(#g-end)"/><rect x="178" y="886" width="28" height="140" rx="2" fill="url(#g-grain)" opacity="1"/><rect x="202" y="886" width="4" height="140" fill="url(#g-gold)"/></g><g class="cap right"><rect x="1457" y="886" width="28" height="140" rx="2" fill="url(#g-end)"/><rect x="1457" y="886" width="28" height="140" rx="2" fill="url(#g-grain)" opacity="1"/><rect x="1457" y="886" width="4" height="140" fill="url(#g-gold)"/></g>
     </svg>
 </div>
 <div class="g wide" id="air-soon" style="--l:199px;--r:1716px;--m:957px;--ml:727px;--mr:-728px">
-    <svg class="cover" viewBox="0 0 1920 1080" data-if="cover"><rect width="1920" height="1080" fill="#141416"/><rect width="1920" height="1080" fill="url(#g-away-in)"/><rect width="1920" height="1080" fill="url(#g-home-in)"/><image data-i="away_logo" x="-260" y="90" width="900" height="900" opacity=".1"/><image data-i="home_logo" x="1280" y="90" width="900" height="900" opacity=".1"/></svg>
+    <svg class="cover" viewBox="0 0 1920 1080" data-if="cover"><image href="/backgrounds/barnstormers.jpg" width="1920" height="1080"/></svg>
     <svg class="body" viewBox="0 0 1920 1080">
         <rect x="229" y="118" width="1457" height="844" class="c" fill-opacity=".72"/><rect x="259.9" y="133.2" width="223.1" height="121.9" rx="4" fill="url(#g-full)"/><rect x="259.9" y="133.2" width="223.1" height="121.9" rx="4" fill="url(#g-texture)"/>
         <g class="in" style="--i:0"><image x="315.4" y="139.2" width="112" height="110" href="data:image/png;base64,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"/></g>
@@ -1056,7 +1059,7 @@
         <g class="in" style="--i:4"><text data-t="note" x="957.3" y="742.5" font-size="38" data-w="460" class="ink up" text-anchor="middle" data-mid="729.5"></text><text data-t="place" x="957.3" y="796.9" font-size="30" data-w="460" class="ink up" text-anchor="middle" data-mid="783.9"></text></g></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <g class="cap left"><rect x="199" y="118" width="31" height="844" rx="3" fill="url(#g-end)"/><rect x="199" y="118" width="31" height="844" rx="3" fill="url(#g-grain)" opacity="1"/></g><g class="cap right"><rect x="1685" y="118" width="31" height="844" rx="3" fill="url(#g-end)"/><rect x="1685" y="118" width="31" height="844" rx="3" fill="url(#g-grain)" opacity="1"/></g>
+        <g class="cap left"><rect x="199" y="118" width="31" height="844" rx="3" fill="url(#g-end)"/><rect x="199" y="118" width="31" height="844" rx="3" fill="url(#g-grain)" opacity="1"/><rect x="226" y="118" width="4" height="844" fill="url(#g-gold)"/></g><g class="cap right"><rect x="1685" y="118" width="31" height="844" rx="3" fill="url(#g-end)"/><rect x="1685" y="118" width="31" height="844" rx="3" fill="url(#g-grain)" opacity="1"/><rect x="1685" y="118" width="4" height="844" fill="url(#g-gold)"/></g>
     </svg>
 </div>
 <div class="g" id="air-bumper">
@@ -1122,7 +1125,7 @@
         <g data-unless="home_best6"><text data-t="home6" x="1493.7" y="18" font-size="50" data-w="240" class="ink" text-anchor="middle" data-mid="0"></text></g></g></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <g class="cap left"><rect x="199" y="118" width="31" height="844" rx="3" fill="url(#g-end)"/><rect x="199" y="118" width="31" height="844" rx="3" fill="url(#g-grain)" opacity="1"/></g><g class="cap right"><rect x="1685" y="118" width="31" height="844" rx="3" fill="url(#g-end)"/><rect x="1685" y="118" width="31" height="844" rx="3" fill="url(#g-grain)" opacity="1"/></g>
+        <g class="cap left"><rect x="199" y="118" width="31" height="844" rx="3" fill="url(#g-end)"/><rect x="199" y="118" width="31" height="844" rx="3" fill="url(#g-grain)" opacity="1"/><rect x="226" y="118" width="4" height="844" fill="url(#g-gold)"/></g><g class="cap right"><rect x="1685" y="118" width="31" height="844" rx="3" fill="url(#g-end)"/><rect x="1685" y="118" width="31" height="844" rx="3" fill="url(#g-grain)" opacity="1"/><rect x="1685" y="118" width="4" height="844" fill="url(#g-gold)"/></g>
     </svg>
 </div>
 <div class="g wide" id="air-keys" style="--l:199px;--r:1716px;--m:957px;--ml:727px;--mr:-728px">
@@ -1150,7 +1153,7 @@
         <g class="point" data-of="home3" data-y="858.9"><text x="1102.0" y="0" font-size="50" data-w="533" class="ink up"></text><text x="1102.0" y="0" font-size="50" data-w="533" class="ink up"></text></g></g></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <g class="cap left"><rect x="199" y="118" width="31" height="844" rx="3" fill="url(#g-end)"/><rect x="199" y="118" width="31" height="844" rx="3" fill="url(#g-grain)" opacity="1"/></g><g class="cap right"><rect x="1685" y="118" width="31" height="844" rx="3" fill="url(#g-end)"/><rect x="1685" y="118" width="31" height="844" rx="3" fill="url(#g-grain)" opacity="1"/></g>
+        <g class="cap left"><rect x="199" y="118" width="31" height="844" rx="3" fill="url(#g-end)"/><rect x="199" y="118" width="31" height="844" rx="3" fill="url(#g-grain)" opacity="1"/><rect x="226" y="118" width="4" height="844" fill="url(#g-gold)"/></g><g class="cap right"><rect x="1685" y="118" width="31" height="844" rx="3" fill="url(#g-end)"/><rect x="1685" y="118" width="31" height="844" rx="3" fill="url(#g-grain)" opacity="1"/><rect x="1685" y="118" width="4" height="844" fill="url(#g-gold)"/></g>
     </svg>
 </div>
 <div class="g wide" id="air-lineup" style="--l:28.8px;--r:1888px;--m:926px;--ml:830px;--mr:-898px">
@@ -1201,7 +1204,7 @@
         <g clip-path="url(#k114)"><image data-i="logo" x="-10.8" y="-8.5" width="123" height="130" opacity=".36"/><image data-i="fdh_shot" x="0" y="5.5" width="102.5" height="108"/><rect x="0" y="111" width="102.5" height="34.5" class="c"/><rect x="0" y="111" width="18" height="15" fill="#ffffff"/><rect x="84.5" y="111" width="18" height="15" fill="#ffffff"/></g><rect x="1" y="1" width="100.5" height="143.5" rx="3" fill="none" stroke="#242432" stroke-width="2"/><text data-t="fdh_number" x="9.8" y="124" font-size="14.5" data-w="14" class="black bebas" text-anchor="middle"></text><text x="92.8" y="124" font-size="14.5" class="black bebas" text-anchor="middle">DH</text><text data-t="fdh_first" x="51.2" y="124" font-size="13.5" data-w="62" class="on-c bebas" text-anchor="middle"></text><text data-t="fdh_last" x="51.2" y="141.4" font-size="20.5" data-w="95" class="on-c up bebas" text-anchor="middle"></text></g></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
-        <g class="cap left"><rect x="28.8" y="57" width="67.2" height="969" fill="url(#g-end)"/><rect x="28.8" y="57" width="67.2" height="969" fill="url(#g-grain)" opacity="1"/></g><g class="cap right"><rect x="1824" y="57" width="64" height="969" fill="url(#g-end)"/><rect x="1824" y="57" width="64" height="969" fill="url(#g-grain)" opacity="1"/></g>
+        <g class="cap left"><rect x="28.8" y="57" width="67.2" height="969" fill="url(#g-end)"/><rect x="28.8" y="57" width="67.2" height="969" fill="url(#g-grain)" opacity="1"/><rect x="92" y="57" width="4" height="969" fill="url(#g-gold)"/></g><g class="cap right"><rect x="1824" y="57" width="64" height="969" fill="url(#g-end)"/><rect x="1824" y="57" width="64" height="969" fill="url(#g-grain)" opacity="1"/><rect x="1824" y="57" width="4" height="969" fill="url(#g-gold)"/></g>
     </svg>
 </div>
 </div>
@@ -1445,15 +1448,13 @@
         clearTimeout(resting);
         if (!g || !g.video) {
             if (!film.classList.contains('in')) return;
-            film.className = preview || stage.classList.contains('cut') ? '' : 'out';
+            film.className = preview || stage.classList.contains('cut') ? '' : 'out busy';
             resting = setTimeout(() => { film.className = ''; reel.pause(); }, 820);
             return;
         }
         thread(g);
-        const own = g.colour || '#35506b';
-        film.style.setProperty('--film-a', g.away_colour || g.left_colour || own); film.style.setProperty('--film-b', g.home_colour || g.right_colour || own);
         reel.play().catch(() => {});            // a page that isn't allowed to play it still has its first picture
-        film.className = 'in';
+        film.classList.remove('out'); film.classList.add('in');
     }
 
     /* A different graphic, player, team or choice of stats goes out and comes back in. New numbers just change. */
@@ -1470,15 +1471,16 @@
                     box(shown).classList.remove('on');
                     shown = null;
                     await wait(up ? 380 : 620);
-                    if (up && !(want && want.video)) { roll(null); await wait(840); } else if (up) await wait(240);
+                    if (up && !(want && want.video)) { roll(null); await wait(840); } else if (up) { film.classList.remove('busy'); await wait(1150); }
                 } else if (next && !shown) {
                     const g = await ready(next);
                     if (!want || who(want) !== who(next)) continue;         // changed its mind while loading
                     if (next.video && !film.classList.contains('in')) {
                         roll(next);
-                        await wait(560);
+                        await wait(1500);
                         if (!want || who(want) !== who(next)) continue;
                     } else roll(want);
+                    film.classList.add('busy');
                     fill(g);
                     groups(g);
                     stage.getBoundingClientRect();
@@ -1487,6 +1489,7 @@
                     await wait(1200);
                 } else if (next && JSON.stringify(next) !== JSON.stringify(shown)) {
                     fill(await ready(next));
+                    if (next.video) film.classList.add('busy');
                     roll(next);
                     shown = next;
                 } else if (!next && film.classList.contains('in')) roll(null);           // taken off before the graphic was up
