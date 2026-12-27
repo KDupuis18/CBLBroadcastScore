@@ -3599,9 +3599,9 @@ def playoff(day, away, home, a=None, h=None):
     return {'day': day, 'away': away, 'home': home, 'away_score': a, 'home_score': h}
 
 
-LAST_FALL = [playoff('2027-09-01', 'Barrie Baycats', 'Guelph Royals', 5, 1),
-             playoff('2027-09-04', 'Barrie Baycats', 'Hamilton Cardinals', 1, 2), playoff('2027-09-04', US, 'London Majors', 4, 3),
-             playoff('2027-09-05', 'London Majors', US, 6, 2), playoff('2027-09-06', US, 'London Majors', 9, 0), playoff('2027-09-08', 'London Majors', US)]
+LAST_FALL = [playoff('2026-09-01', 'Barrie Baycats', 'Guelph Royals', 5, 1),
+             playoff('2026-09-04', 'Barrie Baycats', 'Hamilton Cardinals', 1, 2), playoff('2026-09-04', US, 'London Majors', 4, 3),
+             playoff('2026-09-05', 'London Majors', US, 6, 2), playoff('2026-09-06', US, 'London Majors', 9, 0), playoff('2026-09-08', 'London Majors', US)]
 
 
 def test_playoff_rounds():
@@ -3615,20 +3615,21 @@ def test_playoff_rounds():
     assert playoffs.words(first['series'][0], 1, short) == 'Baycats win'
     # Best of 3 finishes it, and whoever is in the next round must have won
     assert playoffs.rounds(LAST_FALL, {'2': {'best': 3, 'name': 'Semis'}})[1]['series'][1]['winner'] == US
-    third = playoffs.rounds([*LAST_FALL, playoff('2027-09-18', US, 'Hamilton Cardinals')])
+    third = playoffs.rounds([*LAST_FALL, playoff('2026-09-18', US, 'Hamilton Cardinals')])
     assert third[2]['name'] == 'Championship Series' and {s['winner'] for s in third[1]['series']} == {US, 'Hamilton Cardinals'}
-    ids = [{'gameId': 'x', 'eventType': kind, 'gameDate': '2027-09-01', 'awayTeam': 'A', 'homeTeam': 'B', 'status': status} for kind, status in (('playoff_game', 'completed'), ('regular_game', ''), ('playoff_game', 'postponed'))]
-    assert playoffs.merge(ids, [{'gameId': 'x', 'awayScore': 1, 'homeScore': 0}]) == [playoff('2027-09-01', 'A', 'B', 1, 0)]
+    ids = [{'gameId': 'x', 'eventType': kind, 'gameDate': '2026-09-01', 'awayTeam': 'A', 'homeTeam': 'B', 'status': status} for kind, status in (('playoff_game', 'completed'), ('regular_game', ''), ('playoff_game', 'postponed'))]
+    assert playoffs.merge(ids, [{'gameId': 'x', 'awayScore': 1, 'homeScore': 0}]) == [playoff('2026-09-01', 'A', 'B', 1, 0)]
 
 
 def test_playoff_graphics(slabs, monkeypatch):
     import playoffs
-    monkeypatch.setattr(playoffs, 'games', lambda year: LAST_FALL if year == 2027 else [])
-    monkeypatch.setattr(sb, 'SUPABASE_SEASON', '2027 Summer')
-    assert 'no 2026 playoff games' in shown(slabs, design='bracket', source='last_season')['why']
+    monkeypatch.setattr(playoffs, 'games', lambda year: LAST_FALL if year == 2026 else [])
+    monkeypatch.setattr(sb, 'SUPABASE_SEASON', '2026 Summer')
+    monkeypatch.setattr(sb, 'LAST_SEASON', '2025 Summer')
+    assert 'no 2025 playoff games' in shown(slabs, design='bracket', source='last_season')['why']
     setup_game(slabs)
     state = sb.game_state
-    state['away']['name'], state['home']['name'], state['game_date'] = 'London Majors', 'Barnstormers', '2027-09-08'
+    state['away']['name'], state['home']['name'], state['game_date'] = 'London Majors', 'Barnstormers', '2026-09-08'
     g = shown(slabs, design='matchup')['graphic']
     assert (g['city'], g['date']) == ('Semifinals, Game 4', 'Barnstormers lead series 2-1')
     g = shown(slabs, design='series')['graphic']
@@ -3650,9 +3651,52 @@ def test_playoff_graphics(slabs, monkeypatch):
     assert shown(slabs, design='bracket')['graphic']['rows'][-1]['home'] == 'Barnstormers'         # through to the final
     assert set_to(tonight='no')['tonight'] is None and 'East' not in shown(slabs, design='matchup')['graphic']['city']
     # A game the CBL hasn't listed yet
-    state['game_date'], state['game_final'] = '2027-09-10', False
+    state['game_date'], state['game_final'] = '2026-09-10', False
     assert set_to(tonight='auto')['tonight'] is None and set_to(tonight='yes')['tonight']['label'] == 'East Final, Game 5'
     os.remove(sb.PLAYOFFS_PATH)
+
+
+def test_six_team_playoffs():
+    """2027: the top two have byes, the first round is best of 3, and the bracket is fixed."""
+    import playoffs
+    table = list('ABCDEFGHI')
+    def look(played, names=None, table=table):
+        return [(r['name'], r['best'], [(''.join(t or '-' for t in s['teams']), s['winner']) for s in r['series']]) for r in playoffs.rounds(played, names, 2027, table)]
+    def sweep(day, won, lost, times):
+        return [playoff(f'2027-09-{day + n:02}', lost, won, 1, 5) for n in range(times)]
+    # The two first round series don't overlap, which must not look like two rounds
+    played = [playoff('2027-09-01', 'E', 'D')]
+    assert look(played) == [('First Round', 3, [('DE', ''), ('CF', '')]), ('Semifinals', 7, [('A-', ''), ('B-', '')]), ('Championship Series', 7, [('--', '')])]
+    played = sweep(1, 'E', 'D', 2) + sweep(5, 'C', 'F', 1)
+    assert look(played)[:2] == [('First Round', 3, [('ED', 'E'), ('CF', '')]), ('Semifinals', 7, [('AE', ''), ('B-', '')])]
+    # One semifinal starts while the other first round series goes on
+    played = sweep(1, 'E', 'D', 2) + sweep(5, 'C', 'F', 2) + sweep(5, 'E', 'A', 4) + sweep(9, 'B', 'C', 3)
+    assert look(played)[1:] == [('Semifinals', 7, [('AE', 'E'), ('BC', '')]), ('Championship Series', 7, [('E-', '')])]
+    played += sweep(12, 'B', 'C', 1) + sweep(20, 'B', 'E', 4)
+    assert look(played)[1:] == [('Semifinals', 7, [('AE', 'E'), ('BC', 'B')]), ('Championship Series', 7, [('EB', 'B')])]
+    # The CBL broke a tie differently from the standings: its games win
+    played = sweep(1, 'C', 'E', 2) + sweep(1, 'D', 'F', 2) + sweep(5, 'A', 'D', 1)
+    assert [r[2] for r in look(played)][:2] == [[('DF', 'D'), ('CE', 'C')], [('AD', ''), ('BC', '')]]
+    # Placeholder teams, no standings yet, and a length set by hand
+    assert look([playoff('2027-09-01', 'E', 'D'), playoff('2027-09-05', 'TBD', 'A')])[1][2] == [('A-', ''), ('B-', '')]
+    assert [r[2] for r in look([playoff('2027-09-01', 'E', 'D')], table=[])] == [[('DE', ''), ('--', '')], [('--', ''), ('--', '')], [('--', '')]]
+    assert look(sweep(1, 'E', 'D', 2), {'1': {'best': 5, 'name': 'Play-in'}})[0] == ('Play-in', 5, [('ED', ''), ('CF', '')])
+
+
+def test_six_team_bracket_graphic(slabs, monkeypatch):
+    import playoffs
+    names = ['Welland Jackfish', 'London Majors', 'Barrie Baycats', US, 'Hamilton Cardinals', 'Guelph Royals']
+    monkeypatch.setattr(sb, 'SUPABASE_SEASON', '2027 Summer')
+    monkeypatch.setattr(sb.league, 'table', lambda season, finished=False: [{'teamName': n, 'rank': i} for i, n in enumerate(names, 1)])
+    monkeypatch.setattr(playoffs, 'games', lambda year: [playoff('2027-09-01', 'Hamilton Cardinals', US, 2, 5), playoff('2027-09-02', US, 'Hamilton Cardinals', 7, 1)])
+    b = shown(slabs, design='bracket')['graphic']
+    assert [b[f'head{n}'] for n in (1, 2, 3, 4)] == ['First Round', 'Semifinals', 'Championship Series', '']
+    assert [(r['round'], r['away'], r['away_wins'], r['home'], r['home_wins']) for r in b['rows']] == [
+        ('1', 'Barnstormers', '2', 'Cardinals', '0'), ('1', 'Baycats', '', 'Royals', ''), ('2', 'Jackfish', '', 'Barnstormers', ''), ('2', 'Majors', '', 'TBD', ''), ('3', 'TBD', '', 'TBD', '')]
+    setup_game(slabs)
+    state = sb.game_state
+    state['away']['name'], state['home']['name'], state['game_date'] = 'Hamilton Cardinals', 'Barnstormers', '2027-09-02'
+    assert slabs.get('/api/playoffs').get_json()['rounds'][1]['series'][0]['teams'] == ['Jackfish', 'Barnstormers']
 
 
 def test_pre_game_check(slabs, monkeypatch):

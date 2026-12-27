@@ -5147,13 +5147,21 @@ def playoff_games(year):
         tonight.update(away_score=score['away'], home_score=score['home'])
     return found, tonight
 
+def playoff_rounds(year, found):
+    """The rounds of that year's playoffs, placed by its standings."""
+    now, last = (int(season_year(s)) for s in (SUPABASE_SEASON, LAST_SEASON))
+    table = league.table(SUPABASE_SEASON) if year == now else league.table(LAST_SEASON, finished=True) if year == last else []
+    listed = {_norm_team_id(g[s]): g[s] for g in found for s in ('away', 'home')}
+    ranked = sorted((t for t in table if t.get('rank') and t.get('teamName')), key=lambda t: t['rank'])
+    return playoffs.rounds(found, playoff_settings().get(str(year)), year, [listed.get(_match_team(t['teamName'], listed), t['teamName']) for t in ranked])
+
 def playoff_now():
     """Tonight's series, or None when this isn't a playoff game."""
     year = int(season_year(SUPABASE_SEASON))
     found, tonight = playoff_games(year)
     if not tonight:
         return None
-    for r in playoffs.rounds(found, playoff_settings().get(str(year))):
+    for r in playoff_rounds(year, found):
         for s in r['series']:
             if any(g is tonight for g in s['games']):
                 number = next(i for i, g in enumerate(s['games'], 1) if g is tonight)
@@ -5176,24 +5184,23 @@ def bracket_graphic(slab):
     found, _ = playoff_games(year)
     if not found:
         raise NothingToShow(f'The CBL has no {year} playoff games yet')
-    table = playoffs.rounds(found, playoff_settings().get(str(year)))[-playoffs.MOST_ROUNDS:]
+    table = playoff_rounds(year, found)[-playoffs.MOST_ROUNDS:]
     rows, heads = [], [r['name'] for r in table]
+    def card(number, teams, series=None):
+        row = {'round': str(number)}
+        for side, t in zip(('away', 'home'), teams):
+            row.update({side: nickname(t) if t else 'TBD', f'{side}_wins': str(series['wins'][t]) if series and series['games'] else '', f'{side}_logo': circle_logo(t) if t else '',
+                        f'{side}_colour': on_air_colour(t) if t else '#3a3a3d', f'{side}_won': bool(t and series and series['winner'] == t)})
+        rows.append(row)
     for n, r in enumerate(table, 1):
         for s in r['series']:
-            row = {'round': str(n)}
-            for side, t in zip(('away', 'home'), s['teams']):
-                row.update({side: nickname(t), f'{side}_wins': str(s['wins'][t]), f'{side}_logo': circle_logo(t), f'{side}_colour': on_air_colour(t), f'{side}_won': s['winner'] == t})
-            rows.append(row)
+            card(n, s['teams'], s)
     while len(table[-1]['series']) > 1 and len(heads) < playoffs.MOST_ROUNDS:
         # Winners go in as soon as they are known
         through = [s['winner'] for s in table[-1]['series']]
-        coming = []
-        for i in range(0, len(through) - 1, 2):
-            row, pair = {'round': str(len(heads) + 1)}, through[i:i + 2]
-            for side, t in zip(('away', 'home'), pair):
-                row.update({side: nickname(t) if t else 'TBD', f'{side}_wins': '', f'{side}_logo': circle_logo(t) if t else '', f'{side}_colour': on_air_colour(t) if t else '#3a3a3d', f'{side}_won': False})
-            coming.append(row)
-        rows += coming
+        coming = [through[i:i + 2] for i in range(0, len(through) - 1, 2)]
+        for pair in coming:
+            card(len(heads) + 1, pair)
         heads.append('Championship Series' if len(coming) == 1 else 'Semifinals')
         table.append({'series': [{'winner': ''}] * len(coming)})
     return {'title': slab['text']['title'] or f'{year} CBL Playoffs', 'colour': on_air_colour(game_state['home']['name'] if setup_state()['complete'] else our_team()),
@@ -6966,9 +6973,9 @@ def playoffs_state():
     now = playoff_now()
     return jsonify({'success': True, 'year': year, 'answered': playoffs.games(int(year)) is not None, 'choice': setup_state()['playoff'], 'best_of': playoffs.BEST_OF,
                     'tonight': {k: now[k] for k in ('label', 'words', 'best')} if now else None,
-                    'rounds': [{'name': r['name'], 'best': r['best'], 'series': [{'teams': [nickname(t) for t in s['teams']], 'wins': [s['wins'][t] for t in s['teams']],
+                    'rounds': [{'name': r['name'], 'best': r['best'], 'series': [{'teams': [nickname(t) if t else 'TBD' for t in s['teams']], 'wins': [s['wins'][t] for t in s['teams']],
                                                                                  'words': playoffs.words(s, r['best'], nickname)} for s in r['series']]}
-                               for r in playoffs.rounds(found, playoff_settings().get(year))]})
+                               for r in (playoff_rounds(int(year), found) if found else [])]})
 
 # ── Backups ──
 def backup_places():

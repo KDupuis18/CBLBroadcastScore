@@ -53,9 +53,75 @@ def winner(g):
     return g['away'] if g['away_score'] > g['home_score'] else g['home']
 
 
-def rounds(played, names=None):
+SIX_TEAMS = 2027            # from this season: six teams, a first round best of 3, byes for the top two, no reseeding
+
+
+def _choices(names, number, usual, best):
+    chosen = (names or {}).get(str(number)) or {}
+    return {'name': chosen.get('name') or usual, 'best': chosen['best'] if chosen.get('best') in BEST_OF else best}
+
+
+def _series(teams, met=()):
+    teams, wins = list(teams), Counter(filter(None, map(winner, met)))
+    return {'teams': teams, 'wins': {t: wins[t] for t in teams}, 'games': list(met), 'winner': ''}
+
+
+def _six_teams(played, names, table):
+    """The first round, semifinals and final. A team not known yet is ''. None if the games don't fit.
+    First beside the bye for 1st is 4th against 5th, and beside the one for 2nd is 3rd against 6th, unless the CBL's games say otherwise."""
+    table = list(table)
+    pairs, last, found = {}, {}, {1: [], 2: [], 3: []}
+    for g in played:
+        if not table or g['away'] in table and g['home'] in table:         # the CBL may list a team as still to be decided
+            pairs.setdefault(frozenset((g['away'], g['home'])), []).append(g)
+    for met in sorted(pairs.values(), key=lambda met: met[0]['day']):
+        teams = [met[0]['home'], met[0]['away']]
+        number = 1 + max(last.get(t, 0) for t in teams)         # everyone's first series is the first round, or is against a team from it
+        last.update(dict.fromkeys(teams, number))
+        if number > 3:
+            return None
+        found[number].append(_series(teams, met))
+    first, semis, final = found[1], found[2], found[3]
+    if len(first) > 2 or len(semis) > 2 or len(final) > 1:
+        return None
+    out = [_choices(names, 1, 'First Round', 3), _choices(names, 2, 'Semifinals', 7), _choices(names, 3, 'Championship Series', 7)]
+    def rank(t):
+        return table.index(t) if t in table else 99
+    def settle(found, best, later):
+        through = {t for s in later for t in s['teams']}
+        for s in found:
+            s['winner'] = next((t for t in s['teams'] if t and (s['wins'][t] > best // 2 or t in through)), '')
+
+    playing = {t for s in first for t in s['teams']}
+    byes = [t for s in semis for t in s['teams'] if t not in playing]
+    byes = sorted([*byes, *(t for t in table if t not in playing and t not in byes)][:2], key=rank)
+    rest = [t for t in table[:6] if t not in playing and t not in byes]
+    if not first and len(rest) == 4:
+        first = [_series((rest[1], rest[2])), _series((rest[0], rest[3]))]
+    elif len(first) == 1 and len(rest) == 2:
+        first.append(_series(rest))
+    first.sort(key=lambda s: -min(map(rank, s['teams'])))
+    byes, first = (byes + ['', ''])[:2], (first + [_series(('', '')), _series(('', ''))])[:2]
+    # A semifinal that is under way shows which first round series it came from
+    if any(i != n and t and t in first[n]['teams'] and byes[i] in s['teams'] and byes[i] for s in semis for t in s['teams'] for i in (0, 1) for n in (0, 1)):
+        first.reverse()
+    settle(first, out[0]['best'], semis)
+    both = []
+    for bye, before in zip(byes, first):
+        s = next((s for s in semis if bye and bye in s['teams']), None) or _series((bye, before['winner']))
+        both.append({**s, 'teams': sorted(s['teams'], key=lambda t: t != bye)})
+    settle(both, out[1]['best'], final)
+    end = final[0] if final else _series(s['winner'] for s in both)
+    end = {**end, 'teams': sorted(end['teams'], key=lambda t: t not in both[0]['teams'])} if final else end
+    settle([end], out[2]['best'], [])
+    return [{**r, 'series': s} for r, s in zip(out, (first, both, [end]))]
+
+
+def rounds(played, names=None, year=0, table=()):
     """[{name, best, series}], first round first. A series is {teams, wins, games, winner}, with whoever hosted game 1 first.
-    names is {round number from 1: {name, best}} for anything set by hand."""
+    names is {round number from 1: {name, best}} for anything set by hand. table is the teams in the standings, first place first."""
+    if year >= SIX_TEAMS and (six := _six_teams(played, names, table)):
+        return six
     pairs = {}
     for g in played:
         pairs.setdefault(frozenset((g['away'], g['home'])), []).append(g)
@@ -63,8 +129,7 @@ def rounds(played, names=None):
     # A series is in the next round once one of its teams has played in this one, or if everyone in this one had finished
     for met in sorted(pairs.values(), key=lambda met: met[0]['day']):
         teams = [met[0]['home'], met[0]['away']]
-        wins = Counter(filter(None, map(winner, met)))
-        series = {'teams': teams, 'wins': {t: wins[t] for t in teams}, 'games': met, 'winner': ''}
+        series = _series(teams, met)
         if not out or any(t in s['teams'] for s in out[-1] for t in teams) or met[0]['day'] > max(s['games'][-1]['day'] for s in out[-1]):
             out.append([])
         out[-1].append(series)
@@ -73,12 +138,12 @@ def rounds(played, names=None):
         few = len(found)
         # One series with a bigger round after it is the game to get in
         usual = 'Quarterfinals' if few > 2 else 'Semifinals' if few == 2 else 'Wild Card' if i < len(out) and len(out[i]) > 1 or i == 1 else 'Championship Series'
-        chosen = (names or {}).get(str(i)) or {}
-        best = chosen.get('best') if chosen.get('best') in BEST_OF else 1 if usual == 'Wild Card' else 7
+        chosen = _choices(names, i, usual, 1 if usual == 'Wild Card' else 7)
+        best = chosen['best']
         after = {t for later in out[i:] for s in later for t in s['teams']}
         for s in found:
             s['winner'] = next((t for t in s['teams'] if s['wins'][t] > best // 2 or t in after), '')
-        result.append({'name': chosen.get('name') or usual, 'best': best, 'series': found})
+        result.append({**chosen, 'series': found})
     # Put each series beside the one its winner goes to
     for r, later in zip(result[-2::-1], result[:0:-1]):
         place = {t: n for n, s in enumerate(later['series']) for t in s['teams']}
