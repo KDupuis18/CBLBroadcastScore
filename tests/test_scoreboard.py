@@ -30,9 +30,9 @@ calls = []
 def fake_get(url, params=None, **kw):
     calls.append((url, params))
     if ':8088' in url:
-        return types.SimpleNamespace(ok=fake_get.vmix_ok, status_code=200)
+        return types.SimpleNamespace(ok=fake_get.vmix_ok, status_code=200, text=fake_get.vmix_says)
     raise requests.ConnectionError('offline')
-fake_get.vmix_ok = True
+fake_get.vmix_ok, fake_get.vmix_says = True, '<vmix><streaming>False</streaming></vmix>'
 requests.get = fake_get
 
 import baseball_scoreboard as sb
@@ -3464,3 +3464,300 @@ def test_background_video_switch(slabs):
     assert air()['graphic']['video'] and saved          # the preset kept its own setting
     slabs.post('/api/graphics/live', json={'slab': {'design': 'due'}})
     assert not slabs.get('/api/slab/background').get_json()['success']
+
+
+# ── Game day page ─────────────────────────────────────────────
+def at(monkeypatch, start=1_800_000_000):
+    """A clock the test moves by hand."""
+    now = [float(start)]
+    monkeypatch.setattr(sb.time, 'time', lambda: now[0])
+    return now
+
+
+def plays(c):
+    return [(e['kind'], e['text']) for e in c.get('/api/highlights').get_json()['entries']]
+
+
+def test_highlight_log_follows_the_scoring_and_undo(slabs):
+    setup_game(slabs)
+    state = sb.game_state
+    away, home = (sb.split_team(state[s]['name'])[1] or state[s]['name'] for s in ('away', 'home'))
+    assert plays(slabs) == []
+    slabs.post('/api/ball')
+    slabs.post('/api/strike')
+    assert plays(slabs) == [('inning', 'Top 1st')]                 # once, at the first pitch
+    slabs.post('/api/hit', json={'type': 'hr'})
+    assert plays(slabs)[1:] == [('hr', f'Player1 solo home run. {away} 1, {home} 0')]       # and not a run as well
+    slabs.post('/api/highlights/mark', json={'text': 'Fan catches it'})
+    slabs.post('/api/undo')
+    assert plays(slabs) == [('inning', 'Top 1st'), ('mark', 'Fan catches it')]         # Undo is for the scoring only
+    slabs.post('/api/strikeout')
+    assert plays(slabs)[-1][0] == 'k' and '1st of the game' in plays(slabs)[-1][1]
+    entry = slabs.get('/api/highlights').get_json()['entries'][-1]['id']
+    edit = lambda **d: slabs.post('/api/highlights/edit', json=d).get_json()
+    assert edit(do='text', id=entry, text='Nasty slider')['success'] and plays(slabs)[-1][1] == 'Nasty slider'
+    assert edit(do='delete', id=entry)['success'] and not edit(do='delete', id=entry)['success'] and len(plays(slabs)) == 2
+    assert 'as 18:45' in edit(do='start', time='late')['error']
+    slabs.post('/api/reset')
+    assert plays(slabs) == [] and slabs.get('/api/highlights').get_json()['start'] == ''
+
+
+def test_stream_start_comes_from_vmix_and_survives_undo(slabs, monkeypatch):
+    now = at(monkeypatch)
+    setup_game(slabs)
+    monkeypatch.setattr(sb, '_stream', {'start': 0, 'on': None})
+    sb.check_vmix()
+    slabs.post('/api/ball')
+    assert 'stream_start' not in sb.game_state
+    now[0] += 60
+    monkeypatch.setattr(fake_get, 'vmix_says', '<vmix><streaming channel1="True">True</streaming></vmix>')
+    sb.check_vmix()
+    began = now[0]
+    now[0] += 60
+    sb.check_vmix()
+    slabs.post('/api/undo')
+    assert sb.game_state['stream_start'] == began
+    # Already streaming when the scoreboard opened: it can't know since when
+    monkeypatch.setattr(sb, '_stream', {'start': 0, 'on': None})
+    sb.game_state.pop('stream_start')
+    sb.check_vmix()
+    assert 'stream_start' not in sb.game_state
+
+
+def test_youtube_chapters():
+    import highlights
+    log = [{'at': 1000 + t, 'kind': k, 'text': x} for t, k, x in ((600, 'inning', 'Top 1st'), (612, 'hr', 'Smith home run'), (900, 'k', 'Strikeout'), (1200, 'run', 'Jones drives in 1'),
+                                                                 (1204, 'mark', 'Catch'), (4500, 'final', 'Final'))]
+    kinds = ('inning', 'hr', 'run', 'mark', 'final')
+    assert highlights.chapters(log, 1000, 15, kinds) == ['0:00 Pre-game', '9:55 Top 1st: Smith home run', '19:45 Jones drives in 1', '1:14:45 Final']       # none under ten seconds
+    assert highlights.chapters(log, 0, 15, kinds) == [] and highlights.chapters(log[:1], 1000, 15, kinds) == []
+    assert highlights.times(log, 1000, 15)[2]['time'] == '14:45' and highlights.times(log, 0, 15)[0]['time'] == ''
+
+
+def test_time_on_screen(tmp_path):
+    import airtime
+    logo, other = tmp_path / 'a.png', tmp_path / 'b.png'
+    logo.write_bytes(b'one')
+    other.write_bytes(b'two')
+    a = airtime.Airtime(str(tmp_path / 'r'))
+    game = {'day': '2027-06-09', 'away': 'Barrie Baycats', 'home': US}
+    def up(path, start, seconds, spot='screen 1', place='Matchup', g=game):
+        for i in range(seconds * 4 + 1):
+            a.seen(spot, str(path) if path else '', place, g, 1000 + start + i / 4)
+        a.seen(spot, '', '', g, 1000 + start + seconds + .25)
+    up(logo, 0, 10)
+    up(logo, 20, 5, 'scorebug', 'Scorebug')
+    up(other, 40, 4)
+    up(logo, 60, 30, g=None)                                    # a practice game
+    a.seen('screen 1', str(logo), 'Matchup', game, 2000)        # a slip
+    a.seen('screen 1', str(logo), 'Matchup', game, 2000.5)
+    a.seen('screen 1', str(logo), 'Matchup', game, 2500)        # the page was shut for eight minutes
+    a.played(str(logo), 'Home runs', game, 6.3)
+    first, second = a.report()['sponsors']
+    assert (first['times'], round(first['seconds'], 1), first['clock'], len(first['games'])) == (3, 21.3, '0:21', 1)
+    assert [(p['place'], p['times']) for p in first['places']] == [('Matchup', 1), ('Home runs', 1), ('Scorebug', 1)] and second['times'] == 1
+    # The same picture in another slot is the same sponsor, and two pictures can be given one name
+    assert len(a.report()['sponsors']) == 2
+    for s in (first, second):
+        a.name(s['logos'][0]['id'], '=Tim\'s')
+    joined, = airtime.Airtime(str(tmp_path / 'r')).report()['sponsors']         # and it was all saved
+    assert joined['times'] == 4 and len(joined['logos']) == 2
+    logo.unlink()
+    assert os.path.exists(tmp_path / 'r' / first['logos'][0]['file'])           # last month's logo is still there
+    assert "'=Tim's,2027-06-09,Barrie Baycats at Chatham-Kent Barnstormers,4," in a.table()
+
+
+def test_on_air_pages_count_the_sponsor(slabs, tmp_path, monkeypatch):
+    import airtime
+    logo = tmp_path / 'logo.png'
+    logo.write_bytes(b'logo')
+    monkeypatch.setattr(sb, 'sponsor_time', airtime.Airtime(str(tmp_path / 'r')))
+    monkeypatch.setattr(sb, 'sponsor_file', lambda slab: str(logo) if slab['sponsor'] == 'player-lower-third' else '')
+    setup_game(slabs)
+    now = at(monkeypatch)
+    def watch(seconds):
+        for _ in range(seconds * 2):
+            now[0] += .5
+            slabs.get('/api/onair')
+    slabs.get('/api/slab/show?preset=batter')
+    watch(6)
+    slabs.get('/api/slab/hide')
+    watch(6)
+    place, = sb.sponsor_time.report()['sponsors'][0]['places']
+    assert place['place'] == 'Player stats lower third' and place['times'] == 1 and 5 <= place['seconds'] <= 6
+    slabs.post('/api/scorebug/settings', json={'hr_sponsor': 'player-lower-third'})
+    slabs.get('/api/scorebug/show')
+    slabs.post('/api/hit', json={'type': 'hr'})
+    for _ in range(4):
+        slabs.get('/api/scorebug')
+    assert ('Home runs', 1) in [(p['place'], p['times']) for p in sb.sponsor_time.report()['sponsors'][0]['places']]
+    assert slabs.get('/api/sponsor-report.csv').data.startswith('\ufeffSponsor'.encode())
+    assert slabs.get('/api/sponsor-report/logo/..%2Freport.json').status_code == 404
+
+
+def playoff(day, away, home, a=None, h=None):
+    return {'day': day, 'away': away, 'home': home, 'away_score': a, 'home_score': h}
+
+
+LAST_FALL = [playoff('2027-09-01', 'Barrie Baycats', 'Guelph Royals', 5, 1),
+             playoff('2027-09-04', 'Barrie Baycats', 'Hamilton Cardinals', 1, 2), playoff('2027-09-04', US, 'London Majors', 4, 3),
+             playoff('2027-09-05', 'London Majors', US, 6, 2), playoff('2027-09-06', US, 'London Majors', 9, 0), playoff('2027-09-08', 'London Majors', US)]
+
+
+def test_playoff_rounds():
+    import playoffs
+    first, second = playoffs.rounds(LAST_FALL)
+    assert (first['name'], first['best'], second['name'], second['best']) == ('Wild Card', 1, 'Semifinals', 7)
+    assert first['series'][0]['winner'] == 'Barrie Baycats' and [s['winner'] for s in second['series']] == ['', '']
+    ours = second['series'][1]
+    short = lambda t: t.split()[-1]
+    assert playoffs.words(ours, 7, short) == 'Barnstormers lead series 2-1' and playoffs.words(ours, 3, short) == 'Barnstormers win series 2-1'
+    assert playoffs.words(first['series'][0], 1, short) == 'Baycats win'
+    # Best of 3 finishes it, and whoever is in the next round must have won
+    assert playoffs.rounds(LAST_FALL, {'2': {'best': 3, 'name': 'Semis'}})[1]['series'][1]['winner'] == US
+    third = playoffs.rounds([*LAST_FALL, playoff('2027-09-18', US, 'Hamilton Cardinals')])
+    assert third[2]['name'] == 'Championship Series' and {s['winner'] for s in third[1]['series']} == {US, 'Hamilton Cardinals'}
+    ids = [{'gameId': 'x', 'eventType': kind, 'gameDate': '2027-09-01', 'awayTeam': 'A', 'homeTeam': 'B', 'status': status} for kind, status in (('playoff_game', 'completed'), ('regular_game', ''), ('playoff_game', 'postponed'))]
+    assert playoffs.merge(ids, [{'gameId': 'x', 'awayScore': 1, 'homeScore': 0}]) == [playoff('2027-09-01', 'A', 'B', 1, 0)]
+
+
+def test_playoff_graphics(slabs, monkeypatch):
+    import playoffs
+    monkeypatch.setattr(playoffs, 'games', lambda year: LAST_FALL if year == 2027 else [])
+    monkeypatch.setattr(sb, 'SUPABASE_SEASON', '2027 Summer')
+    assert 'no 2026 playoff games' in shown(slabs, design='bracket', source='last_season')['why']
+    setup_game(slabs)
+    state = sb.game_state
+    state['away']['name'], state['home']['name'], state['game_date'] = 'London Majors', 'Barnstormers', '2027-09-08'
+    g = shown(slabs, design='matchup')['graphic']
+    assert (g['city'], g['date']) == ('Semifinals, Game 4', 'Barnstormers lead series 2-1')
+    g = shown(slabs, design='series')['graphic']
+    assert g['title'] == 'Semifinals' and [g[f'line{i}'] for i in (1, 2, 4)] == ['Barnstormers lead series 2-1', 'Game 1: Barnstormers 4, Majors 3', 'Game 3: Barnstormers 9, Majors 0']
+    slabs.get('/api/scorebug/show')
+    assert slabs.get('/api/scorebug/series').get_json()['success']
+    card, = slabs.get('/api/scorebug').get_json()['scores']['games']
+    assert (card['away']['runs'], card['home']['runs']) == (1, 2)
+    assert slabs.get('/api/social').get_json()['playoff'] == 'Semifinals, Game 4'
+    # Tonight's result counts as soon as the game ends here
+    state['home']['score']['R'], state['game_final'] = 3, True
+    assert shown(slabs, design='matchup')['graphic']['date'] == 'Barnstormers lead series 3-1'
+    b = shown(slabs, design='bracket')['graphic']
+    assert [(r['round'], r['away'], r['away_wins'], r['home'], r['home_wins']) for r in b['rows']] == [
+        ('1', 'Royals', '0', 'Baycats', '1'), ('2', 'Cardinals', '1', 'Baycats', '0'), ('2', 'Majors', '1', 'Barnstormers', '3'), ('3', 'TBD', '', 'TBD', '')]
+    assert (b['head3'], b['head4']) == ('Championship Series', '')
+    set_to = lambda **d: slabs.post('/api/playoffs', json=d).get_json()
+    assert set_to(round=2, best=5)['tonight']['words'] == 'Barnstormers win series 3-1' and set_to(round=2, name='East Final')['rounds'][1]['name'] == 'East Final'
+    assert shown(slabs, design='bracket')['graphic']['rows'][-1]['home'] == 'Barnstormers'         # through to the final
+    assert set_to(tonight='no')['tonight'] is None and 'East' not in shown(slabs, design='matchup')['graphic']['city']
+    # A game the CBL hasn't listed yet
+    state['game_date'], state['game_final'] = '2027-09-10', False
+    assert set_to(tonight='auto')['tonight'] is None and set_to(tonight='yes')['tonight']['label'] == 'East Final, Game 5'
+    os.remove(sb.PLAYOFFS_PATH)
+
+
+def test_pre_game_check(slabs, monkeypatch):
+    look = lambda: {c['name']: c for c in slabs.get('/api/gameday').get_json()['checks']}
+    sb.game_state['home']['name'] = 'Home'
+    assert look()['Teams']['state'] == 'bad' and 'Headshots' not in look()
+    setup_game(slabs)
+    state = sb.game_state
+    names = {s: sb.split_team(state[s]['name'])[1] or state[s]['name'] for s in ('away', 'home')}
+    lineup = f"{names['away']} lineup"
+    spots = ('CF', 'SS', 'LF', 'C', '1B', 'RF', '3B', 'DH', '2B')
+    for p, spot in zip(state['away']['lineup'], spots):
+        p.update(position=spot, number='1')
+    assert look()[lineup]['state'] == 'good'
+    state['away']['lineup'][1]['position'] = 'CF'
+    state['away']['lineup'][2]['number'] = ''
+    assert look()[lineup] == {'group': 'Game', 'name': lineup, 'state': 'look', 'detail': 'Two players at CF; No number for Player3'}
+    monkeypatch.setattr(sb, '_page_seen', {})
+    assert look()['Graphics screen 1']['state'] == 'bad'
+    slabs.get('/api/onair')
+    assert look()['Graphics screen 1']['state'] == 'good'
+    monkeypatch.setattr(sb, '_batting_rosters', {sb._norm_team_id(state['away']['name']): [{'fullName': p['name']} for p in state['away']['lineup'][1:]]})
+    monkeypatch.setattr(sb, '_pitching_rosters', {})
+    assert state['away']['lineup'][0]['name'] in look()['Names']['detail'] and state['away']['lineup'][1]['name'] not in look()['Names']['detail']
+
+
+@pytest.fixture
+def pc(slabs, tmp_path, monkeypatch):
+    """A PC with things worth backing up, in a folder of its own."""
+    root = tmp_path / 'pc'
+    for folder in ('team_library/a', 'sponsors', 'saved_games'):
+        (root / folder).mkdir(parents=True)
+    (root / 'config.json').write_text(json.dumps({'team_name': 'Barnstormers', 'gemini_api_key': 'mine', 'vmix_host': '10.0.0.5'}))
+    (root / 'graphics.json').write_text(json.dumps({'presets': [{'id': 'mine', 'name': 'My preset', 'slab': {'design': 'matchup'}}]}))
+    (root / 'sponsors/sponsors.json').write_text(json.dumps([{'id': 'tim', 'name': 'Tim', 'file': 'tim.png'}]))
+    (root / 'sponsors/tim.png').write_bytes(b'logo')
+    (root / 'team_library/a/logo.png').write_bytes(b'team')
+    (root / 'saved_games/FINAL_1.json').write_text('{}')
+    (root / 'saved_games/current_game').write_text('{}')
+    for name in ('team_library', 'slabs', 'running_order', 'sponsors', 'sponsor_time'):
+        monkeypatch.setattr(sb, name, getattr(sb, name))
+    monkeypatch.setattr(sb, 'CONFIG_PATH', str(root / 'config.json'))
+    monkeypatch.setattr(sb, 'GAMES_DIR', str(root / 'saved_games'))
+    monkeypatch.setattr(sb, 'BACKUPS', str(root / 'backups'))
+    monkeypatch.setattr(sb, 'vmix_config', dict(sb.vmix_config))
+    monkeypatch.setattr(sb, 'autosave', lambda: None)
+    sb.undo_history.clear()
+    slabs.post('/api/reset')
+    slabs.root = root
+    return slabs
+
+
+def restore(c, data, **headers):
+    return c.post('/api/restore', data={'file': (io.BytesIO(data), 'b.zip')}, headers=headers).get_json()
+
+
+def test_backup_moves_everything_to_another_pc(pc):
+    import zipfile
+    root, data = pc.root, pc.get('/api/backup').data
+    names = zipfile.ZipFile(io.BytesIO(data)).namelist()
+    assert {'config.json', 'graphics.json', 'sponsors/tim.png', 'team_library/a/logo.png', 'saved_games/FINAL_1.json'} < set(names) and 'saved_games/current_game' not in names
+    assert b'mine' not in zipfile.ZipFile(io.BytesIO(data)).read('config.json')                  # no keys in it
+    # "Another PC" has its own key and none of the rest
+    (root / 'config.json').write_text(json.dumps({'team_name': 'Other', 'gemini_api_key': 'theirs'}))
+    shutil.rmtree(root / 'sponsors')
+    (root / 'graphics.json').write_text('{"presets": []}')
+    (root / 'saved_games/FINAL_2.json').write_text('{}')
+    r = restore(pc, data)
+    assert r['success'] and os.path.exists(root / 'backups' / r['before'])
+    assert json.loads((root / 'config.json').read_text()) == {'team_name': 'Barnstormers', 'vmix_host': '10.0.0.5', 'gemini_api_key': 'theirs'}
+    assert sb.sponsors.all()[0]['name'] == 'Tim' and (root / 'sponsors/tim.png').read_bytes() == b'logo'
+    assert any(p['name'] == 'My preset' for p in pc.get('/api/graphics').get_json()['presets'])
+    assert (root / 'saved_games/FINAL_2.json').exists() and sb.vmix_config['host'] == '10.0.0.5'      # nothing here is deleted
+    assert not [f for f in os.listdir(root / 'backups') if f.startswith('loading')]
+
+
+def test_only_a_real_backup_is_loaded(pc):
+    import zipfile
+    good = pc.get('/api/backup').data
+    before = {p: p.read_bytes() for p in pc.root.rglob('*') if p.is_file() and 'backups' not in p.parts}
+    def with_file(name, text='{}', marker=True):
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, 'w') as z:
+            if marker:
+                z.writestr('scoreboard-backup.json', '{}')
+            z.writestr(name, text)
+        return out.getvalue()
+    for name in ('../evil.json', 'sponsors/../../evil.json', '/etc/evil.json', 'baseball_scoreboard.py', 'sponsors/evil.py', 'sponsors/c:evil.json', 'sponsors\\..\\evil.json', 'headshots/x.png'):
+        assert 'did not put there' in restore(pc, with_file(name))['error'], name
+    assert 'not a scoreboard backup' in restore(pc, with_file('config.json', marker=False))['error']
+    assert 'damaged' in restore(pc, with_file('graphics.json', '{half'))['error'] and 'damaged' in restore(pc, b'hello')['error']
+    assert 'Open the Game day page' in restore(pc, good, **{'Sec-Fetch-Site': 'cross-site'})['error']
+    assert pc.get('/api/backup', headers={'Sec-Fetch-Site': 'cross-site'}).status_code == 403
+    setup_game(pc)
+    pc.post('/api/ball')
+    assert 'under way' in restore(pc, good)['error']
+    assert {p: p.read_bytes() for p in before} == before
+
+
+def test_old_backups_are_tidied_but_nothing_else(pc):
+    folder = pc.root / 'backups'
+    folder.mkdir(exist_ok=True)
+    (folder / 'my own copy.zip').write_bytes(b'keep')
+    for n in range(7):
+        (folder / f'scoreboard-2027-01-0{n + 1}-120000.zip').write_bytes(b'')
+    pc.get('/api/backup')
+    left = sorted(os.listdir(folder))
+    assert 'my own copy.zip' in left and len([f for f in left if f.startswith('scoreboard-')]) == 5

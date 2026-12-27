@@ -11,7 +11,7 @@ python baseball_scoreboard.py
 
 Open `http://<this PC's IP>:5000`. The first run asks for your team name. After that, every new game opens on **Game setup**.
 
-Settings, team files and saved games stay on this PC (`config.json`, `career_history.json`, `team_library/`, `saved_games/`, `headshots/`, `sponsors/`, `graphics.json`) and are not committed to git.
+Settings, team files and saved games stay on this PC (`config.json`, `career_history.json`, `team_library/`, `saved_games/`, `headshots/`, `sponsors/`, `sponsor_report/`, `graphics.json`, `rundown.json`, `playoffs.json`, `backups/`) and are not committed to git.
 
 ## Game day
 
@@ -39,6 +39,16 @@ Any number of devices can be open at once. They all show the same game and updat
 Logos, backgrounds, headshots and videos are uploaded on the **Teams** tab and come back whenever that team is picked.
 
 **Special jersey nights:** on the Teams tab, open the team, press **Add a special jersey**, give it a name and two colours, and upload its logo. In Game setup choose it under **Jersey**; every graphic, the scorebug and the vMix files then use it. Anything it has no file for comes from the regular look. Pressing New game goes back to regular.
+
+## Game day page
+
+**Game day** in the top bar opens a page with five tabs.
+
+- **Pre-game check** marks each thing green, yellow (worth a look) or red (needs fixing): lineups, starters, names not on the CBL roster, headshots, logos, CBL stats, vMix, the scorebug and graphics pages, sponsor logos, auto-save, disk space and the last backup.
+- **Highlights** lists each half inning, run, home run and strikeout as you score it. **Mark this moment** adds anything else; for a Stream Deck button use `/api/highlights/mark?text=Great%20catch`. Undo takes a play back out but leaves marks. **Copy chapters** gives you YouTube chapters to paste into the video's description. Times count from the start of the stream, which fills in when vMix starts streaming while the scoreboard is running; otherwise press **Stream started now** or type the time. Copy the chapters before pressing New Game.
+- **Sponsor report** adds up how often and how long each logo was on the Graphics screens and the scorebug, by game and season, and saves as a spreadsheet. Practice games are left out, and logos placed straight into vMix can't be counted.
+- **Playoffs** follows the CBL's playoff games. In one, the Matchup and Series matchup graphics show the round and where the series stands, and **Playoff series** (`/api/scorebug/series`) slides the wins out of the scorebug for 8 seconds. The full-screen **Playoff bracket** is a ready-made preset. Rounds are taken as best of 7 with a one-game wild card, as in 2026; change a round's name or length here. If the CBL hasn't listed tonight's game, choose **Is a playoff game**.
+- **Backup** saves presets, rundown, sponsors, teams, logos, uploaded headshots, saved games and settings in one file. Load it on another PC or Mac running the scoreboard to carry on there. Loading backs up that computer first, into `backups/`, and is refused during a game. Keys are never in the file; type them again in Settings.
 
 ## Practice game
 
@@ -186,7 +196,7 @@ Press **Save image** and post it yourself; nothing is sent anywhere. You can cha
 - Batters' season numbers include today. Pitchers' season and career numbers are coming into today.
 - Sponsor logos are uploaded at the bottom of the page. Add a slot for each place a sponsor appears. New slots go on the end; deleting one moves the slots after it up a row in vMix.
 - **Inning sponsor** is one row whose logo follows the inning: one each for 1 to 9, and one for extra innings. It changes when the scoreboard moves to the next full inning, and is blank for an inning with no logo. Any graphic can use it: choose **Current inning sponsor** under *Sponsor logo from*. If an inning has a sponsor and its bumper hasn't been up by the third out in the top half, the Game tab says so until you show or skip it. Only the Sponsor bumper set to Current inning sponsor counts, and it has to be up for 4 seconds.
-- Presets are kept in `graphics.json` and event photos in `graphic_images/` on this PC. `graphics.html`, `social.html`, `onair.html`, `scorebug.html` and the `wordmarks` and `backgrounds` folders have to sit beside `index.html`.
+- Presets are kept in `graphics.json` and event photos in `graphic_images/` on this PC. `graphics.html`, `social.html`, `gameday.html`, `onair.html`, `scorebug.html` and the `wordmarks` and `backgrounds` folders have to sit beside `index.html`.
 
 ## Schedule sheet
 

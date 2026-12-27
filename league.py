@@ -14,6 +14,7 @@ _games = ('', [])               # (day, games)
 _standings = ('', [])           # (season, teams)
 _teams = {}                     # season -> {team id: standings and team stats together}
 _old_tried = {}
+updated = 0                     # when the CBL last answered
 
 
 def game_day(now=None):
@@ -70,12 +71,13 @@ def _minutes(text):
 
 
 def _fetch(season):
-    global _games, _standings
+    global _games, _standings, updated
     day = game_day()
     span = {'seasonYear': int(day[:4]), 'from': day, 'to': day}
     try:
         _games = (day, merge_games(day, cbl_feed.league('feed/game-ids', 'ids', **span),
                                    cbl_feed.league('feed/scores', 'items', **span), cbl_feed.league('feed/live', 'items')))
+        updated = time.time()
     except cbl_feed.FeedError as e:
         print(f'[League] scores: {e}')
     try:

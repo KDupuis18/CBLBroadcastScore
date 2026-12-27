@@ -54,6 +54,7 @@ DESIGNS = {
     'keys': ('Keys to the game full screen', ('title', *(f'{side}{n}' for side in ('away', 'home') for n in (1, 2, 3))), 'player-lower-third'),
     'around': ('Around the CBL full screen', ('title',), 'player-lower-third'),
     'tape': ('Tale of the tape full screen', ('title',), 'player-lower-third'),
+    'bracket': ('Playoff bracket full screen', ('title',), 'player-lower-third'),
     'signoff': ('Sign-off full screen', ('title', 'link', 'handle'), 'player-lower-third'),
     'bumper': ('Sponsor bumper', (), 'player-lower-third'),
     'crew': ('Commentary lower third', ('sub1', 'sub2'), 'commentary'),
@@ -78,10 +79,10 @@ VIEWS = {
     'star': (200, 800, 1540, 270), 'change': (200, 760, 1540, 310), 'due': (50, 790, 1820, 290), 'linescore': (200, 780, 1540, 290),
     'warming': (200, 800, 1540, 270), 'player': (160, 90, 1600, 940), 'summary': (160, 90, 1600, 900), 'schedule': (90, 100, 1740, 880),
     'defense': (110, 665, 1700, 380), 'coach': (160, 850, 1600, 200), 'bar': (195, 850, 1530, 200), 'standings': (160, 90, 1600, 900),
-    'bumper': (0, 580, 900, 500), 'soon': (0, 0, 1920, 1080), 'guest': (160, 850, 1600, 200), 'versus': (160, 90, 1600, 900), 'keys': (160, 90, 1600, 900), 'around': (160, 90, 1600, 900), 'tape': (160, 90, 1600, 900), 'signoff': (160, 90, 1600, 900), 'umpires': (83, 508, 510, 528), 'leaders': (83, 508, 510, 528),
+    'bumper': (0, 580, 900, 500), 'soon': (0, 0, 1920, 1080), 'guest': (160, 850, 1600, 200), 'versus': (160, 90, 1600, 900), 'keys': (160, 90, 1600, 900), 'around': (160, 90, 1600, 900), 'tape': (160, 90, 1600, 900), 'signoff': (160, 90, 1600, 900), 'bracket': (160, 90, 1600, 900), 'umpires': (83, 508, 510, 528), 'leaders': (83, 508, 510, 528),
 }
 # These can have the looping background video behind them, in place of the camera
-FULL_SCREEN = ('soon', 'standings', 'versus', 'keys', 'player', 'schedule', 'summary', 'lineup', 'pitchers', 'week', 'around', 'tape', 'signoff')
+FULL_SCREEN = ('soon', 'standings', 'versus', 'keys', 'player', 'schedule', 'summary', 'lineup', 'pitchers', 'week', 'around', 'tape', 'signoff', 'bracket')
 AROUND_GAMES = 6            # the most that fit
 STANDINGS_ROWS = 12         # the CBL has nine teams; this leaves room for more
 SCREENS = (1, 2)            # each is its own page and its own vMix input, so two graphics can be up together
@@ -138,6 +139,7 @@ READY_MADE = [
     {'id': 'around', 'name': 'Around the CBL', 'slab': {'design': 'around'}},
     {'id': 'around-last', 'name': 'Last CBL results', 'slab': {'design': 'around', 'source': 'last'}},
     {'id': 'tape', 'name': 'Tale of the tape', 'slab': {'design': 'tape'}},
+    {'id': 'bracket', 'name': 'Playoff bracket', 'slab': {'design': 'bracket'}},
     {'id': 'sign-off', 'name': 'Sign-off', 'slab': {'design': 'signoff'}},
     {'id': 'event', 'name': 'Next home game', 'slab': {'design': 'event'}},
 ]
@@ -177,7 +179,7 @@ def _clean(spec):
     if design not in ONE_SUBJECT:
         typed = spec.get('text') if isinstance(spec.get('text'), dict) else {}
         out = {'design': design, 'screen': screen, 'sponsor': sponsor, 'text': {k: _text(typed.get(k)) for k in DESIGNS[design][1]}}
-        if design in ('pitchers', 'standings', 'versus'):
+        if design in ('pitchers', 'standings', 'versus', 'bracket'):
             out['source'] = 'last_season' if spec.get('source') == 'last_season' else 'season'
         if design == 'around':
             out['source'] = 'last' if spec.get('source') == 'last' else 'tonight'

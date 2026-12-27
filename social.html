@@ -113,9 +113,9 @@
                     p.box(x, 540, x + 340, 660, g[s + '_colour']); p.text(up(g[s + '_last']), x + 170, 600, 70, 310, on(g[s + '_colour']));
                 }
                 p.white(424, 60, 856, 250); p.fit(net, 444, 74, 836, 236);
-                p.text(up(words.thumbnail), 640, d.time ? 370 : 400, 190, 410, '#fff');
-                p.text(up(g.date.replace(/^\w+, |, \d{4}$/g, '')), 640, d.time ? 515 : 565, 62, 410, GOLD);
-                p.text(up(d.time), 640, 605, 62, 410, '#fff');
+                p.text(up(words.thumbnail), 640, d.playoff || d.time ? 370 : 400, 190, 410, '#fff');
+                p.text(up(g.date.replace(/^\w+, |, \d{4}$/g, '')), 640, d.playoff || d.time ? 515 : 565, 62, 410, GOLD);
+                p.text(up(d.playoff || d.time), 640, 605, 62, 410, '#fff');
             };
         },
         async live(p, d) {
@@ -129,7 +129,7 @@
                     p.box(x, 850, x + 439, 950, g[s + '_colour']); p.text(up(g[s + '_last']), x + 220, 900, 66, 400, on(g[s + '_colour']));
                 }
                 p.white(94, 964, 986, 1160);
-                const place = up([g.venue, g.city].filter(Boolean).join(', '));
+                const place = up([d.playoff, [g.venue, g.city].filter(Boolean).join(', ')].filter(Boolean).join('  |  '));
                 p.text(up([g.date.replace(/, \d{4}$/, ''), d.time].filter(Boolean).join('  |  ')), 540, place ? 1024 : 1062, 60, 850, INK);
                 p.text(place, 540, 1108, 44, 850, INK);
                 foot(p, words.watch, words.foot);

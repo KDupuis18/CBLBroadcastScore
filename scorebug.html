@@ -339,7 +339,7 @@
         parent.append(el);
         return el;
     }
-    const SIZES = {games: [190, 84], due: [350, 84], line: [262, 0]};
+    const SIZES = {games: [190, 84], due: [350, 84], line: [262, 0], series: [190, 84]};
     let [ROWS, CAP] = SIZES.games;     // how wide the rows and the dark end are
     /* Colour across the whole height, or half of it for one of two teams */
     function band(parent, colour, y, height) {
@@ -381,7 +381,7 @@
     };
     function card(kind, game) {
         const rows = draw('g', {class: 'game'}, byId('scores-rows')), cap = draw('g', {class: 'game'}, byId('scores-cap'));
-        DRAW[kind](game, rows, cap);
+        DRAW[kind === 'series' ? 'games' : kind](game, rows, cap);
         return [rows, cap];
     }
     function score(game, rows, cap) {

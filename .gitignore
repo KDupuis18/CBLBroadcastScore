@@ -9,6 +9,9 @@ team_library/
 headshots/
 graphics.json
 rundown.json
+playoffs.json
+sponsor_report/
+backups/
 graphic_images/
 sponsors/
 saved_games/

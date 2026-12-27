@@ -100,6 +100,10 @@ FIELDS = {
              *(_side(s, 'First name', 'Last name', (f'{s}_tag', 'Position and number'), (f'{s}_line', 'Under the name'), (f'{s}_shot', 'Photo', PICTURE)) for s in ('away', 'home')),
              _group('Behind it', ('colour', 'Colour', COLOUR)),
              *_rows(6, 'Line', ('label', 'Both sides'), ('away_label', 'Or left'), ('home_label', 'and right'), ('away', 'Left'), ('home', 'Right'))],
+    'bracket': [_group('Words', ('title', 'Title'), *((f'head{n}', f'Round {n}') for n in (1, 2, 3, 4))), _group('Behind it', ('colour', 'Colour', COLOUR)),
+                *_rows(7, 'Series', ('round', 'Round, 1 to 4'), ('away', 'Top team'), ('away_wins', 'Wins'), ('home', 'Bottom team'), ('home_wins', 'Wins'),
+                       ('away_won', 'Top team won', TICK), ('home_won', 'Bottom team won', TICK), ('away_logo', 'Top logo', PICTURE), ('home_logo', 'Bottom logo', PICTURE),
+                       ('away_colour', 'Top colour', COLOUR), ('home_colour', 'Bottom colour', COLOUR))],
     'signoff': [_group('Words', ('title', 'Title'), ('network_logo', 'Network logo', PICTURE), ('tag', 'Final or inning'), ('link', 'Web address'), ('handle', 'Social handle')),
                 *(_group('Away team' if s == 'away' else 'Home team', (f'{s}_nick', 'Team'), (f'{s}_R', 'Runs'), (f'{s}_won', 'Won', TICK), (f'{s}_logo', 'Logo', PICTURE), (f'{s}_colour', 'Colour', COLOUR))
                   for s in ('away', 'home')),
@@ -121,7 +125,7 @@ FIELDS = {
 # Set on the page and never typed
 FIXED = {'umpires': {'league': True}, 'linescore': {'now': -1, 'batting': 'away'}, 'slab': {'type': 'player'}, 'text_slab': {'type': 'player'}}
 # A row in these always keeps its place, even when it is blank
-SET_ROWS = ('versus', 'lineup', 'pitchers', 'schedule', 'around', 'tape')
+SET_ROWS = ('versus', 'lineup', 'pitchers', 'schedule', 'around', 'tape', 'bracket')
 # Titles and labels, which a blank graphic still starts with. The rest is for the operator to type
 LABELS = re.compile(r'(title\d?|head\d|label|pill|dow|innings\.\d+|\w+_caption|f\w+_position|\w*logo|\w*colour)$')
 
@@ -198,7 +202,7 @@ def build(design, typed):
         out.update(two=two, one=not two, a_name=f"{out['a_first']} {out['a_last']}".strip())
     if design == 'versus':
         out['rows'] = [r for r in out['rows'] if r['label'] and (r['away'] or r['home'])]
-    if design in ('around', 'tape'):
+    if design in ('around', 'tape', 'bracket'):
         out['rows'] = [r for r in out['rows'] if r['away'] or r['home']]
     if design in ('leaders', 'bar', 'guest'):
         out['league'] = not out['logo']

@@ -251,6 +251,7 @@
             .batter-stats { display:none; }
             .tab { padding-left:9px !important; padding-right:9px !important; }
         }
+        @media (max-width:1180px) { .topbar { gap:8px; } .tab { padding-left:7px; padding-right:7px; font-size:14px; } .tab .away { display:none; } }
         .pair[hidden] { display:none; }
         .looks { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; } .looks .on { background:var(--link); color:#10180f; }
         @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
@@ -265,9 +266,10 @@
         <button class="tab active" data-tab="game" onclick="openTab('game')">Game</button>
         <button class="tab" data-tab="controls" onclick="openTab('controls')">Controls</button>
         <button class="tab" data-tab="lineup" onclick="openTab('lineup')">Lineup</button>
-        <a class="tab" href="/stats" target="_blank" rel="noopener">Stats ↗</a>
-        <a class="tab" href="/graphics" target="_blank" rel="noopener">Graphics ↗</a>
-        <a class="tab" href="/rundown" target="_blank" rel="noopener">Rundown ↗</a>
+        <a class="tab" href="/stats" target="_blank" rel="noopener">Stats<span class="away"> ↗</span></a>
+        <a class="tab" href="/graphics" target="_blank" rel="noopener">Graphics<span class="away"> ↗</span></a>
+        <a class="tab" href="/rundown" target="_blank" rel="noopener">Rundown<span class="away"> ↗</span></a>
+        <a class="tab" href="/gameday" target="_blank" rel="noopener">Game day<span class="away"> ↗</span></a>
         <button class="tab" data-tab="teams" onclick="openTab('teams')">Teams</button>
         <button class="tab" data-tab="settings" onclick="openTab('settings')">Settings</button>
     </nav>

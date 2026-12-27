@@ -114,7 +114,7 @@
 </head>
 <body>
 <div class="offline" id="offline" role="alert" hidden>No connection to the scoreboard. Nothing you tap will go on air.</div>
-<header><h1>Graphics</h1><span style="display:flex; gap:18px;"><a href="/rundown">Rundown</a><a href="/social">Social posts</a><a href="/">Scoreboard</a></span></header>
+<header><h1>Graphics</h1><span style="display:flex; gap:18px;"><a href="/rundown">Rundown</a><a href="/social">Social posts</a><a href="/gameday">Game day</a><a href="/">Scoreboard</a></span></header>
 <main>
     <section>
         <div class="now" data-screen="1"><h2>Screen 1<span class="tag" hidden>On air</span></h2><p class="note name"></p><div class="slab" id="now1"><iframe src="/onair?preview" title="Loaded on screen 1"></iframe><p class="note"></p></div>
@@ -157,7 +157,7 @@
             <label class="tick"><input type="checkbox" id="bug-milestones">Ask to play milestones and franchise records in the scorebug</label>
             <label class="tick"><input type="checkbox" id="bug-breaks">When a half inning ends, take the scorebug off after 6 seconds and bring up Due up</label>
             <div class="save pair"><button class="go" id="bug-air">Show</button><button id="bug-scores">Out of town scores</button></div>
-            <div class="save pair"><button id="bug-due">Due up</button><button id="bug-line">H, E, LOB</button></div>
+            <div class="save pair"><button id="bug-due">Due up</button><button id="bug-line">H, E, LOB</button><button id="bug-series">Playoff series</button></div>
             <div class="save pair"><button id="bug-try">Preview home run</button><button id="bug-try-k">Preview strikeout</button></div>
             <div class="save"><button id="bug-try-m">Preview milestone</button></div>
         </div>
@@ -267,6 +267,7 @@
         guest: 'Anyone who isn\'t in the lineup: post-game interviews, first pitch guests, anthem singers.',
         versus: 'Both teams\' season numbers from the CBL. The better one is picked out in the team\'s colour.',
         around: 'Scores and logos come from the CBL and keep up while it is on. Up to six games.',
+        bracket: 'Series and wins come from the CBL. Name the rounds and set best of 5 or 7 on the Game day page, under Playoffs. Choose last season to see how it looks.',
         tape: 'Whoever is batting against whoever is pitching: height, weight, season numbers and what they have done today. A new batter or pitcher brings in a new one.',
         signoff: 'The score and your next home game fill in by themselves. Type your social handle once and save it with the preset.',
         keys: 'Up to three points for each team. Leave one team blank to show only the other. Change them for each game.',
@@ -382,7 +383,7 @@
     const rosters = {};
     function paintFields(d) {
         let html = '';
-        if (['pitchers', 'standings', 'versus'].includes(draft.design)) html += `<label><span class="lab">Numbers from</span><select data-pick="source">${opt('season', sourceName('season'), draft.source)}${opt('last_season', sourceName('last_season'), draft.source)}</select></label>`;
+        if (['pitchers', 'standings', 'versus', 'bracket'].includes(draft.design)) html += `<label><span class="lab">Numbers from</span><select data-pick="source">${opt('season', sourceName('season'), draft.source)}${opt('last_season', sourceName('last_season'), draft.source)}</select></label>`;
         if (draft.design === 'soon') html += `<label><span class="lab">Show</span><select data-pick="source">${opt('soon', 'Starting soon', draft.source)}${opt('delay', 'Rain delay', draft.source)}</select></label>
             <label><span class="lab">Behind it</span><select data-pick="behind">${opt('cover', 'Cover the camera', draft.behind)}${opt('camera', 'Let the camera show', draft.behind)}</select></label>`;
         if (draft.design === 'around') html += `<label><span class="lab">Show</span><select data-pick="source">${opt('tonight', "Today's other games", draft.source)}${opt('last', 'The last results', draft.source)}</select></label>`;
@@ -810,7 +811,7 @@
         e.target.blur(); refresh();
     };
     for (const [id, play] of [['bug-try', 'hr'], ['bug-try-k', 'k'], ['bug-try-m', 'm']]) byId(id).onclick = () => byId('bug').querySelector('iframe').contentWindow.postMessage({play}, location.origin);
-    for (const what of ['scores', 'due', 'line']) byId('bug-' + what).onclick = async () => { const r = await api('/api/scorebug/' + what, {}); if (!r.success) say(r.error, true, 'list-msg'); };
+    for (const what of ['scores', 'due', 'line', 'series']) byId('bug-' + what).onclick = async () => { const r = await api('/api/scorebug/' + what, {}); if (!r.success) say(r.error, true, 'list-msg'); };
 
     async function refresh() {
         const d = await api('/api/graphics');

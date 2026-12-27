@@ -1130,5 +1130,67 @@
   "next_date": "Friday, May 21",
   "next_time": "7:05 PM",
   "next_info": "Fan Appreciation Night"
+ },
+ "bracket": {
+  "title": "CBL Playoffs",
+  "colour": "#890000",
+  "head1": "Wild Card",
+  "head2": "Semifinals",
+  "head3": "Championship Series",
+  "head4": "",
+  "rows": [
+   {
+    "away_colour": "#12123c",
+    "home_colour": "#890000",
+    "away_logo": "@away",
+    "home_logo": "@home",
+    "round": "1",
+    "away": "Baycats",
+    "away_wins": "0",
+    "home": "Barnstormers",
+    "home_wins": "1",
+    "away_won": false,
+    "home_won": true
+   },
+   {
+    "away_colour": "#12123c",
+    "home_colour": "#890000",
+    "away_logo": "@away",
+    "home_logo": "@home",
+    "round": "2",
+    "away": "Baycats",
+    "away_wins": "2",
+    "home": "Barnstormers",
+    "home_wins": "4",
+    "away_won": false,
+    "home_won": true
+   },
+   {
+    "away_colour": "#12123c",
+    "home_colour": "#890000",
+    "away_logo": "@away",
+    "home_logo": "@home",
+    "round": "2",
+    "away": "Baycats",
+    "away_wins": "1",
+    "home": "Barnstormers",
+    "home_wins": "2",
+    "away_won": false,
+    "home_won": false
+   },
+   {
+    "away_colour": "#3a3a3d",
+    "home_colour": "#890000",
+    "away_logo": "",
+    "home_logo": "@home",
+    "round": "3",
+    "away": "TBD",
+    "away_wins": "",
+    "home": "Barnstormers",
+    "home_wins": "",
+    "away_won": false,
+    "home_won": false
+   }
+  ]
  }
 }
