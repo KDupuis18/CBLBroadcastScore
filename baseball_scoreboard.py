@@ -3637,6 +3637,81 @@ def commentary_team(side, up_side):
             'r': team['score']['R'], 'h': team['score']['H'], 'e': team['score']['E'],
             'batters': batters, 'pitchers': pitchers, 'focus': focus}
 
+NEARLY = {'hr': 2, 'rbi': 4, 'sb': 2, 'h': 3, 'k': 8}      # how close to a milestone is worth a mention
+
+def nearly_there():
+    """['Al Smith (LON): 2 RBI from 100 in a career'] for whoever is in the game now. The closest come first."""
+    found = []
+    def look(p, side, kind, today):
+        career = (find_career(kind, p['name']) or {}) if career_ready(kind) else {}
+        for stat, done in today.items():
+            for span, before in (('career', career.get(f'career_{stat}')), ('season', p.get(f'season_{stat}'))):
+                key = f'{span}_{stat}'
+                if before is None or key not in MILESTONE_THRESHOLDS:
+                    continue
+                total = before + done
+                target = next((t for t in MILESTONE_THRESHOLDS[key][0] if t > total and t % BIG_SEASON.get(key, 1) == 0), None)
+                if target and target - total <= NEARLY[stat]:
+                    one = MILESTONE_WORDS[stat] if MILESTONE_WORDS[stat].isupper() else MILESTONE_WORDS[stat].lower()
+                    more = target - total
+                    found.append(((more / NEARLY[stat], span), f"{p['name']} ({team_abbr(game_state[side]['name'])}): {more} {one if more > 1 or one.isupper() else one[:-1]} from {target} {'in a career' if span == 'career' else 'this season'}"))
+    for side in ('away', 'home'):
+        team = game_state[side]
+        for p in team['lineup']:
+            if p.get('name'):
+                stats = p.get('game_stats') or {}
+                look(p, side, 'batting', {'hr': stats.get('HR') or 0, 'rbi': p.get('rbi') or 0, 'sb': p.get('sb') or 0, 'h': p.get('hits') or 0})
+        if team['pitchers'] and team['pitchers'][team['current_pitcher_index']].get('name'):
+            arm = team['pitchers'][team['current_pitcher_index']]
+            look(arm, side, 'pitching', {'k': arm.get('strikeouts') or 0})
+    return [text for _, text in sorted(found)]
+
+def runs_scored():
+    """[(half, what happened)] for every play that brought in a run, the latest first."""
+    half, out = '', []
+    for e in game_state.get('highlights') or []:
+        if e['kind'] == 'inning':
+            half = e['text'].replace('Bottom', 'Bot')
+        elif e['kind'] in ('hr', 'run'):
+            out.append((half, e['text']))
+    return out[::-1]
+
+def tonight_lines():
+    """The weather, the umpires, and how the two teams have done against each other."""
+    out, f, umps = [], weather.fields(setup_state()['first_pitch']), setup_state()['umpires']
+    if f.get('now_temp'):
+        wind = (f.get('now_wind') or '').split(',')[0]
+        out.append(('Now', ', '.join(x for x in (f['now_temp'], f.get('now_condition'), wind and f'wind {wind}') if x)))
+    out += [('', line) for line in series_lines(both_teams())]
+    names = [umps[s].strip() for s in UMPIRE_SPOTS if umps[s].strip()]
+    if names:
+        out.append(('Umpires', ', '.join(names)))
+    return out
+
+_more = {'at': 0, 'cards': [], 'game': None}
+
+def commentary_cards():
+    """[{title, rows: [[label, text]]}] for the space under the lineups. Worked out every few seconds, as they change slowly."""
+    now = (game_state.get('game_id'), game_state['away']['score']['R'], game_state['home']['score']['R'])
+    if time.time() - _more['at'] < 5 and _more['game'] == now:
+        return _more['cards']
+    def around():
+        league.refresh(SUPABASE_SEASON)
+        return [(g['status'], f"{g['away']['abbr']} {g['away']['runs']}, {g['home']['abbr']} {g['home']['runs']}") for g in other_scores()]
+    cards = []
+    for title, make in (('How they scored', runs_scored), ('Close to a milestone', lambda: [('', x) for x in nearly_there()]), ('Tonight', tonight_lines), ('Around the CBL', around)):
+        try:
+            rows = make() if setup_state()['complete'] else []
+        except NothingToShow:
+            rows = []
+        except Exception as e:                  # one card going wrong never takes the stats down
+            print(f'[Stats page] {title}: {type(e).__name__}: {e}')
+            rows = []
+        if rows:
+            cards.append({'title': title, 'rows': rows[:12]})
+    _more.update(at=time.time(), cards=cards, game=now)
+    return cards
+
 @app.route('/api/commentary')
 def commentary():
     """Everything on the commentators' screen (/stats)."""
@@ -3657,7 +3732,7 @@ def commentary():
         note = ('Player lines come from the CBL box score and can run a few minutes behind.' if not live['error'] else
                 f"CBL box score: {live['error']}. Player lines may be behind.")
     reads, now = reads_now()
-    return jsonify({'break': break_left(), 'reads': reads, 'read_now': now, 'between': bool(half_over()),
+    return jsonify({'break': break_left(), 'reads': reads, 'read_now': now, 'between': bool(half_over()), 'cards': commentary_cards(),
                     'away': commentary_team('away', up_side), 'home': commentary_team('home', up_side),
                     'period': period, 'count': count, 'inning': g['inning'], 'top': top,
                     'final': bool(g.get('game_final')), 'bases': g['bases'] if outs < 3 else empty_bases(), 'note': note,

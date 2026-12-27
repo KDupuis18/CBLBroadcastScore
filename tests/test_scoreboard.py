@@ -1142,6 +1142,36 @@ def test_commentary_screen_marks_who_is_up_due_and_on_base(client):
     assert b'/api/commentary' in client.get('/stats').data
 
 
+def test_commentary_cards(client, monkeypatch):
+    setup_game(client)
+    def cards():
+        sb._more['at'] = 0
+        return {c['title']: [tuple(r) for r in c['rows']] for c in client.get('/api/commentary').get_json()['cards']}
+    monkeypatch.setattr(sb, 'series_lines', lambda names: ['First meeting of the season'])
+    monkeypatch.setattr(sb.weather, 'fields', lambda start: {'now_temp': '24\u00b0C', 'now_condition': 'Sunny', 'now_wind': 'SW 12 km/h, gusts 30'})
+    monkeypatch.setattr(sb, 'other_scores', lambda: [{'status': 'Top 4', 'away': {'abbr': 'LON', 'runs': 2}, 'home': {'abbr': 'BAR', 'runs': 1}}])
+    monkeypatch.setitem(sb.setup_state(), 'umpires', {**dict.fromkeys(sb.UMPIRE_SPOTS, ''), 'home': 'Pat Plate'})
+    career = {'batting': {'career_hr': 48, 'career_rbi': 60, 'career_sb': 0, 'career_h': 98}, 'pitching': {'career_k': 95}}
+    monkeypatch.setattr(sb, 'career_ready', lambda kind: True)
+    monkeypatch.setattr(sb, 'find_career', lambda kind, name: career[kind] if name in ('Away Player1', 'Bo Bullpen') else None)
+    now = cards()
+    assert 'How they scored' not in now
+    assert now['Tonight'] == [('Now', '24\u00b0C, Sunny, wind SW 12 km/h'), ('', 'First meeting of the season'), ('Umpires', 'Pat Plate')]
+    assert now['Around the CBL'] == [('Top 4', 'LON 2, BAR 1')]
+    near = [t for _, t in now['Close to a milestone']]
+    assert len(near) == 3 and any('2 hits from 100 in a career' in t for t in near) and any('2 home runs from 50 in a career' in t for t in near) and any(t.startswith('Bo Bullpen') and '5 strikeouts from 100' in t for t in near)
+    play(client, 'hit', type='hr')
+    now = cards()
+    assert now['How they scored'][0][0] == 'Top 1st' and 'home run' in now['How they scored'][0][1]
+    near = [t for _, t in now['Close to a milestone']]
+    assert any('1 hit from 100' in t for t in near) and any('1 home run from 50' in t for t in near)
+    # One going wrong leaves the rest
+    def broken():
+        raise KeyError('x')
+    monkeypatch.setattr(sb, 'other_scores', broken)
+    assert set(cards()) == {'How they scored', 'Close to a milestone', 'Tonight'}
+
+
 def test_commentary_screen_before_any_setup(client):
     d = client.get('/api/commentary').get_json()
     assert d['away']['batters'] == [] and d['away']['focus'] is None

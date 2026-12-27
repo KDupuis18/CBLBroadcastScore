@@ -238,6 +238,7 @@ Open `http://<this PC's IP>:5000/stats` on their laptop, tablet or monitor. It u
 - Solid green is the batter at the plate. Pale green is on deck and in the hole. After the third out, the first three batters for the other team are pale green.
 - Batters' season numbers include today. Pitchers' season numbers are coming into today.
 - While the ads play, the middle of the top row counts down the time left in the break, and turns red for the last 15 seconds. It follows the vMix List chosen under Ad breaks, whether or not the scoreboard fills it.
+- The space under the lineups shows how the runs scored, who is close to a milestone, the weather, season series and umpires, and the other CBL scores. As substitutes and relievers are added above, it shows fewer lines so the page still fits.
 - Ad reads come up during the break before them, with the logo and the words, and stay until the first batter is done. An inning sponsor whose bumper hasn't run stays on the screen as a small reminder. Type the names and words, or add other reads, under **Game day > Ad reads**.
 
 `stats.html` has to sit beside `index.html`.
