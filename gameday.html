@@ -88,6 +88,7 @@
             <label><span class="lab">vMix List</span><select id="ad-list" style="max-width:190px;"></select></label>
             <label><span class="lab">Longest break</span><input id="ad-longest" type="number" min="15" max="600" step="15" style="width:80px;"></label>
             <label><span class="lab">Pre-show</span><input id="ad-pre" type="number" min="15" max="600" step="15" style="width:80px;"></label>
+            <label><span class="lab">Ad read</span><input id="ad-read" type="number" min="0" max="60" step="5" style="width:70px;"></label>
             <button id="ad-load">Load it now</button>
         </div>
         <p class="bad" id="ad-problem" role="alert" hidden></p>
@@ -175,7 +176,7 @@
             const lists = [...new Set([d.settings.input, ...d.lists])].filter(Boolean);
             put('ad-list', `<option value="">Choose</option>` + lists.map(x => `<option${x === d.settings.input ? ' selected' : ''}>${esc(x)}</option>`).join(''));
             byId('ad-problem').classList.toggle('bad', !!(d.error || short.length));
-            for (const k of ['longest', 'pre']) if (!typing('ad-' + k)) byId('ad-' + k).value = d.settings[k];
+            for (const k of ['longest', 'pre', 'read']) if (!typing('ad-' + k)) byId('ad-' + k).value = d.settings[k];
             byId('ad-load').disabled = !d.settings.input || !ready || !ready.ads.length || !!d.playing;
             byId('ad-folder').textContent = d.settings.folder;
             byId('ad-none').textContent = d.ads.length ? '' : 'No videos yet. Export each ad as its own MP4 or MOV and put it in the folder below.';
@@ -190,6 +191,7 @@
             breaks = d.coming;
             put('ad-breaks', d.coming.map(b => `<div class="round"><div class="row" style="justify-content:space-between;"><b>${esc(b.name)}</b><span class="note">${time(b.seconds)}${b.edited ? ', set by you' : ''}</span></div>
                 ${b.ads.map((x, i) => `<div class="row" style="flex-wrap:nowrap; padding:2px 0;"><span style="flex:1; min-width:0;">${label(x)}</span>${i ? `<button data-up="${b.n},${i}" aria-label="Move ${esc(plain(x))} up">↑</button>` : ''}<button data-out="${b.n},${i}" aria-label="Take out ${esc(plain(x))}">✕</button></div>`).join('') || '<p class="note">No ads</p>'}
+                ${b.read ? `<p class="note">Ends ${b.read} seconds early for the inning sponsor’s ad read${b.edited ? '. You set this one, so check the time' : ''}</p>` : ''}
                 ${b.again.length ? `<p class="note">Also on in the top of the inning: ${esc(b.again.join(', '))}</p>` : ''}
                 <div class="row"><select data-add="${b.n}" aria-label="Add an ad to ${esc(b.name)}"><option value="">Add an ad</option>${d.ads.filter(a => a.ready).map(a => `<option value="${esc(a.name)}">${esc(plain(a.name))}</option>`).join('')}</select>${b.edited ? `<button data-auto="${b.n}">Back to automatic</button>` : ''}${b.n <= 17 ? `<button data-skip="${b.n}">No break</button>` : ''}</div></div>`).join('')
                 + (d.skip.length ? `<div class="round"><b>No break, every game</b>${d.skip.map(b => `<div class="row" style="justify-content:space-between; padding:2px 0;"><span>${esc(b.name)}</span><button data-back="${b.n}">Put it back</button></div>`).join('')}</div>` : '')
@@ -266,6 +268,7 @@
     byId('ad-on').onchange = e => ad('settings', {on: e.target.checked});
     byId('ad-list').onchange = e => ad('settings', {input: e.target.value});
     byId('ad-longest').onchange = e => ad('settings', {longest: e.target.value});
+    byId('ad-read').onchange = e => ad('settings', {read: e.target.value});
     byId('ad-pre').onchange = e => ad('settings', {pre: e.target.value});
     byId('ad-load').onclick = () => ad('load', {});
     byId('ad-move').onclick = () => { const folder = prompt('The folder on the broadcast PC with your ads. Leave it blank for the usual one.', byId('ad-folder').textContent); if (folder !== null) ad('settings', {folder}); };

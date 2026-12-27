@@ -137,13 +137,14 @@ def fill(ads, count, left, innings, pace, longest, near=(), relax=False, start=0
     return [a['name'] for a in picked]
 
 
-def _plan(ads, played, first, longest, edits, skip, pre, near, relax, start):
+def _plan(ads, played, first, longest, edits, skip, pre, near, relax, start, reads):
     known, count, out, twice = {a['name']: a for a in ads}, Counter(played), {}, 0
     holes = 0
     counted, coming = [n for n in slots(skip) if n != NINTH], slots(skip, first)
     chosen = {n: [x for x in edits[n] if x in known] for n in coming if n in edits}
     who = lambda names: {advertiser(known[x]) for x in names if known[x]['sponsor'] or known[x]['per_game']}
     for n in coming:
+        room = (pre if n == PRE else longest) - reads.get(n, 0)
         left = [x for x in counted if x >= n] or [n]
         # An inning counts once, however many breaks it has
         innings = len({x if x in (PRE, POST) else (x + 1) // 2 for x in left})
@@ -153,9 +154,9 @@ def _plan(ads, played, first, longest, edits, skip, pre, near, relax, start):
             out[n] = chosen[n]
         else:
             ahead = who(chosen[n + 1]) if n % 2 and n + 1 in chosen else set()
-            out[n] = fill(ads, count, len(left), innings, sum(x <= n for x in counted) / len(counted), pre if n == PRE else longest, beside | ahead, relax, start)
+            out[n] = fill(ads, count, len(left), innings, sum(x <= n for x in counted) / len(counted), room, beside | ahead, relax, start)
         twice += len(who(out[n]) & beside) + 2 * (len([x for x in out[n] if known[x]['sponsor']]) - len({known[x]['sponsor'].lower() for x in out[n] if known[x]['sponsor']}))
-        holes += n not in (PRE, NINTH, POST) and n not in chosen and sum(known[x]['seconds'] for x in out[n]) < longest - 16
+        holes += n not in (PRE, NINTH, POST) and n not in chosen and sum(known[x]['seconds'] for x in out[n]) < room - 16
         count.update(out[n])
     return out, {a['name']: a['per_game'] - count[a['name']] for a in ads if a['per_game'] > count[a['name']]}, (twice, holes)
 
@@ -163,16 +164,18 @@ def _plan(ads, played, first, longest, edits, skip, pre, near, relax, start):
 _last = {'asked': None, 'plan': None}
 
 
-def plan(ads, played, first, longest, edits, skip=(), pre=120, near=()):
+def plan(ads, played, first, longest, edits, skip=(), pre=120, near=(), reads=None):
     """({break: [names]} from the first one still to come, {name: how many of the times sold don't fit}, seconds added to each break).
-    near is the advertisers in the top of the inning, when the first break is the bottom of it."""
-    asked = repr((ads, sorted(Counter(played).items()), first, longest, sorted(edits.items()), sorted(skip), pre, sorted(near)))
+    near is the advertisers in the top of the inning, when the first break is the bottom of it.
+    reads is {break: seconds it ends early}, for the announcers to read a sponsor."""
+    reads = reads or {}
+    asked = repr((ads, sorted(Counter(played).items()), first, longest, sorted(edits.items()), sorted(skip), pre, sorted(near), sorted(reads.items())))
     if _last['asked'] == asked:
         return copy.deepcopy(_last['plan'])
     best = None
     for extra in STRETCH:
         for relax, start in ((r, i / 8) for r in (False, True) for i in range(8)):
-            out, short, twice = _plan(ads, played, first, longest + extra, edits, skip, pre + extra, near, relax, start)
+            out, short, twice = _plan(ads, played, first, longest + extra, edits, skip, pre + extra, near, relax, start, reads)
             if best is None or (sum(short.values()), extra, twice) < best[0]:
                 best = (sum(short.values()), extra, twice), (out, short, extra)
             if not short and twice == (0, 0):
@@ -231,7 +234,7 @@ class Ads:
         self.path, self.log = os.path.join(beside, 'ads.json'), os.path.join(beside, 'ad_report.json')
         self._lock = threading.RLock()
         self._lengths, self._up, self._practice = {}, None, []
-        self.data = _load(self.path, {'on': False, 'input': '', 'folder': '', 'longest': 90, 'pre': 120, 'skip': [4, 8], 'ads': {}, 'edits': {}})
+        self.data = _load(self.path, {'on': False, 'input': '', 'folder': '', 'longest': 90, 'pre': 120, 'read': 15, 'skip': [4, 8], 'ads': {}, 'edits': {}})
         self.report = _load(self.log, {'plays': []})
 
     @property
@@ -301,6 +304,10 @@ class Ads:
                     if not re.fullmatch(r'\d{2,3}', str(given[key])) or not 15 <= int(given[key]) <= 600:
                         raise ValueError('A break can be 15 to 600 seconds')
                     new[key] = int(given[key])
+            if 'read' in given:
+                if not re.fullmatch(r'\d{1,2}', str(given['read'])) or int(given['read']) > 60:
+                    raise ValueError('An ad read can be 0 to 60 seconds')
+                new['read'] = int(given['read'])
             if 'input' in given:
                 new['input'] = str(given['input'] or '').strip()[:100]
             if 'on' in given:

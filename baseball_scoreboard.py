@@ -6948,6 +6948,17 @@ def next_break():
         return ads.PRE
     return ads.slots(ad_breaks.data['skip'], ads.number(*(half or (game_state['inning'], game_state['top_inning']))))[0]
 
+def ad_reads():
+    """{break: seconds it ends early} for the innings with a sponsor, whose bumper is read on air. It is the break in the middle
+    of the inning, or the one at the end of it if there is none in the middle."""
+    skip, out = ad_breaks.data['skip'], {}
+    logos = next((s['innings'] for s in sponsors.all() if 'innings' in s), {})
+    for inning in range(1, max(9, game_state['inning']) + 1):
+        n = next((x for x in (inning * 2 - 1, inning * 2) if x not in skip), None)
+        if n and ad_breaks.data['read'] and logos.get(str(inning) if inning < 10 else 'extra'):
+            out[n] = ad_breaks.data['read']
+    return out
+
 def ad_plan():
     game, n = ad_game(), next_break()
     plays = ad_breaks.plays(game['id'])
@@ -6958,14 +6969,15 @@ def ad_plan():
     # Whoever was on in the top of the inning sits out the bottom
     tops = {p['break'] for p in plays} | ({n} if begun else set())
     top = ads.before(n + begun, [x for x in tops if (x + 1) // 2 == game_state['inning']])
+    reads = ad_reads()
     near = {ads.advertiser(p) for p in plays if p['break'] == top and p['sponsor']}
-    coming, short, extra = ads.plan(ready, [p['name'] for p in plays if p['full']], n + begun, d['longest'], ad_breaks.edits(game['id']), d['skip'], d['pre'], near)
+    coming, short, extra = ads.plan(ready, [p['name'] for p in plays if p['full']], n + begun, d['longest'], ad_breaks.edits(game['id']), d['skip'], d['pre'], near, reads)
     who = {a['name']: a['sponsor'] for a in ready}
     again, last = {}, {x.lower() for x in near}
     for x, names in coming.items():
         beside = {who[y].lower() for y in coming.get(ads.before(x, coming), [])} or (last if x == n + begun else set())
         again[x] = sorted({who[y] for y in names if who.get(y) and who[y].lower() in beside})
-    return {'game': game, 'n': n, 'begun': begun, 'coming': coming, 'again': again, 'short': short, 'extra': extra, 'plays': plays, 'ready': ready}
+    return {'game': game, 'n': n, 'begun': begun, 'coming': coming, 'again': again, 'reads': reads, 'short': short, 'extra': extra, 'plays': plays, 'ready': ready}
 
 def _vmix_ask(function='', **values):
     query = '&'.join(f"{k}={quote(str(v), safe='')}" for k, v in {'Function': function, **values}.items()) if function else ''
@@ -7049,12 +7061,12 @@ def ads_state():
         playing = {'name': now['name'], 'left': left, 'next': after[0] if after else '', 'total': left + sum(seconds.get(x, 0) for x in after)}
     edits = ad_breaks.edits(p['game']['id'])
     names = p['coming'].get(p['n'])
-    return jsonify({'settings': {**{k: ad_breaks.data[k] for k in ('on', 'input', 'longest', 'pre')}, 'folder': ad_breaks.folder}, 'lists': ad_link['lists'], 'vmix': vmix_config['enabled'],
+    return jsonify({'settings': {**{k: ad_breaks.data[k] for k in ('on', 'input', 'longest', 'pre', 'read')}, 'folder': ad_breaks.folder}, 'lists': ad_link['lists'], 'vmix': vmix_config['enabled'],
                     'error': ad_link['error'], 'playing': playing, 'set_up': setup_state()['complete'], 'extra': p['extra'], 'next': break_name(p['n']), 'begun': p['begun'],
                     'loaded': bool(names) and ad_link['loaded'] == (p['game']['id'], p['n'], tuple(names)),
                     'ads': [{**a, 'ready': a['name'] in ready, 'full': full[a['name']], 'cut': cut[a['name']], 'short': p['short'].get(a['name'], 0)} for a in ad_breaks.all()],
                     'done': [{'n': n, 'name': break_name(n), 'plays': plays} for n, plays in sorted(done.items())],
-                    'coming': [{'n': n, 'name': break_name(n), 'ads': names, 'again': p['again'][n], 'edited': n in edits, 'seconds': sum(seconds.get(x, 0) for x in names)} for n, names in p['coming'].items()],
+                    'coming': [{'n': n, 'name': break_name(n), 'ads': names, 'again': p['again'][n], 'read': p['reads'].get(n, 0), 'edited': n in edits, 'seconds': sum(seconds.get(x, 0) for x in names)} for n, names in p['coming'].items()],
                     'skip': [{'n': n, 'name': break_name(n)} for n in ad_breaks.data['skip']]})
 
 @app.route('/api/ads/<any(ad, settings, break, load):what>', methods=['POST'])

@@ -3885,6 +3885,31 @@ def test_an_advertiser_in_the_top_sits_out_the_bottom_live(vmix):
     assert first['name'] == 'Bot 1' and (first['ads'] == [] or first['again'] == ['One']) and second['again'] == []
 
 
+def test_a_break_ends_early_for_an_ad_read(vmix, monkeypatch):
+    import ads
+    c = vmix.c
+    logos = {'2': 'b.png', '3': 'c.png', 'extra': 'x.png'}
+    monkeypatch.setattr(sb.sponsors, 'all', lambda inning=1: [{'id': 'a', 'name': 'A', 'logo': ''}, {'id': 'inning', 'name': 'Inning sponsor', 'logo': '', 'innings': logos}])
+    assert sb.ad_reads() == {3: 15, 5: 15}
+    sb.ad_breaks.skip(5, True)
+    assert sb.ad_reads() == {3: 15, 6: 15}                  # no break in the middle of the 3rd
+    sb.ad_breaks.skip(6, True)
+    assert sb.ad_reads() == {3: 15}
+    monkeypatch.setitem(sb.game_state, 'inning', 11)
+    assert sb.ad_reads() == {3: 15, 19: 15, 21: 15}
+    monkeypatch.setitem(sb.game_state, 'inning', 1)
+    assert [b['read'] for b in c.get('/api/ads').get_json()['coming']][:4] == [0, 0, 0, 15]
+    assert c.post('/api/ads/settings', json={'read': '20'}).get_json()['success'] and sb.ad_reads() == {3: 20}
+    assert not c.post('/api/ads/settings', json={'read': '61'}).get_json()['success'] and not c.post('/api/ads/settings', json={'read': '-5'}).get_json()['success']
+    assert c.post('/api/ads/settings', json={'read': '0'}).get_json()['success'] and sb.ad_reads() == {}
+
+    sold = [ad(x, 30, 5) for x in 'ABCD'] + [ad('E', 15, 5), ad('F', 15, 4)]
+    promos = [ad('p1', 15), ad('p2', 30), ad('p3', 15)]
+    length = {a['name']: a['seconds'] for a in sold + promos}
+    coming, short, extra = ads.plan(sold + promos, [], 0, 90, {}, [4, 8], reads={1: 15, 5: 15})
+    assert short == {} and extra == 0 and all(sum(length[x] for x in coming[n]) <= 75 for n in (1, 5)) and any(sum(length[x] for x in names) == 90 for names in coming.values())
+
+
 def test_ad_dates():
     import ads
     on = lambda text, *days: [ads.runs_on(text, f'2027-{d}') for d in days]
