@@ -32,13 +32,6 @@
     .clock b { font-size:1.6rem; line-height:1.1; }
     .clock span { color:var(--gold); font-weight:600; font-size:1.25rem; }
 
-    .clock.break { background:var(--gold); color:#000; } .clock.break b { font-size:2.1rem; line-height:.95; } .clock.break span { color:#000; font-size:1.05rem; line-height:1.1; }
-    .clock.soon { background:#c22718; color:#fff; } .clock.soon span { color:#fff; }
-    .read { display:flex; flex-direction:column; justify-content:center; gap:.4rem; padding:.45rem .9rem; background:#33290a; border:1px solid var(--gold); min-width:0; }
-    .read div { display:flex; align-items:center; gap:.9rem; }
-    .read img { width:7.5rem; height:3.4rem; object-fit:contain; background:#fff; padding:.25rem; flex:none; }
-    .read b { display:block; color:var(--gold); font-size:1.3rem; }
-    .read p { font-size:1.5rem; font-weight:600; line-height:1.2; }
     .runners .late { margin-left:auto; padding:.2rem .7rem; background:var(--gold); color:#000; font-size:1.2rem; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
 
     .strip { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.5rem; margin-top:.5rem; }
@@ -93,6 +86,18 @@
     .card h3 { color:var(--muted); font-size:1rem; font-weight:600; }
     .card p { padding:.12rem 0; font-size:1.25rem; line-height:1.2; }
     .card i { font-style:normal; color:var(--gold); font-weight:700; margin-right:.3rem; }
+    /* In a break it is the time left and what to read. This always shows, over the last pitchers if there is no room under them */
+    .more.live { flex:1 0 auto; min-height:9rem; position:sticky; bottom:0; overflow:visible; background:var(--bg); grid-auto-columns:auto; grid-template-columns:auto minmax(0,1fr); }
+    .timer { display:flex; flex-direction:column; justify-content:center; min-width:17rem; padding:.4rem 1.4rem; background:var(--gold); color:#000; text-align:center; }
+    .timer b { font-size:5.6rem; line-height:1; } .timer.words b { font-size:3.4rem; }
+    .timer span { font-size:1.35rem; font-weight:600; }
+    .timer.soon { background:#c22718; color:#fff; }
+    .read { grid-column:2; display:flex; flex-direction:column; justify-content:center; gap:.6rem; padding:.6rem 1.2rem; background:#33290a; border:1px solid var(--gold); min-width:0; }
+    .read.all { grid-column:1 / -1; }
+    .read div { display:flex; align-items:center; gap:1.2rem; }
+    .read img { width:11rem; height:5rem; object-fit:contain; background:#fff; padding:.3rem; flex:none; }
+    .read b { display:block; color:var(--gold); font-size:1.4rem; }
+    .read p { font-size:1.9rem; font-weight:600; line-height:1.2; }
     .foot { margin-top:.5rem; color:var(--muted); font-size:1rem; }
 
     @media (max-width:1150px) { .wide { display:none; } }
@@ -104,7 +109,8 @@
         .plate b { font-size:1.4rem; }
         .strip, .teams { grid-template-columns:minmax(0,1fr); }
         .line { width:100%; }
-        .more { flex:none; grid-auto-flow:row; grid-template-rows:none; }
+        .more { flex:none; grid-auto-flow:row; grid-template-rows:none; } .more.live { grid-template-columns:minmax(0,1fr); }
+        .read { grid-column:1; } .read p { font-size:1.4rem; } .read img { width:6rem; height:3rem; } .timer b { font-size:4rem; }
         .pos, .desk, .over { display:none; }
         .grid .tag { width:3.6rem; min-width:3.6rem; font-size:.85rem; }
         .grid td, .grid th { padding-left:.2rem; padding-right:.2rem; }
@@ -144,9 +150,8 @@
         const row = side => `<tr><th>${esc(d[side].abbr)}</th>${d.line[side].map((r, i) => `<td class="${i + 1 === d.inning && (side === 'away') === d.top && !d.final ? 'now' : ''}">${esc(r)}</td>`).join('')}
             <td class="rhe">${d[side].r}</td><td class="rhe">${d[side].h}</td><td class="rhe">${d[side].e}</td></tr>`;
         const names = d.reads.map(r => esc(r.name)).join(', ');
-        const box = d.reads.length && d.read_now ? `<div class="read">${d.reads.map(r => `<div>${r.logo ? `<img src="${esc(r.logo)}" alt="" onerror="this.remove()">` : ''}<p><b>${d.between ? 'Coming back, read' : 'Ad read'}: ${esc(r.name)}</b>${esc(r.words)}</p></div>`).join('')}</div>`
-            : `<div class="runners"><svg viewBox="0 0 68 52" aria-hidden="true">${base('second', 26, 5)}${base('third', 7, 25)}${base('first', 45, 25)}</svg>
-            <p>${on.length ? on.join(' &nbsp; ') : d.count ? 'Bases empty' : ''}</p>${names ? `<span class="late">Ad read still to do: ${names}</span>` : ''}</div>`;
+        const box = `<div class="runners"><svg viewBox="0 0 68 52" aria-hidden="true">${base('second', 26, 5)}${base('third', 7, 25)}${base('first', 45, 25)}</svg>
+            <p>${on.length ? on.join(' &nbsp; ') : d.count ? 'Bases empty' : ''}</p>${names && !d.read_now ? `<span class="late">Ad read still to do: ${names}</span>` : ''}</div>`;
         return `${box}
             <table class="line"><thead><tr><th></th>${d.line.innings.map(i => `<th>${i}</th>`).join('')}<th>R</th><th>H</th><th>E</th></tr></thead><tbody>${row('away')}${row('home')}</tbody></table>`;
     }
@@ -181,25 +186,34 @@
     const shown = {};
     function put(id, html) { if (shown[id] === html || !byId(id)) return false; byId(id).innerHTML = shown[id] = html; return true; }
 
-    /* The time left in the break. It counts down by itself between answers, so it doesn't jump */
-    let ends = null, quiet = '';
-    function clock(d) {
-        if (!byId('clock')) return;
-        if (d) {
-            quiet = `<b>${esc(d.period)}</b><span>${esc(d.count)}</span>`;
-            if (!d.break) ends = null;
-            else if (d.break.seconds === null) { ends = null; quiet = `<b>IN BREAK</b><span>${esc(d.period)}</span>`; }
-            else { const at = Date.now() + d.break.seconds * 1000; if (ends === null || Math.abs(at - ends) > 1200) ends = at; }
-        }
-        const left = ends === null ? null : Math.max(0, Math.ceil((ends - Date.now()) / 1000));
-        byId('clock').className = left === null ? 'clock' : left <= 15 ? 'clock break soon' : 'clock break';
-        put('clock', left === null ? quiet : `<b>${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</b><span>left in the break</span>`);
+    /* The bottom of the page. In a break it is the time left and what to read coming back. It counts down by itself between answers, so it doesn't jump */
+    let ends = null, live = false;
+    function onBreak(d) {
+        const on = d.break, reads = d.read_now ? d.reads : [];
+        if (!on || on.seconds === null) ends = null;
+        else { const at = Date.now() + on.seconds * 1000; if (ends === null || Math.abs(at - ends) > 1200) ends = at; }
+        live = !!on || reads.length > 0;
+        byId('more').classList.toggle('live', live);
+        if (!live) { shown.more = null; return; }
+        drawn = '';
+        put('more', (on ? `<div class="timer" id="timer"><b id="left"></b><span>${on.seconds === null ? 'Time not known' : 'left in the break'}${on.more ? `, ${on.more} more ad${on.more > 1 ? 's' : ''}` : ', last ad'}</span></div>` : '')
+            + (reads.length ? `<div class="read${on ? '' : ' all'}">${reads.map(r => `<div>${r.logo ? `<img src="${esc(r.logo)}" alt="" onerror="this.remove()">` : ''}<p><b>${d.between ? 'Coming back, read' : 'Ad read'}: ${esc(r.name)}</b>${esc(r.words)}</p></div>`).join('')}</div>`
+                : '<div class="read"><p><b>No ad read coming back</b></p></div>'));
+        tick();
     }
-    setInterval(() => clock(), 200);
+    function tick() {
+        if (!byId('timer')) return;
+        const left = ends === null ? null : Math.max(0, Math.ceil((ends - Date.now()) / 1000));
+        const text = left === null ? 'IN BREAK' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+        if (byId('left').textContent !== text) byId('left').textContent = text;
+        byId('timer').className = left === null ? 'timer words' : left <= 15 ? 'timer soon' : 'timer';
+    }
+    setInterval(tick, 200);
 
     let cards = [], drawn = '';
     function more(d) {
-        if (d) cards = d.cards;
+        if (d) { cards = d.cards; onBreak(d); }
+        if (live) return;
         const box = byId('more'), want = JSON.stringify([cards, box.clientHeight, box.clientWidth]);
         if (want === drawn) return;
         box.innerHTML = cards.map(c => `<section class="card"><h3>${esc(c.title)}</h3>${c.rows.map(([label, text]) => `<p>${label ? `<i>${esc(label)}</i>` : ''}${esc(text)}</p>`).join('')}</section>`).join('');
@@ -219,8 +233,7 @@
             if (!res.ok) return;
             const d = await res.json();
             heard = Date.now();
-            if (put('score', plate(d.away, 'away') + '<div class="clock" id="clock"></div>' + plate(d.home, 'home'))) shown.clock = null;
-            clock(d);
+            put('score', plate(d.away, 'away') + `<div class="clock"><b>${esc(d.period)}</b><span>${esc(d.count)}</span></div>` + plate(d.home, 'home'));
             put('strip', strip(d));
             put('teams', team(d.away) + team(d.home));
             put('foot', esc(d.note));

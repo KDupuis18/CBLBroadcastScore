@@ -3688,6 +3688,17 @@ def tonight_lines():
         out.append(('Umpires', ', '.join(names)))
     return out
 
+def next_break_lines():
+    """The break coming up, how long it is, and what to read after it."""
+    if not ad_breaks.data['input']:
+        return []
+    n, names = next(((n, names) for n, names in ad_plan()['coming'].items() if names), (None, []))
+    if n is None:
+        return []
+    seconds = {a['name']: a['seconds'] for a in ad_breaks.all()}
+    return [(break_name(n), f"{airtime.clock(sum(seconds.get(x, 0) for x in names))}, {len(names)} ad{'' if len(names) == 1 else 's'}"),
+            *(('Then read', r['name']) for r in all_reads().get(n, []) if n)]
+
 _more = {'at': 0, 'cards': [], 'game': None}
 
 def commentary_cards():
@@ -3699,7 +3710,7 @@ def commentary_cards():
         league.refresh(SUPABASE_SEASON)
         return [(g['status'], f"{g['away']['abbr']} {g['away']['runs']}, {g['home']['abbr']} {g['home']['runs']}") for g in other_scores()]
     cards = []
-    for title, make in (('How they scored', runs_scored), ('Close to a milestone', lambda: [('', x) for x in nearly_there()]), ('Tonight', tonight_lines), ('Around the CBL', around)):
+    for title, make in (('Next break', next_break_lines), ('How they scored', runs_scored), ('Close to a milestone', lambda: [('', x) for x in nearly_there()]), ('Tonight', tonight_lines), ('Around the CBL', around)):
         try:
             rows = make() if setup_state()['complete'] else []
         except NothingToShow:
@@ -7062,13 +7073,13 @@ def reads_now():
     return missed, False
 
 def break_left():
-    """None if the ads aren't on air, or {'seconds': until they end}, which is None if a video's length isn't known."""
+    """None if the ads aren't on air, or {'more': ads after this one, 'seconds': until they all end}, which is None if a video's length isn't known."""
     now = ad_link['now']
     if not now or not now['on_air'] or not now['name']:
         return None
     left = now['seconds'] - now['position'] - (time.time() - ad_link['seen'] if now['running'] else 0)
     after = [ad_breaks.length(p) for p in now['paths'][now['index']:]]
-    return {'seconds': round(max(0, left) + sum(after), 1) if all(after) else None}
+    return {'seconds': round(max(0, left) + sum(after), 1) if all(after) else None, 'more': len(after)}
 
 @app.route('/api/ad-reads', methods=['GET', 'POST'])
 def change_ad_reads():

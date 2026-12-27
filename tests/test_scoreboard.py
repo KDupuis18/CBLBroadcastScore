@@ -3956,6 +3956,8 @@ def test_announcers_see_the_break_and_what_to_read(vmix, monkeypatch):
     assert sb.ad_reads() == {2: 15, 3: 15}
 
     assert names() == (['Anthem'], True) and screen()['break'] is None
+    sb._more['at'] = 0
+    assert [(c['title'], c['rows'][0][0]) for c in screen()['cards']][0] == ('Next break', 'Pre-show')
     c.post('/api/ball')
     assert names() == (['Anthem'], True)                    # up until the first batter is done
     sb.ad_round()
@@ -3983,11 +3985,11 @@ def test_time_left_in_the_break(vmix, monkeypatch):
     up = {'on_air': True, 'running': True, 'name': 'a', 'index': 1, 'position': 10, 'seconds': 30, 'paths': ['a', *(os.path.join(sb.ad_breaks.folder, f) for f in ('Hardware.mp4', 'Promo.mov'))]}
     left = lambda **k: (sb.ad_link.update(now={**up, **k}, seen=now[0]), c.get('/api/commentary').get_json()['break'])[1]
     rest = sum(a['seconds'] for a in sb.ad_breaks.all() if a['name'] in ('Hardware.mp4', 'Promo.mov'))
-    assert rest and left() == {'seconds': 20 + rest} and left(index=3) == {'seconds': 20}
+    assert rest and left() == {'seconds': 20 + rest, 'more': 2} and left(index=3) == {'seconds': 20, 'more': 0}
     now[0] += 3                         # vMix was asked 3 seconds ago
-    assert c.get('/api/commentary').get_json()['break'] == {'seconds': 17}
-    assert left(position=30, index=3, running=False) == {'seconds': 0}
-    assert left(paths=['a', 'gone.mp4']) == {'seconds': None} and left(on_air=False) is None
+    assert c.get('/api/commentary').get_json()['break'] == {'seconds': 17, 'more': 0}
+    assert left(position=30, index=3, running=False) == {'seconds': 0, 'more': 0}
+    assert left(paths=['a', 'gone.mp4']) == {'seconds': None, 'more': 1} and left(on_air=False) is None
     sb.ad_link['now'] = None
 
 
