@@ -126,6 +126,32 @@ def career_name(name):
     return SPELLINGS.get(name, name)
 
 
+def mend_name(name):
+    """The CBL's older files lost the T from the front of last names: "Kyle homas"."""
+    name = (name or '').strip()
+    first, _, last = name.rpartition(' ')
+    return f'{first} T{last}' if first and last.isalpha() and last.islower() else name
+
+
+def match_name(name, table):
+    """This player's key in a table kept by career name, or None. A short first name ("J. Smith", "Josh"
+    for "Joshua") is accepted when only one player fits; anyone else with the surname is a different person."""
+    name = career_name(name)
+    if not name or name in table:
+        return name or None
+    first, _, last = name.rpartition(' ')
+    fits = [n for n in table if n.rpartition(' ')[2] == last and (n.startswith(first) or first.startswith(n.rpartition(' ')[0]))]
+    return fits[0] if len(fits) == 1 else None
+
+
+def player_profile(player_id):
+    """Everything the CBL has on one player."""
+    reply = _get(f'players/{player_id}', timeout=20)
+    if not isinstance(reply, dict) or not isinstance(reply.get('player'), dict):
+        raise FeedError('The CBL has no page for that player')
+    return reply
+
+
 def _season_rows(kind, year, listed):
     if (kind, year) in _old_seasons:
         return _old_seasons[kind, year]
@@ -133,11 +159,9 @@ def _season_rows(kind, year, listed):
     rows = reply.get('stats')
     if not isinstance(rows, list) or not rows and year not in listed:
         raise FeedError(f'The CBL stats feed has no {year} list')
-    if reply.get('source') == 'csv':        # these lost the T from the front of last names: "Kyle homas"
+    if reply.get('source') == 'csv':
         for row in rows:
-            first, _, last = (row.get('fullName') or '').strip().rpartition(' ')
-            if first and last.isalpha() and last.islower():
-                row['fullName'] = f'{first} T{last}'
+            row['fullName'] = mend_name(row.get('fullName'))
     if year not in listed:
         _old_seasons[kind, year] = rows
     return rows
@@ -163,6 +187,9 @@ def career_by_year(kind):
                 player['years'] = {}
             player.update(fullName=name, position=row.get('position') or player.get('position', ''))
             totals = player['years'].setdefault(year, {'outs': 0, **dict.fromkeys(CAREER_COLUMNS[kind], 0)})
+            # Only a season with one team has an OPS here
+            totals['ops'] = None if 'teams' in totals else row.get('ops')
+            totals.setdefault('teams', []).append(row.get('teamName') or '')
             for key, column in CAREER_COLUMNS[kind].items():
                 totals[key] += row.get(column) or 0
             totals['outs'] += outs_from_ip(row.get('inningsPitched'))

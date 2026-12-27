@@ -850,7 +850,7 @@ def league(monkeypatch):
     def get(path, timeout=10, **params):
         if path == 'seasons':
             return {'seasons': ['2025 Summer', '2024 Summer']}
-        rows = seasons.get((path.split('/')[1], params['season']))
+        rows = seasons.get((path.split('/')[-1], params.get('season')))
         if rows is None:
             raise sb.cbl_feed.FeedError('down')
         return {'source': 'csv', 'stats': rows}
@@ -889,6 +889,37 @@ def test_career_goes_back_before_the_listed_seasons(league, monkeypatch):
     assert hr('Kyle Thomas') == 6
     sb.cbl_feed._old_seasons.clear(); sb._career.clear(); sb._career_tried.clear()
     assert sb.find_career('batting', 'Kyle Thomas') is None             # a season is missing
+
+
+def test_player_pop_up(client, league, monkeypatch):
+    setup_game(client, away=lineup('Jose Ruiz', 'Al Arm'))
+    row = {'csv_player_id': 'x1', 'first_name': 'Jose', 'last_name': 'Ruiz', 'pronunciation': 'Jose Roo-EEZ', 'bats': 'S', 'throws': 'R', 'height': '6.01',
+           'weight': '200', 'birthdate': '2000-01-02', 'birthplace': 'Windsor, ON', 'current_team_name': ''}
+    game = lambda day, other, h, **kw: {'gameDate': day, 'opponentName': other, 'isHomeTeam': True, 'atBats': 4, 'hits': h, 'competitionPhase': 'regular_season', **kw}
+    foe = sb.game_state['home']['name']
+    page = {'player': {'bio': 'Two-time batting champion'}, 'awards': {'mvp': [{'year': 2024, 'type': 'regular'}], 'rookie': [2023]},
+            'gameLogs': {'batting': [game('2025-08-03', foe, 2, homeRuns=1, rbi=3), game('2025-08-02', foe, 1), game('2025-08-01', 'Other', 1),
+                                     game('2025-07-30', 'Other', 0), game('2999-01-01', foe, 4)]}}
+    monkeypatch.setattr(sb.people, '_cached', lambda what, load, empty: {('player details',): {'jose ruiz': [('', {'row': row})]}, ('player page', 'x1'): page}.get(what, empty))
+    sb.load_career('batting')
+    get = lambda **q: client.get('/api/player', query_string={'side': 'away', 'name': 'Jose Ruiz', 'role': 'bat', **q})
+    d = get().get_json()
+    facts = dict(d['facts'])
+    assert (d['say'], facts['Bats'], facts['From'], facts['Size']) == ('Roo-EEZ', 'Switch', 'Windsor, Ontario', '6\'1", 200 lbs')
+    assert (facts['Awards'], facts['Notes']) == ('MVP 2024, Rookie of the Year 2023', 'Two-time batting champion')
+    assert d['games']['against'] == '3-for-8 (.375), 1 HR, 3 RBI in 2 games' and d['games']['streak'] == '3 games in a row with a hit'
+    assert [g['day'] for g in d['games']['last']] == ['2025-08-03', '2025-08-02', '2025-08-01', '2025-07-30']       # today and later left out
+    table = {r['label']: dict(zip(d['table']['heads'], r['cells'])) for r in d['table']['rows']}
+    assert table['2025']['HR'] == 4 and table['2024']['AVG'] == '.250' and table['Career']['HR'] == 6
+    assert get(name='Nobody').status_code == 404 and get(side='x').status_code == 404
+    say = lambda text: client.post('/api/player', json={'name': 'José Ruiz', 'say': text}).get_json()['success']
+    shown = lambda: next(b['say'] for b in client.get('/api/commentary').get_json()['away']['batters'] if b['name'] == 'Jose Ruiz')
+    try:
+        assert say('HO-zay') and shown() == 'HO-zay' and sb.profiles.Names(os.path.dirname(sb.names_said.path)).own == {'jose ruiz': 'HO-zay'}
+        assert say(' ') and shown() == 'Roo-EEZ'
+    finally:
+        sb.names_said.own = {}
+    assert sb.profiles.Names('/nowhere').said('Drew Howard', '') == ''
 
 
 def test_career_name_matching(league):

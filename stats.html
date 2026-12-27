@@ -98,6 +98,28 @@
     .read img { width:11rem; height:5rem; object-fit:contain; background:#fff; padding:.3rem; flex:none; }
     .read b { display:block; color:var(--gold); font-size:1.4rem; }
     .read p { font-size:1.9rem; font-weight:600; line-height:1.2; }
+    .grid tr[data-name], .focus[data-name] { cursor:pointer; }
+    .grid tr[data-name]:hover td { background:var(--plate); } .grid tr.up:hover td { background:#37a04a; } .grid tr.due:hover td { background:#1c4227; }
+    .who { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; text-align:inherit; max-width:100%; overflow:hidden; text-overflow:ellipsis; vertical-align:bottom; }
+    .who:focus-visible, .pop :focus-visible { outline:2px solid var(--gold); outline-offset:1px; }
+    .say { color:var(--gold); font-weight:500; font-size:.85em; margin-left:.5rem; } .up .say { color:#fff; }
+
+    /* One player. It stops above the countdown and the ad read, so those are never covered */
+    .shade { position:fixed; inset:0; z-index:5; display:grid; place-items:center; padding:.8rem; background:rgba(0,0,0,.72); }
+    .pop { width:min(100%,76rem); max-height:100%; display:flex; flex-direction:column; background:var(--plate-2); border:1px solid #60727b; }
+    .pop header { flex:none; display:flex; align-items:center; gap:1rem; padding:.5rem .6rem .5rem 1rem; background:var(--team); color:var(--on-team); }
+    .pop header img { height:5rem; width:5rem; object-fit:cover; object-position:top; background:#fff; flex:none; }
+    .pop h2 { font-size:2.3rem; line-height:1.1; } .pop h2 small { font-size:1.4rem; font-weight:600; }
+    .pop header div { flex:1; min-width:0; }
+    .pop button, .pop input { font:inherit; font-weight:600; min-height:2.6rem; padding:0 1rem; border:1px solid #60727b; background:var(--plate); color:var(--text); }
+    .pop button { cursor:pointer; }
+    .inside { min-height:0; overflow:auto; display:grid; grid-template-columns:19rem minmax(0,1fr); gap:1.2rem; padding:.8rem 1rem; }
+    .inside h3 { color:var(--muted); font-size:1.05rem; font-weight:600; margin:.7rem 0 .1rem; } .inside h3:first-child { margin-top:0; }
+    .inside form { display:flex; gap:.4rem; margin-bottom:.6rem; } .inside form input { flex:1; min-width:0; padding:0 .6rem; background:var(--bg); }
+    .inside dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:.2rem .8rem; font-size:1.25rem; } .inside dt { color:var(--muted); }
+    .inside .hot { color:var(--gold); font-weight:600; font-size:1.25rem; }
+    .inside td { font-size:1.2rem; padding-top:.14rem; padding-bottom:.14rem; } .inside .sum td { background:var(--plate); font-weight:700; }
+    .inside .l small { color:var(--muted); font-size:.85em; margin-left:.4rem; }
     .foot { margin-top:.5rem; color:var(--muted); font-size:1rem; }
 
     @media (max-width:1150px) { .wide { display:none; } }
@@ -110,6 +132,7 @@
         .strip, .teams { grid-template-columns:minmax(0,1fr); }
         .line { width:100%; }
         .more { flex:none; grid-auto-flow:row; grid-template-rows:none; } .more.live { grid-template-columns:minmax(0,1fr); }
+        .inside { grid-template-columns:minmax(0,1fr); }
         .read { grid-column:1; } .read p { font-size:1.4rem; } .read img { width:6rem; height:3rem; } .timer b { font-size:4rem; }
         .pos, .desk, .over { display:none; }
         .grid .tag { width:3.6rem; min-width:3.6rem; font-size:.85rem; }
@@ -126,6 +149,16 @@
 <main class="teams" id="teams"></main>
 <div class="more" id="more"></div>
 <p class="foot" id="foot"></p>
+<div class="shade" id="shade" hidden>
+    <section class="pop" role="dialog" aria-modal="true" aria-labelledby="pop-name">
+        <header id="pop-head"><div id="pop-who"></div><button id="pop-close">Close</button></header>
+        <div class="inside"><div>
+            <h3><label for="pop-say">How to say it</label></h3>
+            <form id="pop-form"><input id="pop-say" maxlength="60" autocomplete="off" placeholder="As it's spelled"><button>Save</button></form>
+            <p class="dim" id="pop-said" role="status"></p><div id="pop-facts"></div></div>
+            <div id="pop-stats"></div></div>
+    </section>
+</div>
 
 <script>
     const byId = id => document.getElementById(id);
@@ -156,32 +189,35 @@
             <table class="line"><thead><tr><th></th>${d.line.innings.map(i => `<th>${i}</th>`).join('')}<th>R</th><th>H</th><th>E</th></tr></thead><tbody>${row('away')}${row('home')}</tbody></table>`;
     }
 
+    const who = (p, side, role) => `data-name="${esc(p.name)}" data-side="${side}" data-role="${role}"`;
+    const says = p => p.say ? `<span class="say">${esc(p.say)}</span>` : '';
+
     const small = (labels, rows) => `<table><tr><th></th>${labels.map(l => `<th>${l}</th>`).join('')}</tr>${rows.map(([n, v]) => `<tr><th>${n}</th>${v.map(x => `<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</table>`;
 
-    function focus(t) {
+    function focus(t, side) {
         const f = t.focus;
         if (!f) return '<section class="focus"></section>';
-        const who = `<h2>${esc(f.name)} <small>${f.number ? '#' + esc(f.number) : ''} ${esc(f.position || '')}</small></h2>`;
-        if (f.kind === 'bat') return `<section class="focus bat"><div><div class="role">${esc(f.role)}</div>${who}<div class="today">${esc(f.today)}</div></div>
+        const title = `<h2><button class="who">${esc(f.name)}</button> <small>${f.number ? '#' + esc(f.number) : ''} ${esc(f.position || '')}</small>${says(f)}</h2>`;
+        if (f.kind === 'bat') return `<section class="focus bat" ${who(f, side, 'bat')}><div><div class="role">${esc(f.role)}</div>${title}<div class="today">${esc(f.today)}</div></div>
             ${small(['AVG', 'HR', 'RBI', 'OPS'], [['Season', f.season], ...(f.career ? [['Career', f.career]] : [])])}</section>`;
-        return `<section class="focus"><div><div class="role">${esc(f.role)}</div>${who}<div class="today">${esc(f.today)}</div></div>
+        return `<section class="focus" ${who(f, side, 'pitch')}><div><div class="role">${esc(f.role)}</div>${title}<div class="today">${esc(f.today)}</div></div>
             ${small(['W-L', 'ERA', 'WHIP', 'K'], [['Season', f.season]])}</section>`;
     }
 
-    function batter(p) {
+    function batter(p, side) {
         const tag = p.tag || p.base;
-        return `<tr class="${p.status}"><td class="tag ${p.tag ? '' : 'base'}">${esc(tag)}</td><td class="l">${esc(p.number)}</td><td class="l dim pos">${esc(p.position)}</td><td class="l name">${esc(p.name)}</td>
+        return `<tr class="${p.status}" ${who(p, side, 'bat')}><td class="tag ${p.tag ? '' : 'base'}">${esc(tag)}</td><td class="l">${esc(p.number)}</td><td class="l dim pos">${esc(p.position)}</td><td class="l name"><button class="who">${esc(p.name)}</button>${says(p)}</td>
             ${p.today.map((v, i) => num(v, i ? '' : 's')).join('')}${p.season.map((v, i) => num(v, (i ? '' : 's') + (i === 1 || i === 4 ? ' wide' : i ? ' desk' : ''))).join('')}</tr>`;
     }
-    const pitcher = p => `<tr class="${p.status}"><td class="tag">${p.status === 'arm' ? 'PITCHING' : ''}</td><td class="l">${esc(p.number)}</td><td class="l name">${esc(p.name)}</td>
+    const pitcher = (p, side) => `<tr class="${p.status}" ${who(p, side, 'pitch')}><td class="tag">${p.status === 'arm' ? 'PITCHING' : ''}</td><td class="l">${esc(p.number)}</td><td class="l name"><button class="who">${esc(p.name)}</button>${says(p)}</td>
         ${p.today.map((v, i) => num(v, i ? '' : 's')).join('')}${p.season.map((v, i) => num(v, (i ? '' : 's') + (i === 1 ? ' wide' : ''))).join('')}</tr>`;
 
-    const team = t => `<section>${focus(t)}
+    const team = (t, side) => `<section>${focus(t, side)}
         <table class="grid"><thead><tr class="over"><th colspan="4" class="blank"></th><th colspan="7">Today</th><th colspan="5">Season</th></tr>
         <tr><th></th><th class="l">#</th><th class="l pos">Pos</th><th class="l">${esc(t.name)}</th>${heads(['AB', 'R', 'H', 'RBI', 'BB', 'K', 'SB'])}<th class="s">AVG</th><th class="wide">OPS</th><th class="desk">HR</th><th class="desk">RBI</th><th class="wide">SB</th></tr></thead>
-        <tbody>${t.batters.map(batter).join('')}</tbody></table>
+        <tbody>${t.batters.map(p => batter(p, side)).join('')}</tbody></table>
         <table class="grid arms"><thead><tr><th></th><th class="l">#</th><th class="l">Pitchers</th>${heads(['IP', 'H', 'R', 'BB', 'K', 'Pit', 'Str'])}<th class="s">ERA</th><th class="wide">W-L</th></tr></thead>
-        <tbody>${t.pitchers.map(pitcher).join('') || '<tr><td></td><td></td><td class="l dim">No pitcher entered</td><td colspan="9"></td></tr>'}</tbody></table></section>`;
+        <tbody>${t.pitchers.map(p => pitcher(p, side)).join('') || '<tr><td></td><td></td><td class="l dim">No pitcher entered</td><td colspan="9"></td></tr>'}</tbody></table></section>`;
 
     const shown = {};
     function put(id, html) { if (shown[id] === html || !byId(id)) return false; byId(id).innerHTML = shown[id] = html; return true; }
@@ -225,6 +261,85 @@
     }
     addEventListener('resize', () => more());
 
+    /* One player, on top of the page. It is asked for again each second, so today's line keeps up */
+    let picked = null, back = null;
+    const day = d => new Date(d + 'T12:00').toLocaleDateString([], {month: 'short', day: 'numeric'});
+    function table(names, rows) {
+        return `<table class="grid"><thead><tr>${names.map((n, i) => `<th class="${i ? '' : 'l'}">${n}</th>`).join('')}</tr></thead><tbody>${rows.map(([label, note, cells, cls]) =>
+            `<tr class="${cls || ''}"><td class="l">${esc(label)}${note ? `<small>${esc(note)}</small>` : ''}</td>${cells.map(v => num(v)).join('')}</tr>`).join('')}</tbody></table>`;
+    }
+    function place() {
+        byId('shade').style.bottom = live ? Math.max(0, innerHeight - byId('more').getBoundingClientRect().top) + 'px' : '0';
+    }
+    async function player() {
+        const one = picked;
+        place();
+        try {
+            const res = await fetch('/api/player?' + new URLSearchParams(one));
+            if (picked !== one) return;
+            if (res.status === 404) { shut(); return; }
+            if (!res.ok) return;
+            const p = await res.json(), g = p.games;
+            if (picked !== one) return;
+            const head = byId('pop-head');
+            head.style.setProperty('--team', p.colour); head.style.setProperty('--on-team', onColour(p.colour));
+            put('pop-who', `<h2 id="pop-name">${esc(p.name)} <small>${p.number ? '#' + esc(p.number) : ''} ${esc(p.position)}</small></h2>${esc(p.team)}`);
+            const photo = head.querySelector('img');
+            if (p.photo && !one.photo) { one.photo = true; const img = new Image(); img.alt = ''; img.onerror = () => img.remove(); img.src = p.photo; if (photo) photo.remove(); head.prepend(img); }
+            const box = byId('pop-say');
+            if (document.activeElement !== box && !one.typed) box.value = p.say;
+            put('pop-facts', (p.facts.length ? `<dl>${p.facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : '<p class="dim">The CBL has no details for this player.</p>')
+                + (p.close.length ? `<h3>Close to a milestone</h3>${p.close.map(x => `<p class="hot">${esc(x)}</p>`).join('')}` : ''));
+            const arm = one.role === 'pitch', cols = arm ? ['IP', 'H', 'R', 'ER', 'BB', 'K'] : ['AB', 'R', 'H', 'HR', 'RBI', 'BB', 'K'];
+            put('pop-stats', table(['', ...p.table.heads], p.table.rows.map(r => [r.label, r.note, r.cells, r.label === 'Career' || r.label === 'Today' ? 'sum' : '']))
+                + (p.table.loading ? '<p class="dim">Earlier seasons are loading.</p>' : '')
+                + (g.against ? `<h3>Against ${esc(p.against)} in ${esc(g.year)}</h3><p class="hot">${esc(g.against)}</p>` : '')
+                + (g.last.length ? `<h3>Last ${g.last.length > 1 ? g.last.length + ' games' : 'game'} in ${esc(g.year)}${g.streak ? `, ${esc(g.streak)}` : ''}</h3>${table(['', ...cols], g.last.map(x => [day(x.day), x.with + (x.result ? `, ${x.result}` : ''), x.line]))}` : '')
+                + (p.waiting ? '<p class="dim">Recent games and awards are loading from the CBL.</p>' : ''));
+        } catch (e) { /* asked again in a second */ }
+    }
+    function show(el) {
+        picked = {name: el.dataset.name, side: el.dataset.side, role: el.dataset.role};
+        back = {...picked};
+        byId('pop-head').querySelector('img')?.remove();
+        put('pop-who', `<h2 id="pop-name">${esc(picked.name)}</h2>`); put('pop-facts', ''); put('pop-stats', '<p class="dim">Loading</p>');
+        byId('pop-say').value = byId('pop-said').textContent = '';
+        place();
+        byId('shade').hidden = false;
+        byId('pop-close').focus();
+        player();
+    }
+    function shut() {
+        picked = null;
+        byId('shade').hidden = true;
+        const row = back && [...document.querySelectorAll('[data-name]')].find(e => e.dataset.name === back.name && e.dataset.side === back.side && e.tagName === 'TR');
+        if (row) row.querySelector('.who').focus({preventScroll: true});
+    }
+    byId('teams').onclick = e => { const el = e.target.closest('[data-name]'); if (el) show(el); };
+    byId('shade').onclick = e => { if (e.target.id === 'shade') shut(); };
+    byId('pop-close').onclick = shut;
+    byId('pop-say').oninput = () => { if (picked) picked.typed = true; };
+    addEventListener('keydown', e => {
+        if (!picked) return;
+        if (e.key === 'Escape') shut();
+        if (e.key === 'Tab') {                      // stay inside the pop-up
+            const stops = [byId('pop-close'), byId('pop-say'), byId('pop-form').querySelector('button')], at = stops.indexOf(document.activeElement);
+            e.preventDefault();
+            stops[(at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length].focus();
+        }
+    });
+    byId('pop-form').onsubmit = async e => {
+        e.preventDefault();
+        const one = picked;
+        let said = 'Not saved. Try again.';
+        try {
+            const r = await (await fetch('/api/player', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name: one.name, say: byId('pop-say').value})})).json();
+            said = r.success ? 'Saved' : r.error;
+            if (r.success) { one.typed = false; byId('pop-close').focus(); }
+        } catch (err) { /* says so below */ }
+        if (picked === one) { byId('pop-said').textContent = said; refresh(); }
+    };
+
     let heard = Date.now();
     async function refresh() {
         const stop = new AbortController(), limit = setTimeout(() => stop.abort(), 4000);
@@ -235,9 +350,10 @@
             heard = Date.now();
             put('score', plate(d.away, 'away') + `<div class="clock"><b>${esc(d.period)}</b><span>${esc(d.count)}</span></div>` + plate(d.home, 'home'));
             put('strip', strip(d));
-            put('teams', team(d.away) + team(d.home));
+            put('teams', team(d.away, 'away') + team(d.home, 'home'));
             put('foot', esc(d.note));
             more(d);
+            if (picked) player();
         } catch (e) { /* the bar below says so if it lasts */ }
         finally { clearTimeout(limit); }
     }

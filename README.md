@@ -11,7 +11,7 @@ python baseball_scoreboard.py
 
 Open `http://<this PC's IP>:5000`. The first run asks for your team name. After that, every new game opens on **Game setup**.
 
-Settings, team files and saved games stay on this PC (`config.json`, `career_history.json`, `team_library/`, `saved_games/`, `headshots/`, `sponsors/`, `sponsor_report/`, `graphics.json`, `rundown.json`, `playoffs.json`, `ads/`, `ads.json`, `ad_report.json`, `reports/`, `backups/`) and are not committed to git.
+Settings, team files and saved games stay on this PC (`config.json`, `career_history.json`, `team_library/`, `saved_games/`, `headshots/`, `sponsors/`, `sponsor_report/`, `graphics.json`, `rundown.json`, `playoffs.json`, `ads/`, `ads.json`, `ad_report.json`, `pronunciations.json`, `reports/`, `backups/`) and are not committed to git.
 
 ## Game day
 
@@ -233,10 +233,12 @@ Paste a Google Sheets link under **Settings > Schedule sheet**. The sheet must b
 
 ## Stats for the commentators
 
-Open `http://<this PC's IP>:5000/stats` on their laptop, tablet or monitor. It updates every second and has no buttons, so nothing on it can change the game.
+Open `http://<this PC's IP>:5000/stats` on their laptop, tablet or monitor. It updates every second, and nothing on it can change the game.
 
 - Solid green is the batter at the plate. Pale green is on deck and in the hole. After the third out, the first three batters for the other team are pale green.
 - Batters' season numbers include today. Pitchers' season numbers are coming into today.
+- Click or tap a player for everything about them: today, this season, every season back to 2010, career, their last five games, how they've done against tonight's opponent this season, age, hometown, awards, and any milestone they are close to. It stops above the countdown, so a break is never covered.
+- How to say a name is in gold beside it, from the CBL. To add or fix one, open the player and type it under **How to say it**. It is kept on this PC for every game. Save it blank to go back to the CBL's.
 - While the ads play, the bottom of the page counts down the time left in the break, and turns red for the last 15 seconds. It follows the vMix List chosen under Ad breaks, whether or not the scoreboard fills it.
 - The rest of the time, the space under the lineups shows the next break, how the runs scored, who is close to a milestone, the weather, season series and umpires, and the other CBL scores. As substitutes and relievers are added above, it shows fewer lines so the page still fits.
 - Ad reads come up beside the countdown during the break before them, with the logo and the words, and stay until the first batter is done. An inning sponsor whose bumper hasn't run stays on the screen as a small reminder. Type the names and words, or add other reads, under **Game day > Ad reads**.

@@ -41,6 +41,7 @@ import weather
 from headshots import Headshots
 from sponsors import Sponsors
 import practice
+import profiles
 from live_stats import AB_RESULTS, NON_AB_RESULTS, find_line, merge_batter, merge_pitcher, plain, rebuild_log
 import cbl_feed
 from lineup_photo import LineupPhotoError, read_lineup
@@ -596,6 +597,7 @@ CAREER_FILE_COLUMNS = {
 CAREER_REQUIRED = {'batting': ('AB', 'H', 'HR', 'RBI', 'SB'), 'pitching': ('IP', 'SO', 'ER')}
 
 _career = {}            # 'batting'/'pitching' -> {plain name: career totals}
+_career_seasons = {}     # 'batting'/'pitching' -> {plain name: {years: {year: totals}}}
 _career_years = []      # the seasons those cover
 _career_tried = {}      # kind -> time of the last failed attempt
 _career_lock = threading.RLock()
@@ -674,6 +676,7 @@ def load_career(kind, retry=False):
         if kind not in _career and (retry or time.time() - _career_tried.get(kind, 0) > 30):
             try:
                 years, by_name = cbl_feed.career_by_year(kind)
+                _career_seasons[kind] = by_name
                 _career[kind] = build_career(kind, by_name, load_career_history().get(kind))
                 _career_years = years
                 print(f'[Career] {kind}: {len(_career[kind])} players')
@@ -683,18 +686,9 @@ def load_career(kind, retry=False):
         return _career.get(kind, {})
 
 def find_career(kind, name, retry=False):
-    """A player's career totals, or None. A short first name ("J. Smith", "Josh" for "Joshua")
-    is accepted when only one player fits; anyone else with the surname is a different person."""
-    search = cbl_feed.career_name(name)
-    if not search:
-        return None
-    totals = load_career(kind, retry)
-    if search in totals:
-        return totals[search]
-    first, _, last = search.rpartition(' ')
-    fits = [t for n, t in totals.items() if n.rpartition(' ')[2] == last
-            and (n.startswith(first) or first.startswith(n.rpartition(' ')[0]))]
-    return fits[0] if len(fits) == 1 else None
+    """A player's career totals, or None."""
+    totals = load_career(kind, retry) if plain(name) else {}
+    return totals.get(cbl_feed.match_name(name, totals))
 
 def career_ready(kind):
     """Whether totals are loaded. If not, starts loading them without making scoring wait."""
@@ -3567,10 +3561,16 @@ def due_up_output(fmt):
     if fmt == 'xml':  return field_xml('dueup', fields)
     return jsonify({'error': 'Use .csv, .xml or .json'}), 404
 
+names_said = profiles.Names(os.path.dirname(os.path.abspath(CONFIG_PATH)))
+
+def say_name(team, p):
+    """How to say a player's name, or '' if it is said the way it is spelled."""
+    return names_said.said(p['name'], team['name']) if p.get('name') else ''
+
 def commentary_batter(team, p, tag='', status='', base=''):
     today, season = batter_stat_line(p, 'today'), batter_stat_line(p, 'season')
     return {'name': p.get('name', ''), 'number': p.get('number', ''), 'position': p.get('position', ''),
-            'tag': tag, 'status': status, 'base': base,
+            'tag': tag, 'status': status, 'base': base, 'say': say_name(team, p),
             'today': [today[k] for k in ('AB', 'R', 'H', 'RBI', 'BB')] + [p.get('game_stats', {}).get('K', 0) or 0, today['SB']],
             'season': [season[k] for k in ('AVG', 'OPS', 'HR', 'RBI', 'SB')]}
 
@@ -3612,7 +3612,7 @@ def commentary_team(side, up_side):
     for p in team['pitchers']:
         if p.get('name'):
             record, era, _, _ = pitcher_season(p)
-            pitchers.append({'name': p['name'], 'number': p.get('number', ''), 'status': 'arm' if p is pitching else '',
+            pitchers.append({'name': p['name'], 'number': p.get('number', ''), 'say': say_name(team, p), 'status': 'arm' if p is pitching else '',
                              'today': [format_ip(p.get('outs_recorded', 0) or 0)] + [p.get(k, 0) or 0 for k in (
                                  'hits_allowed', 'runs_allowed', 'walks', 'strikeouts', 'pitch_count', 'strikes')],
                              'season': [era, record]})
@@ -3632,10 +3632,69 @@ def commentary_team(side, up_side):
                  'today': f"{format_ip(pitching.get('outs_recorded', 0) or 0)} IP, {pitching.get('pitch_count', 0) or 0} pitches, "
                           f"{pitching.get('strikeouts', 0) or 0} K, {pitching.get('walks', 0) or 0} BB",
                  'season': pitcher_season(pitching)}
+    if focus:
+        focus['say'] = say_name(team, focus)
     brand = get_team_assets(team['name'])
     return {'name': team['name'], 'abbr': team['abbr'], 'colour': brand['primary'], 'logo': brand['logo'],
             'r': team['score']['R'], 'h': team['score']['H'], 'e': team['score']['E'],
             'batters': batters, 'pitchers': pitchers, 'focus': focus}
+
+BATTING_TABLE = ('G', 'AB', 'R', 'H', '2B', '3B', 'HR', 'RBI', 'SB', 'AVG', 'OPS')
+PITCHING_TABLE = ('GS', 'W-L', 'IP', 'H', 'BB', 'K', 'ERA', 'WHIP')
+
+def pitching_row(gs, w, l, outs, h, bb, k, er=None, era=None):
+    runs = f'{27 * er / outs:.2f}' if outs and er is not None else era if era is not None else NO_STAT
+    return [gs, f'{w}-{l}', cbl_feed.ip_from_outs(outs), h, bb, k, runs, f'{3 * (bb + h) / outs:.2f}' if outs else NO_STAT]
+
+def player_table(p, kind):
+    """[{label, note, cells}]: today, this season, each season before it and the career."""
+    year, rows = season_year(SUPABASE_SEASON), []
+    ready = career_ready(kind)
+    career = (find_career(kind, p['name']) if ready else None) or {}
+    seasons = _career_seasons.get(kind, {})
+    past = seasons.get(cbl_feed.match_name(p['name'], seasons) or '', {}).get('years', {})
+    if kind == 'batting':
+        lines = {s: batter_stat_line(p, s) for s in ('today', 'season', 'career')}
+        cells = lambda line: [line[c] for c in BATTING_TABLE]
+        rows = [{'label': 'Today', 'cells': cells(lines['today'])}, {'label': year, 'cells': cells(lines['season'])}]
+        of = lambda t: [t['career_games'], t['career_ab'], t['career_runs'], t['career_h'], t['career_2b'], t['career_3b'], t['career_hr'], t['career_rbi'],
+                        t['career_sb'], _fmt_avg(t['career_h'], t['career_ab']), strip_leading_zero(t['ops']) if t.get('ops') is not None else NO_STAT]
+        total = cells(lines['career']) if career else None
+    else:
+        n = lambda key: p.get(key) or 0
+        today = [NO_STAT, NO_STAT, format_ip(n('outs_recorded')), n('hits_allowed'), n('walks'), n('strikeouts'), NO_STAT, NO_STAT]
+        rows = [{'label': 'Today', 'cells': today}]
+        if 'season_era' in p:
+            line = pitching_row(n('season_gs'), n('season_w'), n('season_l'), cbl_feed.outs_from_ip(float(n('season_ip'))), n('season_h'), n('season_bb'), n('season_k'), era=f"{n('season_era'):.2f}")
+            rows.append({'label': year, 'cells': line})
+        of = lambda t: pitching_row(*(t[f'career_{c}'] for c in ('gs', 'w', 'l')), t['outs'], *(t[f'career_{c}'] for c in ('h_allowed', 'bb', 'k', 'er')))
+        total = of({**career, 'outs': cbl_feed.outs_from_ip(float(career['career_ip']))}) if career else None
+    rows += [{'label': str(y), 'note': ', '.join(dict.fromkeys(team_abbr(t) for t in past[y]['teams'] if t)), 'cells': of(past[y])}
+             for y in sorted(past, reverse=True) if str(y) != year]
+    if total:
+        rows.append({'label': 'Career', 'cells': total})
+    return {'heads': BATTING_TABLE if kind == 'batting' else PITCHING_TABLE, 'rows': rows, 'loading': not ready}
+
+@app.route('/api/player', methods=['GET', 'POST'])
+def player_page():
+    """One player for the pop-up on the commentators' screen. A POST keeps how to say the name."""
+    if request.method == 'POST':
+        d = request.json or {}
+        return _slab_reply(lambda: names_said.say(str(d.get('name') or ''), d.get('say'), write_json))
+    side, name, role = (request.args.get(k, '') for k in ('side', 'name', 'role'))
+    team, p = player_in_game(game_state[side]['name'], name, role) if side in ('away', 'home') else (None, None)
+    if not p:
+        return jsonify({'error': 'That player is no longer in the lineup'}), 404
+    kind = 'pitching' if role == 'pitch' else 'batting'
+    row = people.row(p['name'], team['name'])
+    page = people.page(row.get('csv_player_id') or row.get('id'))
+    shot = team_library.headshot(saved['id'], p['name']) if (saved := team_library.find(team['name'])) else None
+    other = game_state['home' if side == 'away' else 'away']['name']
+    return jsonify({'name': p['name'], 'number': p.get('number', ''), 'position': 'Pitcher' if role == 'pitch' else p.get('position', ''), 'team': team['name'],
+                    'colour': get_team_assets(team['name'])['primary'], 'photo': shot['url'] if shot else row.get('headshot_url') or '',
+                    'say': say_name(team, p), 'own': cbl_feed.career_name(p['name']) in names_said.own,
+                    'facts': profiles.facts(row, page), 'games': profiles.games(page, kind, other), 'against': other, 'waiting': bool(row) and page is None,
+                    'close': [t.split(': ', 1)[1] for t in nearly_there() if t.startswith(p['name'] + ' (')], 'table': player_table(p, kind)})
 
 NEARLY = {'hr': 2, 'rbi': 4, 'sb': 2, 'h': 3, 'k': 8}      # how close to a milestone is worth a mention
 
@@ -3988,7 +4047,7 @@ def hydrate_player(p):
         p['career_loaded'] = 'batting' in _career      # try again later if the CBL was down
 
 PITCHER_SEASON_KEYS = ('season_w', 'season_l', 'season_era', 'season_whip', 'season_ip', 'season_k', 'season_bb',
-                       'season_games', 'season_gs', 'season_saves')
+                       'season_games', 'season_gs', 'season_saves', 'season_h')
 
 def hydrate_pitcher(p):
     name = p.get('name')
@@ -7497,6 +7556,7 @@ def restore_backup():
         team_library, sponsors = TeamLibrary(beside['team_library']), Sponsors(beside['sponsors'])
         slabs, running_order = graphics.Presets(beside['graphics.json']), rundown.Rundown(beside['rundown.json'])
         sponsor_time, ad_breaks = airtime.Airtime(beside['sponsor_report']), ads.Ads(os.path.dirname(beside['ads.json']))
+        names_said.__init__(os.path.dirname(beside['ads.json']))
         team_library.dress(setup_state().get('looks') or {})
         _apply_config()
     return reply
