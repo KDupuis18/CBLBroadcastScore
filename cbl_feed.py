@@ -5,6 +5,7 @@ The live feed also carries the count, outs, score and runners. They are ignored
 here on purpose: those stay under the operator's control.
 """
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
 import requests
@@ -107,22 +108,59 @@ CAREER_COLUMNS = {
                  'career_h_allowed': 'hitsAllowed', 'career_er': 'earnedRuns'}}
 
 
+FIRST_SEASON = 2010         # the CBL's list of seasons starts later, but its stats go back to here
+NO_SEASON = (2020,)
+LONG_GAP = 9                # a name coming back after this many years is taken as someone else
+# The same player, spelled differently from one season to the next
+SPELLINGS = {'garret takamatsu': 'garrett takamatsu', 'frankin torres': 'franklin torres', 'nic burdett': 'nick burdett',
+             'jonathan solazzo': 'johnathan solazzo', 'ca bouillere howard': 'casey bouillere howard',
+             'andy groening': 'andrew groening', 'charlie bowman': 'charles bowman', 'colbey klepper': 'colby klepper',
+             'sebastian kahn': 'sebastian khan', 'sebatian khan': 'sebastian khan', 'cam bauer jr': 'cam bauer',
+             'joshua tibbits': 'josh tibbits'}
+_old_seasons = {}           # (kind, year) -> rows. Seasons the CBL no longer lists don't change
+
+
+def career_name(name):
+    """The name career totals are kept under."""
+    name = plain(name)
+    return SPELLINGS.get(name, name)
+
+
+def _season_rows(kind, year, listed):
+    if (kind, year) in _old_seasons:
+        return _old_seasons[kind, year]
+    reply = _get(f'stats/{kind}', timeout=20, season=listed.get(year, f'{year} Summer'))
+    rows = reply.get('stats')
+    if not isinstance(rows, list) or not rows and year not in listed:
+        raise FeedError(f'The CBL stats feed has no {year} list')
+    if reply.get('source') == 'csv':        # these lost the T from the front of last names: "Kyle homas"
+        for row in rows:
+            first, _, last = (row.get('fullName') or '').strip().rpartition(' ')
+            if first and last.isalpha() and last.islower():
+                row['fullName'] = f'{first} T{last}'
+    if year not in listed:
+        _old_seasons[kind, year] = rows
+    return rows
+
+
 def career_by_year(kind):
-    """Every season the CBL has: (years, {plain name: {fullName, position, years: {year: totals}}}).
+    """Every season the CBL has: (years, {career name: {fullName, position, years: {year: totals}}}).
     Raises FeedError if any season is missing, so a career total is never short by a year."""
-    seasons = _get('seasons').get('seasons') or []
-    years, players = [], {}
-    for season in sorted(seasons):
-        year = int(season[:4])
-        rows = _get(f'stats/{kind}', timeout=20, season=season).get('stats')
-        if not isinstance(rows, list):
-            raise FeedError(f'The CBL stats feed has no {season} list')
-        years.append(year)
+    listed = {int(s[:4]): s for s in _get('seasons').get('seasons') or []}
+    if not listed:
+        raise FeedError('The CBL stats feed has no seasons')
+    years = sorted({*listed, *range(FIRST_SEASON, min(listed))} - set(NO_SEASON))
+    with ThreadPoolExecutor(6) as pool:
+        seasons = list(pool.map(lambda year: _season_rows(kind, year, listed), years))
+    players = {}
+    for year, rows in zip(years, seasons):
         for row in rows:
             name = (row.get('fullName') or '').strip()
             if not name:
                 continue
-            player = players.setdefault(plain(name), {'years': {}})
+            player = players.setdefault(career_name(name), {'years': {}})
+            if player['years'] and year - max(player['years']) >= LONG_GAP:
+                player['years'] = {}
             player.update(fullName=name, position=row.get('position') or player.get('position', ''))
             totals = player['years'].setdefault(year, {'outs': 0, **dict.fromkeys(CAREER_COLUMNS[kind], 0)})
             for key, column in CAREER_COLUMNS[kind].items():

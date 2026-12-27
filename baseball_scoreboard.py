@@ -585,7 +585,7 @@ def cbl_stats_get_player_by_name(full_name):
         return None
     return cbl_stats_get_player(pid)
 
-# Career totals are the sum of every CBL season (2024 on). Totals from before that,
+# Career totals are the sum of every season the CBL has (2010 on). Totals from before that,
 # or from the club's own records, can be uploaded once and are kept in career_history.json.
 CAREER_HISTORY_PATH = os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'career_history.json')
 CAREER_FILE_COLUMNS = {
@@ -644,7 +644,7 @@ def read_career_file(kind, text):
 def build_career(kind, by_name, history):
     """Add up each player: the uploaded totals, then every CBL season after those."""
     keys = list(cbl_feed.CAREER_COLUMNS[kind])
-    uploaded = {plain(p['fullName']): p for p in (history or {}).get('players', [])}
+    uploaded = {cbl_feed.career_name(p['fullName']): p for p in (history or {}).get('players', [])}
     through = (history or {}).get('through', 0)
     totals = {}
     for name in {**uploaded, **by_name}:
@@ -685,7 +685,7 @@ def load_career(kind, retry=False):
 def find_career(kind, name, retry=False):
     """A player's career totals, or None. A short first name ("J. Smith", "Josh" for "Joshua")
     is accepted when only one player fits; anyone else with the surname is a different person."""
-    search = plain(name)
+    search = cbl_feed.career_name(name)
     if not search:
         return None
     totals = load_career(kind, retry)

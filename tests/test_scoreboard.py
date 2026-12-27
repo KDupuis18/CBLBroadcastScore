@@ -853,8 +853,10 @@ def league(monkeypatch):
         rows = seasons.get((path.split('/')[1], params['season']))
         if rows is None:
             raise sb.cbl_feed.FeedError('down')
-        return {'stats': rows}
+        return {'source': 'csv', 'stats': rows}
     monkeypatch.setattr(sb.cbl_feed, '_get', get)
+    monkeypatch.setattr(sb.cbl_feed, 'FIRST_SEASON', 2024)
+    monkeypatch.setattr(sb.cbl_feed, '_old_seasons', {})
     sb._career.clear(); sb._career_tried.clear()
     yield seasons
     sb._career.clear(); sb._career_tried.clear()
@@ -868,6 +870,25 @@ def test_career_adds_up_every_season(league):
     assert round(p['career_avg'], 3) == .333
     a = sb.find_career('pitching', 'Al Arm')
     assert (a['career_ip'], a['career_k'], a['career_era'], a['career_p_games']) == ('12.1', 11, '3.65', 0)
+
+
+def test_career_goes_back_before_the_listed_seasons(league, monkeypatch):
+    monkeypatch.setattr(sb.cbl_feed, 'FIRST_SEASON', 2014)
+    for year in range(2014, 2024):
+        league['batting', f'{year} Summer'] = [bat('Someone Else')]
+    del league['batting', '2020 Summer']                                # no season that year
+    league['batting', '2014 Summer'].append(bat('Al Same', homeRuns=5))
+    league['batting', '2016 Summer'] += [bat('Kyle homas', homeRuns=2), bat('Nic Burdett', homeRuns=3), bat('Jan deVos', homeRuns=1)]
+    league['batting', '2023 Summer'] += [bat('Al Same', homeRuns=1), bat('Kyle Thomas', homeRuns=4)]
+    league['batting', '2024 Summer'].append(bat('Nick Burdett', homeRuns=1))
+    hr = lambda name: sb.find_career('batting', name)['career_hr']
+    assert (hr('Kyle Thomas'), hr('Nick Burdett'), hr('Nic Burdett'), hr('Jan deVos')) == (6, 4, 4, 1)
+    assert hr('Al Same') == 1                                           # nine years later: someone else
+    league['batting', '2016 Summer'] = []                               # already read, so not asked for again
+    sb._career.clear()
+    assert hr('Kyle Thomas') == 6
+    sb.cbl_feed._old_seasons.clear(); sb._career.clear(); sb._career_tried.clear()
+    assert sb.find_career('batting', 'Kyle Thomas') is None             # a season is missing
 
 
 def test_career_name_matching(league):

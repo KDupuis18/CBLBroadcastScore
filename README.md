@@ -305,7 +305,7 @@ Relievers and substitutes need to be in your lineup before their stats can be fi
 
 ## Career stats
 
-Career numbers are added up from the CBL's own stats, which start in 2024. To count earlier seasons, upload your career totals once under **Settings > Career Stats**:
+Career numbers are added up from the CBL's own stats, which go back to 2010 (there was no 2020 season). A name that comes back after nine years or more is taken as a different person. To count seasons before 2010, upload your career totals once under **Settings > Career Stats**:
 
 1. Choose the last season your totals include. CBL seasons after that are added on top, so nothing is counted twice.
 2. Upload the CSV. Batting needs `Player`, `AB`, `H`, `HR`, `RBI` and `SB`, and also uses `G`, `R`, `2B`, `3B` and `Seasons`. Pitching needs `Player`, `IP`, `SO` and `ER`, and also uses `G`, `GS`, `W`, `L`, `BB`, `H` and `Seasons`.
