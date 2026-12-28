@@ -2067,7 +2067,7 @@ def get_state():
     batter = current_batter()[1]
     return jsonify({**{k: v for k, v in game_state.items() if k not in ('first_game', 'scoring')}, **teams, 'undo_available': len(undo_history) > 0, 'game_line_mode': game_line_mode,
                     'batter_game_line': safely('The game line', lambda: build_game_line(batter), '') if batter else '',
-                    'batter_graphic': batter_graphic,
+                    'batter_graphic': panel_state(),
                     'season_year': season_year(SUPABASE_SEASON),
                     'colors': {side: {k: get_team_assets(game_state[side]['name'])[k] for k in ('primary', 'secondary', 'logo')}
                                for side in ('away', 'home')},
@@ -3703,32 +3703,71 @@ def change_inning():
 # it shows and whether the graphic uses the full or the single-line layout.
 # ============================================================================
 STAT_PICKS = ['AVG', 'OBP', 'SLG', 'OPS', 'HR', 'RBI', 'H', '2B', '3B', 'R', 'SB', 'BB', 'AB', 'G']
-STAT_SOURCES = ('season', 'last_season', 'career', 'today')
+PANEL_SOURCES = ('auto', 'season', 'last_season', 'career', 'today', *graphics.RECENT, 'info')
 MAX_STAT_SLOTS = 4
 STAT_ROWS = 6                  # rows in the file; 5 and 6 stay blank so the rows after them don't move in vMix
 NO_STAT = '-'
 
+# What the Game tab says the batter's lower third shows. It stays that way for every batter until it is changed
 batter_graphic = {
-    'source': 'season',
-    'stats':  ['AVG', 'HR', 'RBI', 'OPS'],
+    'source': 'auto',
+    'games':  'last_5',        # the number of games picked last
+    'stats':  {},              # source -> the stats picked for it. One pick covers any number of games
     'layout': 'full',          # 'full' or 'single'
 }
 
+def panel_offers(source):
+    """The stats that can be picked for a source, none when it chooses its own."""
+    offers = graphics.CATALOG['bat'].get(source, {})
+    # The title says how many games it was, and H-AB has the at-bats
+    skip = ('AB', 'G') if source in graphics.RECENT else ()
+    return [k for k in ('H-AB', *STAT_PICKS, 'K') if k in offers and k not in skip]
+
+def panel_stats(source):
+    mine = batter_graphic['stats'].get('games' if source in graphics.RECENT else source)
+    return list(mine or USUAL['bat'].get(source, ()))
+
+def panel_state():
+    """The batter's lower third, for the pages."""
+    source = batter_graphic['source']
+    return {**batter_graphic, 'stats': panel_stats(source), 'offers': panel_offers(source)}
+
 def batter_graphic_problem(choice):
-    """What is wrong with a change to the batter graphic, or ''."""
-    if 'source' in choice and choice['source'] not in STAT_SOURCES:
+    """What is wrong with a change to the batter's lower third, or ''."""
+    source = choice.get('source', batter_graphic['source'])
+    if source not in PANEL_SOURCES:
         return 'Unknown stat source'
     if 'layout' in choice and choice['layout'] not in ('full', 'single'):
         return 'Unknown layout'
-    stats = choice.get('stats', STAT_PICKS[:1])
-    if not isinstance(stats, list) or not 1 <= len(stats) <= MAX_STAT_SLOTS or any(st not in STAT_PICKS for st in stats) or any(stats.count(st) > 1 for st in stats):
-        return f'Pick 1 to {MAX_STAT_SLOTS} stats'
+    if 'stats' in choice:
+        stats, offers = choice['stats'], panel_offers(source)
+        if not offers:
+            return 'Choose which numbers to show first'
+        if not isinstance(stats, list) or not 1 <= len(stats) <= MAX_STAT_SLOTS or any(st not in offers for st in stats) or any(stats.count(st) > 1 for st in stats):
+            return f'Pick 1 to {MAX_STAT_SLOTS} stats'
     return ''
 
-for _key in ('source', 'stats', 'layout'):
-    _saved = _cfg.get('batter_graphic')
-    if isinstance(_saved, dict) and _key in _saved and not batter_graphic_problem({_key: _saved[_key]}):
-        batter_graphic[_key] = _saved[_key]
+def change_batter_graphic(choice):
+    source = choice.get('source', batter_graphic['source'])
+    batter_graphic.update({k: choice[k] for k in ('source', 'layout') if k in choice})
+    if source in graphics.RECENT:
+        batter_graphic['games'] = source
+    if 'stats' in choice:
+        batter_graphic['stats'] = {**batter_graphic['stats'], 'games' if source in graphics.RECENT else source: list(choice['stats'])}
+
+def read_batter_graphic(saved):
+    """Pick up the saved choice, leaving out anything that isn't right. Before it ran the lower third, stats was one list for every source."""
+    if not isinstance(saved, dict):
+        return
+    stats = saved.get('stats')
+    old = not isinstance(stats, dict)
+    changes = [{'layout': saved.get('layout')}, *([{'source': 'season', 'stats': stats}, {'source': 'auto'}] if old else
+               [*({'source': batter_graphic['games'] if k == 'games' else k, 'stats': v} for k, v in stats.items()), {'source': saved.get('games')}, {'source': saved.get('source')}])]
+    for change in changes:
+        if not batter_graphic_problem(change):
+            change_batter_graphic(change)
+
+read_batter_graphic(_cfg.get('batter_graphic'))
 
 _last_season_cache = {}        # season -> stats by plain name
 _last_season_rosters = {}      # season -> players by team
@@ -4125,8 +4164,12 @@ def current_batter_fields():
     p = p or init_lineup()[0]
     team = game_state[side]
     gs = p.get('game_stats', {})
-    source, stats = batter_graphic['source'], batter_graphic['stats']
-    picked = batter_stat_line(p, source)
+    slab, choice = settle_auto(BATTER_LOWER_THIRD)
+    source, stats = (choice['source'], choice['stats']) if choice else ('season', USUAL['bat']['season'])
+    picked = {**dict.fromkeys(STAT_PICKS, NO_STAT), **slab_values(slab, source, slab_subject(slab))} if source in graphics.RECENT or source in ON_BASE_LEAST else {
+        **batter_stat_line(p, source), 'K': gs.get('K') or 0}
+    picked.setdefault('H-AB', f"{picked['H']}-{picked['AB']}")
+    info = panel_info(BATTER_LOWER_THIRD)
     season = batter_stat_line(p, 'season')
     name = (p.get('name') or '').strip()
     first, last = split_name(name)
@@ -4141,17 +4184,20 @@ def current_batter_fields():
 
         # Follows the operator's selection
         'layout': batter_graphic['layout'],
-        'stat_source': source,
-        'stat_title': batter_stat_title(p, source, picked),
+        'stat_source': 'info' if info else source,
+        'stat_title': 'Player Info' if info else (choice or {}).get('label') or (
+            slab_label(p.get('name') or '', team['name'], source) or batter_stat_title(p, source, picked)),
     }
+    if info:
+        stats, picked = list(info), info
     # Always write every slot, so vMix clears the ones not in use
     for i in range(STAT_ROWS):
         stat = stats[i] if i < len(stats) else None
         fields[f'stat_headline_{i+1}'] = stat or ''
         fields[f'stat_{i+1}'] = picked[stat] if stat else ''
-    fields['single_line'] = game_line if source == 'today' else '   '.join(
-        f'{picked[s]} {s}' for s in stats if picked[s] != NO_STAT)
-    fields['lt_bar'] = (build_lt_bar(p) if source == 'season' else
+    fields['single_line'] = game_line if source == 'today' and not info else '   '.join(
+        str(picked[s]) if info or s == 'H-AB' else f'{picked[s]} {s}' for s in stats if picked[s] != NO_STAT)
+    fields['lt_bar'] = (fields['stat_title'] if info or (choice or {}).get('label') else build_lt_bar(p) if source == 'season' else
                         game_line if source == 'today' else fields['stat_title'])
 
     # Same fields as the old home/away batter files: today plus this season
@@ -4227,17 +4273,20 @@ def send_vmix_commands(commands):
 
 @app.route('/api/batter-graphic', methods=['GET'])
 def get_batter_graphic():
-    return jsonify({**batter_graphic, 'picks': STAT_PICKS, 'max_slots': MAX_STAT_SLOTS,
-                    'preview': current_batter_fields()})
+    return jsonify({**panel_state(), 'max_slots': MAX_STAT_SLOTS, 'preview': current_batter_fields(), 'note': panel_note()})
 
 @app.route('/api/batter-graphic', methods=['POST'])
 def set_batter_graphic():
-    """Change the stat source, the stats shown, or the layout."""
+    """Change what the batter's lower third shows, the stats picked for it, or the vMix title's layout."""
     data = request.json or {}
     problem = batter_graphic_problem(data)
     if problem:
         return jsonify({'success': False, 'error': problem}), 400
-    batter_graphic.update({k: data[k] for k in ('source', 'stats', 'layout') if k in data})
+    change_batter_graphic(data)
+    if 'source' in data or 'stats' in data:             # takes over from a pick made for this batter alone, and shows at once if it is up
+        _auto_mine.pop('bat', None)
+        for screen in [n for n, c in list(_auto_up.items()) if c['role'] == 'bat']:
+            _auto_up.pop(screen, None)
     with contextlib.suppress(OSError):         # the graphic still changes. Game day says what could not be saved
         save_config({'batter_graphic': batter_graphic})
     # Picking a layout always sends its commands, even if already selected, so
@@ -4246,7 +4295,7 @@ def set_batter_graphic():
     if 'layout' in data:
         vmix = send_vmix_commands(vmix_config['single_line_commands' if data['layout'] == 'single'
                                               else 'full_layout_commands'])
-    return jsonify({'success': True, **batter_graphic, 'vmix': vmix, 'preview': current_batter_fields()})
+    return jsonify({'success': True, **panel_state(), 'vmix': vmix, 'preview': current_batter_fields(), 'note': panel_note()})
 
 
 # ============================================================================
@@ -4951,7 +5000,7 @@ def slab_subject(slab):
 
 def source_titles():
     return {'season': f'{season_year(SUPABASE_SEASON)} Season', 'last_season': f'{season_year(LAST_SEASON)} Season',
-            'career': 'Career', 'today': 'Today', **{k: f'Last {n} Games' for k, n in graphics.RECENT.items()},
+            'career': 'Career', 'today': 'Today', **{k: f'Last {n} Games' if n > 1 else 'Last Game' for k, n in graphics.RECENT.items()},
             'full': 'Bases Loaded', 'risp': 'Runners in Scoring Position'}
 
 on_base = situations.Situations(os.path.join(BESIDE, 'situations.json'))
@@ -4963,7 +5012,7 @@ def lately(name, team_name, source, kind='batting'):
     if not rows:
         return '', {}
     starts = kind == 'pitching' and all(g.get('starts') for g in rows)
-    label = f"Last {len(rows)} {'Start' if starts else 'Game'}{'' if len(rows) == 1 else 's'}"
+    label = f"Last {'' if len(rows) == 1 else f'{len(rows)} '}{'Start' if starts else 'Game'}{'' if len(rows) == 1 else 's'}"
     return label + ('' if year == season_year(SUPABASE_SEASON) else f', {year}'), profiles.add_up(rows, kind)
 
 ON_BASE_LEAST = {'full': 5, 'risp': 10}          # at-bats before these say much
@@ -4979,6 +5028,7 @@ def with_runners(name, team_name, kind):
 
 USUAL = {'bat': {
          'season': ('AVG', 'HR', 'RBI', 'OPS'), 'last_season': ('AVG', 'HR', 'RBI', 'OPS'), 'career': ('AVG', 'HR', 'RBI', 'H'), 'today': ('H-AB', 'HR', 'RBI', 'R'),
+         **dict.fromkeys(('last_1', 'last_2', 'last_3'), ('H-AB', 'HR', 'RBI', 'R')),        # an average over so few says little
          'last_5': ('AVG', 'HR', 'RBI', 'R'), 'last_10': ('AVG', 'HR', 'RBI', 'R'), 'last_20': ('AVG', 'HR', 'RBI', 'R'),
          'full': ('H-AB', 'HR', 'RBI', 'AVG'), 'risp': ('H-AB', 'AVG', 'HR', 'RBI')},
          # The slab has room for the first three
@@ -5064,14 +5114,60 @@ def auto_pick_pitcher(p, team_name, who, pick, fresh, milestone):
             return pick('last_3', f"{'Hot' if float(three['ERA']) <= HOT_ERA else 'Cold'}: {three['ERA']} ERA in the {label.lower()}", 'streak')
     return pick('today', "Today's pitching")
 
+BATTER_LOWER_THIRD = graphics.clean({'design': 'stats', 'type': 'player', 'name': '@batter', 'lines': [{'kind': 'stats', 'source': 'auto', 'stats': []}]})
+
+def slab_label(name, team_name, source, kind='batting'):
+    """'Last 4 Games' or 'Bases Loaded, 2027': what these numbers really cover. '' for a source without one."""
+    return (lately(name, team_name, source, kind)[0] if source in graphics.RECENT else
+            with_runners(name, team_name, source)[0] if source in ON_BASE_LEAST else '')
+
+def panel_missing(slab):
+    """Why what the Game tab asks for can't be shown for this batter, or ''. The automatic pick is shown in its place."""
+    source = batter_graphic['source']
+    team_name, _, p, _ = slab_subject(slab)
+    name = (p or {}).get('name')
+    if not name:
+        return ''
+    if source == 'info':
+        return '' if people.details(name, team_name) else 'No height, weight or hometown'
+    if source in graphics.RECENT:
+        return '' if lately(name, team_name, source)[1] else 'No recent games'
+    if source == 'last_season':
+        return '' if last_season_stats(name) else f'No {season_year(LAST_SEASON)} stats'
+    return 'No career stats' if source == 'career' and not p.get('career_games') else ''
+
+def panel_note():
+    """A line under the choice on the Game tab: why Automatic picked what it did, or that there was nothing to show."""
+    missing, choice = panel_missing(BATTER_LOWER_THIRD), settle_auto(BATTER_LOWER_THIRD)[1]
+    if not choice:
+        return ''
+    if missing:
+        return f"{missing} from the CBL for {current_batter()[1]['name']} so far. Automatic shows instead."
+    return '' if choice['panel'] or panel_info(BATTER_LOWER_THIRD) else auto_public(choice, 0)['why']
+
+def picked_for(who, role):
+    """The numbers the operator picked for this turn alone, on the Graphics or Rundown page."""
+    mine = _auto_mine.get(role)
+    return mine['source'] if mine and mine['who'] == who else ''
+
+def panel_info(slab):
+    """{'HT', 'WT', 'FROM'} when the Game tab has the batter's lower third on player info."""
+    if batter_graphic['source'] != 'info' or slab['design'] != 'stats' or slab.get('name') != '@batter' or not any(line.get('source') == 'auto' for line in slab['lines']):
+        return {}
+    team_name, _, p, _ = slab_subject(slab)
+    if not p.get('name') or picked_for(auto_who(slab), 'bat'):
+        return {}
+    found = people.details(p['name'], team_name)
+    return {k: found[v] for k, v in (('HT', 'height'), ('WT', 'weight'), ('FROM', 'hometown')) if found.get(v)}
+
 def auto_public(choice, screen):
     """What the pages show about an automatic pick: why, and the buttons to change it."""
     if not choice:
         return None
-    titles, mine = source_titles(), choice['why'] == 'Picked by you'
+    titles, mine, panel = source_titles(), choice['why'] == 'Picked by you', choice.get('panel')
     return {'source': choice['source'], 'mine': mine, 'screen': screen,
-            'why': ('Picked by you, for this ' + ('batter' if choice['role'] == 'bat' else 'inning') + ' only') if mine else 'Why: ' + choice['why'],
-            'offer': [{'source': '', 'name': 'Automatic', 'on': not mine}] + [{'source': k, 'name': titles[k], 'on': mine and choice['source'] == k} for k in OFFERED[choice['role']]]}
+            'why': ('Picked by you, for this ' + ('batter' if choice['role'] == 'bat' else 'inning') + ' only') if mine else f"Set on the Game tab: {titles.get(panel, 'Player Info')}" if panel else 'Why: ' + choice['why'],
+            'offer': [{'source': '', 'name': 'Game tab' if panel or mine and choice.get('batter') and batter_graphic['source'] != 'auto' else 'Automatic', 'on': not mine}] + [{'source': k, 'name': titles[k], 'on': mine and choice['source'] == k} for k in OFFERED[choice['role']]]}
 
 def settle_auto(slab):
     """The slab with its automatic lines filled in, and the pick, or None when nothing on it is automatic."""
@@ -5080,13 +5176,17 @@ def settle_auto(slab):
     if not slab_subject(slab)[2].get('name'):
         return {**slab, 'lines': [{**line, 'source': 'season', 'stats': []} if line.get('source') == 'auto' else line for line in slab['lines']]}, None
     who, role = auto_who(slab), slab['role']
-    mine, up = _auto_mine.get(role), next((c for c in list(_auto_up.values()) if c['who'] == who), None)
-    if mine and mine['who'] == who:
-        choice = {'who': who, 'role': role, 'source': mine['source'], 'why': 'Picked by you', 'kind': '', 'stats': list(USUAL[role][mine['source']]), 'label': ''}
+    mine, up = picked_for(who, role), next((c for c in list(_auto_up.values()) if c['who'] == who and c['source'] != 'info'), None)
+    follows = slab['name'] == '@batter'
+    panel = batter_graphic['source'] if follows and batter_graphic['source'] not in ('auto', 'info') and not panel_missing(slab) else ''
+    if mine or panel:
+        source = mine or panel
+        choice = {'who': who, 'role': role, 'source': source, 'why': 'Picked by you' if mine else '', 'kind': '', 'stats': list(USUAL[role][source]) if mine else panel_stats(source), 'label': ''}
     elif up:
         choice = up
     else:
         choice = auto_pick(slab)
+    choice = {**choice, 'panel': '' if mine else panel, 'batter': follows}
     stats = choice['stats'][:graphics.MOST_STATS.get(slab['design'], graphics.STATS_PER_LINE)]
     return {**slab, 'lines': [{'kind': 'stats', 'source': choice['source'], 'stats': stats} if line.get('source') == 'auto' else line for line in slab['lines']]}, choice
 
@@ -5301,6 +5401,11 @@ def draw_graphic(slab):
         if design == 'bumper':
             bumper_graphic(slab)
         return {**graphic, 'design': design, 'sponsor': sponsor_picture(slab)}
+    if panel_info(slab):
+        who, design = auto_who(slab), 'info'
+        graphic = slab_graphic({**slab, 'design': design, 'lines': [{'kind': 'stats', 'source': 'season', 'stats': []}]})
+        return {**graphic, 'design': design, 'sponsor': sponsor_picture(slab),
+                'choice': {'who': who, 'role': 'bat', 'source': design, 'why': '', 'kind': '', 'stats': [], 'label': '', 'panel': design, 'batter': True}}
     graphic = {'slab': slab_graphic, 'text_slab': slab_graphic, 'stats': slab_graphic, 'info': slab_graphic, 'player': player_graphic, 'pitchers': pitchers_graphic,
                'matchup': matchup_graphic, 'lineup': lineup_graphic, 'defense': defense_graphic, 'coach': coach_graphic, 'bar': bar_graphic, 'bumper': bumper_graphic, 'standings': standings_graphic,
                'soon': soon_graphic, 'guest': guest_graphic, 'name': name_graphic, 'count_corner': count_graphic, 'count_bar': count_graphic, 'versus': versus_graphic, 'keys': keys_graphic, 'series': series_graphic, 'week': week_graphic, 'schedule': schedule_graphic, 'event': event_graphic, 'crew': crew_graphic,
@@ -5332,10 +5437,7 @@ def slab_graphic(slab):
     if len(sources) == 1:
         source = min(sources)
         tab = (choice or {}).get('label') or titles[source]
-        if source in graphics.RECENT:
-            tab = lately(fields['name'], fields['team'], source, 'pitching' if role == 'pitch' else 'batting')[0] or tab
-        if source in ON_BASE_LEAST:
-            tab = with_runners(fields['name'], fields['team'], source)[0] or tab
+        tab = slab_label(fields['name'], fields['team'], source, 'pitching' if role == 'pitch' else 'batting') or tab
         games = slab_values(slab, source, seen).get('G') if source in ('season', 'last_season', 'career') and role != 'team' and tab == titles[source] else 0
         if games:
             tab += f" ({games} Game{'' if games == 1 else 's'})"
@@ -5359,7 +5461,7 @@ def slab_graphic(slab):
         out['line2'] = f"Hometown: {found['hometown']}" if found['hometown'] else ''
     out['key'] = [out['team'], fields['name'], *(r.get('label') or r['text'] for r in out['rows'])]
     if choice:
-        out['choice'] = {k: choice[k] for k in ('who', 'role', 'source', 'why', 'kind', 'stats', 'label')}
+        out['choice'] = {k: choice[k] for k in ('who', 'role', 'source', 'why', 'kind', 'stats', 'label', 'panel', 'batter')}
         out['key'].append(choice['source'])
     return out
 

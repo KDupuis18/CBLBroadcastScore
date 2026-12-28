@@ -62,7 +62,7 @@ def client():
     settle()
     c = sb.app.test_client()
     c.post('/api/reset')
-    sb.batter_graphic.update(source='season', stats=['AVG', 'HR', 'RBI', 'OPS'], layout='full')
+    sb.batter_graphic.update(source='auto', games='last_5', stats={}, layout='full')
     for side in ('away', 'home'):
         sb.game_state[side]['lineup'] = sb.init_lineup()
         sb.game_state[side]['pitchers'] = []
@@ -143,6 +143,7 @@ def test_stat_sources(client):
         **{k: 7 for k in ('season_hr', 'season_rbi', 'season_h', 'season_2b', 'season_3b', 'season_runs',
                           'season_sb', 'season_bb', 'season_ab')},
         'season_gp': 34, 'season_avg': '.333', 'season_obp': '.400', 'season_slg': '.500', 'season_ops': '.900'}}
+    client.post('/api/batter-graphic', json={'source': 'season'})
     f = fields(client)
     assert (f['stat_headline_1'], f['stat_1'], f['stat_2']) == ('AVG', '.333', 1)
     assert f['stat_title'] == f['lt_bar'] == 'This Season (2 Games)'
@@ -153,12 +154,15 @@ def test_stat_sources(client):
     assert (f['stat_1'], f['stat_2'], f['stat_headline_3']) == (7, '.333', '')
     assert f['stat_title'].endswith('Season (34 Games)') and f['season_avg'] == '.429'
 
-    client.post('/api/batter-graphic', json={'source': 'today', 'stats': ['AVG', 'SLG', '2B']})
+    client.post('/api/batter-graphic', json={'source': 'today', 'stats': ['H-AB', 'K', '2B']})
     f = fields(client)
-    assert (f['stat_1'], f['stat_2'], f['stat_3']) == ('1.000', '2.000', 1)
-    client.post('/api/batter-graphic', json={'source': 'career', 'stats': ['H', 'OBP']})
+    assert (f['stat_1'], f['stat_2'], f['stat_3']) == ('1-1', 0, 1)
+    client.post('/api/batter-graphic', json={'source': 'career', 'stats': ['H', 'AB']})
     f = fields(client)
-    assert (f['stat_1'], f['stat_2'], f['single_line']) == (31, '-', '31 H')
+    assert (f['stat_1'], f['stat_2'], f['single_line']) == (31, 101, '31 H   101 AB')
+    # Each source remembers its own
+    client.post('/api/batter-graphic', json={'source': 'last_season'})
+    assert fields(client)['stat_1'] == 7
 
 
 def test_missing_last_season_does_not_block_or_crash(client):
@@ -166,7 +170,8 @@ def test_missing_last_season_does_not_block_or_crash(client):
     sb._last_season_cache.clear()
     client.post('/api/batter-graphic', json={'source': 'last_season'})
     f = fields(client)
-    assert f['stat_1'] == '-' and f['stat_title'].startswith('No ')
+    assert f['stat_1'] == '.000' and f['stat_source'] == 'season'          # the automatic pick, in place of four dashes
+    assert 'Automatic shows instead' in client.get('/api/batter-graphic').get_json()['note']
 
 
 def test_rates_round(client):
@@ -1077,7 +1082,7 @@ def test_rundown_changes_an_automatic_graphic(slabs):
     auto = now()['auto']
     assert 'item' not in auto and auto['screen'] == 1 and auto['source'] == 'career'      # still there for what is on air
     assert pick(screen=1, source='')['success'] and now()['auto']['source'] == 'season'
-    assert not pick(screen=1, source='last_3')['success'] and not pick(item=plain, source='today')['success']
+    assert not pick(screen=1, source='last_4')['success'] and not pick(item=plain, source='today')['success']
     slabs.post('/api/slab/hide?screen=1')
     assert now()['auto'] is None
 
@@ -5631,3 +5636,72 @@ def test_inning_sponsor_pops_up_as_the_break_ends(slabs, monkeypatch):
     assert ask()                                            # up for a moment only, so it hasn't run
     play(slabs, 'ball')
     assert ask() is None                                    # play is under way
+
+
+def test_the_game_tab_runs_the_batters_lower_third(client, monkeypatch):
+    setup_game(client)
+    p = sb.game_state['away']['lineup'][0]
+    p.update(season_ab=60, season_h=18)
+    game = lambda day, hits, **more: {'gameDate': f'2025-08-{day:02}', 'atBats': 4, 'hits': hits, **more}
+    page = {'gameLogs': {'batting': [game(1, 0), game(2, 1), game(3, 2, homeRuns=1, rbi=3), game(4, 3)]}}
+    found, bio = {}, {}
+    monkeypatch.setattr(sb.people, 'page_of', lambda name, team='': found.get('page'))
+    monkeypatch.setattr(sb.profiles.cbl_feed, 'group', lambda page, key: (page or {}).get(key, {}))
+    monkeypatch.setattr(sb.people, 'details', lambda name, team='': bio)
+    monkeypatch.setattr(sb, 'season_year', lambda season: 2025)
+    sb._auto_up.clear(), sb._auto_mine.clear(), sb._auto_used.clear()
+    pick = lambda **choice: client.post('/api/batter-graphic', json=choice).get_json()
+    client.post('/api/graphics/live', json={'slab': sb.BATTER_LOWER_THIRD}), client.post('/api/slab/show')
+    up = lambda: sb.on_air(1)
+    values = lambda: [r['value'] for r in up()['graphic']['rows']]
+    assert up()['choice']['why'] == 'Why: First time up' and client.get('/api/batter-graphic').get_json()['note'] == 'Why: First time up'
+    assert pick(stats=['HR'])['error']                                  # Automatic chooses its own
+
+    # Nothing to show yet, so it stays on the automatic pick and says so
+    assert pick(source='last_2')['note'].startswith('No recent games from the CBL for ') and up()['choice']['source'] == 'season'
+    found['page'] = page
+    assert up()['graphic']['tab'].startswith('Last 2 Games') and values() == ['5-8', '1', '3', '0']
+    assert (up()['choice']['why'], up()['choice']['offer'][0]) == ('Set on the Game tab: Last 2 Games', {'source': '', 'name': 'Game tab', 'on': True})
+    f = fields(client)
+    assert f['stat_title'].startswith('Last 2 Games') and (f['stat_headline_1'], f['stat_1'], f['stat_2']) == ('H-AB', '5-8', 1)
+    assert pick(source='last_1')['success'] and up()['graphic']['tab'].startswith('Last Game') and values()[0] == '3-4'
+    # The stats picked go with any number of games, and no other source
+    assert pick(stats=['AVG', 'K'])['offers'][0] == 'H-AB' and pick(source='last_10')['stats'] == ['AVG', 'K']
+    assert up()['graphic']['tab'].startswith('Last 4 Games') and values() == ['.375', '0']
+    assert pick(source='season')['stats'] == ['AVG', 'HR', 'RBI', 'OPS'] and sb.batter_graphic['games'] == 'last_10'
+
+    # A pick on the Graphics page is for this batter alone, until the Game tab changes
+    client.post('/api/graphics/source', json={'screen': 1, 'source': 'today'})
+    assert up()['choice']['source'] == 'today' and up()['choice']['offer'][0]['name'] == 'Game tab'
+    pick(source='career')
+    p['career_games'] = 20
+    assert up()['choice']['source'] == 'career'
+
+    # Player info is a graphic of its own
+    assert 'No height' in pick(source='info')['note'] and up()['graphic']['design'] == 'stats'
+    bio.update(height='6\'1"', weight='200 lbs', hometown='Windsor, ON')
+    g = up()
+    assert (g['graphic']['design'], g['graphic']['line2'], g['choice']['why']) == ('info', 'Hometown: Windsor, ON', 'Set on the Game tab: Player Info')
+    f = fields(client)
+    assert (f['stat_title'], f['stat_headline_2'], f['stat_2'], f['stat_headline_4']) == ('Player Info', 'WT', '200 lbs', '')
+    assert up()['on'] and pick(source='auto')['success'] and up()['graphic']['design'] == 'stats' and up()['choice']['why'].startswith('Why: ')
+    # Someone chosen by name isn't the batter up, so the Game tab leaves them alone
+    pick(source='career')
+    named = sb.graphics.clean({**sb.BATTER_LOWER_THIRD, 'name': p['name'], 'team': 'Majors', 'role': 'bat'})
+    assert not sb.settle_auto(named)[1]['panel']
+    client.post('/api/slab/hide'), client.post('/api/graphics/live', json={})
+
+
+def test_the_batter_choice_is_read_back(client):
+    clear = lambda: sb.batter_graphic.update(source='auto', games='last_5', stats={}, layout='full')
+    # From before it ran the lower third, when it was always one of the seasons
+    sb.read_batter_graphic({'source': 'last_season', 'stats': ['HR', 'AVG'], 'layout': 'single'})
+    assert sb.batter_graphic == {'source': 'auto', 'games': 'last_5', 'stats': {'season': ['HR', 'AVG']}, 'layout': 'single'}
+    clear()
+    kept = {'source': 'career', 'games': 'last_10', 'stats': {'games': ['H-AB'], 'career': ['HR']}, 'layout': 'full'}
+    sb.read_batter_graphic(kept)
+    assert sb.batter_graphic == kept
+    clear()
+    for bad in (None, [], {'stats': {'x': 1, 'season': ['ERA']}, 'source': 5, 'games': []}, {'stats': 'HR'}):
+        sb.read_batter_graphic(bad)
+        assert sb.batter_graphic['source'] == 'auto' and not sb.batter_graphic['stats']

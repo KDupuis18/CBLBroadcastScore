@@ -21,14 +21,14 @@ _ARM = {'W-L': 'W-L', 'ERA': 'ERA', 'WHIP': 'WHIP', 'K': 'K', 'BB': 'BB', 'IP': 
 _TEAM = {'Record': 'W-L', 'Pct': 'PCT', 'Place': 'PLACE', 'GB': 'GB', 'Streak': 'STREAK', 'Last 10': 'LAST 10', 'Home': 'HOME',
          'Away': 'AWAY', 'Runs': 'RUNS', 'Runs allowed': 'RUNS ALLOWED', 'Run diff': 'RUN DIFF', 'AVG': 'AVG', 'OPS': 'OPS',
          'HR': 'HR', 'SB': 'SB', 'ERA': 'ERA', 'WHIP': 'WHIP', 'Pitching K': 'K', 'Errors': 'ERRORS', 'Fielding %': 'FLD%'}
-RECENT = {'last_5': 5, 'last_10': 10, 'last_20': 20, 'last_3': 3}     # games
+RECENT = {'last_1': 1, 'last_2': 2, 'last_3': 3, 'last_5': 5, 'last_10': 10, 'last_20': 20}     # games
 _LATELY = {'H-AB': '', **_BAT, 'K': 'K'}
 _ON_BASE = {'H-AB': '', **{k: k for k in ('AVG', 'HR', 'RBI', 'H', 'AB')}}
 CATALOG = {
     'bat': {'season': _BAT, 'last_season': _BAT,
             'career': {k: k for k in ('AVG', 'HR', 'RBI', 'H', '2B', '3B', 'R', 'SB', 'AB', 'G')},
             'today': {'H-AB': '', **{k: k for k in ('HR', 'RBI', 'R', '2B', '3B', 'SB', 'BB', 'K')}},
-            'last_5': _LATELY, 'last_10': _LATELY, 'last_20': _LATELY, 'full': _ON_BASE, 'risp': _ON_BASE,
+            **dict.fromkeys(RECENT, _LATELY), 'full': _ON_BASE, 'risp': _ON_BASE,
             'auto': {}},             # whichever of these suits the moment
     'pitch': {'season': _ARM, 'last_season': _ARM, 'career': {k: _ARM[k] for k in ('W-L', 'ERA', 'K', 'BB', 'IP', 'GS')},
               'today': {'IP': 'IP', 'K': 'K', 'BB': 'BB', 'H': 'H', 'R': 'R', 'Pitches': 'PITCHES', 'Strikes': 'STRIKES'},

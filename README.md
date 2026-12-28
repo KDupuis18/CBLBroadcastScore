@@ -167,6 +167,15 @@ These two replace the old `linescore.html` and `warming-up.html` pages, and the 
 
 Numbers 2 to 5 each come up once a game for each player. The Graphics page says what it picked and why before it goes on air, with buttons to show something else for that batter only. It doesn't change by itself while it is up. To always show the same stats, edit the preset and choose them in place of Automatic.
 
+**Batter lower third** on the Game tab sets what **Current batter** shows, and the `currentbatter` file with it. The choice stays for every batter until it is changed, and changes the graphic at once if it is up.
+
+- **Automatic**: the list above. The line underneath says what it picked and why.
+- **This season**, **Last season**, **Career** and **Today**: up to four stats. Each remembers the ones picked for it.
+- **Last games**: the last game, or the last 2, 3, 5, 10 or 20, not counting today. With fewer games than that it says how many there were.
+- **Player info**: height, weight and hometown, on the player info lower third.
+
+If the CBL has nothing for a batter, such as no games yet this year, the automatic pick is shown and the panel says so. The buttons on the Graphics and Rundown pages still change it for one batter only. **Full** and **Single line** only send commands to a title made in vMix.
+
 **Pitcher on the mound** does the same.
 
 1. First inning they work, starter or reliever: this season. With fewer than 5 innings this year it is last season, then career.
@@ -178,7 +187,7 @@ Numbers 2 and 3 each come up once a game. While it is up it can only change when
 
 The same reason and buttons are on the Rundown page, above the template data, for the selected item, or for what is on air when the selected item isn't one of these.
 
-Last 5, 10 and 20 games, bases loaded and runners in scoring position can also be picked for any batter on the slab, lower third or full screen, and the last 3 games for a pitcher. They count games before today. The CBL has base runners from 2026 on, except for its first few games.
+The last 1, 2, 3, 5, 10 and 20 games, bases loaded and runners in scoring position can also be picked for any batter on the slab, lower third or full screen, and the last 3 games for a pitcher. They count games before today. The CBL has base runners from 2026 on, except for its first few games.
 
 Anything typed replaces the automatic words. Showing a graphic takes out the one already on that screen.
 

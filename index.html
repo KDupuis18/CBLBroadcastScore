@@ -124,7 +124,10 @@
         .seg button.on, .chip.on { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
         .chips { display:grid; grid-template-columns:repeat(auto-fill,minmax(52px,1fr)); gap:5px; }
         .chip { min-height:42px; padding:8px 0; border:1px solid var(--line); border-radius:5px; background:var(--well); color:var(--muted); font-family:var(--num); font-size:16px; font-weight:600; cursor:pointer; }
-        .bg-row { display:grid; grid-template-columns:minmax(0,1.9fr) minmax(0,1fr); gap:8px; margin-bottom:8px; }
+        .bg-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px; } .bg-head .card-title { margin:0; } .bg-head .seg { flex:0 1 220px; }
+        #bg-source { display:grid; grid-template-columns:repeat(12,1fr); gap:1px; background:var(--line); } #bg-source button { grid-column:span 3; border:0; background:var(--well); } #bg-source button:nth-child(n+5) { grid-column:span 4; }
+        #bg-source button.on { background:var(--accent); }
+        #bg-games { margin-top:8px; } #bg-games button:first-child { flex:2; } #bg-games[hidden] { display:none; } #bg-stats:not(:empty) { margin-top:8px; }
         .bg-preview { margin-top:8px; padding:8px 10px; background:var(--well); border-radius:5px; font-family:var(--num); font-size:18px; font-weight:600; display:flex; flex-wrap:wrap; gap:2px 14px; min-height:38px; }
         .bg-preview .t { color:var(--accent); }
         .bg-preview i { font-style:normal; color:var(--muted); font-size:15px; }
@@ -219,7 +222,7 @@
         .src { display:grid; grid-template-columns:130px minmax(0,1fr); gap:4px 10px; font-size:14px; }
         .src code { color:var(--accent); overflow-wrap:anywhere; -webkit-user-select:all; user-select:all; }
 
-        @media (max-width:1100px) { .bg-row { grid-template-columns:minmax(0,1fr); } .seg button { padding:12px 4px; } }
+        @media (max-width:1100px) { .seg button { padding:12px 4px; } }
         @media (max-width:900px) {
             .game-layout, .setup-teams, .setup-more, .lineup-grid, .teams-layout, .controls-grid { grid-template-columns:minmax(0,1fr) !important; }
             .bug .bug-dim { display:none; }
@@ -393,12 +396,16 @@
                 </div>
             </div>
             <div class="card">
-                <div class="card-title">Batter graphic</div>
-                <div class="bg-row">
-                    <div class="seg" id="bg-source">
-                        <button data-v="season">This season</button><button data-v="last_season">Last season</button><button data-v="career">Career</button><button data-v="today">Today</button>
-                    </div>
+                <div class="bg-head">
+                    <div class="card-title">Batter lower third</div>
                     <div class="seg" id="bg-layout"><button data-v="full">Full</button><button data-v="single">Single line</button></div>
+                </div>
+                <div class="seg" id="bg-source">
+                    <button data-v="auto">Automatic</button><button data-v="season">This season</button><button data-v="last_season">Last season</button><button data-v="career">Career</button>
+                    <button data-v="today">Today</button><button data-v="games">Last games</button><button data-v="info">Player info</button>
+                </div>
+                <div class="seg" id="bg-games" hidden>
+                    <button data-v="last_1">Last game</button><button data-v="last_2">2</button><button data-v="last_3">3</button><button data-v="last_5">5</button><button data-v="last_10">10</button><button data-v="last_20">20</button>
                 </div>
                 <div class="chips" id="bg-stats"></div>
                 <div class="bg-preview" id="bg-preview"></div>
@@ -915,7 +922,7 @@
         <p class="note">Leave both blank to follow the CBL's current season and the one before it. To pin one, write it the way the CBL does, such as "2027 Summer".</p>
     </div>
     <div class="card" style="padding:16px;margin-bottom:14px;"><h2 style="margin-bottom:10px;">Single line graphic</h2>
-        <p class="note" style="margin-bottom:8px;">vMix commands sent when you switch the batter graphic's layout. One per line, sent top to bottom. For example: <code>SetTextVisibleOff&amp;Input=Lower Third&amp;SelectedName=Stat2.Text</code></p>
+        <p class="note" style="margin-bottom:8px;">vMix commands sent when you switch the batter lower third's layout. One per line, sent top to bottom. For example: <code>SetTextVisibleOff&amp;Input=Lower Third&amp;SelectedName=Stat2.Text</code></p>
         <label class="note">When Single line is picked<textarea id="cfg-single-cmds" rows="5" class="f" style="margin-bottom:8px;" spellcheck="false"></textarea></label>
         <label class="note">When Full is picked<textarea id="cfg-full-cmds" rows="5" class="f" spellcheck="false"></textarea></label>
     </div>
@@ -970,7 +977,7 @@
     #sponsor-now b { font-size:19px; line-height:1.25; color:var(--text); }
     #sponsor-now button { min-height:52px; min-width:92px; padding:0 14px; border:0; border-radius:9px; font-size:16px; font-weight:700; cursor:pointer; background:var(--raised); color:var(--text); }
     #sponsor-now #sponsor-now-show { min-width:124px; background:var(--accent); color:var(--on-accent); } #sponsor-now button:disabled { opacity:.45; cursor:default; }
-    /* With the In play buttons showing there is no room under the bases, so it goes below the batter graphic */
+    /* With the In play buttons showing there is no room under the bases, so it goes below the batter lower third */
     @media (min-width:901px) {
         body.live #sponsor-due:not([hidden]) { position:fixed; left:296px; right:280px; bottom:0; z-index:9998; margin:0; padding:4px 6px 4px 14px; border-radius:10px 10px 0 0; border-bottom:0; display:flex; align-items:center; }
         body.live #sponsor-due b { flex:1; } body.live #sponsor-due span { width:220px; margin:0; }
@@ -1978,7 +1985,7 @@
         return 'rgb(' + c.map(Math.round).join(',') + ')';
     }
 
-    /* ── Header, live panel and batter graphic, refreshed every second ───── */
+    /* ── Header, live panel and batter lower third, refreshed every second ───── */
     function renderChrome() {
         const g = gameState;
         ['away','home'].forEach(s => document.documentElement.style.setProperty('--' + s, onDark(g.colors[s].primary)));
@@ -2069,20 +2076,26 @@
     const nextBatterNow  = () => play('next-batter');
     const nextHalfInning = () => play('change-inning');
 
-    /* ── Batter graphic ──────────────────────────────────────────────────── */
-    const STAT_PICKS = ['AVG','OBP','SLG','OPS','HR','RBI','H','2B','3B','R','SB','BB','AB','G'];
-    let bgBatterKey = '';
+    /* ── Batter lower third ───────────────────────────────────────────────── */
+    let bgBatterKey = '', bgChips = '';
     function renderGraphic() {
         const bg = gameState.batter_graphic;
-        document.querySelectorAll('#bg-source button').forEach(b => b.classList.toggle('on', b.dataset.v === bg.source));
+        const games = bg.source.startsWith('last_') && bg.source !== 'last_season';
+        document.querySelectorAll('#bg-source button').forEach(b => b.classList.toggle('on', b.dataset.v === (games ? 'games' : bg.source)));
+        document.querySelectorAll('#bg-games button').forEach(b => b.classList.toggle('on', b.dataset.v === bg.source));
+        byId('bg-games').hidden = !games;
+        const chips = bg.offers.map(s => `<button class="chip" data-v="${s}">${s}</button>`).join('');
+        if (chips !== bgChips) byId('bg-stats').innerHTML = bgChips = chips;
         document.querySelectorAll('#bg-layout button').forEach(b => b.classList.toggle('on', b.dataset.v === bg.layout));
         document.querySelectorAll('#bg-stats button').forEach(b => b.classList.toggle('on', bg.stats.includes(b.dataset.v)));
         const side = gameState.top_inning ? 'away' : 'home', t = gameState[side];
         const p = t.lineup[t.current_batter_index] || {};
-        const key = JSON.stringify([bg, side, p.name, p.at_bats, p.hits, p.rbi, p.runs, p.sb, p.season_ab, p.career_games, Math.floor(Date.now() / 10000)]);
-        if (key !== bgBatterKey) { bgBatterKey = key; api('/api/batter-graphic').then(d => d.preview && showPreview(d.preview)); }
+        const key = JSON.stringify([bg, side, p.name, p.at_bats, p.hits, p.rbi, p.runs, p.sb, p.season_ab, p.career_games, gameState.bases, Math.floor(Date.now() / 10000)]);
+        if (key !== bgBatterKey) { bgBatterKey = key; api('/api/batter-graphic').then(d => d.preview && showPreview(d)); }
     }
-    function showPreview(f) {
+    function showPreview({preview: f, note}) {
+        const n = byId('bg-note');
+        n.className = 'note'; n.textContent = note;
         let html = `<span class="t">${esc(f.stat_title)}</span>`;
         if (f.layout === 'single') html += `<span>${esc(f.single_line || 'No stats to show')}</span>`;
         else for (let i = 1; i <= 4; i++) if (f[`stat_headline_${i}`]) html += `<span>${esc(f[`stat_${i}`])} <i>${esc(f[`stat_headline_${i}`])}</i></span>`;
@@ -2091,7 +2104,7 @@
     async function setGraphic(change) {
         const d = await api('/api/batter-graphic', change);
         if (!d.success) { showToast(d.error, 'var(--bad-bg)'); return; }
-        showPreview(d.preview);
+        showPreview(d);
         if (d.vmix) {
             const n = byId('bg-note'), v = d.vmix, name = change.layout === 'single' ? 'single line' : 'full';
             n.className = 'note ' + (v.error ? 'bad' : v.total ? 'good' : '');
@@ -2101,8 +2114,8 @@
         }
         updateDisplay();
     }
-    byId('bg-stats').innerHTML = STAT_PICKS.map(s => `<button class="chip" data-v="${s}">${s}</button>`).join('');
-    byId('bg-source').onclick = e => e.target.dataset.v && setGraphic({source: e.target.dataset.v});
+    byId('bg-source').onclick = e => e.target.dataset.v && setGraphic({source: e.target.dataset.v === 'games' ? gameState.batter_graphic.games : e.target.dataset.v});
+    byId('bg-games').onclick = e => e.target.dataset.v && setGraphic({source: e.target.dataset.v});
     byId('bg-layout').onclick = e => e.target.dataset.v && setGraphic({layout: e.target.dataset.v});
     byId('bg-stats').onclick = e => {
         const s = e.target.dataset.v; if (!s) return;
