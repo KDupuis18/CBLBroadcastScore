@@ -2275,7 +2275,7 @@ def test_every_game_graphics_and_extras(slabs):
     import graphics
     main = lambda: [p['id'] for p in slabs.get('/api/graphics').get_json()['presets'] if p['every_game']]
     ready = ['starting-soon', 'matchup', 'lineup-away', 'lineup-home', 'defense-away', 'defense-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'pitching-change',
-             'warming-up', 'linescore', 'player-of-the-game', 'umpires', 'game-summary', 'schedule', 'sponsor-bumper', 'interview', 'anthem', 'countdown-corner', 'countdown-bar', 'sign-off']
+             'warming-up', 'linescore', 'player-of-the-game', 'umpires', 'game-summary', 'scoring-summary', 'schedule', 'sponsor-bumper', 'interview', 'anthem', 'countdown-corner', 'countdown-bar', 'sign-off']
     assert main() == ready
     save = lambda **over: slabs.post('/api/graphics/presets', json={'id': 'series', 'name': 'Series', 'slab': {'design': 'series'}, **over})
     save()
@@ -3157,14 +3157,14 @@ def test_rundown_order_and_restart(plan, tmp_path):
 def test_usual_sections_and_renaming(plan, tmp_path):
     import rundown
     usual = lambda: [(u['name'], u['count']) for u in plan.look()['usual']]
-    assert usual() == [('Pre-show', 11), ('Post-show', 7)]
+    assert usual() == [('Pre-show', 11), ('Post-show', 8)]
     alpha = ids(plan)['Alpha']
     plan.do('change', id=alpha, name='Opening')
     assert plan.cued() == 'Opening' and not plan.look()['cued']['changed']
     # Saving takes the place of the one with that name, and later changes don't touch it
     plan.do('save-usual', id=plan.pre)
     plan.do('change', id=alpha, name='Tonight')
-    assert usual() == [('Pre-show', 3), ('Post-show', 7)]
+    assert usual() == [('Pre-show', 3), ('Post-show', 8)]
     pre, post_show = [u['id'] for u in plan.look()['usual']]
     first, second = plan.do('load-usual', id=pre)['id'], plan.do('load-usual', id=pre)['id']
     assert first != second and plan.names()[2:] == [['Opening', 'Beta', 'Gamma']] * 2
@@ -5511,3 +5511,123 @@ def test_a_morning_game_counts_down_to_the_morning(slabs, monkeypatch):
     until = [preview(slabs, design)['graphic']['until'] for design in ('soon', 'count_corner', 'count_bar')]
     monkeypatch.undo()
     assert until == [morning] * 3
+
+
+# ── How each run scored ──
+@pytest.fixture
+def scored(slabs, monkeypatch):
+    """Presses plays with no wait between them, and reads the scoring summary."""
+    monkeypatch.setattr(sb, 'DOUBLE_TAP', 0)
+    setup_game(slabs)
+    def look():
+        g = preview(slabs, 'scoring')['graphic']
+        return [(r['half'], r['name'], r['how'], r['score']) for r in g['rows']] if g else []
+    return slabs, look, [p['name'] for p in sb.game_state['away']['lineup']]
+
+
+def test_scoring_summary(scored):
+    c, look, away = scored
+    assert preview(c, 'scoring')['why'] == 'Nobody has scored yet'
+    play(c, 'walk'), play(c, 'hit', type='hr')
+    assert [r[:3] for r in look()] == [('Top 1', away[1], '2-run home run')] and look()[0][3].endswith(' 2-0')
+    # A runner sent home after the hit belongs to the hit, also once the next batter is up
+    play(c, 'walk'), play(c, 'walk'), play(c, 'hit', type='single')
+    assert len(look()) == 1
+    play(c, 'move-runner', **{'from': 'third', 'to': 'scores'})
+    assert look()[-1][1:3] == (away[4], 'RBI single')
+    play(c, 'next-batter'), play(c, 'move-runner', **{'from': 'second', 'to': 'scores'})
+    assert look()[-1][1:3] == (away[4], '2-run single') and len(look()) == 2
+    play(c, 'undo')
+    assert look()[-1][1:3] == (away[4], 'RBI single')
+    # On their own: a steal of home, a wild pitch, and a run put on the board by hand
+    play(c, 'move-runner', **{'from': 'second', 'to': 'third'}), play(c, 'ball')
+    play(c, 'move-runner', **{'from': 'third', 'to': 'scores', 'is_steal': True})
+    assert look()[-1][1:3] == (away[3], 'Steals home')
+    play(c, 'move-runner', **{'from': 'first', 'to': 'third'}), play(c, 'advance-all-runners')
+    assert look()[-1][1:3] == (away[4], 'Scores')
+    for _ in range(2):
+        play(c, 'team-score', team='away', stat='R', delta=1)
+    assert look()[-1][1:3] == ('Majors', '2 runs score')
+    play(c, 'team-score', team='away', stat='R', delta=-3)
+    assert look()[-1][1:3] == (away[3], 'Steals home') and look()[-1][3].endswith('4-0')
+    assert 'scoring' not in c.get('/api/state').get_json()
+    play(c, 'reset')
+    assert not sb.game_state.get('scoring')
+
+
+def test_an_in_play_says_what_it_was_once_the_cbl_has_it(scored):
+    c, look, away = scored
+    import live_stats
+    play(c, 'walk'), play(c, 'walk')
+    play(c, 'in-play')
+    play(c, 'move-runner', **{'from': 'third', 'to': 'scores'})
+    assert look()[-1][1:3] == (away[2], 'Brings in a run')
+    play(c, 'next-batter')
+    batter = sb.game_state['away']['lineup'][2]
+    box = lambda **more: {s: {'batters': [{'name': batter['name'], 'number': batter['number'], 'pa': 1, 'ab': 1, 'h': 1, 'r': 0, 'rbi': 1, 'sb': 0, 'hr': 0, '3b': 0, '2b': 0, 'k': 0, 'bb': 0,
+                                               'hbp': 0, 'sac': 0, **more}] if s == 'away' else [], 'pitchers': []} for s in ('away', 'home')}
+    sb.live_apply(box())
+    assert look()[-1][1:3] == (away[2], 'RBI single')
+    sb.live_apply(box(**{'2b': 1}))                                       # the scorer changed it
+    assert look()[-1][1:3] == (away[2], 'RBI double')
+    sb.live_apply(box(**{'2b': 1, 'pa': 2, 'ab': 2, 'k': 1}))             # a later trip is not that one
+    assert look()[-1][1:3] == (away[2], 'RBI double')
+
+
+def test_scoring_words_and_a_wild_game():
+    import scoring
+    assert [scoring.words(*x) for x in (('HR', 1), ('HR', 4), ('3B', 3), ('SF', 1), ('BB', 1), ('ROE', 2), ('GO', 1), ('', 2))] == [
+        'Solo home run', 'Grand slam', '3-run triple', 'Sacrifice fly', 'Bases-loaded walk', 'Reaches on an error, 2 runs score', 'RBI groundout', 'Brings in 2']
+    plays = [{'inning': n // 5 + 1, 'top': True} for n in range(25)]
+    groups = scoring.fit(plays)
+    assert len(groups) <= scoring.MOST and [p for g in groups for p in g] == plays
+    # Two trips the CBL sent together can't be told apart, so neither is guessed
+    p = {'plate_appearances': 2, 'game_stats': {'1B': 1, 'K': 1}}
+    scoring.follow(p)
+    assert p['trips']['log'] == ['', '']
+    p.update(plate_appearances=3, game_stats={'1B': 1, 'K': 1, 'GO': 1})
+    scoring.follow(p), scoring.follow(p)
+    assert p['trips']['log'] == ['', '', 'GO']
+
+
+def test_practice_innings_have_a_scoring_summary(slabs):
+    play(slabs, 'practice/start', inning=9, away={'name': 'London Majors'}, home={'name': 'Barnstormers'})
+    log, score = sb.game_state.get('scoring') or [], sb.game_state['away']['score']['R'] + sb.game_state['home']['score']['R']
+    assert sum(e['runs'] for e in log) == score
+    play(slabs, 'practice/end')
+
+
+def test_inning_sponsor_pops_up_as_the_break_ends(slabs, monkeypatch):
+    monkeypatch.setattr(sb, 'sponsor_picture', lambda slab: 'second.png' if sb.game_state['inning'] in (2, 3) else '')
+    now, airing = [sb.time.time()], [None]
+    monkeypatch.setattr(sb.time, 'time', lambda: now[0])
+    monkeypatch.setattr(sb, 'break_left', lambda: airing[0])
+    monkeypatch.setitem(sb.ad_breaks.data, 'longest', 90), monkeypatch.setitem(sb.ad_breaks.data, 'read', 15)
+    ask = lambda: slabs.get('/api/state').get_json()['inning_sponsor_now']
+    setup_game(slabs)
+    play(slabs, 'change-inning')
+    now[0] += 200
+    assert ask() is None                                    # the middle of the 1st: its sponsor has the other reminder
+    play(slabs, 'change-inning')
+    # Without word from vMix it goes by the length of a break, from the third out
+    assert ask() is None
+    now[0] += 59
+    assert ask() is None
+    now[0] += 2
+    assert (ask()['inning'], ask()['label'], ask()['wait']) == (2, '2nd', 0)
+    # vMix knows better: nothing until the last ten seconds
+    airing[0] = {'seconds': 25, 'more': 1}
+    assert ask() is None
+    airing[0] = {'seconds': None, 'more': 0}
+    assert ask() is None
+    airing[0] = {'seconds': 7.6, 'more': 0}
+    assert ask()['wait'] == 8
+    airing[0] = None
+    answer = lambda **data: slabs.post('/api/inning-sponsor/answer', json={'inning': 2, **data}).get_json()
+    assert answer(later=True)['success'] and ask() is None and 2 not in sb.slabs.innings_done()
+    sb._sponsor_later['at'] = None
+    assert answer(show=True)['success'] and ask() is None and sb.slabs.on_air
+    slabs.get('/api/slab/hide')
+    assert ask()                                            # up for a moment only, so it hasn't run
+    play(slabs, 'ball')
+    assert ask() is None                                    # play is under way

@@ -77,6 +77,7 @@ DESIGNS = {
     'umpires': ('Umpires slab', ('heading',), 'player-lower-third'),
     'leaders': ('Leaders slab', (), 'player-lower-third'),
     'schedule': ('Upcoming schedule full screen', ('title',), 'player-lower-third'),
+    'scoring': ('Scoring summary full screen', ('title', 'heading'), 'player-lower-third'),
     'summary': ('Game summary full screen', ('heading', 'note'), 'player-lower-third'),
 }
 
@@ -86,12 +87,12 @@ VIEWS = {
     'info': (200, 830, 1540, 240), 'crew': (340, 865, 1240, 182), 'event': (350, 745, 1224, 300), 'series': (180, 585, 1560, 430),
     'matchup': (180, 585, 1560, 465), 'lineup': (0, 30, 1920, 1023), 'pitchers': (180, 60, 1560, 955), 'week': (180, 60, 1560, 955),
     'star': (200, 800, 1540, 270), 'change': (200, 760, 1540, 310), 'due': (50, 790, 1820, 290), 'linescore': (200, 780, 1540, 290),
-    'warming': (200, 800, 1540, 270), 'player': (160, 90, 1600, 940), 'summary': (160, 90, 1600, 900), 'schedule': (90, 100, 1740, 880),
+    'warming': (200, 800, 1540, 270), 'player': (160, 90, 1600, 940), 'summary': (160, 90, 1600, 900), 'scoring': (160, 90, 1600, 900), 'schedule': (90, 100, 1740, 880),
     'defense': (110, 665, 1700, 380), 'coach': (160, 850, 1600, 200), 'bar': (195, 850, 1530, 200), 'standings': (160, 90, 1600, 900),
     'name': (540, 865, 840, 182), 'count_corner': (1190, 16, 710, 160), 'count_bar': (0, 900, 1920, 180), 'bumper': (0, 580, 900, 500), 'soon': (0, 0, 1920, 1080), 'guest': (160, 850, 1600, 200), 'versus': (160, 90, 1600, 900), 'keys': (160, 90, 1600, 900), 'around': (160, 90, 1600, 900), 'tape': (160, 90, 1600, 900), 'signoff': (160, 90, 1600, 900), 'bracket': (160, 90, 1600, 900), 'umpires': (83, 508, 510, 528), 'leaders': (83, 508, 510, 528),
 }
 # These can have the looping background video behind them, in place of the camera
-FULL_SCREEN = ('soon', 'standings', 'versus', 'keys', 'player', 'schedule', 'summary', 'lineup', 'pitchers', 'week', 'around', 'tape', 'signoff', 'bracket')
+FULL_SCREEN = ('soon', 'standings', 'versus', 'keys', 'player', 'schedule', 'summary', 'scoring', 'lineup', 'pitchers', 'week', 'around', 'tape', 'signoff', 'bracket')
 # New Game leaves these up. Anything else is about the game that just ended, and would turn into 0-0 on air
 NOT_THE_GAME = ('soon', 'schedule', 'standings', 'around', 'bracket', 'week', 'event', 'weather', 'leaders', 'guest', 'name', 'bar')
 AROUND_GAMES = 6            # the most that fit
@@ -137,6 +138,7 @@ READY_MADE = [
     {'id': 'leaders-k', 'name': 'Strikeout leaders', 'slab': {'design': 'leaders', 'stat': 'K'}},
     {'id': 'leaders-era', 'name': 'ERA leaders', 'slab': {'design': 'leaders', 'stat': 'ERA'}},
     {'id': 'game-summary', 'name': 'Game summary', 'slab': {'design': 'summary'}},
+    {'id': 'scoring-summary', 'name': 'Scoring summary', 'slab': {'design': 'scoring'}},
     {'id': 'standings', 'name': 'CBL standings', 'slab': {'design': 'standings'}},
     {'id': 'coach-away', 'name': 'Away head coach', 'slab': {'design': 'coach', 'side': 'away'}},
     {'id': 'coach-home', 'name': 'Home head coach', 'slab': {'design': 'coach', 'side': 'home'}},
@@ -159,7 +161,7 @@ READY_MADE = [
     {'id': 'event', 'name': 'Next home game', 'slab': {'design': 'event'}},
 ]
 # Used every game, so these are buttons on the Graphics page. The rest are in its Extra graphics list.
-EVERY_GAME = ('starting-soon', 'countdown-corner', 'countdown-bar', 'anthem', 'interview', 'sponsor-bumper', 'matchup', 'lineup-away', 'lineup-home', 'defense-away', 'defense-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'linescore', 'warming-up', 'pitching-change', 'umpires', 'player-of-the-game', 'game-summary', 'schedule', 'sign-off')
+EVERY_GAME = ('starting-soon', 'countdown-corner', 'countdown-bar', 'anthem', 'interview', 'sponsor-bumper', 'matchup', 'lineup-away', 'lineup-home', 'defense-away', 'defense-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'linescore', 'warming-up', 'pitching-change', 'umpires', 'player-of-the-game', 'game-summary', 'scoring-summary', 'schedule', 'sign-off')
 
 
 def _text(value, limit=80):

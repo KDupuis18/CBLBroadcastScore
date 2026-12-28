@@ -97,6 +97,8 @@ FIELDS = {
     'versus': [_group('Words', ('title', 'Title'), ('heading', 'Small heading')), *_sides('City', 'Team'), _group('Behind it', ('colour', 'Colour', COLOUR)),
                *_rows(7, 'Stat', ('label', 'Stat'), ('away', 'Left'), ('home', 'Right'), ('away_best', 'Left leads', TICK), ('home_best', 'Right leads', TICK))],
     'keys': [_group('Words', ('title', 'Title')), *(_side(s, 'City', 'Team', *((f'{s}{n}', f'Key {n}') for n in (1, 2, 3))) for s in ('away', 'home')), _group('Behind it', ('colour', 'Colour', COLOUR))],
+    'scoring': [_group('Words', ('title', 'Title'), ('heading', 'Small heading')), _group('Behind it', ('colour', 'Colour', COLOUR)),
+                *_rows(16, 'Play', ('half', 'Inning, such as Bot 3'), ('name', 'Player'), ('how', 'What they did'), ('score', 'Score, such as CKB 3-1'), ('colour', 'Colour', COLOUR))],
     'around': [_group('Words', ('title', 'Title'), ('heading', 'Small heading')), _group('Behind it', ('colour', 'Colour', COLOUR)),
                *_rows(6, 'Game', ('away', 'Away team'), ('away_score', 'Away score'), ('home', 'Home team'), ('home_score', 'Home score'), ('status', 'Final, inning or time'),
                       ('away_won', 'Away won', TICK), ('home_won', 'Home won', TICK), ('away_logo', 'Away logo', PICTURE), ('home_logo', 'Home logo', PICTURE),
@@ -197,7 +199,7 @@ def build(design, typed):
         used = max((n + 1 for n in range(INNINGS) if out['innings'][n]), default=1)
         out.update({k: out[k][:used] for k in ('innings', 'away_runs', 'home_runs')})
     elif 'rows' in out and design not in SET_ROWS:
-        main = 'name' if design in ('umpires', 'leaders', 'standings') else 'value'
+        main = 'name' if design in ('umpires', 'leaders', 'standings', 'scoring') else 'value'
         out['rows'] = [{'text': r['text']} if r.get('text') else {k: v for k, v in r.items() if k != 'text'} for r in out['rows'] if r[main] or r.get('text')]
     if design == 'schedule':
         for r in out['rows']:

@@ -962,6 +962,14 @@
     #sponsor-due button { min-height:38px; border:0; border-radius:8px; font-size:15px; font-weight:700; cursor:pointer; background:var(--raised); color:var(--text); }
     #sponsor-due #sponsor-show { background:var(--accent); color:var(--on-accent); }
     @media (min-width:901px) { body.sponsor-due #milestone-overlay { left:calc(50% - 134px); } }
+    /* As the break ends, over the bottom of whichever tab is open. Nobody is scoring then */
+    #sponsor-now { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); z-index:10000; width:min(680px, calc(100vw - 32px)); box-sizing:border-box;
+        display:flex; align-items:center; gap:12px; padding:14px 16px; border:2px solid var(--accent); border-radius:14px; background:#2c2409; box-shadow:0 8px 32px rgba(0,0,0,.6); }
+    #sponsor-now[hidden] { display:none; }
+    #sponsor-now div { flex:1; min-width:0; } #sponsor-now small { display:block; font-size:13px; font-weight:700; color:var(--accent); }
+    #sponsor-now b { font-size:19px; line-height:1.25; color:var(--text); }
+    #sponsor-now button { min-height:52px; min-width:92px; padding:0 14px; border:0; border-radius:9px; font-size:16px; font-weight:700; cursor:pointer; background:var(--raised); color:var(--text); }
+    #sponsor-now #sponsor-now-show { min-width:124px; background:var(--accent); color:var(--on-accent); } #sponsor-now button:disabled { opacity:.45; cursor:default; }
     /* With the In play buttons showing there is no room under the bases, so it goes below the batter graphic */
     @media (min-width:901px) {
         body.live #sponsor-due:not([hidden]) { position:fixed; left:296px; right:280px; bottom:0; z-index:9998; margin:0; padding:4px 6px 4px 14px; border-radius:10px 10px 0 0; border-bottom:0; display:flex; align-items:center; }
@@ -974,6 +982,10 @@
         body.sponsor-due #milestone-overlay { bottom:60px; } body.sponsor-due #game-tab { padding-bottom:56px; }
     }
 </style>
+<div id="sponsor-now" role="status" hidden>
+    <div><small id="sponsor-now-when"></small><b id="sponsor-now-text"></b></div>
+    <button onclick="answerSponsorNow({later: true})">Not now</button><button id="sponsor-now-show" onclick="answerSponsorNow({show: true})">Show it</button>
+</div>
 <div id="milestone-overlay" role="status">
     <div><span id="milestone-overlay-label"></span><br><span id="milestone-overlay-text"></span></div>
     <button id="milestone-skip" onclick="answerMilestone(false)">Skip</button><button id="milestone-play" onclick="answerMilestone(true)">Play it</button>
@@ -1140,6 +1152,7 @@
             renderChrome();
 
             remindSponsor(gameState.inning_sponsor_due);
+            askSponsor(gameState.inning_sponsor_now);
 
             // Always check for new milestones regardless of active tab
             updateMilestoneDisplay();
@@ -1210,6 +1223,25 @@
         box.hidden = !due;
         document.body.classList.toggle('sponsor-due', box.getClientRects().length > 0);         // not on the other tabs
         if (due) document.getElementById('sponsor-due-text').textContent = `${due.name} inning sponsor hasn’t run`;
+    }
+
+    /* The break is ending, so it is time for the next inning's bumper. The button waits for the last ad */
+    function askSponsor(now) {
+        byId('sponsor-now').hidden = !now;
+        if (!now) return;
+        const waiting = now.wait > 1;
+        byId('sponsor-now-when').textContent = waiting ? `The ads end in ${now.wait} seconds` : 'Coming out of the break';
+        byId('sponsor-now-text').textContent = `${now.label} inning sponsor${now.name ? ': ' + now.name : ''}`;
+        byId('sponsor-now-show').disabled = waiting;
+        byId('sponsor-now-show').textContent = waiting ? `In ${now.wait}` : 'Show it';
+    }
+
+    async function answerSponsorNow(answer) {
+        const now = gameState.inning_sponsor_now;
+        if (!now) return;
+        const d = await api('/api/inning-sponsor/answer', {inning: now.inning, ...answer});
+        if (!d.success) return showToast(d.error, 'var(--bad-bg)');
+        askSponsor(gameState.inning_sponsor_now = null);
     }
 
     async function answerSponsor(show) {

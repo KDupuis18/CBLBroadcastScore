@@ -5,6 +5,7 @@ batter did to fit that, and hands it over as a box score, the way the CBL's arri
 """
 import random
 
+import scoring
 from live_stats import HIT_RESULTS, NON_AB_RESULTS
 
 FEED = 'practice'               # takes the place of a CBL game id
@@ -214,6 +215,8 @@ def play_innings(game, until, new_pitcher, after_play):
                 pitcher[key] += int(n)
             team['current_batter_index'] = (team['current_batter_index'] + 1) % len(team['lineup'])
             if home:
+                scoring.add(game.setdefault('scoring', []), side_batting(game), game['inning'], game['top_inning'], len(home),
+                            {s: game[s]['score']['R'] for s in ('away', 'home')}, batter=batter['name'], turn=batter['plate_appearances'] - 1, result=result)
                 after_play()
         team['inning_runs'].append(team['score']['R'] - start)
         team['lob'] = team.get('lob', 0) + sum(1 for r in on if r)

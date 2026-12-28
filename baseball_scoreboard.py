@@ -1,6 +1,7 @@
 from collections import Counter
 from contextlib import contextmanager
 import copy
+import functools
 import hashlib
 import csv
 import io
@@ -40,6 +41,7 @@ import airtime
 import backup
 import graphics
 import highlights
+import scoring
 import league
 import people
 import manual
@@ -2063,7 +2065,7 @@ def get_state():
     teams = {side: {**game_state[side], 'lineup': game_state[side]['lineup'] + init_lineup()[len(game_state[side]['lineup']):],
                     'pitchers': [{**p, 'innings_pitched': format_ip(p.get('outs_recorded', 0))} for p in game_state[side]['pitchers']]} for side in ('away', 'home')}
     batter = current_batter()[1]
-    return jsonify({**{k: v for k, v in game_state.items() if k != 'first_game'}, **teams, 'undo_available': len(undo_history) > 0, 'game_line_mode': game_line_mode,
+    return jsonify({**{k: v for k, v in game_state.items() if k not in ('first_game', 'scoring')}, **teams, 'undo_available': len(undo_history) > 0, 'game_line_mode': game_line_mode,
                     'batter_game_line': safely('The game line', lambda: build_game_line(batter), '') if batter else '',
                     'batter_graphic': batter_graphic,
                     'season_year': season_year(SUPABASE_SEASON),
@@ -2074,6 +2076,7 @@ def get_state():
                     'vmix': {**vmix_link, 'enabled': vmix_config['enabled'],
                              'address': f"{vmix_config['host']}:{vmix_config['port']}"},
                     'practice': is_practice(), 'milestone_waiting': safely('Milestones', milestone_waiting), 'inning_sponsor_due': safely('The inning sponsor', inning_sponsor_due),
+                    'inning_sponsor_now': safely('The inning sponsor', inning_sponsor_now),
                     'autosave_error': autosave_error, 'unfinished_game': safely('The unfinished game', unfinished_summary)})
 
 def put_back(state):
@@ -3035,7 +3038,7 @@ def reset_game():
     # Next person to open the scoreboard lands on Game Setup; the live feed is
     # disconnected so yesterday's box score can't fill today's stats.
     setup_state().update(complete=False, first_pitch='', playoff='auto')
-    for key in ('highlights', 'stream_start'):
+    for key in ('highlights', 'stream_start', 'scoring'):
         game_state.pop(key, None)
     live_disconnect()
 
@@ -3687,7 +3690,7 @@ def change_inning():
         game_state['top_inning'] = was_bottom
         if was_bottom:
             game_state['inning'] += 1
-    game_state['last_half'] = {'inning': ended, 'top': not was_bottom, 'next': batting_team()['current_batter_index']}
+    game_state['last_half'] = {'inning': ended, 'top': not was_bottom, 'next': batting_team()['current_batter_index'], 'at': time.time()}
 
     if game_state['game_final']:
         game_over()
@@ -5302,7 +5305,7 @@ def draw_graphic(slab):
                'matchup': matchup_graphic, 'lineup': lineup_graphic, 'defense': defense_graphic, 'coach': coach_graphic, 'bar': bar_graphic, 'bumper': bumper_graphic, 'standings': standings_graphic,
                'soon': soon_graphic, 'guest': guest_graphic, 'name': name_graphic, 'count_corner': count_graphic, 'count_bar': count_graphic, 'versus': versus_graphic, 'keys': keys_graphic, 'series': series_graphic, 'week': week_graphic, 'schedule': schedule_graphic, 'event': event_graphic, 'crew': crew_graphic,
                'due': due_graphic, 'change': change_graphic, 'star': star_graphic, 'linescore': linescore_graphic, 'warming': warming_graphic, 'weather': weather_graphic,
-               'umpires': umpires_graphic, 'leaders': leaders_graphic, 'summary': summary_graphic, 'around': around_graphic, 'tape': tape_graphic, 'signoff': signoff_graphic, 'bracket': bracket_graphic}[design](slab)
+               'umpires': umpires_graphic, 'leaders': leaders_graphic, 'summary': summary_graphic, 'scoring': scoring_graphic, 'around': around_graphic, 'tape': tape_graphic, 'signoff': signoff_graphic, 'bracket': bracket_graphic}[design](slab)
     graphic.update(design=design, sponsor=sponsor_picture(slab))
     return graphic
 
@@ -6419,6 +6422,38 @@ def summary_graphic(slab):
         out['save'] = f"Save: {split_name(saver['name'])[1]}, {format_ip(saver.get('outs_recorded') or 0)} IP"
     return out
 
+def scoring_play(e):
+    """(who, what they did) for one entry of the scoring log, going by the CBL once it has posted an In play."""
+    if e['batter']:
+        team, result = game_state[e['side']], e['result']
+        if result == 'IN_PLAY':
+            p = next((p for p in team['lineup'] + team.get('substituted_players', []) if p.get('name') == e['batter']), {})
+            trips = (p.get('trips') or {}).get('log') or []
+            result = trips[e['turn']] if 0 <= e['turn'] < len(trips) else ''
+        return e['batter'], scoring.words(result, e['runs'])
+    name = e['runner'] or split_team(game_state[e['side']]['name'])[1] or game_state[e['side']]['name']
+    return name, 'Steals home' if e['how'] == 'steal' else 'Scores' if e['how'] == 'scores' else 'Run scores' if e['runs'] == 1 else f"{e['runs']} runs score"
+
+def scoring_graphic(slab):
+    """Every play that brought in a run, in order, with the score after it."""
+    names, score = both_teams(), {s: game_state[s]['score']['R'] for s in ('away', 'home')}
+    log = game_state.get('scoring') or []
+    if not log:
+        raise NothingToShow('How these runs scored was not kept. Tick Type it in to enter them' if any(score.values()) else 'Nobody has scored yet')
+    short, rows = {s: team_abbr(names[s]) for s in names}, []
+    for group in scoring.fit(log):
+        e, after = group[0], group[-1]['score']
+        ahead = 'away' if after['away'] > after['home'] else 'home'
+        who, how = scoring_play(e)
+        if len(group) > 1:
+            who, how = f"{sum(p['runs'] for p in group)} runs", ', '.join(dict.fromkeys(split_name(scoring_play(p)[0])[1] for p in group))
+        rows.append({'half': f"{'Top' if e['top'] else 'Bot'} {e['inning']}", 'name': who, 'how': how, 'colour': on_air_colour(names[e['side']]),
+                     'score': f"{short[ahead]} {after[ahead]}-{after['home' if ahead == 'away' else 'away']}" if after['away'] != after['home'] else f"Tied {after['home']}-{after['home']}"})
+    half = half_over()
+    stands = final_words() if game_state.get('game_final') else f"{('Mid' if half[1] else 'End') if half else 'Top' if game_state['top_inning'] else 'Bot'} {ordinal(half[0] if half else game_state['inning'])}"
+    return {'title': slab['text']['title'] or 'Scoring Summary', 'heading': slab['text']['heading'] or f'{score_words()}  |  {stands}', 'colour': on_air_colour(names['home']),
+            'rows': rows, 'key': list(names.values())}
+
 def star_graphic(slab):
     """The home team's player of the game, or two of them."""
     team_name, chosen, played = both_teams()['home'], slabs.stars(), home_players()
@@ -6534,12 +6569,40 @@ def inning_sponsor_due():
         return None
     return {'inning': inning, 'name': ordinal(inning)}
 
+SPONSOR_NOTICE = 10             # seconds before the last ad ends that the pop-up comes up
+_sponsor_later = {'at': None}   # the break whose pop-up was put off
+
+def inning_sponsor_now():
+    """{'inning', 'name', 'wait': seconds until the ads are over} as the break before an inning ends, for the pop-up on the scoring page.
+    vMix says when the ads are done. Without that, it goes by how long a break is."""
+    half, last = half_over(), game_state.get('last_half') or {}
+    inning, at = game_state['inning'], last.get('at')
+    if not half or half[1] or game_state['outs'] > 2 or not at or _sponsor_later['at'] == at or inning in slabs.innings_done() or not sponsor_picture({'sponsor': 'inning'}):
+        return None
+    if any(live and is_inning_bumper(live['slab']) for live in map(slabs.live, tuple(slabs.on_air))):
+        return None
+    airing, wait = break_left(), 0
+    if airing:
+        if airing['seconds'] is None or airing['seconds'] > SPONSOR_NOTICE:
+            return None
+        wait = airing['seconds']
+    elif not any(p['break'] == ads.number(*half) for p in ad_breaks.plays(ad_game()['id'])):
+        began = at - INNING_DELAY                                   # the third out
+        began = cut_at if cut_at > began else began                 # or when the break was rolled
+        if time.time() - began < ad_breaks.data['longest'] - ad_breaks.data['read']:
+            return None
+    words = (ad_breaks.data['words'].get(str(inning) if inning < 10 else 'extra') or {}).get('name', '')
+    return {'inning': inning, 'name': words, 'label': ordinal(inning), 'wait': round(wait)}
+
 @app.route('/api/inning-sponsor/answer', methods=['POST'])
 def inning_sponsor_answer():
     """Show the bumper the reminder is about, or skip it for this inning."""
     data = request.json or {}
     def answer():
-        due = inning_sponsor_due()
+        due = inning_sponsor_now() or inning_sponsor_due()
+        if data.get('later'):
+            _sponsor_later['at'] = (game_state.get('last_half') or {}).get('at')
+            return {}
         if not due or due['inning'] != data.get('inning'):
             raise ValueError('That inning sponsor is no longer waiting')
         if not data.get('show'):
@@ -7379,6 +7442,7 @@ def live_apply(box, force=False):
             hits, trips = p.get('hits') or 0, p.get('plate_appearances') or 0
             gained = merge_batter(p, line, live_status['version'], game_state['inning'], half, force)
             (_live_followed.discard if gained is None else _live_followed.add)((side, p['name']))
+            scoring.follow(p)
             if gained is not None:
                 dropped += max(0, hits - p['hits'])
                 if quiet and not in_step:
@@ -7640,7 +7704,7 @@ def _play_mark():
             'played': sum(p.get('pitch_count') or 0 for t in teams for p in t['pitchers']) + sum(p.get('plate_appearances') or 0 for t in teams for p in t['lineup']),
             'rbi': {f'{s}|{p["name"]}': p.get('rbi') or 0 for s in ('away', 'home') for p in game_state[s]['lineup'] if p.get('name')},
             'hr': (game_state.get('last_homerun') or {}).get('at') or 0, 'k': (game_state.get('last_strikeout') or {}).get('at') or 0,
-            'game': game_state.get('game_id')}
+            'bases': dict(game_state['bases']), 'game': game_state.get('game_id')}
 
 def short_names():
     return {s: split_team(game_state[s]['name'])[1] or game_state[s]['name'] for s in ('away', 'home')}
@@ -7660,6 +7724,34 @@ def log_highlights(reply):
             print(f'[Highlights] {type(e).__name__}: {e}')
     return reply
 
+def log_runs(was, now):
+    """Keep who brought in each run, for the scoring summary."""
+    press, data = request.path.removeprefix('/api/'), request.get_json(silent=True)
+    data, log = data if isinstance(data, dict) else {}, game_state.setdefault('scoring', [])
+    side, _ = current_batter()
+    team = game_state[side]
+    batter = team['lineup'][team['current_batter_index']]
+    if press in RESULTS and not is_held(batter):
+        scoring.follow(batter)
+    for s, runs in now['runs'].items():
+        more = runs - was['runs'][s]
+        if more < 0:
+            scoring.take_off(log, s, -more, now['runs'])
+        if more <= 0:
+            continue
+        note = functools.partial(scoring.add, log, s, game_state['inning'], s == 'away', more, now['runs'])
+        label = was['bases']['third'] if press == 'advance-all-runners' else was['bases'].get(str(data.get('from'))) if press == 'move-runner' else ''
+        last = game_state.get('last_play')
+        on_play = press == 'move-runner' and data.get('rbi') is not False and not data.get('is_steal') and not (game_state['balls'] or game_state['strikes'])
+        if s == side and last and (press in PITCHES | RESULTS or on_play):
+            p = team['lineup'][last['batter']]
+            over = p is not batter or not (game_state.get('batter_done') or game_state['outs'] > 2)       # the next batter is up already
+            note(batter=p.get('name') or short_names()[s], turn=(p.get('turns') or 0) - over, result='SF' if press == 'sac-fly' else last['result'])
+        elif label:
+            note(runner=(find_runner(team, label) or {}).get('name') or ('' if label == 'Runner' else label), how='steal' if data.get('is_steal') else 'scores')
+        else:
+            note(how='manual')
+
 def log_play(was):
     """Log each inning's first pitch, and every run, home run and strikeout. It is kept in the game, so Undo takes a play back out."""
     if not setup_state()['complete'] or request.path.startswith(('/api/undo', '/api/resume', '/api/load-game', '/api/reset', '/api/practice')):
@@ -7673,6 +7765,7 @@ def log_play(was):
     half = f"{'Top' if now['half'][1] else 'Bottom'} {ordinal(now['half'][0])}"
     if now['played'] > was['played'] and was['half'] == now['half'] and not any(e['kind'] == 'inning' and e['text'] == half for e in log):
         add('inning', half)
+    log_runs(was, now)
     more = {s: now['runs'][s] - was['runs'][s] for s in names}
     if now['hr'] > was['hr']:
         hr = game_state['last_homerun']

@@ -1005,6 +1005,48 @@
   "home2": "Key 2",
   "home3": "Key 3"
  },
+ "scoring": {
+  "title": "Scoring Summary",
+  "heading": "Baycats 2, Barnstormers 6  |  Final",
+  "colour": "#890000",
+  "rows": [
+   {
+    "half": "Bot 1",
+    "name": "First Last",
+    "how": "Solo home run",
+    "score": "HOM 1-0",
+    "colour": "#890000"
+   },
+   {
+    "half": "Top 3",
+    "name": "First Last",
+    "how": "2-run double",
+    "score": "AWY 2-1",
+    "colour": "#12123c"
+   },
+   {
+    "half": "Bot 4",
+    "name": "First Last",
+    "how": "RBI single",
+    "score": "Tied 2-2",
+    "colour": "#890000"
+   },
+   {
+    "half": "Bot 6",
+    "name": "First Last",
+    "how": "Sacrifice fly",
+    "score": "HOM 3-2",
+    "colour": "#890000"
+   },
+   {
+    "half": "Bot 8",
+    "name": "First Last",
+    "how": "3-run home run",
+    "score": "HOM 6-2",
+    "colour": "#890000"
+   }
+  ]
+ },
  "around": {
   "title": "Around the CBL",
   "heading": "Friday, May 14th, 2027",

@@ -12,7 +12,7 @@ from graphics import DESIGNS, READY_MADE, clean
 
 # The usual sections to begin with, which are also what a new rundown starts with. All of it can be changed or deleted
 START = (('Pre-show', ('starting-soon', 'matchup', 'series', 'schedule', 'weather', 'pitchers', 'lineup-away', 'lineup-home', 'umpires', 'crew', 'anthem')),
-         ('Post-show', ('game-summary', 'player-of-the-game', 'leaders-hr', 'leaders-avg', 'schedule', 'event', 'sign-off')))
+         ('Post-show', ('game-summary', 'scoring-summary', 'player-of-the-game', 'leaders-hr', 'leaders-avg', 'schedule', 'event', 'sign-off')))
 
 
 def _new_id():
