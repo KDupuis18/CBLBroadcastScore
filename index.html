@@ -297,6 +297,8 @@
         <label class="pair" style="margin-bottom:0;">First pitch <input class="f" type="time" id="first-pitch"></label>
         <p class="note" style="margin:4px 0 8px;">Sets the weather in Game info: that hour and the two after it.</p>
         <label class="pair" style="margin-bottom:16px;">Innings <select class="f" id="innings"><option value="9">9</option><option value="7">7, for a doubleheader</option></select></label>
+        <div id="first-game-row" style="margin:-8px 0 16px;" hidden><label style="display:flex;gap:8px;align-items:center;font-size:14px;"><input type="checkbox" id="first-game" style="width:20px;height:20px;flex:none;"><span id="first-game-says"></span></label>
+            <p class="note" style="margin-top:4px;">Season and career numbers include it. Once the CBL has it, theirs are used, so nothing counts twice.</p></div>
         <h2 style="margin-bottom:10px;">Umpires</h2>
         <label class="pair">Home plate <input class="f" id="ump-home"></label>
         <label class="pair">First base <input class="f" id="ump-first"></label>
@@ -2144,6 +2146,8 @@
         ['away','home'].forEach(s => buildSide(s, d[s]));
         byId('first-pitch').value = d.setup.first_pitch;
         byId('innings').value = d.setup.innings;
+        byId('first-game-row').hidden = !d.first_game;
+        if (d.first_game) { byId('first-game').checked = d.first_game.on; byId('first-game-says').textContent = `Doubleheader: add game one’s stats (${d.first_game.score})`; }
         UMPS.forEach(u => byId('ump-' + u).value = d.setup.umpires[u]);
         d.setup.broadcasters.slice(0, 2).forEach((b, i) => { byId('crew-name-' + i).value = b.name; byId('crew-role-' + i).value = b.role; });
         byId('setup-save').textContent = d.setup.complete ? 'Save changes' : 'Start game';
@@ -2236,7 +2240,7 @@
     const setupForm = () => {
         const side = s => ({name: byId(s + '-pick').value, abbr: byId(s + '-pick-abbr').value, look: byId(s + '-look').value, lineup: readSlots(byId(s + '-slots')), pitcher: readSlots(byId(s + '-sp'))[0]});
         return {away: side('away'), home: side('home'),
-            first_pitch: byId('first-pitch').value, innings: +byId('innings').value,
+            first_pitch: byId('first-pitch').value, innings: +byId('innings').value, ...(byId('first-game-row').hidden ? {} : {first_game: byId('first-game').checked}),
             umpires: Object.fromEntries(UMPS.map(u => [u, byId('ump-' + u).value])),
             broadcasters: [0, 1].map(i => ({name: byId('crew-name-' + i).value, role: byId('crew-role-' + i).value}))};
     };
@@ -2293,6 +2297,8 @@
                 d.games.forEach(g => startTimes[g.id] = to24h(g.start));
                 // Prefer the game with a team already entered here, then this PC's own team
                 const has = name => d.games.filter(g => name && [g.away, g.home].includes(name));
+                const open = d.games.filter(g => g.status !== 'completed');
+                if (open.length) d.games = open;            // not the first game of a doubleheader
                 const mine = [byId('home-pick').value, byId('away-pick').value, d.my_team].map(has).find(m => m.length) || d.games;
                 if (mine.length > 1) {
                     byId('cbl-msg').innerHTML = '<span class="note">Which game?</span>' + mine.map(g => `<button class="btn" data-game="${esc(g.id)}">${esc(g.label)}</button>`).join('');

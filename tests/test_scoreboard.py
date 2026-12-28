@@ -68,6 +68,9 @@ def client():
         sb.game_state[side]['pitchers'] = []
     # what the test before this one left behind, so they can run in any order
     sb.setup_state()['innings'] = 9
+    sb.game_state['first_game'] = {}
+    with contextlib.suppress(OSError):
+        os.remove(sb.FIRST_GAME_PATH)
     sb.live_status.update(version=0, first_sync=True, team_hits=False)
     sb.cut_at, sb._live_seen, sb.autosave_error = 0, None, ''
     for shared in (calls, sb._tried, sb.undo_history, sb._auto_up, sb._auto_mine, sb._auto_used, sb._last_drawn, sb._live_followed,
@@ -5327,3 +5330,128 @@ def test_the_check_says_why_the_photos_are_not_done(client, tmp_path, monkeypatc
     assert wait_for(lambda: shots.message)
     monkeypatch.setattr(sb.headshots, 'message', shots.message)
     assert says().startswith('Background removal is not installed. Run: python -m pip install onnxruntime')
+
+
+# ── A doubleheader ──
+
+def cbl_has(monkeypatch, gp, ab, h, hr, games, outs, er, k):
+    """The CBL's season numbers for one batter and one pitcher, in both places they are read from."""
+    row = {'fullName': 'Home Hitter1', 'teamName': 'Chatham-Kent Barnstormers', 'teamId': 'CHATHAMKENTBARNSTORMERS', **{f'season_{x}': 0 for x in ('2b', '3b', 'rbi', 'sb', 'bb', 'hbp', 'runs')},
+           'season_gp': gp, 'season_ab': ab, 'season_h': h, 'season_hr': hr, 'season_avg': sb._fmt_avg(h, ab), 'season_obp': '.300', 'season_slg': '.400', 'season_ops': '.700'}
+    arm = {**row, 'fullName': 'Bo Bullpen', 'season_games': games, 'season_gs': games, 'season_w': 1, 'season_l': 0, 'season_saves': 0, 'season_k': k, 'season_bb': 0, 'season_h': 0,
+           'season_ip': float(sb.cbl_feed.ip_from_outs(outs)), 'season_era': round(27 * er / outs, 2), 'season_whip': 0}
+    year = int(sb.season_year(sb.SUPABASE_SEASON))
+    blank = lambda kind: {'outs': 0, **dict.fromkeys(sb.cbl_feed.CAREER_COLUMNS[kind], 0)}
+    seasons = {'batting': {'home hitter1': {'fullName': 'Home Hitter1', 'position': 'CF', 'years': {
+                   year - 1: {**blank('batting'), 'career_games': 30, 'career_ab': 100, 'career_h': 30, 'career_hr': 5},
+                   year: {**blank('batting'), 'career_games': gp, 'career_ab': ab, 'career_h': h, 'career_hr': hr}}}},
+               'pitching': {'bo bullpen': {'fullName': 'Bo Bullpen', 'position': 'P', 'years': {
+                   year: {**blank('pitching'), 'outs': outs, 'career_p_games': games, 'career_gs': games, 'career_w': 1, 'career_k': k, 'career_er': er}}}}}
+    def load():
+        for name, value in (('_batting_cache_full', {'home hitter1': row}), ('_batting_season_loaded', True), ('_pitching_season_cache_full', {'bo bullpen': arm}),
+                            ('_pitching_season_cache_loaded', True), ('_career_seasons', seasons), ('_career', {kind: sb.build_career(kind, seasons[kind], None) for kind in seasons})):
+            monkeypatch.setattr(sb, name, value)
+        return True
+    load()
+    monkeypatch.setattr(sb, '_load_batting_season_stats', load)
+    monkeypatch.setattr(sb, '_load_pitching_season_stats', lambda: True)
+    monkeypatch.setattr(sb, 'read_career', lambda kind: True)
+
+
+def play_game_one(c, monkeypatch):
+    """Home Hitter1 homers and strikes out, and Bo Bullpen gets three outs with two runs in, one of them earned."""
+    cbl_has(monkeypatch, gp=10, ab=40, h=10, hr=4, games=3, outs=27, er=3, k=9)
+    setup_game(c, innings=7)
+    settle()
+    hitter, arm = sb.game_state['home']['lineup'][0], sb.game_state['home']['pitchers'][0]
+    assert (hitter['season_hr'], hitter['career_hr'], arm['season_k'], arm['career_k']) == (4, 9, 9, 9)
+    hitter.update(at_bats=2, plate_appearances=2, hits=1, rbi=1, runs=1)
+    hitter['game_stats'].update(HR=1, K=1)
+    sb.game_state['home']['lineup'][1].update(at_bats=1, plate_appearances=1, hits=1)         # someone the CBL has no line for yet
+    sb.game_state['home']['lineup'][1]['game_stats']['1B'] = 1
+    arm.update(pitch_count=20, outs_recorded=3, strikeouts=2, runs_allowed=2, unearned=1, hits_allowed=1)
+    sb.game_state.update(inning=7, record={'ahead': 'home', 'win': 'Bo Bullpen', 'loss': 'Al Arm'}, game_final=True)
+    c.post('/api/reset')
+
+
+def game_two(c, **over):
+    sb.read_numbers()
+    setup_game(c, innings=7, **over)
+    settle()
+    return sb.game_state['home']['lineup'], sb.game_state['home']['pitchers'][0]
+
+
+def test_game_one_of_a_doubleheader_joins_the_season(client, monkeypatch):
+    play_game_one(client, monkeypatch)
+    lineup, arm = game_two(client)
+    hitter, new = lineup[0], lineup[1]
+    assert (hitter['season_gp'], hitter['season_ab'], hitter['season_h'], hitter['season_hr'], hitter['season_avg'], hitter['season_rbi'], hitter['season_r']) == (11, 42, 11, 5, '.262', 1, 1)
+    assert (hitter['career_games'], hitter['career_ab'], hitter['career_h'], hitter['career_hr']) == (41, 142, 41, 10)
+    assert (hitter['at_bats'], hitter['hits'], hitter['game_stats']['HR']) == (0, 0, 0)       # today starts again
+    assert (new['season_gp'], new['season_ab'], new['season_avg'], new['career_games'], new['career_h']) == (1, 1, '1.000', 1, 1)
+    assert (arm['season_games'], arm['season_gs'], arm['season_w'], arm['season_ip'], arm['season_k'], arm['season_era']) == (4, 4, 2, 10.0, 11, 3.6)
+    assert (arm['career_k'], arm['career_w'], arm['career_ip'], arm['career_era']) == (11, 2, '10.0', '3.60')
+    assert [f[:3] for f in sb.leaders('HR', 'season')][0] == (5, '5', 'Home Hitter1')
+    assert client.get('/api/game-setup').get_json()['first_game'] == {'on': True, 'score': 'LDN 0, CKB 0'}
+    assert 'first_game' not in client.get('/api/state').get_json()
+    assert next(x['detail'] for x in sb.pre_game_checks() if x['name'] == 'Doubleheader').startswith("Game one's stats added here for")
+
+
+def test_game_one_is_not_counted_twice_once_the_cbl_has_it(client, monkeypatch):
+    play_game_one(client, monkeypatch)
+    cbl_has(monkeypatch, gp=11, ab=42, h=12, hr=5, games=4, outs=30, er=4, k=11)              # the scorer gave him another hit
+    lineup, arm = game_two(client)
+    assert (lineup[0]['season_gp'], lineup[0]['season_h'], lineup[0]['season_hr'], lineup[0]['career_hr'], lineup[0]['career_games']) == (11, 12, 5, 10, 41)
+    assert (arm['season_games'], arm['season_k'], arm['career_k'], arm['season_ip']) == (4, 11, 11, 10.0)
+    assert lineup[1]['season_ab'] == 1                                                        # still only here
+
+
+def test_the_cbl_posting_game_one_during_game_two_changes_nothing(client, monkeypatch):
+    play_game_one(client, monkeypatch)
+    lineup, arm = game_two(client)
+    client.post('/api/ball')
+    cbl_has(monkeypatch, gp=11, ab=42, h=11, hr=5, games=4, outs=30, er=4, k=11)
+    sb.read_numbers()
+    sb.fill_in_stats()
+    assert (lineup[0]['season_hr'], lineup[0]['career_hr'], arm['season_k'], arm['career_k']) == (5, 10, 11, 11)
+    assert sb.fetch_batter_season_stats('Home Hitter1')['season_hr'] == 5 and sb.find_career('batting', 'Home Hitter1')['career_hr'] == 10
+
+
+def test_game_one_can_be_left_out_and_put_back(client, monkeypatch):
+    play_game_one(client, monkeypatch)
+    for tick, hr in ((False, 4), (True, 5)):
+        lineup, arm = game_two(client, first_game=tick)
+        assert (lineup[0]['season_hr'], lineup[0]['career_hr']) == (hr, hr + 5)
+    client.post('/api/ball')
+    lineup, arm = game_two(client, first_game=False)                                          # even once it is under way
+    assert (lineup[0]['season_hr'], arm['season_k']) == (4, 9)
+
+
+def test_game_one_is_kept_through_a_restart(client, monkeypatch):
+    play_game_one(client, monkeypatch)
+    sb.game_state['first_game'] = {}
+    sb.keep_first_game({})
+    assert game_two(client)[0][0]['season_hr'] == 5
+
+
+def test_what_is_not_a_doubleheader(client, monkeypatch):
+    play_game_one(client, monkeypatch)
+    first = sb.game_state['first_game']
+    first['day'] = '2020-01-01'                                                               # another day
+    assert sb.first_game() is None and game_two(client)[0][0]['season_hr'] == 4
+    game = {**sb.copy.deepcopy(sb.game_state), 'game_final': False, 'inning': 2}
+    assert sb.note_first_game(game) == {} and sb.note_first_game({**game, 'inning': 5})       # started by mistake, and played
+    assert sb.note_first_game({**game, 'game_final': True, 'practice': {'waiting': []}}) == {}
+    assert sb.note_first_game({**game, 'game_final': True, 'game_date': '2020-01-01'}) == {}
+
+
+def test_unearned_runs_come_from_the_box_score():
+    arm = sb.init_pitcher()
+    live_stats.merge_pitcher(arm, {'outs': 3, 'k': 1, 'bb': 0, 'h': 2, 'r': 3, 'er': 1}, 1)
+    assert arm['unearned'] == 2
+
+
+def test_the_game_still_to_play_is_listed_first(monkeypatch):
+    game = lambda n, status: {'publicGameId': n, 'gameId': n, 'gameDate': '2027-08-09', 'status': status, 'awayTeam': 'A', 'homeTeam': 'B', 'gameTime': '2:00 PM'}
+    monkeypatch.setattr(sb.cbl_feed, 'league', lambda path, key, **k: [game('one', 'completed'), game('two', 'setup')] if path == 'feed/live' else [])
+    assert [g['id'] for g in sb.cbl_feed.list_games(today=datetime.date(2027, 8, 9))] == ['two', 'one']

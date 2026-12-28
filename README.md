@@ -27,6 +27,8 @@ Settings, team files and saved games stay on this PC (`config.json`, `career_his
 3. Score on the **Game** tab. Every change is saved as you go. If the app or PC stops mid-game, start it again and choose **Resume**.
 4. **Controls > New Game** clears the score and today's stats, takes down any graphic about the last game, reads everyone's season and career numbers from the CBL again and reopens Game setup. An unfinished game is kept under **Load Game**. For the second game of a doubleheader the innings and umpires stay filled in.
 
+**Doubleheaders:** the CBL counts each game on its own, but can still be finishing the first when the second starts. After game one press **New Game**. Game setup then has a **Doubleheader** tick, already on, that adds game one's stats to everyone's season and career numbers. Each player switches to the CBL's own numbers once it has game one, so nothing counts twice. **Game day > Pre-game check** says which is in use. With no CBL box score connected, every run in game one counts as earned. Team records and the last-5-games numbers still wait for the CBL.
+
 How a game ends:
 
 - By itself, 15 seconds after the last out or a walk-off, so there is time to put a runner in or press **Undo**. After a walk-off, scoring another pitch means the game goes on.

@@ -320,7 +320,7 @@ def list_games(season=None, today=None):
             games.append({'id': g['publicGameId'], 'away': g.get('awayTeam'), 'home': g.get('homeTeam'),
                           'status': status, 'start': g.get('gameTime') or '',
                           'label': label + (' (final)' if status == 'completed' else '')})
-    return games
+    return sorted(games, key=lambda g: g['status'] == 'completed')      # the second game of a doubleheader comes before the first once that is over
 
 
 def _n(stats, key):
@@ -360,7 +360,7 @@ def parse_box(data):
         if _n(p, 'pitchCount') or _n(p, 'battersFaced'):
             side['pitchers'].append({
                 **who, 'outs': _n(p, 'outs'), 'k': _n(p, 'strikeouts'), 'bb': _n(p, 'walks'),
-                'h': _n(p, 'hits'), 'r': _n(p, 'runs'),
+                'h': _n(p, 'hits'), 'r': _n(p, 'runs'), 'er': _n(p, 'earnedRuns' if 'earnedRuns' in p else 'runs'),
                 'pitches': _n(p, 'pitchCount'), 'strikes': _n(p, 'strikes')})
     return box
 

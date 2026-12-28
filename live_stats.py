@@ -163,7 +163,7 @@ def merge_pitcher(pitcher, line, feed_version, force=False, now=None):
     pitcher.pop('live_hold', None)
     gained = line['k'] - (pitcher.get('strikeouts', 0) or 0)
     pitcher.update(outs_recorded=line['outs'], strikeouts=line['k'], walks=line['bb'],
-                   hits_allowed=line['h'], runs_allowed=line['r'])
+                   hits_allowed=line['h'], runs_allowed=line['r'], unearned=line['r'] - line.get('er', line['r']))
     # The operator counts the pitches. Taking the feed's count when it is a pitch ahead
     # would count that pitch twice once the operator taps it.
     if force and line.get('pitches'):

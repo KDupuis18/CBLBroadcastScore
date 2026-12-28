@@ -498,7 +498,7 @@ def fetch_pitcher_season_stats(full_name):
     if not full_name:
         return None
     season_stats('pitching', wait=25)
-    return season_row(_pitching_season_cache_full, full_name)
+    return season_row(season_table('pitching'), full_name)
 
 
 # ── Batting season rosters (for Preshow player highlights) ───────────────────
@@ -601,7 +601,107 @@ def fetch_batter_season_stats(full_name):
     if not full_name:
         return None
     season_stats('batting', wait=25)
-    return season_row(_batting_cache_full, full_name)
+    return season_row(season_table('batting'), full_name)
+
+
+# ── The first game of a doubleheader ─────────────────────────────────────────
+# The CBL counts each game of a doubleheader on its own, but can still be finishing the first when the second starts.
+# Until then the first game's lines are added here. A player's games played tells whether the CBL has it yet.
+FIRST_GAME_PATH = os.path.join(BESIDE, 'saved_games', 'first_game')
+_with_first = {}               # 'batting'/'pitching' -> (the CBL's table, which first game, the two together)
+
+def note_first_game(game):
+    """Everyone's line from a game that is over, for a second one the same day. {} if it doesn't count as one."""
+    if game.get('practice') or game.get('game_date') != datetime.now().strftime('%Y-%m-%d') or not (game.get('game_final') or game['inning'] >= 5):
+        return {}
+    batting, pitching, record = {}, {}, decisions(game)
+    for side in ('away', 'home'):
+        team = game[side]
+        for p in sorted(team['substituted_players'] + team['lineup'], key=lambda p: p.get('plate_appearances') or 0):
+            if p.get('name'):
+                batting[cbl_feed.career_name(p['name'])] = {
+                    'name': p['name'], 'team': team['name'], 'before': p.get('season_gp') or 0,
+                    'today': {k: copy.deepcopy(p.get(k)) for k in ('at_bats', 'plate_appearances', 'hits', 'rbi', 'runs', 'sb', 'game_stats')}}
+        for i, p in enumerate(team['pitchers']):
+            if p.get('name') and (p.get('pitch_count') or p.get('outs_recorded')):
+                runs = p.get('runs_allowed') or 0
+                pitching[cbl_feed.career_name(p['name'])] = {
+                    'name': p['name'], 'team': team['name'], 'before': p.get('season_games') or 0, 'gs': int(i == 0), 'outs': p.get('outs_recorded') or 0,
+                    'k': p.get('strikeouts') or 0, 'bb': p.get('walks') or 0, 'h': p.get('hits_allowed') or 0,
+                    'er': max(0, runs - (p.get('unearned') or 0)),
+                    **{k: int(plain(record[which]) == plain(p['name'])) for k, which in (('w', 'win'), ('l', 'loss'), ('sv', 'save'))}}
+    score = ', '.join(f"{game[s]['abbr']} {game[s]['score']['R']}" for s in ('away', 'home'))
+    return {'id': game.get('game_id'), 'day': game['game_date'], 'score': score, 'on': True, 'batting': batting, 'pitching': pitching}
+
+def first_game():
+    """The game played earlier on the day of this one, or None."""
+    first = game_state.get('first_game') or {}
+    day = game_state['game_date'] if setup_state()['complete'] else datetime.now().strftime('%Y-%m-%d')
+    return first if first.get('day') == day else None
+
+def season_table(kind):
+    """This season by player, with the first game of a doubleheader added for anyone the CBL hasn't given it to yet."""
+    table, ready = (_batting_cache_full, _batting_season_loaded) if kind == 'batting' else (_pitching_season_cache_full, _pitching_season_cache_loaded)
+    first = first_game()
+    if not ready or not first or not first['on']:
+        return table
+    kept = _with_first.get(kind)
+    if not kept or kept[0] is not table or kept[1] != first['id']:
+        both = dict(table)
+        for key, line in first[kind].items():
+            key = cbl_feed.match_name(line['name'], table) or key
+            row = table.get(key) or {}
+            if (row.get('season_gp' if kind == 'batting' else 'season_games') or 0) <= line['before']:
+                team = _match_team(line['team'], CBL_TEAM_NAMES) or _norm_team_id(line['team'])
+                row = row or {'fullName': line['name'], 'teamName': line['team'], 'teamId': team, 'headshotUrl': '', 'teamLogoUrl': ''}
+                both[key] = (_batting_with if kind == 'batting' else _pitching_with)(row, line)
+        kept = _with_first[kind] = (table, first['id'], both)
+    return kept[2]
+
+def _batting_with(row, line):
+    p = {**{f'season_{k}': row.get(f'season_{k}') or 0 for k in ('ab', 'h', '2b', '3b', 'hr', 'rbi', 'sb', 'bb', 'hbp')},
+         'season_r': row.get('season_runs') or 0, **line['today']}
+    now = batter_stat_line(p, 'season')
+    return {**row, 'season_gp': (row.get('season_gp') or 0) + 1, 'season_hbp': p['season_hbp'] + (p['game_stats'].get('HBP') or 0), 'season_runs': now['R'],
+            **{f'season_{k.lower()}': now[k] for k in ('AB', 'H', '2B', '3B', 'HR', 'RBI', 'SB', 'BB', 'AVG', 'OBP', 'SLG', 'OPS')}, '_ops_num': _num(now['OPS'], float)}
+
+def _pitching_with(row, line):
+    n = lambda key: row.get(f'season_{key}') or 0
+    before = cbl_feed.outs_from_ip(n('ip'))
+    outs, er, h, bb = before + line['outs'], round(n('era') * before / 27) + line['er'], n('h') + line['h'], n('bb') + line['bb']
+    return {**row, 'season_games': n('games') + 1, 'season_gs': n('gs') + line['gs'], 'season_w': n('w') + line['w'], 'season_l': n('l') + line['l'],
+            'season_saves': n('saves') + line['sv'], 'season_k': n('k') + line['k'], 'season_h': h, 'season_bb': bb, 'season_ip': float(cbl_feed.ip_from_outs(outs)),
+            'season_era': round(27 * er / outs, 2) if outs else n('era'), 'season_whip': round(3 * (h + bb) / outs, 2) if outs else n('whip')}
+
+def career_with_first(kind, name, career):
+    """The same for career totals, which the CBL can be ahead or behind with on their own."""
+    first = first_game()
+    if not first or not first['on'] or kind not in _career:
+        return career
+    line = first[kind].get(cbl_feed.match_name(name, first[kind]))
+    if not line:
+        return career
+    seasons = _career_seasons.get(kind, {})
+    this_year = seasons.get(cbl_feed.match_name(name, seasons), {}).get('years', {}).get(_num(season_year(SUPABASE_SEASON)), {})
+    games = 'career_games' if kind == 'batting' else 'career_p_games'
+    if (this_year.get(games) or 0) > line['before']:
+        return career
+    c = dict(career or {**dict.fromkeys(cbl_feed.CAREER_COLUMNS[kind], 0), 'career_seasons': 0, 'fullName': line['name']})
+    c['career_seasons'] = (c.get('career_seasons') or 0) + (not this_year)
+    if kind == 'batting':
+        t = batter_stat_line(line['today'], 'today')
+        for key, add in {'games': 1, 'ab': t['AB'], 'runs': t['R'], 'h': t['H'], '2b': t['2B'], '3b': t['3B'], 'hr': t['HR'], 'rbi': t['RBI'], 'sb': t['SB']}.items():
+            c[f'career_{key}'] = (c.get(f'career_{key}') or 0) + add
+        c['career_avg'] = c['career_h'] / c['career_ab'] if c['career_ab'] else 0.0
+        return c
+    outs = cbl_feed.outs_from_ip(float(c.get('career_ip') or 0)) + line['outs']
+    for key in ('gs', 'w', 'l', 'k', 'bb', 'er'):
+        c[f'career_{key}'] = (c.get(f'career_{key}') or 0) + line[key]
+    c['career_h_allowed'] = (c.get('career_h_allowed') or 0) + line['h']
+    if c.get('career_p_games') or not career:           # 0 is shown as unknown
+        c['career_p_games'] = (c.get('career_p_games') or 0) + 1
+    c['career_ip'], c['career_era'] = cbl_feed.ip_from_outs(outs), f"{27 * c['career_er'] / outs:.2f}" if outs else '0.00'
+    return c
 
 
 # ── cbl-stats companion app (RISP / platoon splits, advanced stats) ──────────
@@ -778,7 +878,7 @@ def read_career(kind):
 def find_career(kind, name, retry=False):
     """A player's career totals, or None."""
     totals = load_career(kind, retry) if plain(name) else {}
-    return totals.get(cbl_feed.match_name(name, totals))
+    return career_with_first(kind, name, totals.get(cbl_feed.match_name(name, totals))) if plain(name) else None
 
 def career_ready(kind, wait=0):
     """Whether totals are loaded. If not, starts loading them without making scoring wait."""
@@ -1249,6 +1349,7 @@ game_state = {
     'walk_to': {},               # {'name': the pitcher a walk goes to, when it isn't the one on the mound}
     'strikeout_to': {},          # {'sub': place in substituted_players of a batter who left with two strikes}
     'last_half': None,           # the half that ended last, and who leads off this one
+    'first_game': {},            # everyone's line from the first game of a doubleheader
     'walk_off': False,           # the winning run is in, and the game ends once the wait is over
     'last_milestone': {
         'player_name': '',
@@ -1405,10 +1506,19 @@ def read_game(path):
         disk.put_aside(path)
         return None
 
+def keep_first_game(first):
+    """Hold on to the first game of a doubleheader for the second, on disk too in case the PC restarts in between."""
+    if first:
+        disk.write(FIRST_GAME_PATH, first)
+    else:
+        first = disk.read(FIRST_GAME_PATH) or {}
+    game_state['first_game'] = first if first.get('day') == datetime.now().strftime('%Y-%m-%d') else {}
+
 def find_unfinished_game():
     """On startup: pick up a game that was cut off before it was final."""
     global unfinished_game
     try:
+        safely('The first game', lambda: keep_first_game({}))
         latest, waiting = read_game(AUTOSAVE_PATH), read_game(UNFINISHED_PATH)
         if latest:
             if waiting:                                 # never answered; keep it in the Load Game list
@@ -1416,6 +1526,7 @@ def find_unfinished_game():
             disk.swap_in(AUTOSAVE_PATH, UNFINISHED_PATH)
             waiting = latest
         if waiting and waiting['game'].get('game_final'):
+            keep_first_game(note_first_game(waiting['game']))
             os.remove(UNFINISHED_PATH)
         else:
             unfinished_game = waiting
@@ -1952,7 +2063,7 @@ def get_state():
     teams = {side: {**game_state[side], 'lineup': game_state[side]['lineup'] + init_lineup()[len(game_state[side]['lineup']):],
                     'pitchers': [{**p, 'innings_pitched': format_ip(p.get('outs_recorded', 0))} for p in game_state[side]['pitchers']]} for side in ('away', 'home')}
     batter = current_batter()[1]
-    return jsonify({**game_state, **teams, 'undo_available': len(undo_history) > 0, 'game_line_mode': game_line_mode,
+    return jsonify({**{k: v for k, v in game_state.items() if k != 'first_game'}, **teams, 'undo_available': len(undo_history) > 0, 'game_line_mode': game_line_mode,
                     'batter_game_line': safely('The game line', lambda: build_game_line(batter), '') if batter else '',
                     'batter_graphic': batter_graphic,
                     'season_year': season_year(SUPABASE_SEASON),
@@ -2877,6 +2988,7 @@ def reset_game():
     end_practice()
     cancel_advance()
     keep_unfinished()
+    safely('The first game', lambda: keep_first_game(note_first_game(game_state)))
     last_sponsor_pdf()
     for screen in tuple(slabs.on_air):
         if ((slabs.live(screen) or {}).get('slab') or {}).get('design') not in graphics.NOT_THE_GAME:
@@ -4228,6 +4340,10 @@ def numbers_of(player):
     """Their season and career numbers, all from before today."""
     return {k: v for k, v in player.items() if k.startswith(('season_', 'career_'))}
 
+def still_to_start(again):
+    """Numbers are only read again before the first pitch, unless the first game was just added or taken out."""
+    return again == 'now' or not _game_started()
+
 def hydrate_player(p, again=False):
     """Fill in season and career numbers for a player known only by name, or look them up again. This can wait on the CBL,
     so it always has a thread of its own."""
@@ -4237,7 +4353,7 @@ def hydrate_player(p, again=False):
     st = None if p.get('season_ab') and not again else fetch_batter_season_stats(name)
     career = None if p.get('career_loaded') and not again else find_career('batting', name)
     with changing_game():
-        if p.get('name') != name or again and _game_started():
+        if p.get('name') != name or again and not still_to_start(again):
             return                      # corrected while this was looking, or the first pitch has been thrown
         if again:                       # last season's must not stay if the CBL has none yet for this one
             p.update(numbers_of(init_player()))
@@ -4258,7 +4374,7 @@ def hydrate_pitcher(p, again=False):
     career = None if p.get('career_k_loaded') and not again else find_career('pitching', name)
     st = None if 'season_era' in p and not again else fetch_pitcher_season_stats(name)          # try again later if the CBL was down
     with changing_game():
-        if p.get('name') != name or again and _game_started():
+        if p.get('name') != name or again and not still_to_start(again):
             return
         if again:
             for key in numbers_of(p):
@@ -4289,7 +4405,7 @@ def read_numbers():
     _read_next = time.time() + 120
     with _career_lock:
         read = [_load_batting_season_stats(), _load_pitching_season_stats(), read_career('batting'), read_career('pitching')]
-    if any(read) and not _game_started():
+    if (any(read) or first_game()) and not _game_started():
         fill_in_stats(again=True)
     if all(read):
         _read_next = time.time() + READ_AGAIN
@@ -4375,7 +4491,8 @@ def get_game_setup():
     if not setup['complete'] and setup.get('day') != datetime.now().strftime('%Y-%m-%d'):
         # Kept from the last game for the second one of a doubleheader, but not for another day
         setup = {**setup, 'innings': 9, 'umpires': dict.fromkeys(UMPIRE_SPOTS, '')}
-    out = {'setup': setup, 'photo_reader_ready': photo_reader_ready()}
+    first = first_game()
+    out = {'setup': setup, 'photo_reader_ready': photo_reader_ready(), 'first_game': first and {k: first[k] for k in ('on', 'score')}}
     for side in ('away', 'home'):
         team = game_state[side]
         starter = team['pitchers'][team['current_pitcher_index']] if team['pitchers'] else {}
@@ -4434,10 +4551,17 @@ def apply_setup(data):
     crew = (data.get('broadcasters') or [])[:2] + [{}, {}]
     setup['broadcasters'] = [{'name': str(c.get('name') or '').strip(), 'role': str(c.get('role') or '').strip()}
                              for c in crew[:2]]
+    was = first_game()
     setup['complete'] = True
+    first = first_game()
+    changed = was is not first
+    if first and 'first_game' in data and first['on'] != bool(data['first_game']):
+        first['on'], changed = bool(data['first_game']), True
 
     def _hydrate():
         fill_in_stats()
+        if changed and season_stats('batting') and season_stats('pitching') and career_ready('batting') and career_ready('pitching'):
+            fill_in_stats(again='now')
         for side in ('away', 'home'):        # so they are ready before vMix asks
             for p in game_state[side]['lineup'] + game_state[side]['pitchers']:
                 headshot_path(game_state[side], p.get('name') or '')
@@ -4746,12 +4870,12 @@ def player_from_season(name, role):
     p = {'name': name}
     if role == 'bat':
         season_stats('batting')
-        st = season_row(_batting_cache_full, name)
+        st = season_row(season_table('batting'), name)
         if st:
             p.update(batter_season_fields(st))
     else:
         season_stats('pitching')
-        p.update(season_row(_pitching_season_cache_full, name) or {})
+        p.update(season_row(season_table('pitching'), name) or {})
     kind = 'batting' if role == 'bat' else 'pitching'
     if career_ready(kind):
         p.update(find_career(kind, name) or {})
@@ -5992,9 +6116,9 @@ def season_rows(role, source):
         last_season_stats('') if role == 'bat' else last_season_pitching('')         # starts the load the first time
         found = (_last_season_cache if role == 'bat' else _last_season_arms).get(LAST_SEASON)
     elif role == 'bat':
-        found = _batting_cache_full if season_stats('batting') else None
+        found = season_table('batting') if season_stats('batting') else None
     else:
-        found = _pitching_season_cache_full if season_stats('pitching') else None
+        found = season_table('pitching') if season_stats('pitching') else None
     return None if found is None else list(found.values())
 
 def leaders(pick, source, team_name=''):
@@ -6187,31 +6311,32 @@ def note_lead():
         loss = charged[-by] if by and by <= len(charged) else now[behind].get('name', '')
         game_state['record'] = {'ahead': ahead, 'win': now[ahead].get('name', ''), 'loss': loss} if ahead else {}
 
-def pitchers_of_record():
+def pitchers_of_record(game=None):
     """{'win', 'loss', 'save': name} by the usual rules. A starter needs five innings, or the win goes to the reliever who got the most outs.
     Scorers can see it differently, so any of them can be picked by hand on the Graphics page."""
-    record = game_state.get('record') or {}
+    game = game or game_state
+    record = game.get('record') or {}
     ahead = record.get('ahead')
     if not ahead:
         return {'win': '', 'loss': '', 'save': ''}
-    arms = [p for p in game_state[ahead]['pitchers'] if p.get('name')]
+    arms = [p for p in game[ahead]['pitchers'] if p.get('name')]
     win = record['win']
     if len(arms) > 1 and plain(win) == plain(arms[0]['name']) and (arms[0].get('outs_recorded') or 0) < 15:
         win = max(arms[1:], key=lambda p: (p.get('outs_recorded') or 0, -(p.get('runs_allowed') or 0)))['name']
-    save, last = '', active_or_last(ahead)
+    save, last = '', active_or_last(ahead, game)
     outs, came_in = last.get('outs_recorded') or 0, last.get('came_in') or {}
     if len(arms) > 1 and plain(last.get('name')) != plain(win) and came_in.get('lead', 0) > 0:
         if outs >= 9 or outs >= 3 and came_in['lead'] <= 3 or outs and came_in['lead'] <= came_in['on'] + 2:
             save = last['name']
     return {'win': win, 'loss': record['loss'], 'save': save}
 
-def active_or_last(side):
-    team = game_state[side]
+def active_or_last(side, game=None):
+    team = (game or game_state)[side]
     return team['pitchers'][team['current_pitcher_index']] if team['pitchers'] else {}
 
-def decisions():
+def decisions(game=None):
     """Who gets the win, loss and save, with anything picked by hand in place of what was worked out."""
-    found, picked = pitchers_of_record(), slabs.decisions()
+    found, picked = pitchers_of_record(game), slabs.decisions()
     return {k: '' if picked[k] == '-' else picked[k] or found[k] for k in found}
 
 def top_hitters(side, most=4):
@@ -8075,6 +8200,11 @@ def run_checks(out):
         return ', '.join(names[:most]) + (f' and {len(names) - most} more' if len(names) > most else '')
     ready = setup['complete'] and all(game_state[s]['name'] not in ('', 'Home', 'Away') for s in ('away', 'home'))
     check('Game', 'Teams', 'good' if ready else 'bad', ' at '.join(game_state[s]['name'] for s in ('away', 'home')) if ready else 'Fill in Game setup')
+    first = first_game()
+    if first and first['on']:
+        safely('The first game', lambda: [season_table(k) for k in ('batting', 'pitching')])
+        ours = sum(1 for kind in _with_first for key, row in _with_first[kind][2].items() if _with_first[kind][1] == first['id'] and row is not _with_first[kind][0].get(key))
+        check('Game', 'Doubleheader', 'good', f"Game one's stats added here for {ours} players until the CBL has them" if ours else "The CBL has game one's stats")
     if is_practice():
         check('Game', 'Practice game', 'look', 'End it before the real one')
     no_photo, waiting, unknown, no_logo = [], 0, [], []
