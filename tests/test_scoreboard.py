@@ -50,7 +50,8 @@ def settle():
     """Let whatever the last test left loading finish, so its answer doesn't land in the next one."""
     for t in threading.enumerate():
         if t.daemon and t not in always_on and t is not sb._live_thread and not isinstance(t, threading.Timer):
-            t.join(1)
+            if t._started.wait(1):          # it may only just be starting
+                t.join(1)
             if t.is_alive():
                 always_on.add(t)
 
@@ -5255,3 +5256,35 @@ def test_seven_innings_and_umpires_stay_for_a_doubleheader_only(client):
     setup_game(client, innings=setup()['innings'])
     length = next(c for c in client.get('/api/gameday').get_json()['checks'] if c['name'] == 'Length')
     assert sb.regulation() == 9 and length['detail'] == '9 innings'
+
+
+def test_a_milestone_is_in_the_auto_save_before_the_next_press(client):
+    setup_game(client)
+    play(client, 'hit', type='single')
+    play(client, 'move-runner', **{'from': 'first', 'to': 'second', 'is_steal': True})
+    settle()                            # it is worked out just after the press has been answered and saved
+    said = sb.game_state['last_milestone']['label']
+    assert said == '1st Stolen Base this Season' and sb.read_game(sb.AUTOSAVE_PATH)['game']['last_milestone']['label'] == said
+
+
+@pytest.mark.parametrize('press', ['', 'change-inning', 'next-batter', 'end-game'])
+@pytest.mark.parametrize('out', [True, False])
+def test_undo_works_on_what_was_waiting_when_the_program_stopped(client, monkeypatch, press, out):
+    """The play itself can't be undone after a restart, but the change of sides or the final it brings can."""
+    g = late(client, away=2, home=2 if out else 3)
+    if out:
+        g['outs'] = 2
+        play(client, 'strikeout')
+    else:
+        g['walk_off'] = True
+    sb.restore_game(json.loads(json.dumps(g)))
+    assert not sb.undo_history and sb._advance
+    was = {k: json.dumps(g[k]) for k in ('inning', 'top_inning', 'outs', 'batter_done', 'walk_off', 'game_final')}
+    if press:
+        assert play(client, press)['success']
+    else:
+        sb._advance['timer'].function()
+    moved_on = {k: json.dumps(g[k]) for k in was}
+    assert moved_on != was and (g['game_final'] or press == 'next-batter' or out)
+    assert play(client, 'undo')['success'] and {k: json.dumps(g[k]) for k in was} == was
+    assert sb._advance and not sb.undo_history                              # and it is waiting again

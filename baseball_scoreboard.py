@@ -790,6 +790,7 @@ def _after_this_play(check):
     def _run():
         with changing_game():
             check()
+        autosave()
     threading.Thread(target=_run, daemon=True).start()
 
 def check_pitcher_milestones(pitcher, delta_k=1):
@@ -2358,6 +2359,8 @@ def schedule_advance(action, delay):
                 if _advance is not waiting:
                     return             # undone, or already done by hand
                 _advance = None
+            if not undo_history:
+                save_state_to_history()         # after a restart, the play that brought it can't be undone
             next_batter() if action == 'next_batter' else end_half_inning()
         autosave()
     waiting['timer'] = threading.Timer(delay, _run)
@@ -3208,7 +3211,7 @@ def api_next_batter():
     """Advance to next batter"""
     # If a result already has the next batter waiting, this only brings that forward,
     # and it is undone together with the result
-    if cancel_advance() is None:
+    if cancel_advance() is None or not undo_history:
         save_state_to_history()
     game_state['walk_off'] = False
     if game_state['outs'] >= 3:
@@ -3219,7 +3222,7 @@ def api_next_batter():
 
 @app.route('/api/change-inning', methods=['POST'])
 def api_change_inning():
-    if cancel_advance() != 'inning_change':
+    if cancel_advance() != 'inning_change' or not undo_history:
         save_state_to_history()
     end_half_inning()
     return jsonify({'success': True, 'game_final': game_state.get('game_final', False)})
@@ -3258,10 +3261,11 @@ def end_game():
         raise NotRight('The game has not started yet')
     if game_state.get('game_final'):
         return jsonify({'success': True})
-    if cancel_advance() == 'inning_change':
-        end_half_inning()               # the third out is in already, and undo goes back to before it
-    else:
+    waiting = cancel_advance()
+    if waiting != 'inning_change' or not undo_history:
         save_state_to_history()
+    if waiting == 'inning_change':
+        end_half_inning()               # the third out is in already, and undo goes back to before it
     between = half_over()
     if between and not game_state.get('game_final'):
         # Nothing has happened since the last half, so that is where the game ended
