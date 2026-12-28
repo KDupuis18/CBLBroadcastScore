@@ -9,9 +9,11 @@ pip install -r requirements.txt
 python baseball_scoreboard.py
 ```
 
-Open `http://<this PC's IP>:5000`. The first run asks for your team name. After that, every new game opens on **Game setup**.
+The window that opens shows the address for the iPad and the one for the commentators. Keep it open during the game. If it says the scoreboard is already open, use the window that is open: two at once would show two different games.
 
-Settings, team files and saved games stay on this PC (`config.json`, `career_history.json`, `team_library/`, `saved_games/`, `headshots/`, `sponsors/`, `sponsor_report/`, `graphics.json`, `rundown.json`, `playoffs.json`, `ads/`, `ads.json`, `ad_report.json`, `pronunciations.json`, `situations.json`, `reports/`, `backups/`) and are not committed to git.
+The first run asks for your team name. After that, every new game opens on **Game setup**.
+
+Settings, team files and saved games stay on this PC (`config.json`, `career_history.json`, `team_library/`, `saved_games/`, `headshots/`, `sponsors/`, `sponsor_report/`, `graphics.json`, `rundown.json`, `playoffs.json`, `ads/`, `ads.json`, `ad_report.json`, `pronunciations.json`, `situations.json`, `reports/`, `backups/`) and are not committed to git. One that is damaged doesn't stop the scoreboard: it opens without it and keeps a copy ending in `.unreadable`.
 
 ## Game day
 
@@ -19,13 +21,21 @@ Settings, team files and saved games stay on this PC (`config.json`, `career_his
    - To type a lineup, enter part of a name or a jersey number and pick the player. Choosing a player also sets their number.
 2. **Lineup photo** (optional) fills in a lineup from a picture. Check every name against the photo before saving. This needs a key in **Settings > Lineup photo reader**: a free Google Gemini one from aistudio.google.com, or a paid Anthropic one. Gemini is used if both are there. The free plan has a daily limit, and Google may use the photos to improve its products. Without one, the photo is shown beside the fields so you can type from it.
 3. Score on the **Game** tab. Every change is saved as you go. If the app or PC stops mid-game, start it again and choose **Resume**.
-4. **Controls > New Game** clears the score and today's stats and reopens Game setup. An unfinished game is kept under **Load Game**.
+4. **Controls > New Game** clears the score and today's stats, takes down any graphic about the last game, reads everyone's season and career numbers from the CBL again and reopens Game setup. An unfinished game is kept under **Load Game**. For the second game of a doubleheader the innings and umpires stay filled in.
+
+How a game ends:
+
+- By itself, 15 seconds after the last out or a walk-off, so there is time to put a runner in or press **Undo**. After a walk-off, scoring another pitch means the game goes on.
+- **Innings** in Game setup is 9, or 7 for a doubleheader. A tie plays on either way.
+- **Controls > End Game** is for one that is called. The final is whatever the score is then.
+- **Undo** brings back a game that ended by mistake. Until then, plays are refused.
 
 A few scoring rules:
 
 - **SF** scores the runner from third with an RBI and no at-bat. **SAC** is for bunts; move the runners yourself.
 - **K+1B** is a strikeout where the batter reached first on a dropped third strike.
 - **GIDP** takes off the runner from first. No RBI is given if a run then scores.
+- A base only holds one runner. Move the one ahead first.
 - **3rd→Home** gives the RBI to the batter in the last play. For a steal of home or a run with no RBI, tap the runner on third.
 
 **Undo** covers the last 30 steps. A result and the automatic move to the next batter count as one step.
@@ -34,7 +44,7 @@ The light beside the score shows whether vMix is answering. Red means vMix is cl
 
 Any number of devices can be open at once. They all show the same game and update every second.
 
-"Not saving" means the game can't be written to disk.
+"Not saving" means the game can't be written to disk. **Game day > Pre-game check** says why, and does the same for any other file.
 
 Logos, backgrounds, headshots and videos are uploaded on the **Teams** tab and come back whenever that team is picked.
 
@@ -242,7 +252,7 @@ Press **Save image** and post it yourself; nothing is sent anywhere. You can cha
 - Batters' season numbers include today. Pitchers' season and career numbers are coming into today.
 - Sponsor logos are uploaded at the bottom of the page. Add a slot for each place a sponsor appears. New slots go on the end; deleting one moves the slots after it up a row in vMix.
 - **Inning sponsor** is one row whose logo follows the inning: one each for 1 to 9, and one for extra innings. It changes when the scoreboard moves to the next full inning, and is blank for an inning with no logo. Any graphic can use it: choose **Current inning sponsor** under *Sponsor logo from*. If an inning has a sponsor and its bumper hasn't been up by the third out in the top half, the Game tab says so until you show or skip it. Only the Sponsor bumper set to Current inning sponsor counts, and it has to be up for 4 seconds.
-- Presets are kept in `graphics.json` and event photos in `graphic_images/` on this PC. `graphics.html`, `social.html`, `gameday.html`, `onair.html`, `scorebug.html` and the `wordmarks` and `backgrounds` folders have to sit beside `index.html`.
+- Presets are kept in `graphics.json` and event photos in `graphic_images/` on this PC. `graphics.html`, `social.html`, `gameday.html`, `onair.html`, `scorebug.html` and the `fonts`, `wordmarks` and `backgrounds` folders have to sit beside `index.html`.
 
 ## Schedule sheet
 
