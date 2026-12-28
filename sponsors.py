@@ -12,7 +12,8 @@ import disk
 from team_library import slugify
 
 FIRST_SLOTS = ('Player lower third', 'Commentary')
-INNING_ID, PRESHOW_ID = 'inning', 'pre-show'
+INNING_ID, FOUL_ID = 'inning', 'foul-balls'
+GIVEN = (('pre-show', 'Pre-show', 'pre_show_given'), (FOUL_ID, 'Foul balls', 'fouls_given'))
 INNINGS = tuple(str(i) for i in range(1, 10)) + ('extra',)       # extra covers the 10th on
 PNG, JPG = b'\x89PNG\r\n\x1a\n', b'\xff\xd8\xff'
 
@@ -35,16 +36,17 @@ class Sponsors:
             self._slots.append({'id': INNING_ID, 'name': 'Inning sponsor', 'file': '', 'innings': {}})
         # Added once, at the end so the rows vMix reads don't move. Deleting it is for good
         inning = self._find(INNING_ID)
-        if not inning.get('pre_show_given') and not any(s['id'] == PRESHOW_ID for s in self._slots):
-            self._slots.append({'id': PRESHOW_ID, 'name': 'Pre-show', 'file': ''})
-        inning['pre_show_given'] = True
+        for slot, name, given in GIVEN:
+            if not inning.get(given) and not any(s['id'] == slot for s in self._slots):
+                self._slots.append({'id': slot, 'name': name, 'file': ''})
+            inning[given] = True
 
     @staticmethod
     def _read_slot(s):
         slot = {'id': str(s['id']), 'name': str(s['name']), 'file': os.path.basename(s.get('file') or '')}
         if slot['id'] == INNING_ID:
             slot['innings'] = {k: os.path.basename(v) for k, v in (s.get('innings') or {}).items() if k in INNINGS and v}
-            slot['pre_show_given'] = bool(s.get('pre_show_given'))
+            slot.update({given: bool(s.get(given)) for _, _, given in GIVEN})
         return slot
 
     def _path(self, name):

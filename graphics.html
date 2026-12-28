@@ -153,6 +153,8 @@
             <label><span class="lab">Sponsor logo from</span><select id="bug-sponsor"></select></label>
             <label><span class="lab">Home run sponsor from</span><select id="bug-hr_sponsor"></select></label>
             <label><span class="lab">Strikeout sponsor from</span><select id="bug-k_sponsor"></select></label>
+            <label><span class="lab">Foul ball sponsor from (plays once the slot has a logo)</span><select id="bug-f_sponsor"></select></label>
+            <label class="tick"><input type="checkbox" id="bug-every_foul">Play it on every foul, not only the first of each at-bat</label>
             <label class="tick"><input type="checkbox" id="bug-homeruns">Play home runs in the scorebug instead of the vMix input</label>
             <label class="tick"><input type="checkbox" id="bug-strikeouts">Play strikeouts in the scorebug instead of the vMix input</label>
             <label class="tick"><input type="checkbox" id="bug-milestones">Ask to play milestones and franchise records in the scorebug</label>
@@ -160,7 +162,7 @@
             <div class="save pair"><button class="go" id="bug-air">Show</button><button id="bug-scores">Out of town scores</button></div>
             <div class="save pair"><button id="bug-due">Due up</button><button id="bug-line">H, E, LOB</button><button id="bug-series">Playoff series</button></div>
             <div class="save pair"><button id="bug-try">Preview home run</button><button id="bug-try-k">Preview strikeout</button></div>
-            <div class="save"><button id="bug-try-m">Preview milestone</button></div>
+            <div class="save pair"><button id="bug-try-m">Preview milestone</button><button id="bug-try-f">Preview foul ball</button></div>
         </div>
     </section>
     <section id="builder">
@@ -816,19 +818,19 @@
         const bug = state.bug || {};
         byId('bug').querySelector('.tag').hidden = !bug.on;
         byId('bug-air').textContent = bug.on ? 'Hide' : 'Show'; byId('bug-air').className = bug.on ? '' : 'go';
-        byId('bug-homeruns').checked = !!bug.homeruns; byId('bug-strikeouts').checked = !!bug.strikeouts; byId('bug-milestones').checked = !!bug.milestones; byId('bug-breaks').checked = !!bug.breaks;
-        for (const k of ['sponsor', 'hr_sponsor', 'k_sponsor']) {
+        byId('bug-homeruns').checked = !!bug.homeruns; byId('bug-strikeouts').checked = !!bug.strikeouts; byId('bug-milestones').checked = !!bug.milestones; byId('bug-breaks').checked = !!bug.breaks; byId('bug-every_foul').checked = !!bug.every_foul;
+        for (const k of ['sponsor', 'hr_sponsor', 'k_sponsor', 'f_sponsor']) {
             const el = byId('bug-' + k), choices = opt('', 'No sponsor', bug[k]) + slotChoices(bug[k]);
             if (el.shown !== choices && document.activeElement !== el) el.innerHTML = el.shown = choices;
         }
     }
     byId('bug-air').onclick = async () => { const r = await api('/api/scorebug/' + (state.bug && state.bug.on ? 'hide' : 'show'), {}); if (!r.success) say(r.error, true, 'list-msg'); refresh(); };
-    for (const k of ['sponsor', 'hr_sponsor', 'k_sponsor', 'homeruns', 'strikeouts', 'milestones', 'breaks']) byId('bug-' + k).onchange = async e => {
+    for (const k of ['sponsor', 'hr_sponsor', 'k_sponsor', 'f_sponsor', 'homeruns', 'strikeouts', 'milestones', 'breaks', 'every_foul']) byId('bug-' + k).onchange = async e => {
         const r = await api('/api/scorebug/settings', {[k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value});
         if (!r.success) say(r.error, true, 'list-msg');
         e.target.blur(); refresh();
     };
-    for (const [id, play] of [['bug-try', 'hr'], ['bug-try-k', 'k'], ['bug-try-m', 'm']]) byId(id).onclick = () => byId('bug').querySelector('iframe').contentWindow.postMessage({play}, location.origin);
+    for (const [id, play] of [['bug-try', 'hr'], ['bug-try-k', 'k'], ['bug-try-m', 'm'], ['bug-try-f', 'f']]) byId(id).onclick = () => byId('bug').querySelector('iframe').contentWindow.postMessage({play}, location.origin);
     for (const what of ['scores', 'due', 'line', 'series']) byId('bug-' + what).onclick = async () => { const r = await api('/api/scorebug/' + what, {}); if (!r.success) say(r.error, true, 'list-msg'); };
 
     async function refresh() {

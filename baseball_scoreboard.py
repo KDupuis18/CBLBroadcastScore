@@ -1357,6 +1357,8 @@ game_state = {
     'record': {},                # who was pitching for each side when the lead last changed hands
     'put_on_by': {},             # {runner: the pitcher who let them on}
     'walk_to': {},               # {'name': the pitcher a walk goes to, when it isn't the one on the mound}
+    'last_foul': {},             # {'at', 'side'} of the last one the scorebug played
+    'fouled': False,             # it has played for this batter
     'strikeout_to': {},          # {'sub': place in substituted_players of a batter who left with two strikes}
     'last_half': None,           # the half that ended last, and who leads off this one
     'first_game': {},            # everyone's line from the first game of a doubleheader
@@ -2425,6 +2427,7 @@ def add_out():
 def clear_count():
     game_state['balls'] = game_state['strikes'] = 0
     game_state['walk_to'], game_state['strikeout_to'] = {}, {}
+    game_state['fouled'] = False
 
 # A reliever who comes in on one of these isn't charged if the batter walks
 BEHIND_IN_THE_COUNT = {(2, 0), (2, 1), (3, 0), (3, 1), (3, 2)}
@@ -2629,7 +2632,7 @@ def strikeout(reached=False):
     record_at_bat('K', is_out=not reached)
     clear_count()
     bug = slabs.bug()
-    if not (bug['on'] and bug['strikeouts']):      # otherwise the scorebug plays it
+    if not (bug_is_up() and bug['strikeouts']):      # otherwise the scorebug plays it
         trigger_vmix_strikeout()
     if reached:
         force_runners(rbi=False)
@@ -2642,7 +2645,11 @@ def add_foul():
     count_pitch(strikes=1)
     if game_state['strikes'] < 2:
         game_state['strikes'] += 1
-    trigger_vmix_foul()
+    bug = slabs.bug()
+    if not (bug_is_up() and sponsor_file({'sponsor': bug['f_sponsor']})):      # otherwise the scorebug plays it
+        trigger_vmix_foul()
+    elif (bug['every_foul'] or not game_state.get('fouled')) and not scorebug_busy(bug):
+        game_state.update(fouled=True, last_foul={'at': time.time(), 'side': 'away' if game_state['top_inning'] else 'home'})
     return jsonify({'success': True})
 
 @app.route('/api/hit', methods=['POST'])
@@ -2676,7 +2683,7 @@ def score_home_run(team):
 
     side = 'away' if game_state['top_inning'] else 'home'
     bug = slabs.bug()
-    if not (bug['on'] and bug['homeruns']):      # otherwise the scorebug plays it
+    if not (bug_is_up() and bug['homeruns']):      # otherwise the scorebug plays it
         trigger_vmix_homerun(side)
     trigger_vmix_bases()
     # season_hr is the total before today; today's are in game_stats
@@ -3001,7 +3008,7 @@ def reset_game():
     game_state['game_final'] = False
     for key in ('last_homerun', 'last_milestone'):
         game_state[key] = {**NEW_GAME[key]}
-    game_state['last_strikeout'] = None
+    game_state['last_strikeout'], game_state['last_foul'] = None, {}
     
     for team in [game_state['away'], game_state['home']]:
         team['lineup'] = [before_today(p, init_player()) for p in team['lineup']]
@@ -5389,8 +5396,8 @@ def report_game():
     return {'day': str(game_state.get('game_date') or '')[:10], **names}
 
 _page_seen = {}                 # each on-air page -> when it last asked
-_play_counted = {}              # 'hr' or 'k' -> the last one whose sponsor was counted
-PLAY_SPONSORS = {'hr': ('Home runs', 6.3), 'k': ('Strikeouts', 4.4)}       # seconds the logo is up in each animation
+_play_counted = {}              # 'hr', 'k' or 'f' -> the last one whose sponsor was counted
+PLAY_SPONSORS = {'hr': ('Home runs', 6.3), 'k': ('Strikeouts', 4.4), 'f': ('Foul balls', 1.7)}       # seconds the logo is up in each animation
 
 def on_air_colour(team_name):
     colour = get_team_assets(team_name)['primary'] or '#242432'
@@ -6868,6 +6875,21 @@ def scorebug_play(bug):
     last = max(plays, key=lambda p: p['id'])
     return {**last, 'fresh': 0 <= time.time() - last['id'] < 5}      # so a page opened later doesn't play it
 
+def scorebug_foul():
+    """The latest foul ball that was given to its sponsor."""
+    foul = game_state.get('last_foul') or {}
+    return {'kind': 'f', 'id': foul['at'], 'side': foul['side'], 'fresh': 0 <= time.time() - foul['at'] < 5} if foul.get('at') else None
+
+def scorebug_busy(bug):
+    """Whether something bigger than a foul ball is still playing in the scorebug."""
+    play, m = scorebug_play(bug), scorebug_milestone(bug)
+    until = play['id'] + {'hr': HOMERUN_TIME, 'k': STRIKEOUT_TIME}[play['kind']] if play else 0
+    return time.time() < (max(until, m['id']) + MILESTONE_TIME if m else until)
+
+def bug_is_up():
+    """Whether the scorebug is on, or comes back with this pitch because it went off for the break."""
+    return slabs.bug()['on'] or _break['bug']
+
 def record_words(label):
     """'Single-Season Home Runs' as 'Single Season Home Run Record'"""
     return label.replace('-', ' ').removesuffix('s') + ' Record'
@@ -6959,21 +6981,23 @@ def scorebug_state():
         out[batting].update(name=f"{f['batter_order']}. {split_name(f['batter'])[1]}", stat=f['batter_stat'])
     if f['pitcher']:
         out[fielding].update(name=split_name(f['pitcher'])[1], stat=f['pitch_count'])
-    for k in ('hr_sponsor', 'k_sponsor'):
+    for k in ('hr_sponsor', 'k_sponsor', 'f_sponsor'):
         out[k] = sponsor(k)
     out['play'] = safely('The scorebug animation', lambda: scorebug_play(bug))
+    out['foul'] = safely('The foul ball animation', scorebug_foul)
     out['milestone'] = safely('The scorebug milestone', lambda: scorebug_milestone(bug))
     out['scores'] = {k: out_of_town[k] for k in ('id', 'kind', 'seconds', 'games')} if time.time() < out_of_town['until'] else None
     _page_seen['scorebug'] = time.time()
-    safely('Sponsor time', lambda: count_bug_sponsors(bug, out['play']))
+    safely('Sponsor time', lambda: count_bug_sponsors(bug, out['play'], out['foul']))
     return jsonify(out)
 
-def count_bug_sponsors(bug, play):
+def count_bug_sponsors(bug, *plays):
     sponsor_time.seen('scorebug', sponsor_file(bug) if bug['on'] else '', 'Scorebug', report_game())
-    if bug['on'] and play and play['fresh'] and play['kind'] in PLAY_SPONSORS and _play_counted.get(play['kind']) != play['id']:
-        _play_counted[play['kind']] = play['id']
-        where, seconds = PLAY_SPONSORS[play['kind']]
-        sponsor_time.played(sponsor_file({'sponsor': bug[play['kind'] + '_sponsor']}), where, report_game(), seconds)
+    for play in plays:
+        if bug['on'] and play and play['fresh'] and play['kind'] in PLAY_SPONSORS and _play_counted.get(play['kind']) != play['id']:
+            _play_counted[play['kind']] = play['id']
+            where, seconds = PLAY_SPONSORS[play['kind']]
+            sponsor_time.played(sponsor_file({'sponsor': bug[play['kind'] + '_sponsor']}), where, report_game(), seconds)
 
 @app.route('/api/scorebug/<any(show, hide, toggle):action>', methods=['GET', 'POST'])
 def scorebug_button(action):
@@ -6984,10 +7008,11 @@ def scorebug_button(action):
 @app.route('/api/scorebug/settings', methods=['POST'])
 def scorebug_settings():
     data = request.json or {}
-    return jsonify({'success': True, **slabs.bug(**{k: data[k] for k in ('sponsor', 'hr_sponsor', 'k_sponsor', 'homeruns', 'strikeouts', 'milestones', 'breaks') if k in data})})
+    return jsonify({'success': True, **slabs.bug(**{k: data[k] for k in ('sponsor', 'hr_sponsor', 'k_sponsor', 'f_sponsor', 'homeruns', 'strikeouts', 'milestones', 'breaks', 'every_foul') if k in data})})
 
 # ── Going to break ────────────────────────────────────────────────────────────
 BREAK_DELAY = 6                # seconds the scorebug stays up after a half inning ends
+HOMERUN_TIME = 15.8
 STRIKEOUT_TIME = 7.6           # or this many, so a strikeout that ends it plays to the end
 MILESTONE_TIME = 7.1           # and this many more when that strikeout was a milestone
 BUG_LEAVES = .5                # how long the scorebug takes to go
@@ -8637,7 +8662,7 @@ def run_checks(out):
         is_open = time.time() - _page_seen.get(page, 0) < 5
         check('vMix', name, 'good' if is_open else 'bad' if page != 'screen 2' else 'look', '' if is_open else 'Not open in vMix')
     slots = sponsors.all()
-    empty = [s['name'] for s in slots if s['id'] != 'inning' and not s['logo']]
+    empty = [s['name'] for s in slots if s['id'] not in ('inning', 'foul-balls') and not s['logo']]         # nothing plays without a foul ball sponsor, so that isn't missing
     check('Sponsors', 'Sponsor slots', 'look' if empty else 'good', f'No logo in {some(empty)}' if empty else '')
     blank = [k for s in slots if s['id'] == 'inning' for k, v in s['innings'].items() if not v and k != 'extra']
     check('Sponsors', 'Inning sponsors', 'look' if blank else 'good', '' if not blank else 'None yet' if len(blank) == 9 else f"No logo for inning{'s' if len(blank) > 1 else ''} {', '.join(blank)}")

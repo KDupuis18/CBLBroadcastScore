@@ -1849,9 +1849,9 @@ def test_sponsor_slots_and_logos(client, tmp_path, monkeypatch):
         out = io.BytesIO()
         Image.new('RGBA' if kind != 'JPEG' else 'RGB', (20, 10)).save(out, kind)
         return out.getvalue()
-    assert rows() == [('Player lower third', None), ('Commentary', None), ('Inning sponsor', None), ('Pre-show', None)]
+    assert rows() == [('Player lower third', None), ('Commentary', None), ('Inning sponsor', None), ('Pre-show', None), ('Foul balls', None)]
     slots = client.post('/api/sponsors', json={'name': 'Starting lineups'}).get_json()['slots']
-    assert [s['name'] for s in slots] == ['Player lower third', 'Commentary', 'Inning sponsor', 'Pre-show', 'Starting lineups']
+    assert [s['name'] for s in slots] == ['Player lower third', 'Commentary', 'Inning sponsor', 'Pre-show', 'Foul balls', 'Starting lineups']
     assert upload(slots[1]['id'], image('PNG'))['success']
     first = rows()[1][1]
     assert os.path.isabs(first) and os.path.isfile(first)
@@ -1867,7 +1867,7 @@ def test_sponsor_slots_and_logos(client, tmp_path, monkeypatch):
     client.delete(f"/api/sponsors/{slots[1]['id']}/logo")
     assert rows()[1] == ('Commentary team', None) and not os.path.exists(second)
     client.delete(f"/api/sponsors/{slots[0]['id']}")
-    assert [r[0] for r in rows()] == ['Commentary team', 'Inning sponsor', 'Pre-show', 'Starting lineups']
+    assert [r[0] for r in rows()] == ['Commentary team', 'Inning sponsor', 'Pre-show', 'Foul balls', 'Starting lineups']
 
 
 def test_inning_sponsor_follows_the_inning(client, tmp_path, monkeypatch):
@@ -2354,7 +2354,7 @@ def test_scorebug(slabs, tmp_path):
     assert slabs.get('/api/scorebug/toggle').get_json()['on'] is False and look()['on'] is False
     slabs.post('/api/scorebug/settings', json={'sponsor': 'commentary', 'hr_sponsor': 'inning', 'homeruns': False})
     assert graphics.Presets(str(tmp_path / 'graphics.json')).bug() == {
-        'on': False, 'homeruns': False, 'strikeouts': True, 'milestones': True, 'breaks': True, 'sponsor': 'commentary', 'hr_sponsor': 'inning', 'k_sponsor': ''}      # kept over a restart
+        'on': False, 'homeruns': False, 'strikeouts': True, 'milestones': True, 'breaks': True, 'sponsor': 'commentary', 'hr_sponsor': 'inning', 'k_sponsor': '', 'f_sponsor': 'foul-balls', 'every_foul': False}      # kept over a restart
     assert slabs.get('/api/scorebug/show').get_json()['on'] is True and slabs.get('/api/graphics').get_json()['bug']['on']
     assert slabs.get('/api/scorebug/blink').status_code == 404
 
@@ -5510,14 +5510,14 @@ def test_the_countdown_goes_off_at_the_first_pitch(slabs):
     assert slabs.get('/api/slab/show?preset=countdown-bar').get_json()['error'] == 'The game has started'
 
 
-def test_the_preshow_sponsor_slot_is_only_added_once(tmp_path):
+def test_the_slots_that_come_later_are_only_added_once(tmp_path):
     slots = lambda: type(sb.sponsors)(str(tmp_path))
     names = lambda: [s['name'] for s in slots().all()]
     with open(tmp_path / 'sponsors.json', 'w') as f:                         # from before there was one
         json.dump([{'id': 'commentary', 'name': 'Commentary'}, {'id': 'inning', 'name': 'Inning sponsor', 'innings': {}}], f)
-    assert names() == ['Commentary', 'Inning sponsor', 'Pre-show']
+    assert names() == ['Commentary', 'Inning sponsor', 'Pre-show', 'Foul balls']
     slots().delete('pre-show')
-    assert names() == ['Commentary', 'Inning sponsor']
+    assert names() == ['Commentary', 'Inning sponsor', 'Foul balls']
 
 
 def test_a_morning_game_counts_down_to_the_morning(slabs, monkeypatch):
@@ -6015,3 +6015,60 @@ def test_report_settings_are_checked_and_the_password_stays_here(mailed):
     assert 'a@x.ca, b@x.ca' in test()['said'] and os.listdir(m.drive) == ['Scoreboard test.txt']
     shown = m.c.get('/api/config').get_json()
     assert shown['report_password_saved'] and 'abcdefgh' not in json.dumps(shown) and 'report_email_password' not in sb.backup.public(m.config)
+
+
+# ── Foul ball sponsor ──
+def test_a_foul_ball_plays_its_sponsor(slabs, tmp_path, monkeypatch):
+    import airtime
+    from PIL import Image
+    from sponsors import Sponsors
+    fired, now = [], [1_900_000_000.0]
+    monkeypatch.setattr(sb, 'trigger_vmix_foul', lambda: fired.append(1))
+    monkeypatch.setattr(sb, 'STRIKEOUT_TIME', 7.6)
+    monkeypatch.setattr(sb, 'sponsors', Sponsors(str(tmp_path / 'sponsors')))
+    monkeypatch.setattr(sb, 'sponsor_time', airtime.Airtime(str(tmp_path / 'r')))
+    monkeypatch.setattr(sb.time, 'time', lambda: now[0])
+    look = lambda: slabs.get('/api/scorebug').get_json()['foul']
+    foul = lambda: (now.__setitem__(0, now[0] + 20), play(slabs, 'foul'))
+    foul()
+    assert look() is None and fired == [1]                          # no logo, so vMix has it as before
+    assert not any('Foul balls' in c['detail'] for c in sb.pre_game_checks())
+    out = io.BytesIO()
+    Image.new('RGB', (600, 200), 'red').save(out, 'PNG')
+    slabs.post('/api/sponsors/foul-balls/logo', data={'file': (io.BytesIO(out.getvalue()), 'x.png')})
+    foul()
+    first = look()
+    assert (first['kind'], first['side'], first['fresh']) == ('f', 'away', True) and fired == [1]
+    foul()
+    assert look()['id'] == first['id']                              # once an at-bat
+    play(slabs, 'hit', type='single')
+    foul()
+    assert look()['id'] > first['id']
+    slabs.post('/api/undo')
+    assert look()['id'] == first['id']                              # undone, so it stops
+    foul()
+    look()
+    slabs.post('/api/scorebug/settings', json={'every_foul': True})
+    foul()
+    assert look()['id'] == now[0]
+    place, = [p for s in sb.sponsor_time.report()['sponsors'] for p in s['places']]
+    assert (place['place'], place['times']) == ('Foul balls', 4)
+    # It waits its turn behind anything bigger, and the at-bat still has its first
+    slabs.post('/api/scorebug/settings', json={'every_foul': False})
+    play(slabs, 'strikeout')
+    last = look()['id']
+    now[0] += 3
+    play(slabs, 'foul')
+    assert look()['id'] == last and not sb.game_state['fouled']
+    foul()
+    assert look()['id'] == now[0]
+    # Hidden, vMix has it. Away for the break, it is back with this pitch
+    play(slabs, 'hit', type='single')
+    sb.slabs.bug(on=False)
+    foul()
+    assert len(fired) == 2
+    monkeypatch.setitem(sb._break, 'bug', True)
+    foul()
+    assert len(fired) == 2 and look()['id'] == now[0]
+    slabs.post('/api/reset')
+    assert look() is None
