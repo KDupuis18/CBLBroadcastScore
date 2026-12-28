@@ -20,7 +20,7 @@ _work = tempfile.mkdtemp()
 for f in os.listdir(ROOT):
     if f.endswith(('.py', '.html')) or f == 'graphic_examples.json':
         shutil.copy(os.path.join(ROOT, f), _work)
-for f in ('weather_icons', 'wordmarks', 'backgrounds'):
+for f in ('weather_icons', 'wordmarks', 'backgrounds', 'fonts'):
     shutil.copytree(os.path.join(ROOT, f), os.path.join(_work, f))
 sys.path.insert(0, _work)
 os.chdir(_work)
@@ -65,6 +65,7 @@ def client():
         sb.game_state[side]['lineup'] = sb.init_lineup()
         sb.game_state[side]['pitchers'] = []
     # what the test before this one left behind, so they can run in any order
+    sb.setup_state()['innings'] = 9
     sb.live_status.update(version=0, first_sync=True, team_hits=False)
     sb.cut_at, sb._live_seen, sb.autosave_error = 0, None, ''
     for shared in (calls, sb._tried, sb.undo_history, sb._auto_up, sb._auto_mine, sb._auto_used, sb._last_drawn, sb._live_followed,
@@ -4540,3 +4541,717 @@ def test_pdf_with_nothing_in_it_and_odd_names(tmp_path):
     d['graphics'] = [{'name': '<b>Café & "Co" ' + 'x' * 90, 'file': str(tmp_path / 'a.pdf'), 'times': 1, 'clock': '0:06', 'places': [{'place': '<Home>', 'times': 1, 'clock': '0:06'}]}] * 40
     maker.write(str(tmp_path / 'b.pdf'), d)
     assert 'Caf' in read_pdf(tmp_path / 'b.pdf')
+
+
+# ── When something goes wrong ─────────────────────────────────────────────────
+def in_use(*_):
+    raise PermissionError(13, 'Permission denied')
+
+
+def test_a_file_that_another_program_has_open(client, tmp_path, monkeypatch):
+    disk, path, swap, tries = sb.disk, str(tmp_path / 'a.json'), os.replace, []
+    disk.write(path, {'n': 1})
+    def busy_twice(part, whole):
+        tries.append(part)
+        return swap(part, whole) if len(tries) > 2 else in_use()
+    monkeypatch.setattr(os, 'replace', busy_twice)
+    disk.write(path, {'n': 2})
+    assert len(tries) == 3 and disk.read(path) == {'n': 2}
+    # Never let go: the show goes on with the last good file, and the Game day page says which one
+    monkeypatch.setattr(disk, 'WAITS', (0, 0))
+    monkeypatch.setattr(os, 'replace', in_use)
+    disk.save(path, {'n': 3})
+    assert disk.problems == {'a.json': 'Permission denied'} and disk.read(path) == {'n': 2}
+    files = next(c for c in client.get('/api/gameday').get_json()['checks'] if c['name'] == 'Files')
+    assert files['state'] == 'bad' and 'a.json: Permission denied' in files['detail']
+    with pytest.raises(OSError):
+        disk.write(path, {'n': 3})
+    monkeypatch.setattr(os, 'replace', swap)
+    disk.save(path, {'n': 3})
+    assert not disk.problems and disk.read(path) == {'n': 3}
+
+
+@pytest.mark.parametrize('inside', ['', '{"presets": ', '[1, 2]', 'null', '\0\0\0', '[' * 100_000, '{"presets": {}, "sections": 4, "live": [], "id": "x"}'])
+def test_everything_opens_with_a_damaged_file(tmp_path, inside):
+    import ads
+    import airtime
+    import graphics
+    import rundown
+    from sponsors import Sponsors
+    from team_library import TeamLibrary
+    def damaged(name):
+        path = tmp_path / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(inside)
+        return str(path)
+    presets = graphics.Presets(damaged('graphics.json'))
+    assert [p['id'] for p in presets.all()['presets']] == [p['id'] for p in graphics.READY_MADE]
+    assert rundown.Rundown(damaged('rundown.json')).all()['sections']
+    assert TeamLibrary(os.path.dirname(damaged('team_library/teams.json'))).list() == []
+    assert any(s['id'] == 'inning' for s in Sponsors(os.path.dirname(damaged('sponsors/sponsors.json'))).all())
+    assert airtime.Airtime(os.path.dirname(damaged('sponsor_report/report.json'))).report()['sponsors'] == []
+    assert ads.Ads(os.path.dirname(damaged('ads.json'))).all() == []
+    if not inside.startswith('{"presets": {}'):             # what was in it is kept, for someone to look at
+        assert (tmp_path / 'graphics.json.unreadable').read_text() == inside
+
+
+def test_one_odd_entry_does_not_cost_the_others(tmp_path):
+    import graphics
+    mine = {'id': 'b', 'name': 'Mine', 'slab': slab()}
+    (tmp_path / 'graphics.json').write_text(json.dumps({'presets': [7, {'id': 'a'}, mine, {'id': 'c', 'name': 'Odd', 'slab': {'design': 'gone'}}], 'live': 5}))
+    presets = graphics.Presets(str(tmp_path / 'graphics.json'))
+    assert 'Mine' in [p['name'] for p in presets.all()['presets']] and not presets.live(1)
+    assert (tmp_path / 'graphics.json.unreadable').exists()
+
+
+def test_settings_typed_by_hand(pc, monkeypatch):
+    path = pc.root / 'config.json'
+    # Saved by Notepad with a mark at the start, a blank box and a word where a number goes
+    path.write_text('\ufeff' + json.dumps({'team_name': None, 'vmix_port': '', 'vmix_foul_input': 'five', 'vmix_strikeout_input': '30', 'gemini_api_key': 'mine'}), encoding='utf-8')
+    sb.read_vmix_settings(sb.load_config())
+    assert [sb.vmix_config[k] for k in ('port', 'foul_input', 'strikeout_input')] == [8088, 23, 30] and sb.club_name() == 'Chatham-Kent Barnstormers'
+    # The setup page: a blank box is the usual number, and a word is refused before it is saved
+    saved = lambda **d: pc.post('/api/config/save', json=d).get_json()
+    assert saved(vmix_port='') == {'success': True} and sb.load_config()['vmix_port'] == 8088
+    assert saved(vmix_port='abc')['error'] == 'The vMix port has to be a number' and sb.load_config()['vmix_port'] == 8088
+    # While another program has the file open, nothing is saved over the other settings
+    monkeypatch.setattr(sb.disk, 'WAITS', ())
+    monkeypatch.setattr(sb.disk, 'read', lambda *a: None)
+    assert 'could not be saved' in saved(team_name='Somebody Else')['error']
+    monkeypatch.undo()
+    assert json.loads(path.read_text(encoding='utf-8'))['gemini_api_key'] == 'mine'
+
+
+@pytest.mark.parametrize('url, sent, says', [
+    ('manual-inning', {'inning': None, 'top': True}, 'The inning has to be a number from 1 to 99'), ('manual-inning', {'inning': 'nine'}, 'The inning has to be'),
+    ('set-batter', {'index': 9}, 'The batter has to be'), ('move-runner', {'from': 'home', 'to': 'second'}, 'does not know that base'),
+    ('edit-player-stats', {'team': 'away', 'index': 0, 'hits': ''}, 'Each number has to be'), ('edit-pitcher-stats', {'team': 'home', 'index': 4}, 'The player has to be'),
+    ('set-pitch-count', {'count': ''}, 'The pitch count has to be'), ('team-score', {'team': 'both', 'stat': 'R', 'delta': 1}, 'does not know that team'),
+    ('hit', {'type': 'quadruple'}, 'does not know that hit'), ('ball', [1], 'could not read that')])
+def test_a_blank_or_odd_box_changes_nothing(client, url, sent, says):
+    setup_game(client)
+    on_base(first='Player8')
+    before, undo = json.dumps(sb.game_state), len(sb.undo_history)
+    reply = client.post(f'/api/{url}', json=sent)
+    assert reply.status_code == 400 and says in reply.get_json()['error']
+    assert json.dumps(sb.game_state) == before and len(sb.undo_history) == undo
+
+
+def test_a_press_that_fails_part_way_is_taken_back(client, monkeypatch):
+    setup_game(client)
+    play(client, 'ball')
+    game = lambda: json.dumps({k: v for k, v in sb.game_state.items() if k != 'setup'})
+    before, undo = game(), len(sb.undo_history)
+    with monkeypatch.context() as m:
+        m.setattr(sb, 'next_batter_reply', lambda: 1 / 0)
+        reply = client.post('/api/hit', json={'type': 'double'})
+        assert reply.status_code == 500 and reply.get_json()['error'].endswith('so that was not counted')
+        assert game() == before and len(sb.undo_history) == undo
+        m.setattr(sb, 'next_batter_reply', lambda: (_ for _ in ()).throw(OSError(28, 'No space left on device')))
+        assert 'No space left' in client.post('/api/hit', json={'type': 'double'}).get_json()['error'] and game() == before
+    assert play(client, 'hit', type='double')['success'] and sb.game_state['away']['score']['H'] == 1
+
+
+def test_presses_take_turns_but_never_wait_long(client, monkeypatch):
+    setup_game(client)
+    def press():
+        t = threading.Thread(target=lambda: sb.app.test_client().post('/api/ball'))
+        t.start()
+        return t
+    with sb.changing_game():
+        waiting = press()
+        waiting.join(.2)
+        assert waiting.is_alive() and sb.game_state['balls'] == 0
+    waiting.join(3)
+    assert sb.game_state['balls'] == 1
+    monkeypatch.setattr(sb, 'LOCK_SECONDS', .05)
+    with sb.changing_game():                        # something is stuck, and the press still counts
+        press().join(3)
+        assert sb.game_state['balls'] == 2
+
+
+def test_a_graphic_that_fails_stays_as_it_was(slabs, monkeypatch):
+    slabs.get('/api/slab/show?preset=linescore')
+    up = on_air(slabs)
+    assert up['on'] and up['graphic']['title'] == 'Top of the 1st'
+    with monkeypatch.context() as m:
+        m.setattr(sb, 'linescore_graphic', lambda *a: 1 / 0)
+        now = on_air(slabs)
+        assert now['on'] and now['graphic'] == up['graphic'] and now['why'].startswith('Something is wrong with that graphic')
+        assert 'wrong with that graphic' in slabs.get('/api/slab/show?preset=matchup').get_json().get('error', 'wrong with that graphic')
+        for page in ('/api/graphics', '/api/rundown', '/api/state'):
+            assert slabs.get(page).status_code == 200
+        # One that isn't up yet can't go up
+        slabs.get('/api/slab/hide')
+        assert 'Something is wrong' in slabs.get('/api/slab/show?preset=linescore').get_json()['error'] and not on_air(slabs)['on']
+    assert slabs.get('/api/slab/show?preset=linescore').get_json()['on']
+
+
+def test_an_old_or_damaged_game_is_mended(client, saves):
+    setup_game(client)
+    play(client, 'hit', type='single')
+    old = json.loads(json.dumps(sb.game_state))
+    for key in ('setup', 'put_on_by', 'walk_to', 'record', 'last_half'):
+        old.pop(key, None)
+    old['home'].pop('pitchers'), old['away']['score'].pop('H')
+    old['away'].update(lineup=old['away']['lineup'][:4] + ['x'], current_batter_index=30)
+    old['away']['lineup'][0]['game_stats'] = None
+    old.update(outs='two', balls=9, inning=0, bases={'first': 'Player1'})
+    with open(os.path.join(sb.GAMES_DIR, 'game_old.json'), 'w') as f:
+        json.dump(old, f)
+    assert play(client, 'load-game/game_old.json')['success']
+    g = sb.game_state
+    assert (g['outs'], g['balls'], g['inning'], len(g['away']['lineup']), g['home']['pitchers']) == (0, 3, 1, 9, [])
+    for page in ('state', 'currentbatter.json', 'dueup.json', 'gameinfo.json', 'startingpitchers.json', 'linescore.json', 'scorebug', 'commentary'):
+        assert client.get(f'/api/{page}').status_code in (200, 404), page
+    assert play(client, 'hit', type='double')['success'] and g['away']['score']['H'] == 1
+
+
+def test_other_files_beside_the_saved_games(client, saves):
+    setup_game(client)
+    play(client, 'hit', type='hr'), play(client, 'save-game')
+    for name, inside in (('a.json', '[]'), ('b.json', '{"away": 5}'), ('c.json', '{"half'), ('d.json', '{}')):
+        with open(os.path.join(sb.GAMES_DIR, name), 'w') as f:
+            f.write(inside)
+        assert not play(client, f'load-game/{name}')['success'] and sb.game_state['away']['score']['R'] == 1
+    assert [g['away_team'] for g in client.get('/api/list-games').get_json()['games']] == ['London Majors']
+
+
+def test_a_damaged_save_never_hides_a_good_one(client, saves):
+    setup_game(client)
+    play(client, 'hit', type='hr')
+    crash(client)
+    sb.unfinished_game = None
+    with open(sb.AUTOSAVE_PATH, 'w') as f:
+        f.write('{"game": {')
+    sb.find_unfinished_game()
+    assert sb.unfinished_game['game']['away']['score']['R'] == 1 and os.path.exists(sb.AUTOSAVE_PATH + '.unreadable')
+
+
+def test_only_one_scoreboard_runs_at_a_time(monkeypatch):
+    import socket
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        monkeypatch.setattr(sb, 'PORT', s.getsockname()[1])
+        assert not sb.already_running()
+        s.listen()
+        assert sb.already_running()
+
+
+def test_the_test_buttons_say_when_vmix_is_not_there(client, monkeypatch):
+    test = lambda: play(client, 'vmix-config/test')
+    monkeypatch.setattr(sb, 'vmix_config', dict(sb.vmix_config, enabled=True))
+    assert test() == {'success': True}
+    monkeypatch.setattr(fake_get, 'vmix_ok', False)
+    assert not test()['success'] and test()['error']
+    sb.vmix_config['enabled'] = False
+    assert test()['error'] == 'vMix triggers are turned off'
+
+
+def test_the_lettering_is_kept_here(client):
+    page = client.get('/fonts/fonts.css')
+    names = re.findall(r'url\(([^)]+)\)', page.text)
+    assert page.mimetype == 'text/css' and names
+    for name in {n.strip('\'"').rsplit('/', 1)[-1] for n in names}:
+        font = client.get(f'/fonts/{name}')
+        assert font.status_code == 200 and font.mimetype == 'font/woff2'
+    assert client.get('/fonts/..%2fconfig.json').status_code == 404
+    for name in ('index', 'stats', 'graphics', 'rundown', 'gameday', 'social', 'onair', 'scorebug'):
+        with open(f'{name}.html', encoding='utf-8') as f:
+            assert 'fonts.googleapis.com' not in f.read(), name
+
+
+# ── How a game ends ──────────────────────────────────────────────────────────
+def late(c, inning=9, top=False, away=2, home=2, innings=9, **bases):
+    """A game in one of its last innings, with the runs already in from before."""
+    play(c, 'reset')
+    setup_game(c, innings=innings)
+    play(c, 'ball'), play(c, 'reset-count')
+    g = sb.game_state
+    for side, runs in (('away', away), ('home', home)):
+        g[side]['score']['R'], g[side]['inning_runs'] = runs, [runs] + [0] * (inning - 2 + (side == 'away' and not top))
+    g.update(inning=inning, top_inning=top)
+    on_base(**bases)
+    sb.undo_history.clear()
+    return g
+
+
+def finals(g):
+    return [e['text'] for e in g['highlights'] if e['kind'] == 'final']
+
+
+def test_a_walk_off_ends_the_game_by_itself(client, monkeypatch):
+    monkeypatch.setattr(sb, 'INNING_DELAY', .2)
+    g = late(client, second='Hitter9')
+    said = play(client, 'hit', type='single')
+    assert not g['walk_off'] and 'note' not in said                     # the run isn't in yet
+    said = play(client, 'move-runner', **{'from': 'third', 'to': 'scores'})
+    assert g['walk_off'] and said['note'] == 'That wins it. The game goes final in 0.2 seconds' and not g['game_final']
+    assert wait_for(lambda: g['game_final'])
+    assert (g['inning'], g['top_inning'], g['home']['score']['R'], g['home']['inning_runs'][-1]) == (9, False, 3, 1)
+    assert finals(g) == ['Final: Majors 2, Barnstormers 3']
+    for press, sent in (('ball', {}), ('hit', {'type': 'hr'}), ('runner-out', {'base': 'first'}), ('manual-out', {}), ('next-batter', {}), ('change-inning', {})):
+        assert play(client, press, **sent)['error'] == 'The game is final. Press Undo or Manual Inning if it should go on'
+    play(client, 'undo')
+    assert not sb.game_state['game_final'] and not finals(sb.game_state) and sb.game_state['home']['score']['R'] == 2
+
+
+def test_a_walk_off_can_be_taken_back_or_played_on(client, monkeypatch):
+    monkeypatch.setattr(sb, 'INNING_DELAY', .3)
+    later = lambda: time.sleep(.5) or sb.game_state['game_final']
+    late(client)
+    play(client, 'hit', type='hr')
+    assert sb.game_state['walk_off']
+    play(client, 'undo')
+    assert not later() and not sb.game_state.get('walk_off')
+    # Another pitch means it goes on, and from then on only the third out or the scorer ends it
+    play(client, 'hit', type='hr'), play(client, 'ball')
+    assert not later()
+    play(client, 'hit', type='hr')
+    assert not later()
+    # A run put up by mistake and taken off again
+    late(client)
+    play(client, 'team-score', team='home', stat='R', delta=1)
+    assert sb.game_state['walk_off']
+    play(client, 'team-score', team='home', stat='R', delta=-1)
+    assert not later() and not sb.game_state['walk_off']
+
+
+@pytest.mark.parametrize('press, sent', [('move-runner', {'from': 'third', 'to': 'scores', 'is_steal': True}), ('advance-all-runners', {}), ('walk', {}), ('sac-fly', {})])
+@pytest.mark.parametrize('inning, innings', [(9, 9), (12, 9), (7, 7)])
+def test_every_way_to_walk_it_off(client, monkeypatch, press, sent, inning, innings):
+    monkeypatch.setattr(sb, 'INNING_DELAY', .05)
+    g = late(client, inning=inning, innings=innings, first='Hitter7', second='Hitter8', third='Hitter9')
+    play(client, press, **sent)
+    assert wait_for(lambda: g['game_final']) and (g['inning'], g['home']['score']['R']) == (inning, 3)
+
+
+def test_no_walk_off_before_the_last_inning_or_for_a_team_that_led(client):
+    g = late(client, inning=8)
+    play(client, 'hit', type='hr')
+    assert not g['walk_off']
+    late(client, top=True)
+    play(client, 'hit', type='hr')
+    assert not sb.game_state.get('walk_off')
+    late(client, away=2, home=3)                    # put in by hand, so the bottom of the 9th is played although they lead
+    play(client, 'hit', type='hr')
+    assert not sb.game_state.get('walk_off')
+
+
+def test_a_walk_off_that_was_waiting_goes_on_after_a_restart(client, saves, monkeypatch):
+    late(client)
+    play(client, 'hit', type='hr')
+    crash(client)
+    monkeypatch.setattr(sb, 'INNING_DELAY', .1)
+    play(client, 'resume', resume=True)
+    assert wait_for(lambda: sb.game_state['game_final']) and sb.game_state['home']['score']['R'] == 3
+
+
+@pytest.mark.parametrize('press, sent, over', [('next-batter', {}, False), ('manual-inning', {'inning': 9, 'top': False}, False), ('change-inning', {}, True)])
+def test_the_scorer_can_decide_before_the_walk_off_does(client, monkeypatch, press, sent, over):
+    monkeypatch.setattr(sb, 'INNING_DELAY', .1)
+    late(client)
+    play(client, 'hit', type='hr'), play(client, press, **sent)
+    for _ in range(2):
+        assert sb._advance is None and not sb.game_state['walk_off'] and sb.game_state['game_final'] is over
+        time.sleep(.2)
+
+
+def test_seven_innings(client):
+    # The home team leads after the top of the 7th
+    g = late(client, inning=7, top=True, away=1, home=2, innings=7)
+    play(client, 'change-inning')
+    assert g['game_final'] and drawn(client, 'linescore')['graphic']['title'] == 'Final (7 innings)' and drawn(client, 'summary')['graphic']['tag'] == 'Final/7'
+    # A win for the visitors needs the bottom too
+    g = late(client, inning=7, top=True, away=3, home=2, innings=7)
+    play(client, 'change-inning')
+    assert not g['game_final']
+    play(client, 'change-inning')
+    assert g['game_final'] and g['inning'] == 7
+    # Level after seven, so it goes on
+    g = late(client, inning=7, innings=7)
+    play(client, 'change-inning')
+    assert (g['inning'], g['top_inning'], g['game_final']) == (8, True, False)
+    # Nine is the usual, and anything else in the box counts as that
+    setup_game(client, innings='seven')
+    assert sb.regulation() == 9
+    late(client, inning=7, top=True, away=1, home=2)
+    play(client, 'change-inning')
+    assert not sb.game_state['game_final']
+
+
+def test_ads_for_seven_innings():
+    import ads
+    clips = [{'name': f'{n}.mp4', 'sponsor': n, 'per_game': 3, 'seconds': 30, 'on': True, 'dates': ''} for n in ('A', 'B', 'C')]
+    coming, short, _ = ads.plan(clips, [], ads.PRE, 60, {}, last=13)
+    assert [n for n in coming if n != ads.POST][-1] <= 13 and not any(13 < n < ads.POST for n in coming)
+    assert not short and sum(names.count('A.mp4') for names in coming.values()) >= 3
+
+
+def test_a_game_that_is_called(client):
+    setup_game(client)
+    assert play(client, 'end-game')['error'] == 'The game has not started yet' and not sb.game_state['game_final']
+    # In the middle of the 6th, with runners on and two strikes
+    g = late(client, inning=6, top=True, away=4, home=2, first='Player8')
+    play(client, 'strike')
+    assert play(client, 'end-game')['success'] and g['game_final']
+    assert (g['inning'], g['top_inning'], g['strikes'], g['bases']) == (6, True, 0, sb.empty_bases())
+    assert drawn(client, 'linescore')['graphic']['title'] == 'Final (6 innings)' and len(finals(g)) == 1
+    play(client, 'end-game')                        # a second tap changes nothing
+    assert len(finals(sb.game_state)) == 1
+    play(client, 'undo')
+    assert not sb.game_state['game_final'] and (sb.game_state['strikes'], sb.game_state['bases']['first']) == (1, 'Player8')
+
+
+def test_a_game_called_between_innings_ends_where_it_was_played(client):
+    # During the wait after the third out, and after the sides have changed
+    for waited in (False, True):
+        g = late(client, inning=5, top=False, away=4, home=2)
+        g['outs'] = 2
+        play(client, 'fly-out')
+        if waited:
+            play(client, 'next-batter')
+            assert (g['inning'], g['top_inning']) == (6, True)
+        play(client, 'end-game')
+        g = sb.game_state
+        assert g['game_final'] and (g['inning'], g['top_inning']) == (5, False) and sb._advance is None
+        assert drawn(client, 'linescore')['graphic']['title'] == 'Final (5 innings)' and len(finals(g)) == 1
+        play(client, 'undo')
+        assert not sb.game_state['game_final']
+
+
+def test_the_last_out_puts_one_final_in_the_log(client, monkeypatch):
+    monkeypatch.setattr(sb, 'INNING_DELAY', .1)
+    g = late(client, away=2, home=1)
+    g['outs'] = 2
+    play(client, 'fly-out')
+    assert wait_for(lambda: g['game_final']) and len(finals(g)) == 1
+
+
+# ── Presses that used to go wrong ────────────────────────────────────────────
+def test_outs_or_an_inning_put_right_by_hand_stop_the_change_of_sides(client, monkeypatch):
+    monkeypatch.setattr(sb, 'INNING_DELAY', .2)
+    for press, sent, after in (('reset-outs', {}, (1, True)), ('manual-inning', {'inning': 4, 'top': True}, (4, True))):
+        setup_game(client)
+        sb.game_state.update(inning=1, top_inning=True, outs=2)
+        play(client, 'fly-out')
+        play(client, press, **sent)
+        time.sleep(.4)
+        assert (sb.game_state['inning'], sb.game_state['top_inning']) == after and sb.game_state['outs'] == 0
+
+
+def test_two_runners_are_never_on_one_base(client):
+    setup_game(client)
+    on_base(first='Player8', second='Player9')
+    assert play(client, 'move-runner', **{'from': 'first', 'to': 'second'}) == {'success': False, 'error': 'Player9 is on second. Move that runner first'}
+    assert play(client, 'move-runner', **{'from': 'third', 'to': 'scores'})['error'] == 'No runner on third'
+    assert sb.game_state['bases'] == {'first': 'Player8', 'second': 'Player9', 'third': None}
+
+
+def test_a_second_tap_on_runner_out_is_not_a_second_out(client):
+    setup_game(client)
+    on_base(first='Player8')
+    assert play(client, 'runner-out', base='first')['success']
+    assert play(client, 'runner-out', base='first') == {'success': False, 'error': 'No runner on first'} and sb.game_state['outs'] == 1
+
+
+@pytest.mark.parametrize('press', ['walk', 'hbp'])
+def test_a_walk_or_hit_batter_ends_on_a_ball(client, press):
+    setup_game(client)
+    play(client, press)
+    p = sb.game_state['home']['pitchers'][0]
+    assert (p['pitch_count'], p['balls'], p['strikes']) == (1, 1, 0)
+
+
+def test_new_game_forgets_the_last_one(client):
+    setup_game(client)
+    play(client, 'hit', type='single')
+    sb.game_state.update(last_milestone={**sb.game_state['last_milestone'], 'text': 'x', 'player_name': 'Somebody'}, walk_off=True)
+    play(client, 'reset')
+    g = sb.game_state
+    assert g['last_milestone'] == sb.NEW_GAME['last_milestone'] and not g['walk_off'] and sb._advance is None
+    assert not any(p.get('turns') for s in ('away', 'home') for p in g[s]['lineup'])
+
+
+def test_new_game_takes_graphics_about_the_old_one_off(slabs):
+    late(slabs, away=4, home=3)
+    play(slabs, 'change-inning')
+    slabs.post('/api/graphics/live', json={'preset': 'linescore'})
+    slabs.get('/api/slab/show?preset=linescore')
+    assert on_air(slabs)['on'] and on_air(slabs)['graphic']['title'] == 'Final'
+    play(slabs, 'reset')
+    assert not on_air(slabs)['on']
+    # The holding screens aren't about the game
+    setup_game(slabs)
+    slabs.get('/api/slab/show?preset=starting-soon')
+    assert on_air(slabs)['on']
+    play(slabs, 'reset')
+    assert sb.slabs.on_air
+
+
+def test_new_game_leaves_only_the_starter(slabs):
+    setup_game(slabs)
+    play(slabs, 'ball')
+    play(slabs, 'add-player-entry', team='home', role='pitcher', name='Old Reliever', number='50')
+    play(slabs, 'reset')
+    assert [p['name'] for p in sb.game_state['home']['pitchers']] in ([], ['Bo Bullpen'])
+    setup_game(slabs)
+    setup_game(slabs, home={'name': 'Barnstormers', 'pitcher': {'name': 'Changed Mind', 'number': '32'}})     # picked again before the first pitch
+    assert [p['name'] for p in sb.game_state['home']['pitchers']] == ['Changed Mind']
+    play(slabs, 'ball')
+    play(slabs, 'add-player-entry', team='home', role='pitcher', name='New Arm', number='51')
+    assert [p['name'] for p in sb.game_state['home']['pitchers']] == ['Changed Mind', 'New Arm']
+
+
+@pytest.mark.parametrize('between', [None, ('manual-inning', {'inning': 1, 'top': True}), ('set-batter', {'index': 0}), ('reset-count', {})])
+def test_a_strikeout_after_a_pinch_hitter_with_two_strikes(client, between):
+    setup_game(client)
+    play(client, 'strike'), play(client, 'strike')
+    play(client, 'add-player-entry', team='away', role='batter', name='Pinch Hitter', number='60', index=0)
+    if between:
+        play(client, between[0], **between[1])
+    assert play(client, 'strikeout')['success']
+    lines = sb.game_state['away']['lineup'] + sb.game_state['away']['substituted_players']
+    struck = [p['name'] for p in lines if p['game_stats']['K']]
+    assert len(struck) == 1 and (not between or struck[0] == sb.game_state['away']['lineup'][0]['name'])
+
+
+def test_a_line_put_right_by_hand_adds_up(client):
+    setup_game(client)
+    play(client, 'edit-player-stats', team='away', index=0, at_bats=3, hits=1)
+    p = away(0)
+    assert (p['at_bats'], p['hits']) == (3, 1) and p['plate_appearances'] >= 3
+    play(client, 'edit-player-stats', team='away', index=0, at_bats=3, hits=2, game_stats={'BB': 1, '1B': 1, 'HR': 1})
+    assert away(0)['plate_appearances'] == 4
+
+
+def test_a_forced_in_run_can_be_a_milestone(slabs, monkeypatch):
+    found = []
+    monkeypatch.setattr(sb, 'check_milestones_for_player', lambda p, **more: found.append((p['name'], more)))
+    setup_game(slabs)
+    on_base(first='Player7', second='Player8', third='Player9')
+    play(slabs, 'walk')
+    assert ('Away Player1', {'delta_rbi': 1}) in found
+
+
+# ── A play the CBL posts before it is scored here ────────────────────────────
+def test_a_run_a_steal_and_an_out_the_cbl_posts_first_count_once(client):
+    g, (first, second, *_), pitcher = live_night(client)
+    try:
+        play(client, 'hit', type='single'), play(client, 'next-batter')
+        sb.live_apply(box([line(ab=1, h=1, sb=1), line('Away Player2')], [line('Bo Bullpen', outs=0, h=1)]))
+        play(client, 'move-runner', **{'from': 'first', 'to': 'second', 'is_steal': True})
+        assert g['bases']['second'] == 'Player1' and first['sb'] == 1
+        play(client, 'move-runner', **{'from': 'second', 'to': 'third', 'is_steal': True})         # this one it doesn't have yet
+        assert first['sb'] == 2
+        sb.live_apply(box([line(ab=1, h=1, sb=2, r=1), line('Away Player2')], [line('Bo Bullpen', outs=0, h=1, r=1)]))
+        play(client, 'move-runner', **{'from': 'third', 'to': 'scores', 'rbi': False})
+        assert (g['away']['score']['R'], first['runs'], pitcher['runs_allowed']) == (1, 1, 1)
+        on_base(first='Player9')
+        sb.live_apply(box([line(ab=1, h=1, sb=2, r=1), line('Away Player2')], [line('Bo Bullpen', outs=1, h=1, r=1)]))
+        play(client, 'runner-out', base='first')
+        assert g['outs'] == 1 and pitcher['outs_recorded'] == 1
+        play(client, 'manual-out')
+        assert g['outs'] == 2 and pitcher['outs_recorded'] == 2
+    finally:
+        sb.live_disconnect()
+
+
+def test_connecting_while_the_cbl_is_a_batter_ahead(client):
+    setup_game(client)
+    play(client, 'hit', type='single'), play(client, 'next-batter')
+    g = sb.game_state
+    sb.live_status.update(enabled=True, first_sync=True, team_hits=True)
+    try:
+        sb.live_apply(box([line(ab=1, h=1), line('Away Player2', ab=1, h=1)], [line('Bo Bullpen', outs=0, h=2)]))
+        play(client, 'hit', type='single')
+        assert (away(1)['hits'], away(1)['plate_appearances'], g['away']['score']['H'], g['home']['pitchers'][0]['hits_allowed']) == (1, 1, 2, 2)
+    finally:
+        sb.live_disconnect()
+
+
+def test_a_late_box_score_does_not_take_a_run_off_the_pitcher():
+    p = {**sb.init_pitcher(), 'name': 'Bo Bullpen', 'outs_recorded': 2, 'runs_allowed': 1, 'strikeouts': 2}
+    older = line('Bo Bullpen', outs=2, r=0, k=1)
+    for version, now in ((1, 100), (1, 500), (2, 120)):
+        assert live_stats.merge_pitcher(p, older, version, now=now) is None and (p['runs_allowed'], p['strikeouts']) == (1, 2)
+    live_stats.merge_pitcher(p, older, 2, now=100 + live_stats.HOLD_SECONDS)             # still there after a minute, so it was a correction
+    assert (p['runs_allowed'], p['strikeouts']) == (0, 1)
+
+
+def test_nobody_gets_a_teammates_line():
+    players, lines = [{'name': 'Tom Smith'}, {'name': 'Tim Smith'}, {'name': 'T. Jones'}], [line('Tom Smith', h=2), line('Tim Jones', h=1)]
+    assert [l and l['h'] for _, l in live_stats.own_lines(players, lines)] == [2, None, 1]
+    assert live_stats.find_line({'name': 'Smith'}, [line('Tom Smith'), line('Tim Smith')]) is None
+
+
+# ── Names, however they are typed ────────────────────────────────────────────
+@pytest.mark.parametrize('name, first, last', [
+    ('Al Arm', 'Al', 'Arm'), ('Mary Jane Watson', 'Mary Jane', 'Watson'), ('Eduardo De Oleo', 'Eduardo', 'De Oleo'), ('Eddy De La Rosa', 'Eddy', 'De La Rosa'),
+    ('De La Rosa', '', 'De La Rosa'), ('Andy St. Gelais', 'Andy', 'St. Gelais'), ('Cam Bauer Jr.', 'Cam', 'Bauer Jr.'), ('Ichiro', '', 'Ichiro'), ('', '', ''), (None, '', '')])
+def test_first_and_last_names(name, first, last):
+    assert live_stats.split_name(name) == (first, last)
+
+
+def test_one_name_typed_many_ways(client):
+    same = lambda *names: len({live_stats.plain(n) for n in names}) == 1
+    assert same("Shaun O'Farrell", 'Shaun O’Farrell', 'shaun ofarrell', "O'Farrell, Shaun", ' Shaun  O`Farrell ')
+    assert same('José Peña', 'Jose Pena', 'Peña, José') and same('Cam Bauer Jr.', 'Cam Bauer, Jr.', 'CAM BAUER JR')
+    assert live_stats.bare('Cam Bauer III') == live_stats.bare('Cam Bauer') == 'cam bauer'
+    table = {'jake smith': 1, 'cam bauer': 2, 'luis de la rosa': 3, 'tom jones': 4, 'tim jones': 5, 'joshua reid': 6}
+    row = lambda name: sb.season_row(table, name)
+    assert [row(n) for n in ('J. Smith', 'Cam Bauer Jr.', 'Luis De La Rosa', 'De La Rosa', 'Josh Reid')] == [1, 2, 3, 3, 6]
+    # Never another player's numbers
+    assert [row(n) for n in ('Jason Smith', 'T. Jones', 'Jones', 'Bob Bauer', '', None)] == [None] * 6
+
+
+def test_two_players_who_could_be_the_name_on_the_card():
+    def read(name, *roster):
+        p = lineup_photo._match({'name': name}, list(roster))
+        return p['name'] if p['matched'] else None
+    assert read('T. Smith', 'Tom Smith', 'Al Arm') == 'Tom Smith' and read('T. Smith', 'Tom Smith', 'Tim Smith') is None
+    assert read('Smith', 'Tom Smith', 'Tim Smith') is None and read('De La Rosa', 'Luis De La Rosa', 'Al Rosa') == 'Luis De La Rosa'
+    assert read('Bauer Jr.', 'Cam Bauer Jr.') == 'Cam Bauer Jr.' and read('Tom Smyth', 'Tom Smith') == 'Tom Smith'
+    assert read('.', 'Tom Smith') is None and read('', 'Tom Smith') is None and read('-', ) is None
+
+
+# ── Season numbers for each new game ─────────────────────────────────────────
+def test_season_numbers_are_read_again_until_the_first_pitch(client, monkeypatch):
+    def cbl(hr):
+        st = {**dict.fromkeys((*sb.BATTER_SEASON_KEYS, 'season_runs'), 0), 'season_ab': 40, 'season_h': 10, 'season_hr': hr}
+        monkeypatch.setattr(sb, '_batting_cache_full', {'away player1': st, 'away player2': dict(st)})
+        monkeypatch.setattr(sb, '_pitching_season_cache_full', {'bo bullpen': {'season_era': hr + .5}})
+    for load in ('_load_batting_season_stats', '_load_pitching_season_stats'):
+        monkeypatch.setattr(sb, load, lambda: True)
+    monkeypatch.setattr(sb, 'read_career', lambda kind: True)
+    monkeypatch.setattr(sb, 'find_career', lambda kind, name, retry=False: None)
+    monkeypatch.setattr(sb, '_batting_season_loaded', True), monkeypatch.setattr(sb, '_pitching_season_cache_loaded', True)
+    setup_game(client)
+    settle()
+    has = lambda: (away(0)['season_hr'], away(1)['season_hr'], sb.game_state['home']['pitchers'][0].get('season_era'))
+    for hr in (4, 5):
+        cbl(hr), sb.read_numbers()
+        assert has() == (hr, hr, hr + .5)
+    play(client, 'update-player', team='away', index=1, field='season_hr', value=12)       # typed in, so it is kept
+    cbl(6), sb.read_numbers()
+    assert has() == (6, 12, 6.5)
+    play(client, 'ball')
+    cbl(7), sb.read_numbers()
+    assert has() == (6, 12, 6.5)                        # today's are added to these, so they stay put
+    # The second game of a doubleheader
+    play(client, 'reset'), setup_game(client)
+    settle()
+    sb.read_numbers()
+    assert has() == (7, 7, 7.5)
+
+
+def test_an_empty_answer_does_not_wipe_the_season(monkeypatch):
+    monkeypatch.setattr(sb, '_batting_season_loaded', True), monkeypatch.setattr(sb, '_batting_cache_full', {'al arm': {}})
+    monkeypatch.setattr(sb, '_pitching_season_cache_loaded', True), monkeypatch.setattr(sb, '_pitching_season_cache_full', {'al arm': {}})
+    for answer in (({}, {}), None):
+        monkeypatch.setattr(sb, '_fetch_batting_season', lambda season: answer), monkeypatch.setattr(sb, '_fetch_pitching_season', lambda season: answer)
+        assert not sb._load_batting_season_stats() and not sb._load_pitching_season_stats()
+        assert sb._batting_cache_full and sb._pitching_season_cache_full
+
+
+# ── Odd answers from the CBL and the weather service ─────────────────────────
+def test_odd_values_from_the_cbl_are_left_out():
+    odd = {'hits': '7', 'era': 'n/a', 'wins': True, 'walks': -2, 'runDifferential': -5, 'rbi': None, 'fullName': 44, 'teamName': ['x'], 'gameDate': 'TBD',
+           'date': '2027-05-15T19:05', 'player': 'x', 'advancedBatting': {'obp': float('nan'), 'slg': 0.5}, 'stats': [{'homeRuns': 'two'}, 'junk']}
+    assert cbl_feed.tidy(odd) == {'hits': 7, 'runDifferential': -5, 'rbi': None, 'fullName': '44', 'date': '2027-05-15T19:05',
+                                  'advancedBatting': {'slg': 0.5}, 'stats': [{}, 'junk']}
+    assert cbl_feed.rows({'stats': [1, {'a': 1}, None]}, 'stats') == [{'a': 1}] and cbl_feed.rows([], 'stats') == cbl_feed.rows({'stats': 'x'}, 'stats') == []
+    assert cbl_feed.group({'a': 5}, 'a') == cbl_feed.group(None, 'a') == {}
+    games = cbl_feed.by_name([{'awayTeam': {'name': 'Barrie Baycats'}, 'homeTeam': 'Guelph Royals'}, {'awayTeam': 7, 'homeTeam': {}}])
+    assert [(g['awayTeam'], g['homeTeam']) for g in games] == [('Barrie Baycats', 'Guelph Royals'), ('', '')]
+
+
+def answers(monkeypatch, reply):
+    monkeypatch.setattr(sb.http_requests, 'get', lambda *a, **k: types.SimpleNamespace(ok=True, status_code=200, json=lambda: reply))
+
+
+def test_one_odd_row_does_not_cost_everyone_their_stats(client, monkeypatch):
+    rows = ['junk', None, {'fullName': None, 'hits': 3}, {'fullName': 'Odd One', 'hits': {}, 'atBats': 'many', 'teamId': 5},
+            {'fullName': 'Good One', 'teamName': 'London Majors', 'hits': 3, 'atBats': 10, 'homeRuns': 2, 'era': 1.5, 'inningsPitched': 6.0}]
+    monkeypatch.setattr(sb, '_roster_only', lambda *a, **k: [])
+    answers(monkeypatch, {'stats': rows})
+    batting, pitching = sb._fetch_batting_season('2027 Summer'), sb._fetch_pitching_season('2027 Summer')
+    assert batting[1]['good one']['season_hr'] == 2 and pitching[1]['good one']['season_era'] == 1.5 and batting[1]['odd one']['season_ab'] == 0
+    for reply in ([], 'x', None, {'stats': 5}, {'error': 'down'}):
+        answers(monkeypatch, reply)
+        assert not (sb._fetch_pitching_season('2027 Summer') or ({}, {}))[1]
+
+
+@pytest.mark.parametrize('season', [None, 5, 'Summer', '', ['2027 Summer']])
+def test_an_odd_season_is_not_followed(monkeypatch, season):
+    answers(monkeypatch, {'currentSeason': season})
+    assert cbl_feed.current_season() == ''
+
+
+def test_an_hour_the_weather_service_garbles(monkeypatch):
+    import weather
+    from datetime import datetime, timezone
+    monkeypatch.setattr(weather, '_clock', lambda t: f'{t.hour}')
+    odd = forecast_hour(20, 'warm', humidex=en([1]), lop=en({}), iconCode={'value': 'x', 'url': 7})
+    data = {'hourlyForecastGroup': {'hourlyForecasts': [{**odd, 'condition': {'en': 5}, 'wind': 'strong'}, forecast_hour(21, 25), forecast_hour(22, 1e9)]}}
+    f = weather.parse(data, datetime(2026, 7, 4, 19, tzinfo=timezone.utc))
+    assert [f[f'hour{i}_temp'] for i in (1, 2, 3)] == ['', '25°', ''] and (f['hour1_condition'], f['hour1_wind'], f['hour1_rain_chance'], f['hour1_icon']) == ('', '', '', '')
+    assert f['hour2_condition'] == 'Chance of thunderstorms'
+
+
+def test_ordinals():
+    assert [sb.ordinal(n) for n in (1, 2, 3, 4, 11, 12, 13, 21, 9.0)] == ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '9th']
+
+
+# ── Graphics and pages ───────────────────────────────────────────────────────
+def test_player_full_screen_asks_for_stats_rather_than_words(slabs):
+    g = shown(slabs, design='player', type='player', team='Barnstormers', name='Home Hitter1', role='bat', lines=[{'kind': 'text', 'text': 'From Chatham'}])
+    assert (g['success'], g['graphic'], g['why']) == (True, None, 'Pick up to four stats')
+
+
+def test_jersey_numbers_never_hold_up_a_lineup(monkeypatch):
+    waits = []
+    monkeypatch.setattr(sb, '_in_background', lambda what, load: types.SimpleNamespace(join=waits.append))
+    assert sb.jersey_numbers('Nobody Yet') == {} and max(waits) <= 5
+
+
+def test_practice_puts_the_screens_back(rehearsal):
+    client, start = rehearsal
+    client.post('/api/graphics/live', json={'preset': 'linescore'})
+    sb.live_status['team_hits'] = False
+    assert start()['success'] and sb.live_status['team_hits']
+    client.post('/api/graphics/live', json={'preset': 'matchup'}), client.get('/api/slab/show')
+    play(client, 'practice/end')
+    assert sb.slabs.live(1)['slab']['design'] == 'linescore' and not sb.slabs.on_air and sb.live_status['team_hits'] is False
+
+
+def test_the_window_lists_only_what_matters():
+    import logging
+    shows = lambda text: bool(sb._OnlyNews().filter(logging.LogRecord('w', 20, '', 0, text, (), None)))
+    said = '10.0.0.8 - - [15/May/2027 19:05:00] "{} HTTP/1.1" {} -'.format
+    assert not shows(said('GET /api/state', 200)) and not shows(said('GET /api/onair?screen=2', 200)) and not shows(said('GET /api/scorebug', 304))
+    assert shows(said('GET /stats', 200)) and shows(said('POST /api/ball', 200)) and shows(said('GET /api/state', 500)) and shows(said('GET /', 200))
+
+
+def test_a_game_set_up_after_midnight_has_the_new_date(client):
+    sb.game_state['game_date'] = '2027-05-14'
+    setup_game(client)
+    today = sb.datetime.now().strftime('%Y-%m-%d')
+    assert str(sb.game_state['game_date'])[:10] == today
+    play(client, 'ball')
+    sb.game_state['game_date'] = '2027-05-14'
+    setup_game(client)                      # the setup saved again during a game that runs past midnight
+    assert sb.game_state['game_date'] == '2027-05-14'
+
+
+def test_seven_innings_and_umpires_stay_for_a_doubleheader_only(client):
+    setup = lambda: client.get('/api/game-setup').get_json()['setup']
+    setup_game(client, innings=7)
+    assert setup()['innings'] == 7
+    play(client, 'ball'), play(client, 'reset')
+    assert setup()['innings'] == 7 and setup()['umpires']['home'] == 'Pat Plate'
+    sb.game_state['setup']['day'] = '2027-05-15'                                    # the program was left open since then
+    assert setup()['innings'] == 9 and not any(setup()['umpires'].values())
+    setup_game(client, innings=setup()['innings'])
+    length = next(c for c in client.get('/api/gameday').get_json()['checks'] if c['name'] == 'Length')
+    assert sb.regulation() == 9 and length['detail'] == '9 innings'

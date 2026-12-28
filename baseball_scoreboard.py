@@ -4360,7 +4360,11 @@ def final_words():
 
 @app.route('/api/game-setup', methods=['GET'])
 def get_game_setup():
-    out = {'setup': setup_state(), 'photo_reader_ready': photo_reader_ready()}
+    setup = setup_state()
+    if not setup['complete'] and setup.get('day') != datetime.now().strftime('%Y-%m-%d'):
+        # Kept from the last game for the second one of a doubleheader, but not for another day
+        setup = {**setup, 'innings': 9, 'umpires': dict.fromkeys(UMPIRE_SPOTS, '')}
+    out = {'setup': setup, 'photo_reader_ready': photo_reader_ready()}
     for side in ('away', 'home'):
         team = game_state[side]
         starter = team['pitchers'][team['current_pitcher_index']] if team['pitchers'] else {}
@@ -4399,6 +4403,7 @@ def apply_setup(data):
     setup = setup_state()
     if not _game_started() and not is_practice():
         game_state['game_date'] = datetime.now().strftime('%Y-%m-%d')
+    setup['day'] = game_state['game_date']
     for side in ('away', 'home'):
         entry = data[side]
         name = entry['name'].strip()
@@ -8090,6 +8095,7 @@ def run_checks(out):
         check('Game', 'Names', 'look' if unknown else 'good', f'Not on the CBL roster, so check the spelling: {some(unknown)}' if unknown else '')
         pitch = time_words(setup['first_pitch'])
         check('Game', 'First pitch', 'good' if pitch else 'look', pitch or 'No time, so Starting soon can’t count down')
+        check('Game', 'Length', 'good', f'{regulation()} innings')
         umps = [u for u in setup['umpires'].values() if u]
         check('Game', 'Umpires', 'good' if umps else 'look', f'{len(umps)} named' if umps else 'None named')
         crew = [c['name'] for c in setup['broadcasters'] if c['name']]
