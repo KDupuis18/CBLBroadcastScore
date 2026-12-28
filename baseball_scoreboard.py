@@ -4594,26 +4594,50 @@ def with_runners(name, team_name, kind):
     year, (ab, h, hr, rbi) = next((x for x in lines if x[1][0] >= ON_BASE_LEAST[kind]), lines[0])
     return f'{source_titles()[kind]}, {year}', {'AB': ab, 'H': h, 'H-AB': f'{h}-{ab}', 'AVG': _fmt_avg(h, ab), 'HR': hr, 'RBI': rbi}
 
-USUAL = {'season': ('AVG', 'HR', 'RBI', 'OPS'), 'last_season': ('AVG', 'HR', 'RBI', 'OPS'), 'career': ('AVG', 'HR', 'RBI', 'H'), 'today': ('H-AB', 'HR', 'RBI', 'R'),
+USUAL = {'bat': {
+         'season': ('AVG', 'HR', 'RBI', 'OPS'), 'last_season': ('AVG', 'HR', 'RBI', 'OPS'), 'career': ('AVG', 'HR', 'RBI', 'H'), 'today': ('H-AB', 'HR', 'RBI', 'R'),
          'last_5': ('AVG', 'HR', 'RBI', 'R'), 'last_10': ('AVG', 'HR', 'RBI', 'R'), 'last_20': ('AVG', 'HR', 'RBI', 'R'),
-         'full': ('H-AB', 'HR', 'RBI', 'AVG'), 'risp': ('H-AB', 'AVG', 'HR', 'RBI')}
+         'full': ('H-AB', 'HR', 'RBI', 'AVG'), 'risp': ('H-AB', 'AVG', 'HR', 'RBI')},
+         # The slab has room for the first three
+         'pitch': {'season': ('ERA', 'W-L', 'K', 'IP'), 'last_season': ('ERA', 'W-L', 'K', 'IP'), 'career': ('ERA', 'W-L', 'K', 'IP'),
+                   'today': ('IP', 'K', 'Pitches', 'R'), 'last_3': ('ERA', 'IP', 'K', 'BB')}}
+OFFERED = {'bat': ('season', 'today', 'last_5', 'last_10', 'last_20', 'career'), 'pitch': ('season', 'today', 'last_3', 'career')}
 ENOUGH_AT_BATS = 15             # before a season's numbers are worth showing
-_auto_up = {}                   # screen -> the pick that is on air, which stays put until the next batter
-_auto_mine = {}                 # screen -> {'who', 'source'}: what the operator picked instead, for this batter only
-_auto_used = {}                 # (game, batter, kind) -> the plate appearance it was shown in. Each kind is shown once a game
+ENOUGH_OUTS = 15
+HOT_ERA, COLD_ERA = 2.25, 8.5   # over three games and nine innings. About one stretch in eight is this good, and one in eight this bad
+_auto_up = {}                   # screen -> the pick that is on air, which stays put until the next batter, or the pitcher's next inning
+_auto_mine = {}                 # 'bat' or 'pitch' -> {'who', 'source'}: what the operator picked instead, for this turn only
+_auto_used = {}                 # (game, player, kind) -> the turn it was shown in. Each kind is shown once a game
 
 def auto_who(slab):
+    """(game, team, player, turn). A turn is a batter's plate appearance or a pitcher's inning, and 0 is their first."""
     team_name, _, p, in_game = slab_subject(slab)
-    return (game_state.get('game_id'), team_name, plain(p.get('name')), p.get('plate_appearances') or 0 if in_game else 0)
+    name = plain(p.get('name'))
+    if slab['role'] == 'bat':
+        return (game_state.get('game_id'), team_name, name, p.get('plate_appearances') or 0 if in_game else 0)
+    # Every out they have came in this half inning, so it is the first one they have worked
+    first = not in_game or (p.get('outs_recorded') or 0) <= game_state['outs']
+    return (game_state.get('game_id'), team_name, 'P ' + name, 0 if first else game_state['inning'])
 
 def auto_pick(slab):
-    """{'source', 'stats', 'why', 'kind', 'label'}: what the lower third shows for this batter right now. A bad run is shown like a good one."""
+    """{'source', 'stats', 'why', 'kind', 'label'}: what an automatic graphic shows for this player right now. A bad run is shown like a good one."""
     team_name, _, p, in_game = slab_subject(slab)
-    who, name = auto_who(slab), p.get('name') or ''
+    who, name, role = auto_who(slab), p.get('name') or '', slab['role']
     def pick(source, why, kind='', stats=None, label=''):
-        return {'who': who, 'source': source, 'why': why, 'kind': kind, 'stats': list(stats or USUAL[source]), 'label': label}
+        return {'who': who, 'role': role, 'source': source, 'why': why, 'kind': kind, 'stats': list(stats or USUAL[role][source]), 'label': label}
     def fresh(kind):
         return _auto_used.get((who[0], who[2], kind), who[3]) == who[3]
+    def milestone():
+        near = min(close_to(p, 'batting' if role == 'bat' else 'pitching'), default=None) if fresh('milestone') else None
+        if not near:
+            return None
+        _, span, stat, total, target = near
+        lead, more = stat.upper(), target - total
+        word = milestone_word(stat, more)
+        stats = [lead, *(k for k in (('AVG', 'HR', 'RBI', 'H') if role == 'bat' else ('ERA', 'W-L', 'IP')) if k != lead)][:4]
+        return pick(span, f'{more} {word} from {target}', 'milestone', stats, f"{'Career' if span == 'career' else source_titles()['season']} ({more} {word if word.isupper() else word.title()} From {target})")
+    if role == 'pitch':
+        return auto_pick_pitcher(p, team_name, who, pick, fresh, milestone)
     if not in_game or not who[3]:
         for source, at_bats in (('season', p.get('season_ab')), ('last_season', (last_season_stats(name) or {}).get('season_ab')), ('career', p.get('career_ab'))):
             if (at_bats or 0) >= ENOUGH_AT_BATS:
@@ -4628,14 +4652,9 @@ def auto_pick(slab):
     full = runners('full', all(bases.values()), 'Bases loaded')
     if full:
         return full
-    if fresh('milestone'):
-        near = min(close_to(p, 'batting'), default=None)
-        if near:
-            _, span, stat, total, target = near
-            lead, more = stat.upper(), target - total
-            word = milestone_word(stat, more)
-            stats = [lead, *(k for k in ('AVG', 'HR', 'RBI', 'H') if k != lead)][:4]
-            return pick(span, f'{more} {word} from {target}', 'milestone', stats, f"{'Career' if span == 'career' else source_titles()['season']} ({more} {word if word.isupper() else word.title()} From {target})")
+    near = milestone()
+    if near:
+        return near
     late = runners('risp', close and (bases['second'] or bases['third']), 'Runners in scoring position, late in a close game')
     if late:
         return late
@@ -4647,16 +4666,41 @@ def auto_pick(slab):
                 return pick('last_5', f"{'Hot' if average >= .4 else 'Cold'}: {five['H-AB']} in the last 5 games", 'streak')
     return pick('today', "Today's at-bats")
 
-def settle_auto(slab, screen=None):
+def auto_pick_pitcher(p, team_name, who, pick, fresh, milestone):
+    if not who[3]:
+        for source, innings in (('season', p.get('season_ip')), ('last_season', (last_season_pitching(p.get('name')) or {}).get('season_ip')), ('career', p.get('career_ip'))):
+            if cbl_feed.outs_from_ip(innings) >= ENOUGH_OUTS:
+                return pick(source, 'First inning on the mound' + ('' if source == 'season' else ', and not many innings this season yet'))
+        return pick('season', 'First inning on the mound')
+    near = milestone()
+    if near:
+        return near
+    if fresh('streak'):
+        label, three = lately(p.get('name') or '', team_name, 'last_3', 'pitching')
+        if three.get('G') == 3 and ', ' not in label and cbl_feed.outs_from_ip(three['IP']) >= 27 and not HOT_ERA < float(three['ERA']) < COLD_ERA:
+            return pick('last_3', f"{'Hot' if float(three['ERA']) <= HOT_ERA else 'Cold'}: {three['ERA']} ERA in the {label.lower()}", 'streak')
+    return pick('today', "Today's pitching")
+
+def auto_public(choice, screen):
+    """What the pages show about an automatic pick: why, and the buttons to change it."""
+    if not choice:
+        return None
+    titles, mine = source_titles(), choice['why'] == 'Picked by you'
+    return {'source': choice['source'], 'mine': mine, 'screen': screen,
+            'why': ('Picked by you, for this ' + ('batter' if choice['role'] == 'bat' else 'inning') + ' only') if mine else 'Why: ' + choice['why'],
+            'offer': [{'source': '', 'name': 'Automatic', 'on': not mine}] + [{'source': k, 'name': titles[k], 'on': mine and choice['source'] == k} for k in OFFERED[choice['role']]]}
+
+def settle_auto(slab):
     """The slab with its automatic lines filled in, and the pick, or None when nothing on it is automatic."""
     if slab.get('manual') or not any(line.get('source') == 'auto' for line in slab.get('lines') or []):
         return slab, None
     if not slab_subject(slab)[2].get('name'):
         return {**slab, 'lines': [{**line, 'source': 'season', 'stats': []} if line.get('source') == 'auto' else line for line in slab['lines']]}, None
-    who, mine, up = auto_who(slab), _auto_mine.get(screen), _auto_up.get(screen)
+    who, role = auto_who(slab), slab['role']
+    mine, up = _auto_mine.get(role), next((c for c in list(_auto_up.values()) if c['who'] == who), None)
     if mine and mine['who'] == who:
-        choice = {'who': who, 'source': mine['source'], 'why': 'Picked by you', 'kind': '', 'stats': list(USUAL[mine['source']]), 'label': ''}
-    elif up and up['who'] == who:
+        choice = {'who': who, 'role': role, 'source': mine['source'], 'why': 'Picked by you', 'kind': '', 'stats': list(USUAL[role][mine['source']]), 'label': ''}
+    elif up:
         choice = up
     else:
         choice = auto_pick(slab)
@@ -4879,7 +4923,7 @@ def draw_graphic(slab):
 
 def slab_graphic(slab):
     """One player or team: up to three rows (four on the lower third), each a stat or a line of words."""
-    slab, choice = settle_auto(slab, slab.get('on'))
+    slab, choice = settle_auto(slab)
     fields = slab_fields(slab)
     if not fields['name']:
         raise NothingToShow('There is nobody to show yet')
@@ -4927,7 +4971,7 @@ def slab_graphic(slab):
         out['line2'] = f"Hometown: {found['hometown']}" if found['hometown'] else ''
     out['key'] = [out['team'], fields['name'], *(r.get('label') or r['text'] for r in out['rows'])]
     if choice:
-        out['choice'] = {k: choice[k] for k in ('who', 'source', 'why', 'kind', 'stats', 'label')}
+        out['choice'] = {k: choice[k] for k in ('who', 'role', 'source', 'why', 'kind', 'stats', 'label')}
         out['key'].append(choice['source'])
     return out
 
@@ -4937,7 +4981,7 @@ FULL_NAMES = {'AVG': 'Batting Average', 'HR': 'Home Runs', 'RBI': 'Runs Batted I
 
 def player_graphic(slab):
     """One player over the whole screen, with up to four numbers. An arrow can mark any of them, for career highs and the like."""
-    slab, choice = settle_auto(slab, slab.get('on'))
+    slab, choice = settle_auto(slab)
     out, picks, source = slab_graphic(slab), slab['lines'][0]['stats'], slab['lines'][0]['source']
     if choice:
         out['choice'] = choice
@@ -6028,7 +6072,7 @@ def on_air(screen=1):
             circle_logo(game_state[side]['name'])
     live = slabs.live(screen)
     if setup_state()['complete']:
-        people.warm([(p['name'], game_state[s]['name']) for s in ('away', 'home') for p in game_state[s]['lineup'] if p.get('name')])
+        people.warm([(p['name'], game_state[s]['name']) for s in ('away', 'home') for p in [*game_state[s]['lineup'], *game_state[s]['pitchers'][-1:]] if p.get('name')])
         for side in ('away', 'home'):
             for season in (SUPABASE_SEASON, LAST_SEASON):
                 on_base.line('', game_state[side]['name'], 'full', season_year(season))
@@ -6036,7 +6080,7 @@ def on_air(screen=1):
         _auto_up.pop(screen, None)
     graphic, why = None, ''
     try:
-        graphic = build_graphic({**live['slab'], 'on': screen}) if live else None
+        graphic = build_graphic(live['slab']) if live else None
     except NothingToShow as e:
         why = str(e)
     if not graphic or defense_done(screen, graphic):
@@ -6049,7 +6093,7 @@ def on_air(screen=1):
             _auto_used.setdefault((choice['who'][0], choice['who'][2], choice['kind']), choice['who'][3])
     inning_sponsor_due()               # notices a bumper that is up, even with no scoring page open
     return {'on': screen in slabs.on_air, 'cut': cut_at, 'now': time.time(), 'preset': live['preset'] if live else '', 'graphic': graphic, 'why': why,
-            'choice': {'source': choice['source'], 'why': choice['why'], 'mine': choice['why'] == 'Picked by you'} if choice else None}
+            'choice': auto_public(choice, screen)}
 
 SPONSOR_SECONDS = 4            # how long an inning's bumper has to be up to count, so a slip or the end of the inning before doesn't
 _sponsor_up = {'inning': None, 'since': 0}
@@ -6549,17 +6593,25 @@ def graphics_live():
 
 @app.route('/api/graphics/source', methods=['POST'])
 def graphics_source():
-    """Pick the numbers for the batter who is up now, in place of the automatic ones. Blank goes back to automatic."""
+    """Pick the numbers for the batter or pitcher who is up now, in place of the automatic ones. Blank goes back to automatic.
+
+    {"screen"} is what is loaded there, and {"item"} is an item in the rundown.
+    """
     data = request.json or {}
     def change():
-        screen, source = 2 if data.get('screen') == 2 else 1, data.get('source') or ''
-        live = slabs.live(screen)
-        if source and source not in USUAL:
+        source = data.get('source') or ''
+        if data.get('item'):
+            slab = rundown_item(running_order.get(data['item']), {p['id']: p for p in slabs.all()['presets']})['slab']
+        else:
+            slab = (slabs.live(2 if data.get('screen') == 2 else 1) or {}).get('slab')
+        if not slab or not settle_auto(slab)[1]:
+            raise ValueError('Load the current batter or pitcher first')
+        role, who = slab['role'], auto_who(slab)
+        if source and source not in USUAL[role]:
             raise ValueError('Those stats are not available here')
-        if not live or not settle_auto(live['slab'])[1]:
-            raise ValueError('Load the current batter first')
-        _auto_up.pop(screen, None)
-        _auto_mine[screen] = {'who': auto_who(live['slab']), 'source': source} if source else None
+        for screen in [n for n, c in _auto_up.items() if c['who'] == who]:
+            _auto_up.pop(screen, None)
+        _auto_mine[role] = {'who': who, 'source': source} if source else None
     return _slab_reply(change)
 
 @app.route('/api/graphics/presets', methods=['POST'])
@@ -6601,7 +6653,7 @@ def graphic_words(g):
 def rundown_state():
     presets, plan = {p['id']: p for p in slabs.all()['presets']}, running_order.all()
     up = {(slabs.live(n) or {}).get('item') for n in slabs.on_air}
-    cued = None
+    cued = auto = None
     for section in plan['sections']:
         rows = []
         for item in section['items']:
@@ -6613,14 +6665,18 @@ def rundown_state():
                     row['why'] = str(e)
                 if not graphic and not row['why']:
                     row['why'] = 'Nobody is up yet'
+            choice = graphic.pop('choice', None) if graphic else None
             if row['id'] == plan['cue']:
+                auto = choice and {**auto_public(choice, 0), 'item': row['id']}
                 cued = {**row, 'graphic': graphic}
             rows.append({**{k: v for k, v in row.items() if k != 'slab'}, 'on': row['id'] in up, 'done': row['id'] in running_order.taken,
                          'design_name': graphics.DESIGNS[row['design']][0], 'content': graphic_words(graphic) if graphic else ''})
         section['items'] = rows
     screens = [on_air(n) for n in graphics.SCREENS]
+    # The selected item's buttons, or those for what is on air once the rundown has moved past it
+    auto = auto or next((s['choice'] for s in screens if s['on'] and s['choice']), None)
     usual = [{'id': s['id'], 'name': s['name'], 'count': len(s['items'])} for s in plan['usual']]
-    return {**plan, 'usual': usual, 'cued': cued, 'screens': [{'on': s['on'], 'graphic': s['graphic'] if s['on'] else None} for s in screens],
+    return {**plan, 'usual': usual, 'cued': cued, 'auto': auto, 'screens': [{'on': s['on'], 'graphic': s['graphic'] if s['on'] else None} for s in screens],
             'note': _rundown_note['text'] if time.time() - _rundown_note['at'] < 8 else ''}
 
 @app.route('/rundown')

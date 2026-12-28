@@ -975,7 +975,7 @@ def test_current_batter_picks_its_own_stats(client, monkeypatch):
     monkeypatch.setattr(sb, 'close_to', lambda p, kind: [])
     assert source() == 'career'
     mine = lambda s: client.post('/api/graphics/source', json={'screen': 1, 'source': s}).get_json()['success']
-    assert mine('last_10') and sb.on_air(1)['choice'] == {'source': 'last_10', 'why': 'Picked by you', 'mine': True}
+    assert mine('last_10') and {k: sb.on_air(1)['choice'][k] for k in ('source', 'why', 'mine')} == {'source': 'last_10', 'why': 'Picked by you, for this batter only', 'mine': True}
     assert not mine('nonsense') and mine('') and source() == 'last_5'
     monkeypatch.setattr(sb, 'close_to', lambda p, kind: [(.5, 'career', 'rbi', 48, 50)])
     client.post('/api/slab/hide')
@@ -983,6 +983,78 @@ def test_current_batter_picks_its_own_stats(client, monkeypatch):
     assert source() == 'today'                                          # the milestone and the streak have both been up
     client.post('/api/graphics/live', json={})
     assert not mine('today')
+
+
+def test_pitcher_on_the_mound_picks_its_own_stats(slabs, monkeypatch):
+    setup_game(slabs)
+    game, p = sb.game_state, sb.active_pitcher()
+    recent = {}
+    monkeypatch.setattr(sb, 'lately', lambda name, team, source, kind='batting': ('Last 3 Starts', recent) if recent else ('', {}))
+    monkeypatch.setattr(sb, 'close_to', lambda p, kind: near)
+    monkeypatch.setattr(sb, 'last_season_pitching', lambda name: {'season_ip': '60.0'})
+    near = []
+    sb._auto_up.clear(); sb._auto_mine.clear(); sb._auto_used.clear()
+    slab = next(x['slab'] for x in sb.slabs.all()['presets'] if x['id'] == 'pitcher')
+    pick = lambda: sb.settle_auto(slab)[1]
+    p.update(season_ip='40.1', season_era=3.2)
+    assert (pick()['source'], pick()['why']) == ('season', 'First inning on the mound')
+    p.update(outs_recorded=2, pitch_count=14)
+    game['outs'] = 2
+    assert pick()['source'] == 'season'                                 # still the first
+    p['season_ip'] = '4.2'
+    assert pick()['source'] == 'last_season'
+    p.update(outs_recorded=6, strikeouts=3, pitch_count=31)
+    game.update(inning=3, outs=0)
+    assert pick()['source'] == 'today'
+    assert [(r['value'], r['label']) for r in sb.build_graphic(slab)['rows']] == [('2.0', 'IP'), ('3', 'K'), ('31', 'PITCHES')]
+    recent.update({'G': 3, 'IP': '15.0', 'ERA': '4.20', 'K': 9, 'BB': 2})
+    assert pick()['source'] == 'today'
+    recent['ERA'] = '9.60'
+    assert pick()['why'] == 'Cold: 9.60 ERA in the last 3 starts'
+    recent['ERA'] = '1.80'
+    assert pick()['why'].startswith('Hot')
+    recent['IP'] = '8.2'
+    assert pick()['source'] == 'today'                                  # too few innings to say
+    near.append((.6, 'career', 'k', 97, 100))
+    assert (pick()['label'], pick()['stats']) == ('Career (3 Strikeouts From 100)', ['K', 'ERA', 'W-L', 'IP'])
+
+    # Up through the inning, then today in the next one
+    slabs.post('/api/graphics/live', json={'preset': 'pitcher'})
+    slabs.post('/api/slab/show')
+    choice = lambda: sb.on_air(1)['choice']
+    assert choice()['source'] == 'career'
+    p['outs_recorded'], game['outs'] = 7, 1
+    near.clear()
+    assert choice()['source'] == 'career'
+    assert [o['source'] for o in choice()['offer']] == ['', 'season', 'today', 'last_3', 'career']
+    game['inning'] = 4
+    assert choice()['source'] == 'today'
+    slabs.post('/api/add-player-entry', json={'team': 'home', 'role': 'pitcher', 'name': 'Rae Lief', 'number': '55'})
+    assert choice()['source'] == 'last_season' and 'First inning' in choice()['why']
+
+
+def test_rundown_changes_an_automatic_graphic(slabs):
+    setup_game(slabs)
+    sb._auto_up.clear(); sb._auto_mine.clear(); sb._auto_used.clear()
+    edit = lambda **k: slabs.post('/api/rundown/edit', json=k).get_json()
+    now = lambda: slabs.get('/api/rundown').get_json()
+    section = edit(do='add-section', name='Game')['id']
+    batter, plain = (edit(do='add', preset=x, section=section)['id'] for x in ('batter', 'matchup'))
+    edit(do='cue', id=batter)
+    auto = now()['auto']
+    assert auto['item'] == batter and auto['why'] == 'Why: First time up' and [o['name'] for o in auto['offer'] if o['on']] == ['Automatic']
+    pick = lambda **k: slabs.post('/api/graphics/source', json=k).get_json()
+    assert pick(item=batter, source='career')['success']
+    d = now()
+    assert d['auto']['mine'] and d['cued']['graphic']['tab'].startswith('Career') and 'choice' not in d['cued']['graphic']
+    slabs.post('/api/rundown/take')
+    edit(do='cue', id=plain)
+    auto = now()['auto']
+    assert 'item' not in auto and auto['screen'] == 1 and auto['source'] == 'career'      # still there for what is on air
+    assert pick(screen=1, source='')['success'] and now()['auto']['source'] == 'season'
+    assert not pick(screen=1, source='last_3')['success'] and not pick(item=plain, source='today')['success']
+    slabs.post('/api/slab/hide?screen=1')
+    assert now()['auto'] is None
 
 
 def test_only_big_milestones_within_reach(monkeypatch):

@@ -33,7 +33,8 @@ CATALOG = {
             'auto': {}},             # whichever of these suits the moment
     'pitch': {'season': _ARM, 'last_season': _ARM, 'career': {k: _ARM[k] for k in ('W-L', 'ERA', 'K', 'BB', 'IP', 'GS')},
               'today': {'IP': 'IP', 'K': 'K', 'BB': 'BB', 'H': 'H', 'R': 'R', 'Pitches': 'PITCHES', 'Strikes': 'STRIKES'},
-              'last_3': {k: k for k in ('IP', 'ERA', 'K', 'BB', 'WHIP', 'H', 'R', 'G')}},
+              'last_3': {k: k for k in ('IP', 'ERA', 'K', 'BB', 'WHIP', 'H', 'R', 'G')},
+              'auto': {}},
     'team': {'season': _TEAM, 'last_season': _TEAM, 'today': {'R': 'R', 'H': 'H', 'E': 'E'}},
 }
 
@@ -111,7 +112,7 @@ READY_MADE = [
     {'id': 'defense-home', 'name': 'Home defensive lineup', 'slab': {'design': 'defense', 'side': 'home'}},
     {'id': 'pitchers', 'name': 'Starting pitchers', 'slab': {'design': 'pitchers'}},
     {'id': 'pitcher', 'name': 'Pitcher on the mound', 'slab': {
-        'type': 'player', 'name': '@pitcher', 'lines': [{'kind': 'stats', 'source': 'season', 'stats': ['ERA', 'W-L', 'K']}]}},
+        'type': 'player', 'name': '@pitcher', 'lines': [{'kind': 'stats', 'source': 'auto', 'stats': []}]}},
     {'id': 'crew', 'name': 'Commentary', 'slab': {'design': 'crew'}},
     {'id': 'batter', 'name': 'Current batter', 'slab': {
         'design': 'stats', 'type': 'player', 'name': '@batter',
@@ -296,12 +297,13 @@ class Presets:
                                               'every_game': bool(p.get('every_game', str(p['id']) in EVERY_GAME))})
             except (KeyError, TypeError, ValueError):
                 print('[Graphics] Skipped a preset that could not be read')
-        # The current batter used to be this season's stats every time. One left as it came now picks for itself
-        if 'batter-auto' not in self._data['given']:
-            self._data['given'].append('batter-auto')
-            for p in self._data['presets']:
-                if p['id'] == 'batter' and p['slab'].get('lines', [])[:1] == [{'kind': 'stats', 'source': 'season', 'stats': ['AVG', 'HR', 'RBI', 'OPS']}]:
-                    p['slab']['lines'][0] = {'kind': 'stats', 'source': 'auto', 'stats': []}
+        # These used to be this season's stats every time. One left as it came now picks for itself
+        for preset, stats in (('batter', ['AVG', 'HR', 'RBI', 'OPS']), ('pitcher', ['ERA', 'W-L', 'K'])):
+            if preset + '-auto' not in self._data['given']:
+                self._data['given'].append(preset + '-auto')
+                for p in self._data['presets']:
+                    if p['id'] == preset and p['slab'].get('lines', [])[:1] == [{'kind': 'stats', 'source': 'season', 'stats': stats}]:
+                        p['slab']['lines'][0] = {'kind': 'stats', 'source': 'auto', 'stats': []}
         self._data['bug'] = self._clean_bug(saved.get('bug'))
         self._data['stars'] = self._clean_stars(saved.get('stars'))
         self._data['warming'] = self._clean_warming(saved.get('warming'))
