@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import cbl_feed
 import disk
+from cbl_feed import group, rows
 from live_stats import plain
 
 HITS = {'single', 'bunt_single', 'double', 'ground_rule_double', 'triple', 'home_run'}
@@ -19,11 +20,11 @@ RETRY = 120
 
 def add_up(game):
     """{batter: {'full' or 'risp': [at-bats, hits, home runs, RBI]}} for one game's file."""
-    snapshot = game.get('snapshot') or {}
-    names = {p.get('id'): cbl_feed.career_name(p.get('name')) for side in ('awayTeam', 'homeTeam') for p in (snapshot.get(side) or {}).get('roster') or []}
+    snapshot = group(game, 'snapshot')
+    names = {p.get('id'): cbl_feed.career_name(p.get('name')) for side in ('awayTeam', 'homeTeam') for p in rows(group(snapshot, side), 'roster')}
     out = {}
-    for event in (snapshot.get('liveGame') or {}).get('events') or []:
-        play = event.get('data') or {}
+    for event in rows(group(snapshot, 'liveGame'), 'events'):
+        play = group(event, 'data')
         on, name = play.get('baseRunnersBeforePlay'), names.get(play.get('batterId'))
         if play.get('type') != 'at_bat_complete' or not on or not name:
             continue

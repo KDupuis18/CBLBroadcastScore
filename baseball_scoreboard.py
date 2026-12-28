@@ -253,15 +253,14 @@ def _load_team_assets():
         if not resp.ok:
             print(f'[Assets] HTTP {resp.status_code}')
             return
-        data = resp.json()
         new_assets = {}
-        for t in data.get('teams', []):
+        for t in cbl_feed.rows(cbl_feed.tidy(resp.json()), 'teams'):
             tid = (t.get('teamId') or '').upper()
             if not tid:
                 continue
-            a = t.get('assets') or {}
+            a = cbl_feed.group(t, 'assets')
             colors = CBL_TEAM_COLORS.get(tid, DEFAULT_TEAM_COLORS)
-            full_name = t.get('teamName', '')
+            full_name = t.get('teamName') or ''
             city = t.get('city') or ''
             # Split "Barrie Baycats" -> location "Barrie", nickname "Baycats"
             if city and full_name.upper().startswith(city.upper()):
@@ -283,6 +282,8 @@ def _load_team_assets():
                 'secondary':   colors['secondary'],
                 'lowerThird':  colors.get('lowerThird', colors['primary']),
             }
+        if not new_assets:
+            raise ValueError('no teams in the reply')
         _team_assets = new_assets
         _team_assets_loaded = True
         print(f'[Assets] Loaded {len(new_assets)} teams')
@@ -405,9 +406,11 @@ def _load_pitching_season_stats():
     global _pitching_rosters
     season = SUPABASE_SEASON
     loaded = _fetch_pitching_season(season)
-    if loaded and season == SUPABASE_SEASON:          # Settings can change it meanwhile
-        _pitching_rosters, _pitching_season_cache_full = loaded
-        _pitching_season_cache_loaded = True
+    if not loaded or season != SUPABASE_SEASON or _pitching_season_cache_loaded and _pitching_season_cache_full and not loaded[1]:
+        return False        # Settings can change it meanwhile, and a season doesn't lose all its stats
+    _pitching_rosters, _pitching_season_cache_full = loaded
+    _pitching_season_cache_loaded = True
+    return True
 
 def _fetch_pitching_season(season):
     """One season of pitching stats: (rosters by team, stats by name), or None if the CBL could not be read."""
@@ -417,8 +420,11 @@ def _fetch_pitching_season(season):
         if not resp.ok:
             print(f'[Pitching-API] HTTP {resp.status_code}')
             return None
-        data = resp.json()
-        stats_list = data.get('stats', [])
+        data = cbl_feed.tidy(resp.json())
+        if not isinstance(data, dict) or not isinstance(data.get('stats'), list):
+            print(f'[Pitching-API] Unexpected response: {str(data)[:200]}')
+            return None
+        stats_list = cbl_feed.rows(data, 'stats')
         new_cache_full = {}
         new_rosters = {}
         listed = {(p.get('fullName') or '').strip().lower() for p in stats_list}
@@ -426,7 +432,7 @@ def _fetch_pitching_season(season):
             name = (p.get('fullName') or '').strip()
             if not name:
                 continue
-            adv = p.get('advancedPitching') or {}
+            adv = cbl_feed.group(p, 'advancedPitching')
             team_id = (p.get('teamId') or '').upper()
             entry = {
                 'fullName':        name,
@@ -440,7 +446,7 @@ def _fetch_pitching_season(season):
                 'season_w':        _num(p.get('wins')),
                 'season_l':        _num(p.get('losses')),
                 'season_era':      round(_num(p.get('era'), float), 2),
-                'season_ip':       p.get('inningsPitched', '0.0'),
+                'season_ip':       p.get('inningsPitched') or 0,
                 'season_k':        _num(p.get('strikeoutsPitching')),
                 'season_bb':       _num(p.get('walksAllowed')),
                 'season_whip':     round(_num(p.get('whip'), float), 2),
@@ -515,11 +521,12 @@ def _fetch_batting_season(season):
         if not resp.ok:
             print(f'[Batting-API] HTTP {resp.status_code}')
             return None
-        data = resp.json()
+        data = cbl_feed.tidy(resp.json())
         rows = data.get('stats', data) if isinstance(data, dict) else data
         if not isinstance(rows, list):
             print(f'[Batting-API] Unexpected response: {str(rows)[:200]}')
             return None
+        rows = cbl_feed.rows({'stats': rows}, 'stats')
         new_rosters = {}
         new_full = {}
         listed = {(p.get('fullName') or '').strip().lower() for p in rows}
@@ -531,7 +538,7 @@ def _fetch_batting_season(season):
             if not team_id:
                 # Derive from team name if the API omits an id
                 team_id = _norm_team_id(p.get('teamName') or '')
-            adv = p.get('advancedBatting') or {}
+            adv = cbl_feed.group(p, 'advancedBatting')
             _i = _num
             entry = {
                 'fullName':      name,
@@ -578,9 +585,11 @@ def _load_batting_season_stats():
     global _batting_rosters, _batting_cache_full, _batting_season_loaded
     season = SUPABASE_SEASON
     loaded = _fetch_batting_season(season)
-    if loaded and season == SUPABASE_SEASON:          # Settings can change it meanwhile
-        _batting_rosters, _batting_cache_full = loaded
-        _batting_season_loaded = True
+    if not loaded or season != SUPABASE_SEASON or _batting_season_loaded and _batting_cache_full and not loaded[1]:
+        return False
+    _batting_rosters, _batting_cache_full = loaded
+    _batting_season_loaded = True
+    return True
 
 
 def fetch_batter_season_stats(full_name):
@@ -1454,6 +1463,7 @@ def restore_game(state):
     team_library.dress(setup_state().get('looks') or {})
     trigger_vmix_bases()
     resume_advance()
+    _new_game.set()
 
 @app.route('/api/resume', methods=['POST'])
 def resume_game():
@@ -2181,11 +2191,7 @@ def pitcher_career_lookup():
 @app.route('/api/career-refresh', methods=['POST'])
 def career_refresh():
     """Load this season's stats again, and add the career totals up again."""
-    _load_batting_season_stats()
-    _load_pitching_season_stats()
-    with _career_lock:
-        read = [read_career(kind) for kind in ('batting', 'pitching')]
-    return jsonify({'success': all(read), **{kind: len(_career.get(kind, {})) for kind in ('batting', 'pitching')}})
+    return jsonify({'success': read_numbers(), **{kind: len(_career.get(kind, {})) for kind in ('batting', 'pitching')}})
 
 @app.route('/api/career-history', methods=['GET'])
 def get_career_history():
@@ -2865,7 +2871,7 @@ def manual_inning():
 
 def before_today(player, blank):
     """The same player with nothing done yet. Their season and career numbers are from before today, so those stay."""
-    return {**blank, **{k: v for k, v in player.items() if k in ('name', 'number', 'position', 'prev_team') or k.startswith(('season_', 'career_'))}}
+    return {**blank, **numbers_of(player), **{k: player[k] for k in ('name', 'number', 'position', 'prev_team') if k in player}}
 
 @app.route('/api/reset', methods=['POST'])
 def reset_game():
@@ -2923,6 +2929,7 @@ def reset_game():
 
     # Clear undo history
     undo_history = []
+    _new_game.set()
 
     try:
         os.remove(AUTOSAVE_PATH)       # nothing to resume until the next game is set up
@@ -3101,15 +3108,10 @@ def import_batters(side, batters):
         set_lineup(side, batters)
     jobs = []
     for player, entry in zip(game_state[side]['lineup'], batters):
-        given = {k: v for k, v in entry.items() if k.startswith('season_') and v}
-        player.update(given)
-        jobs.append((player, given))
-    def _hydrate():
-        for player, given in jobs:
-            hydrate_player(player)
-            with changing_game():
-                player.update(given)
-    threading.Thread(target=_hydrate, daemon=True).start()
+        player['given'] = {k: v for k, v in entry.items() if k.startswith('season_') and v}
+        player.update(player['given'])
+        jobs.append(player)
+    threading.Thread(target=lambda: [hydrate_player(p) for p in jobs], daemon=True).start()
 
 @app.route('/api/import-lineup', methods=['POST'])
 def import_lineup():
@@ -3175,9 +3177,12 @@ def update_player():
     renamed = field == 'name' and plain(value) != plain(player.get('name'))
     with keep_runners(game_state[data['team']]):
         player[field] = value
+    if field == 'season_hr':
+        player.setdefault('given', {})[field] = value
     if renamed:
         # The old player's season and career numbers must not follow the new name
-        player.update({k: v for k, v in init_player().items() if k.startswith(('season_', 'career_'))})
+        player.pop('given', None)
+        player.update(numbers_of(init_player()))
         threading.Thread(target=hydrate_player, args=(player,), daemon=True).start()
     return jsonify({'success': True})
 
@@ -3194,9 +3199,9 @@ def update_pitcher():
             names.update({k: value for k, v in names.items() if v == pitcher['name'] and k != 'ahead'})
     pitcher[field] = value
     if renamed:
-        for key in [k for k in pitcher if k.startswith(('season_', 'career_'))]:
+        for key in numbers_of(pitcher):
             del pitcher[key]
-        pitcher.update(season_k=0, career_k=0, career_k_loaded=False)
+        pitcher.update(numbers_of(init_pitcher()))
         def _load():
             hydrate_pitcher(pitcher)
             with changing_game():
@@ -4219,53 +4224,85 @@ BATTER_SEASON_KEYS = ('season_hr', 'season_avg', 'season_ops', 'season_rbi', 'se
 def batter_season_fields(st):
     return {**{k: st[k] for k in BATTER_SEASON_KEYS}, 'season_r': st['season_runs']}
 
-def hydrate_player(p):
-    """Fill in season and career numbers for a player known only by name. This can wait on the CBL, so it always has a thread of its own."""
+def numbers_of(player):
+    """Their season and career numbers, all from before today."""
+    return {k: v for k, v in player.items() if k.startswith(('season_', 'career_'))}
+
+def hydrate_player(p, again=False):
+    """Fill in season and career numbers for a player known only by name, or look them up again. This can wait on the CBL,
+    so it always has a thread of its own."""
     name = p.get('name')
     if not name:
         return
-    st = None if p.get('season_ab') else fetch_batter_season_stats(name)
-    career = None if p.get('career_loaded') else find_career('batting', name)
+    st = None if p.get('season_ab') and not again else fetch_batter_season_stats(name)
+    career = None if p.get('career_loaded') and not again else find_career('batting', name)
     with changing_game():
-        if p.get('name') != name:
-            return                      # corrected while this was looking
+        if p.get('name') != name or again and _game_started():
+            return                      # corrected while this was looking, or the first pitch has been thrown
+        if again:                       # last season's must not stay if the CBL has none yet for this one
+            p.update(numbers_of(init_player()))
         if st:
             p.update(batter_season_fields(st))
         if not p.get('career_loaded'):
             p.update(career or {})
             p['career_loaded'] = 'batting' in _career      # try again later if the CBL was down
+        p.update(p.get('given') or {})
 
 PITCHER_SEASON_KEYS = ('season_w', 'season_l', 'season_era', 'season_whip', 'season_ip', 'season_k', 'season_bb',
                        'season_games', 'season_gs', 'season_saves', 'season_h')
 
-def hydrate_pitcher(p):
+def hydrate_pitcher(p, again=False):
     name = p.get('name')
     if not name:
         return
-    career = None if p.get('career_k_loaded') else find_career('pitching', name)
-    st = None if 'season_era' in p else fetch_pitcher_season_stats(name)          # try again later if the CBL was down
+    career = None if p.get('career_k_loaded') and not again else find_career('pitching', name)
+    st = None if 'season_era' in p and not again else fetch_pitcher_season_stats(name)          # try again later if the CBL was down
     with changing_game():
-        if p.get('name') != name:
+        if p.get('name') != name or again and _game_started():
             return
+        if again:
+            for key in numbers_of(p):
+                del p[key]
+            p.update(numbers_of(init_pitcher()))
         if not p.get('career_k_loaded'):
             p.update(career or {})
             p['career_k_loaded'] = 'pitching' in _career
         if st:
             p.update({k: st[k] for k in PITCHER_SEASON_KEYS if k in st})
 
-def fill_in_stats():
-    """Look up whoever in the game still has no season or career numbers. One that can't be read doesn't cost the rest theirs."""
+def fill_in_stats(again=False):
+    """Look up whoever in the game still has no season or career numbers, or everyone again. One that can't be read doesn't cost the rest theirs."""
     for side in ('away', 'home'):
         for p in list(game_state[side]['lineup']):
-            safely(f"The stats for {p.get('name')}", lambda: hydrate_player(p))
+            safely(f"The stats for {p.get('name')}", lambda: hydrate_player(p, again))
         for p in list(game_state[side]['pitchers']):
-            safely(f"The stats for {p.get('name')}", lambda: hydrate_pitcher(p))
+            safely(f"The stats for {p.get('name')}", lambda: hydrate_pitcher(p, again))
+
+READ_AGAIN = 1200           # seconds
+_read_next = time.time() + READ_AGAIN
+_new_game = threading.Event()
+
+def read_numbers():
+    """The CBL's numbers move on between games and this program can be left open, so they are read again for each new game,
+    and now and then until it starts. From the first pitch on they stay put, and today's are added to them."""
+    global _read_next
+    _read_next = time.time() + 120
+    with _career_lock:
+        read = [_load_batting_season_stats(), _load_pitching_season_stats(), read_career('batting'), read_career('pitching')]
+    if any(read) and not _game_started():
+        fill_in_stats(again=True)
+    if all(read):
+        _read_next = time.time() + READ_AGAIN
+    return all(read)
 
 def _keep_stats_filled():
     """The CBL can be out of reach when a lineup goes in, and Undo can go back to before a player's numbers arrived."""
     while True:
-        time.sleep(30)
+        new = _new_game.wait(30)
+        _new_game.clear()
         try:
+            if new or time.time() > _read_next and not _game_started():
+                read_numbers()
             fill_in_stats()
         except Exception as e:
             print(f'[Stats] {type(e).__name__}: {e}')
@@ -4751,7 +4788,7 @@ def team_stat_line(name, source):
                      'GB': None if back is None else f'{back:g}', 'Streak': t.get('streak'), 'Last 10': t.get('last10'),
                      'Home': t.get('homeRecord'), 'Away': t.get('roadRecord'), 'Runs': t.get('runsScored'),
                      'Runs allowed': t.get('runsAgainst'),
-                     'Run diff': None if diff is None else f'{diff:+d}' if diff else '0'})
+                     'Run diff': None if diff is None else f'{diff:+g}' if diff else '0'})
     for group, columns in (('batting', {'AVG': 'battingAvg', 'OPS': 'ops', 'HR': 'homeRuns', 'SB': 'stolenBases'}),
                            ('pitching', {'ERA': 'era', 'WHIP': 'whip', 'Pitching K': 'strikeouts'}),
                            ('fielding', {'Errors': 'errors', 'Fielding %': 'fieldingPct'})):

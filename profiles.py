@@ -39,9 +39,10 @@ class Names:
 
 def _awards(awards):
     def years(rows, name):
-        return name, sorted({r if isinstance(r, int) else r.get('year') or 0 for r in rows}, reverse=True)
-    awards = {k: v for k, v in (awards or {}).items() if isinstance(v, list)}
-    mvp = [r for r in awards.get('mvp', []) if isinstance(r, dict)]
+        found = (cbl_feed.number(r.get('year') if isinstance(r, dict) else r) for r in rows)
+        return name, sorted({y for y in found if y}, reverse=True)
+    awards = {k: v for k, v in awards.items() if isinstance(v, list)}
+    mvp = cbl_feed.rows(awards, 'mvp')
     found = [years([r for r in mvp if r.get('type') != 'playoff'], 'MVP'), years([r for r in mvp if r.get('type') == 'playoff'], 'Playoff MVP'),
              years(awards.get('rookie', []), 'Rookie of the Year'), years(awards.get('allCBL', []), 'All-CBL'),
              years(awards.get('goldGlove', []), 'Gold Glove'), years(awards.get('allStar', []), 'All-Star')]
@@ -50,7 +51,7 @@ def _awards(awards):
 
 def facts(row, page, today=None):
     """[[label, text]] about the player, from the CBL's list and their own page. Whatever is blank there is left out."""
-    more, today = (page or {}).get('player') or {}, today or date.today()
+    more, today = cbl_feed.group(page, 'player'), today or date.today()
     age = ''
     try:
         born = date.fromisoformat((row.get('birthdate') or '')[:10])
@@ -62,12 +63,12 @@ def facts(row, page, today=None):
     size = ', '.join(x for x in (people.height(row.get('height')), people.weight(row.get('weight'))) if x)
     rows = [('Bats', HANDS.get(row.get('bats'))), ('Throws', HANDS.get(row.get('throws'))), ('Age', age), ('From', people.hometown(row)), ('Size', size),
             ('College', row.get('college')), ('Drafted', more.get('draftInformation')), ('Majors', more.get('mlbExperience')), ('Minors', more.get('milbExperience')),
-            ('Awards', _awards((page or {}).get('awards'))), ('Notes', more.get('bio'))]
+            ('Awards', _awards(cbl_feed.group(page, 'awards'))), ('Notes', more.get('bio'))]
     return [[label, str(text).strip()] for label, text in rows if text]
 
 
 def _add(games, key):
-    return sum(int(g.get(key) or 0) for g in games)
+    return sum(int(cbl_feed.number(g.get(key)) or 0) for g in games)
 
 
 def _outs(games):
@@ -76,7 +77,7 @@ def _outs(games):
 
 def log(page, kind, today=None):
     """(year, that season's games with the latest first), not counting today. The CBL gives the latest season only."""
-    rows = (((page or {}).get('gameLogs') or {}).get(kind)) or []
+    rows = cbl_feed.rows(cbl_feed.group(page, 'gameLogs'), kind)
     today = (today or date.today()).isoformat()
     rows = sorted((g for g in rows if (g.get('gameDate') or '9') < today), key=lambda g: g['gameDate'], reverse=True)
     year = rows[0]['gameDate'][:4] if rows else ''
@@ -108,7 +109,7 @@ def games(page, kind, opponent, today=None):
     keys = (('inningsPitched', 'hitsAllowed', 'runsAllowed', 'earnedRuns', 'walks', 'strikeouts') if kind == 'pitching' else
             ('atBats', 'runs', 'hits', 'homeRuns', 'rbi', 'walks', 'strikeouts'))
     last = [{'day': g['gameDate'], 'with': ('vs ' if g.get('isHomeTeam') else 'at ') + (g.get('opponentName') or ''), 'result': g.get('decision') or '',
-             'line': [g.get(k) or 0 for k in keys]} for g in rows[:5]]
+             'line': [cbl_feed.number(g.get(k)) or 0 for k in keys]} for g in rows[:5]]
     met = [g for g in rows if g.get('competitionPhase') != 'playoffs' and opponent and plain(g.get('opponentName')) == plain(opponent)]
     against, streak = '', ''
     if met and kind == 'pitching':
@@ -124,7 +125,7 @@ def games(page, kind, opponent, today=None):
         for g in rows:
             if g.get('hits'):
                 run += 1
-            elif g.get('atBats'):
+            elif cbl_feed.number(g.get('atBats')):
                 break
         streak = f'{run} games in a row with a hit' if run > 2 else ''
     return {'year': year, 'last': last, 'against': against, 'streak': streak}

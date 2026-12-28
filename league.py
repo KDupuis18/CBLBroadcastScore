@@ -28,7 +28,7 @@ def _final(line_score, inning=None):
 
 
 def _inning(live):
-    number = live['inning']
+    number = int(live['inning'])
     suffix = 'th' if 10 <= number % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(number % 10, 'th')
     top = str(live.get('halfInning') or '').lower().startswith('top')
     half = ('Mid' if top else 'End') if live.get('outs') == 3 else ('Top' if top else 'Bot')
@@ -45,8 +45,8 @@ def merge_games(day, schedule, scores, live):
             continue
         status = g.get('status') or ''
         final = finals.get(g.get('gameId')) if g.get('gameId') else None
-        now = (current.get(g.get('publicGameId')) or {})
-        state = now.get('live') or {}
+        now = current.get(g.get('publicGameId')) or {}
+        state = cbl_feed.group(now, 'live')
         status = now.get('status') or status
         game = {'away': g['awayTeam'], 'home': g['homeTeam'], 'away_score': '', 'home_score': '',
                 'status': g.get('gameTime') or 'Time TBA', 'start': g.get('gameTime') or ''}
@@ -70,6 +70,10 @@ def _minutes(text):
         return 24 * 60
 
 
+def _named(teams):
+    return [t for t in teams if t.get('teamName')]
+
+
 def _fetch(season):
     global _games, _standings, updated
     day = game_day()
@@ -82,7 +86,7 @@ def _fetch(season):
         print(f'[League] scores: {e}')
     try:
         # The CBL answers with an older season if it isn't told which one
-        _standings = (season, cbl_feed.league('standings', 'standings', season=season))
+        _standings = (season, _named(cbl_feed.league('standings', 'standings', season=season)))
     except cbl_feed.FeedError as e:
         print(f'[League] standings: {e}')
     _fetch_teams(season)
@@ -91,7 +95,7 @@ def _fetch(season):
 def _fetch_teams(season):
     global _teams
     try:
-        table = _standings[1] if _standings[0] == season else cbl_feed.league('standings', 'standings', season=season)
+        table = _standings[1] if _standings[0] == season else _named(cbl_feed.league('standings', 'standings', season=season))
         stats = cbl_feed.league('stats/teams', 'teams', season=season)
     except cbl_feed.FeedError as e:
         print(f'[League] team stats: {e}')
@@ -99,7 +103,7 @@ def _fetch_teams(season):
     teams = {t['teamId']: dict(t) for t in table if t.get('teamId')}
     for t in stats:
         if t.get('teamId'):
-            teams.setdefault(t['teamId'], {}).update({k: t.get(k) or {} for k in ('batting', 'pitching', 'fielding')})
+            teams.setdefault(t['teamId'], {}).update({k: cbl_feed.group(t, k) for k in ('batting', 'pitching', 'fielding')})
     _teams = {**_teams, season: teams}
 
 
@@ -149,14 +153,14 @@ def merge_schedule(games, scores):
               if f.get('awayScore') is not None and f.get('homeScore') is not None}
     out = []
     for g in games:
-        away, home = ((g.get(k) or {}).get('name') for k in ('awayTeam', 'homeTeam'))
+        away, home = g.get('awayTeam'), g.get('homeTeam')
         if not (g.get('date') and away and home):
             continue
         start = g.get('time') or ''
         final = finals.get((g['date'], away, home, _minutes(start)))
         if not final:           # the start may have been moved since. Only safe if they meet once that day
-            same = [f for f in finals.values() if (f['gameDate'], f['awayTeam'], f['homeTeam']) == (g['date'], away, home)]
-            twice = sum((h['date'], h['awayTeam'], h['homeTeam']) == (g['date'], g['awayTeam'], g['homeTeam']) for h in games if h.get('date')) > 1
+            same = [f for day_and_teams, f in finals.items() if day_and_teams[:3] == (g['date'], away, home)]
+            twice = sum((h.get('date'), h.get('awayTeam'), h.get('homeTeam')) == (g['date'], away, home) for h in games) > 1
             final = same[0] if len(same) == 1 and not twice else {}
         out.append({'day': g['date'], 'time': start, 'away': away, 'home': home, 'off': (g.get('status') or '') in ('postponed', 'cancelled') and g['status'],
                     'away_score': final.get('awayScore'), 'home_score': final.get('homeScore')})

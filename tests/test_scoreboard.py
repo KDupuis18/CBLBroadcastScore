@@ -2883,7 +2883,7 @@ def cbl_schedule(*games):
     team = lambda name: {'name': name, 'teamId': sb._norm_team_id(name)}
     rows = [{'date': g[0], 'time': g[1], 'awayTeam': team(g[2]), 'homeTeam': team(g[3]), 'status': g[6] if len(g) > 6 else 'scheduled'} for g in games]
     scores = [{'gameDate': g[0], 'startTime': g[1], 'awayTeam': g[2], 'homeTeam': g[3], 'awayScore': g[4], 'homeScore': g[5]} for g in games if len(g) > 4 and g[4] is not None]
-    return league.merge_schedule(rows, scores)
+    return league.merge_schedule(sb.cbl_feed.by_name(rows), scores)
 
 
 def test_upcoming_schedule(slabs, monkeypatch):

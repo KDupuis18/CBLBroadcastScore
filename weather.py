@@ -57,6 +57,16 @@ def _clock(when):
     return f"{local.hour % 12 or 12}{minutes} {'AM' if local.hour < 12 else 'PM'}"
 
 
+def _number(node, *path):
+    value = _en(node, *path)
+    return value if isinstance(value, (int, float)) and -1000 < value < 1000 else None
+
+
+def _text(node, *path):
+    value = _en(node, *path)
+    return value if isinstance(value, str) else ''
+
+
 def _degrees(value):
     # Adding 0.0 turns -0 into 0
     return '' if value is None else f'{round(value) + 0}°'
@@ -68,28 +78,28 @@ def _wind(wind):
         return ''
     if not isinstance(speed, (int, float)) or speed == 0:
         return 'Calm'
-    gust = _en(wind, 'gust', 'value')
-    text = f"{_en(wind, 'direction', 'value') or ''} {speed} km/h".strip()
+    gust = _number(wind, 'gust', 'value')
+    text = f"{_text(wind, 'direction', 'value')} {speed} km/h".strip()
     return f'{text}, gusts {gust}' if gust else text
 
 
 def _icon(node):
     """A picture file on this PC, or Environment Canada's own icon if ours is missing."""
-    name = ICON_NAMES.get(_en(node, 'iconCode', 'value'))
+    name = ICON_NAMES.get(_number(node, 'iconCode', 'value'))
     for folder in ICON_FOLDERS if name else ():
         path = os.path.join(folder, f'{name}.png')
         if os.path.isfile(path):
             return path
-    return _en(node, 'iconCode', 'url') or ''
+    return _text(node, 'iconCode', 'url')
 
 
 def _reading(node):
-    temp = _en(node, 'temperature', 'value')
-    feels = _en(node, 'humidex', 'value')
+    temp = _number(node, 'temperature', 'value')
+    feels = _number(node, 'humidex', 'value')
     if feels is None:
-        feels = _en(node, 'windChill', 'value')
+        feels = _number(node, 'windChill', 'value')
     return {'temp': _degrees(temp), 'feels_like': _degrees(temp if feels is None else feels),
-            'condition': _en(node, 'condition') or '', 'wind': _wind(node.get('wind')),
+            'condition': _text(node, 'condition'), 'wind': _wind(node.get('wind')),
             'icon': _icon(node)}
 
 
@@ -127,7 +137,7 @@ def parse(properties, now, start=None, hours=None):
     if not seen or (now - seen).total_seconds() > NOW_GOOD_FOR:
         current = {}
     reading = _reading(current)
-    humidity = _en(current, 'relativeHumidity', 'value')
+    humidity = _number(current, 'relativeHumidity', 'value')
     fields.update({f'now_{k}': v for k, v in reading.items()})
     fields['now_humidity'] = '' if humidity is None else f'{humidity}%'
 
@@ -142,7 +152,7 @@ def parse(properties, now, start=None, hours=None):
     line = []
     for i in range(HOURS):
         hour = coming[i] if i < len(coming) else {}
-        rain = _en(hour, 'lop', 'value')
+        rain = _number(hour, 'lop', 'value')
         values = {'time': _clock(_time(hour['timestamp'])) if hour else '', **_reading(hour),
                   'rain_chance': '' if rain is None else f'{rain}%'}
         fields.update({f'hour{i + 1}_{k}': v for k, v in values.items()})
