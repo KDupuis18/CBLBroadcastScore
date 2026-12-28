@@ -887,6 +887,7 @@
         <a class="add-btn" href="/setup" style="display:block;text-align:center;text-decoration:none;">Broadcast name, logo and graphic look</a>
         <button class="add-btn" onclick="checkUpdates(this)" style="width:100%;margin-top:8px;">Check for updates</button>
         <p class="note" id="update-words" role="status"></p>
+        <label class="note" style="display:flex;gap:10px;align-items:center;min-height:44px;"><input type="checkbox" id="update-early" onchange="tryEarly(this)" style="width:22px;height:22px;flex:none;">Try new versions before they are ready for air. Not for the broadcast PC.</label>
     </div>
 
     <div class="card-box">
@@ -1429,6 +1430,7 @@
             showSchedule();
             set('cfg-team-name',   cfg.team_name);
             set('cfg-abbrev',      cfg.home_team_abbrev);
+            api('/api/update').then(u => { byId('update-early').checked = !!u.early; if (u.words) byId('update-words').textContent = u.words; });
             set('cfg-cbl-stats-url', cfg.cbl_stats_url);
             set('cfg-vmix-host',   cfg.vmix_host || '127.0.0.1');
             set('cfg-vmix-port',   cfg.vmix_port || 8088);
@@ -2057,6 +2059,13 @@
         button.disabled = true; byId('update-words').textContent = 'Checking…';
         const d = await api('/api/update/check', {});
         button.disabled = false; byId('update-words').textContent = d.words || d.error;
+        updateDisplay();
+    }
+    async function tryEarly(box) {
+        const on = box.checked;
+        box.disabled = true; byId('update-words').textContent = 'Checking…';
+        const d = await api('/api/update/early', {on});
+        box.disabled = false; box.checked = d.success ? d.early : !on; byId('update-words').textContent = d.words || d.error;
         updateDisplay();
     }
     async function installUpdate() {

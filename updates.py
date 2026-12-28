@@ -9,7 +9,8 @@ import time
 import requests
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PROJECT, BRANCH = 'kdupuis18/cblbroadcastscore', 'claude/dreamy-cerf-4k551v'
+PROJECT = 'kdupuis18/cblbroadcastscore'
+READY, EARLY = 'ready-for-air', 'claude/dreamy-cerf-4k551v'        # the version for game days, and the one still being worked on
 EVERY = 6 * 3600
 RESTART = 75            # how the scoreboard ends when the launcher should start it again
 _state = {'count': 0, 'news': [], 'error': '', 'checked': 0}
@@ -41,6 +42,27 @@ def from_git():
     return os.path.exists(os.path.join(HERE, '.git'))
 
 
+def early():
+    """Whether this copy tries new versions before they are ready for air. Kept with the copy, so a backup can't turn it on elsewhere."""
+    if not from_git():
+        return False
+    try:
+        return _git('config', '--default', 'false', 'scoreboard.early') == 'true'
+    except Failed:
+        return False
+
+
+def go_early(on):
+    if not from_git():
+        raise Failed('This copy was not installed from GitHub')
+    _git('config', 'scoreboard.early', 'true' if on else 'false')
+
+
+def _newest():
+    """Where the version this copy should have is, once fetched."""
+    return f'origin/{EARLY if early() else READY}'
+
+
 def _downloaded():
     """The version a zip from GitHub was made from. GitHub writes it into the file, so it is blank in any other copy."""
     try:
@@ -54,13 +76,13 @@ def _downloaded():
 def _look():
     """The title of each newer version, newest first."""
     if from_git():
-        _git('fetch', '--quiet')
-        return _git('log', '--format=%s', 'HEAD..@{upstream}').splitlines()
+        _git('fetch', '--quiet', 'origin')
+        return _git('log', '--format=%s', f'HEAD..{_newest()}').splitlines()
     here = _downloaded()
     if not here:
         raise Failed('This copy was not installed from GitHub')
     try:
-        answer = requests.get(f'https://api.github.com/repos/{PROJECT}/compare/{here}...{BRANCH}', timeout=15)
+        answer = requests.get(f'https://api.github.com/repos/{PROJECT}/compare/{here}...{READY}', timeout=15)
         if not answer.ok:
             raise Failed('GitHub did not let this PC in')
         return [c['commit']['message'].splitlines()[0] for c in answer.json()['commits']][::-1]
@@ -97,9 +119,10 @@ def install():
     if not state()['one_click']:
         raise Failed('Stop the scoreboard and paste the install line again')
     with _one:
-        _git('fetch', '--quiet')
-        parts = _git('diff', '--name-only', 'HEAD', '@{upstream}', '--', 'requirements.txt')
-        _git('merge', '--ff-only', '@{upstream}')
+        _git('fetch', '--quiet', 'origin')
+        newest = _newest()
+        parts = _git('diff', '--name-only', 'HEAD', newest, '--', 'requirements.txt')
+        _git('merge', '--ff-only', newest)
         if parts and subprocess.run([sys.executable, '-m', 'pip', 'install', '-r', os.path.join(HERE, 'requirements.txt')], stdin=subprocess.DEVNULL).returncode:
             print('[Update] Something new it needs did not install. The launcher tries again next time.')
         _state.update(count=0, news=[], error='')

@@ -2,7 +2,7 @@
 & {
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'            # the progress bar makes downloads many times slower
-    $zip = 'https://github.com/kdupuis18/cblbroadcastscore/archive/refs/heads/claude/dreamy-cerf-4k551v.zip'
+    $zip = 'https://github.com/kdupuis18/cblbroadcastscore/archive/refs/heads/ready-for-air.zip'
     $folder = if ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot 'launcher.py'))) { $PSScriptRoot } else { Join-Path $HOME 'Scoreboard' }
 
     function Test-Python {
@@ -36,7 +36,8 @@
 
         if (Test-Path (Join-Path $folder '.git')) {
             Write-Host 'Getting the latest version...'
-            git -C $folder pull --ff-only
+            git -C $folder fetch origin
+            if ($LASTEXITCODE -eq 0) { git -C $folder merge --ff-only origin/ready-for-air }
             if ($LASTEXITCODE -ne 0) { throw 'The latest version could not be downloaded.' }
         } else {
             Write-Host 'Downloading the scoreboard...'

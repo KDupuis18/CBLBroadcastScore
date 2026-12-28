@@ -5941,7 +5941,7 @@ def test_updates(client, tmp_path, monkeypatch):
         return subprocess.run(['git', '-C', str(where), '-c', 'user.name=t', '-c', 'user.email=t@example.com', *args], check=True, capture_output=True, text=True).stdout
     source, here = tmp_path / 'source', tmp_path / 'here'
     source.mkdir()
-    git(source, 'init', '-q', '-b', 'main')
+    git(source, 'init', '-q', '-b', updates.READY)
     def release(words):
         (source / 'app.txt').write_text(words)
         git(source, 'add', '-A'), git(source, 'commit', '-qm', words)
@@ -5968,6 +5968,17 @@ def test_updates(client, tmp_path, monkeypatch):
     assert not closed and (here / 'app.txt').read_text() == 'First'
     assert client.post('/api/update/install').get_json()['success'] and closed == [updates.RESTART]
     assert (here / 'app.txt').read_text() == 'Third' and (here / 'config.json').read_text() == 'mine' and waiting()['count'] == 0
+
+    git(source, 'checkout', '-qb', updates.EARLY)                                    # not ready yet: only for a PC that asks
+    release('Trying')
+    assert check()['count'] == 0 and not client.get('/api/update').get_json()['early']
+    early = lambda on: client.post('/api/update/early', json={'on': on}).get_json()
+    assert early(True) == {'success': True, 'early': True, 'words': 'An update is ready'}
+    assert early(False)['words'] == 'Up to date' and early(True)['early']
+    assert client.post('/api/update/install').get_json()['success'] and (here / 'app.txt').read_text() == 'Trying'
+    assert early(False)['words'] == 'Up to date' and (here / 'app.txt').read_text() == 'Trying'      # ahead, and left there
+    closed.pop()
+    git(source, 'checkout', '-q', updates.READY), git(source, 'merge', '-q', updates.EARLY)
 
     release('Fourth')                                                                # someone changed the program here: it is left as it was
     (here / 'app.txt').write_text('changed here')

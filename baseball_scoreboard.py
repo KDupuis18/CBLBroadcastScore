@@ -8789,7 +8789,8 @@ def run_checks(out):
     check('This PC', 'Auto-save', 'bad' if autosave_error else 'good', autosave_error)
     check('This PC', 'Files', 'bad' if disk.problems else 'good', '; '.join(f'{name}: {why}' for name, why in list(disk.problems.items())))
     u = updates.state()
-    check('This PC', 'Updates', 'look' if u['count'] or u['error'] else 'good', update_words(u))
+    early = updates.early()
+    check('This PC', 'Updates', 'look' if u['count'] or u['error'] or early else 'good', update_words(u) + ('. This PC tries new versions early (Settings)' if early else ''))
     with contextlib.suppress(OSError):
         free = shutil.disk_usage(os.path.abspath(GAMES_DIR)).free / 1024 ** 3
         check('This PC', 'Disk space', 'bad' if free < 1 else 'look' if free < 10 else 'good', f'{free:.0f} GB free')
@@ -8813,7 +8814,19 @@ def update_words(u):
 @app.route('/api/update')
 def update_state():
     u = updates.state()
-    return jsonify({**u, 'words': update_words(u)})
+    return jsonify({**u, 'words': update_words(u), 'early': updates.early()})
+
+@app.route('/api/update/early', methods=['POST'])
+def update_early():
+    """Try new versions before they are ready for air, or stop."""
+    if from_elsewhere():
+        return jsonify({'success': False, 'error': 'Open the scoreboard to change this'}), 403
+    try:
+        updates.go_early((request.json or {}).get('on') is True)
+    except updates.Failed as e:
+        return jsonify({'success': False, 'error': str(e)})
+    u = updates.check()
+    return jsonify({'success': True, 'words': update_words(u), 'early': updates.early()})
 
 @app.route('/api/update/check', methods=['POST'])
 def update_check():

@@ -7,16 +7,18 @@ Baseball scorekeeping and vMix graphics data for CBL broadcasts. Runs on the bro
 Open **PowerShell** from the Start menu, paste this and press Enter. It installs Git and Python if they are missing, downloads the scoreboard to `Scoreboard` in your user folder, puts a shortcut on the desktop and starts it. A browser opens to sign in to GitHub, because this repository is private.
 
 ```
-winget install --exact --id Git.Git --source winget --accept-package-agreements --accept-source-agreements; & "$env:ProgramFiles\Git\cmd\git.exe" clone -b claude/dreamy-cerf-4k551v https://github.com/kdupuis18/cblbroadcastscore "$HOME\Scoreboard"; powershell -ExecutionPolicy Bypass -File "$HOME\Scoreboard\install.ps1"
+winget install --exact --id Git.Git --source winget --accept-package-agreements --accept-source-agreements; & "$env:ProgramFiles\Git\cmd\git.exe" clone -b ready-for-air https://github.com/kdupuis18/cblbroadcastscore "$HOME\Scoreboard"; powershell -ExecutionPolicy Bypass -File "$HOME\Scoreboard\install.ps1"
 ```
 
 If the repository is ever made public, this shorter one does the same with no sign-in:
 
 ```
-irm https://raw.githubusercontent.com/kdupuis18/cblbroadcastscore/claude/dreamy-cerf-4k551v/install.ps1 | iex
+irm https://raw.githubusercontent.com/kdupuis18/cblbroadcastscore/ready-for-air/install.ps1 | iex
 ```
 
 **Updates:** the scoreboard looks for a newer version when it starts and every six hours. When there is one, a bar across the top says so, with an **Update now** button that lists what is new, gets it and opens the scoreboard again. Teams, settings and saved games are kept. Nothing is said or changed during a game or a practice game. **Settings > Check for updates** looks right away, and **Game day > Pre-game check** says if it can't. Update well before first pitch, not right at it.
+
+**Two versions:** everyone gets the `ready-for-air` branch, which only moves when a version has been tried and approved. Work in progress is on `claude/dreamy-cerf-4k551v`. To try that on a spare PC, tick **Settings > Try new versions before they are ready for air**. Untick it to stop; that PC then stays as it is until the ready version catches up. To release what has been tried, from a copy with nothing else in it: `git push origin origin/claude/dreamy-cerf-4k551v:refs/heads/ready-for-air`.
 
 This needs a copy installed with the line above. Pasting the line again, with the scoreboard stopped, also updates it.
 
