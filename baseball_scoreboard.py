@@ -45,6 +45,7 @@ import scoring
 import league
 import people
 import manual
+import other_leagues
 import playoffs
 import rundown
 import schedule_sheet
@@ -790,6 +791,8 @@ CAREER_REQUIRED = {'batting': ('AB', 'H', 'HR', 'RBI', 'SB'), 'pitching': ('IP',
 
 _career = {}            # 'batting'/'pitching' -> {plain name: career totals}
 _career_seasons = {}     # 'batting'/'pitching' -> {plain name: {years: {year: totals}}}
+_career_found = {}       # the same as the CBL has it, before deciding who is the same person
+elsewhere = other_leagues.OtherLeagues(BESIDE)
 _career_years = []      # the seasons those cover
 _career_tried = {}      # kind -> time of the last failed attempt
 _career_lock = threading.RLock()
@@ -862,13 +865,17 @@ def load_career(kind, retry=False):
                 read_career(kind)
     return _career.get(kind, {})
 
+def join_careers(kind, history):
+    _career_seasons[kind] = elsewhere.join(_career_found[kind], _num(season_year(SUPABASE_SEASON)))
+    _career[kind] = build_career(kind, _career_seasons[kind], history.get(kind))
+
 def read_career(kind):
     """Read every season from the CBL. The totals already here stay if it can't be reached."""
     global _career_years
     try:
         years, by_name = cbl_feed.career_by_year(kind)
-        _career_seasons[kind] = by_name
-        _career[kind] = build_career(kind, by_name, load_career_history().get(kind))
+        _career_found[kind] = by_name
+        join_careers(kind, load_career_history())
         _career_years = years
         print(f'[Career] {kind}: {len(_career[kind])} players')
         return True
@@ -1369,7 +1376,7 @@ NEW_GAME = copy.deepcopy(game_state)
 # Initialize lineup with 9 slots
 def init_player():
     return {
-        'name': '', 'number': '', 'position': '', 'prev_team': '',
+        'name': '', 'number': '', 'position': '',
         # Today
         'at_bats': 0, 'plate_appearances': 0, 'hits': 0, 'rbi': 0, 'runs': 0, 'sb': 0,
         'game_stats': empty_game_stats(), 'at_bat_log': [],
@@ -1855,12 +1862,6 @@ def _fmt_avg(total_h, total_ab):
 
 def format_combined_avg(p):
     at_bats = p.get('at_bats', 0) or 0
-    # If player came from another team and has stepped up (any PA), show only today's stats
-    if (p.get('prev_team') or '').strip() and (p.get('plate_appearances', 0) or 0) > 0:
-        hits = p.get('hits', 0) or 0
-        if at_bats == 0:
-            return '.000'
-        return strip_leading_zero(_fmt_avg(hits, at_bats))
     total_ab = (p.get('season_ab', 0) or 0) + at_bats
     total_h  = (p.get('season_h',  0) or 0) + (p.get('hits',    0) or 0)
     if total_ab == 0:
@@ -1868,21 +1869,7 @@ def format_combined_avg(p):
         return strip_leading_zero(stored) if stored else '.000'
     return strip_leading_zero(_fmt_avg(total_h, total_ab))
 
-def _prev_active(p):
-    """True if this is a prev_team player who has stepped up to bat — reset all stats.
-    Uses plate_appearances so walks and HBP also trigger the reset, not just official ABs.
-    """
-    return bool((p.get('prev_team') or '').strip()) and (p.get('plate_appearances', 0) or 0) > 0
-
 def format_combined_obp(p):
-    if _prev_active(p):
-        ab  = p.get('at_bats', 0) or 0
-        h   = p.get('hits', 0) or 0
-        gs  = p.get('game_stats', {})
-        bb  = gs.get('BB', 0); hbp = gs.get('HBP', 0)
-        denom = ab + bb + hbp
-        if denom == 0: return '.000'
-        return strip_leading_zero((h + bb + hbp) / denom)
     total_ab  = (p.get('season_ab',  0) or 0) + (p.get('at_bats', 0) or 0)
     total_h   = (p.get('season_h',   0) or 0) + (p.get('hits',    0) or 0)
     total_bb  = (p.get('season_bb',  0) or 0) + (p.get('game_stats', {}).get('BB',  0))
@@ -1895,12 +1882,6 @@ def format_combined_obp(p):
     return strip_leading_zero(obp)
 
 def format_combined_slg(p):
-    if _prev_active(p):
-        ab = p.get('at_bats', 0) or 0
-        if ab == 0: return '.000'
-        gs = p.get('game_stats', {})
-        tb = gs.get('1B',0) + gs.get('2B',0)*2 + gs.get('3B',0)*3 + gs.get('HR',0)*4
-        return strip_leading_zero(tb / ab)
     total_ab = (p.get('season_ab', 0) or 0) + (p.get('at_bats', 0) or 0)
     if total_ab == 0:
         return '.000'
@@ -1916,10 +1897,6 @@ def format_combined_slg(p):
     return strip_leading_zero(slg)
 
 def format_combined_ops(p):
-    if _prev_active(p):
-        obp = float(format_combined_obp(p))
-        slg = float(format_combined_slg(p))
-        return strip_leading_zero(obp + slg)
     total_ab = (p.get('season_ab', 0) or 0) + (p.get('at_bats', 0) or 0)
     if total_ab == 0:
         stored = p.get('season_ops', '')
@@ -2023,28 +2000,15 @@ def build_lt_bar(batter):
     """Build the lower-third bar label for a batter.
 
     Logic:
-    - prev_team set, has in-game PA  → show today's game line only (prior stats no longer relevant)
-    - prev_team set, 0 PA            → "With [prev_team] (N Games)" — pre-game context
-    - No prev_team, has in-game PA   → show today's game line
-    - No prev_team, 0 PA, gp > 0    → "This Season (N Games)"
-    - No prev_team, 0 PA, gp == 0, has stats → "Prior Season Stats"
-    - No prev_team, 0 PA, no stats  → "Season Stats Unavailable"
+    - has in-game PA                → show today's game line
+    - 0 PA, gp > 0                  → "This Season (N Games)"
+    - 0 PA, gp == 0, has stats      → "Prior Season Stats"
+    - 0 PA, no stats                → "Season Stats Unavailable"
     """
     pa      = batter.get('plate_appearances', 0) or 0
     at_bats = batter.get('at_bats', 0) or 0
-    prev    = (batter.get('prev_team') or '').strip()
     gp      = batter.get('season_gp', 0) or 0
 
-    # Player joined from another team
-    if prev:
-        if pa > 0 or at_bats > 0:
-            # First AB with the Barnstormers — prior stats irrelevant, show today only
-            return build_game_line(batter)
-        # Pre-game: show where stats came from
-        game_word = 'Game' if gp == 1 else 'Games'
-        return f"With {prev} ({gp} {game_word})" if gp > 0 else f"From {prev}"
-
-    # Regular Barnstormer
     if pa > 0 or at_bats > 0:
         return build_game_line(batter)
 
@@ -2314,6 +2278,16 @@ def get_career_history():
                     **{kind: {'through': history[kind]['through'], 'players': len(history[kind]['players'])}
                        if kind in history else None for kind in ('batting', 'pitching')}})
 
+def careers_changed():
+    """Players already in the game pick up the new totals."""
+    with changing_game():
+        for side in ('away', 'home'):
+            for p in game_state[side]['lineup'] + game_state[side]['pitchers']:
+                for key in [k for k in p if k.startswith('career_')]:
+                    del p[key]
+                p.update({k: v for k, v in (init_player() if p in game_state[side]['lineup'] else init_pitcher()).items() if k.startswith('career_')})
+    fill_in_stats()
+
 @app.route('/api/career-history', methods=['POST'])
 def save_career_history():
     """Keep an uploaded career file, or remove it when no file is sent."""
@@ -2335,14 +2309,9 @@ def save_career_history():
     else:
         history.pop(kind, None)
     disk.write(CAREER_HISTORY_PATH, history)
-    if kind in _career_seasons:
-        _career[kind] = build_career(kind, _career_seasons[kind], history.get(kind))
-    # Players already in the game pick up the new totals
-    with changing_game():
-        for side in ('away', 'home'):
-            for p in game_state[side]['lineup'] + game_state[side]['pitchers']:
-                p.pop('career_loaded', None), p.pop('career_k_loaded', None)
-    fill_in_stats()
+    if kind in _career_found:
+        join_careers(kind, history)
+    careers_changed()
     return jsonify({'success': True, 'players': count})
 
 @app.route('/api/team-assets-refresh', methods=['POST'])
@@ -2983,7 +2952,7 @@ def manual_inning():
 
 def before_today(player, blank):
     """The same player with nothing done yet. Their season and career numbers are from before today, so those stay."""
-    return {**blank, **numbers_of(player), **{k: player[k] for k in ('name', 'number', 'position', 'prev_team') if k in player}}
+    return {**blank, **numbers_of(player), **{k: player[k] for k in ('name', 'number', 'position') if k in player}}
 
 @app.route('/api/reset', methods=['POST'])
 def reset_game():
@@ -3286,7 +3255,7 @@ def update_team_info():
 @app.route('/api/update-player', methods=['POST'])
 def update_player():
     data = request.json or {}
-    player, field = in_game(data, 'lineup'), one_of(data.get('field'), ('name', 'number', 'position', 'prev_team', 'season_hr'), 'box')
+    player, field = in_game(data, 'lineup'), one_of(data.get('field'), ('name', 'number', 'position', 'season_hr'), 'box')
     value = whole(data.get('value'), 'Home runs') if field == 'season_hr' else words(data.get('value'))
     renamed = field == 'name' and plain(value) != plain(player.get('name'))
     with keep_runners(game_state[data['team']]):
@@ -3703,7 +3672,7 @@ def change_inning():
 # it shows and whether the graphic uses the full or the single-line layout.
 # ============================================================================
 STAT_PICKS = ['AVG', 'OBP', 'SLG', 'OPS', 'HR', 'RBI', 'H', '2B', '3B', 'R', 'SB', 'BB', 'AB', 'G']
-PANEL_SOURCES = ('auto', 'season', 'last_season', 'career', 'today', *graphics.RECENT, 'info')
+PANEL_SOURCES = ('auto', 'season', 'last_season', 'career', 'today', *graphics.RECENT, 'other', 'info')
 MAX_STAT_SLOTS = 4
 STAT_ROWS = 6                  # rows in the file; 5 and 6 stay blank so the rows after them don't move in vMix
 NO_STAT = '-'
@@ -3718,7 +3687,7 @@ batter_graphic = {
 
 def panel_offers(source):
     """The stats that can be picked for a source, none when it chooses its own."""
-    offers = graphics.CATALOG['bat'].get(source, {})
+    offers = {} if source == 'other' else graphics.CATALOG['bat'].get(source, {})
     # The title says how many games it was, and H-AB has the at-bats
     skip = ('AB', 'G') if source in graphics.RECENT else ()
     return [k for k in ('H-AB', *STAT_PICKS, 'K') if k in offers and k not in skip]
@@ -3801,7 +3770,40 @@ def current_batter():
         return side, None
     return side, team['lineup'][team['current_batter_index'] % len(team['lineup'])]
 
-def batter_stat_line(p, source):
+def career_kind(role):
+    return 'batting' if role == 'bat' else 'pitching'
+
+def played(line, role):
+    """At-bats, or outs for a pitcher."""
+    line = line or {}
+    return line.get('season_ab') or 0 if role == 'bat' else cbl_feed.outs_from_ip(float(line.get('season_ip') or 0))
+
+def older_line(t, role):
+    """One season out of a career, in the shape of a season's stats. What the CBL doesn't give is None."""
+    if role == 'bat':
+        ab, h = t['career_ab'], t['career_h']
+        bases = h + t['career_2b'] + 2 * t['career_3b'] + 3 * t['career_hr']
+        return {'season_avg': _fmt_avg(h, ab), 'season_obp': None, 'season_slg': _fmt_avg(bases, ab), 'season_ops': None if t.get('ops') is None else strip_leading_zero(t['ops']),
+                'season_bb': None, 'season_gp': t['career_games'] or None, **{f'season_{k}': t[f'career_{k}'] for k in ('ab', 'h', 'hr', 'rbi', '2b', '3b', 'sb', 'runs')}}
+    outs = t['outs']
+    return {'season_era': 27 * t['career_er'] / outs if outs else 0, 'season_whip': 3 * (t['career_bb'] + t['career_h_allowed']) / outs if outs else 0,
+            'season_ip': cbl_feed.ip_from_outs(outs), 'season_games': None if t.get('games_unknown') else t['career_p_games'], 'season_saves': None,
+            **{f'season_{k}': t[f'career_{k}'] for k in ('w', 'l', 'k', 'bb', 'gs')}}
+
+def last_in_cbl(name, role):
+    """(year, line) for the latest season before this one that they played in the CBL, or (0, None). It never waits for the CBL."""
+    line, kind, last = (last_season_stats if role == 'bat' else last_season_pitching)(name), career_kind(role), _num(season_year(LAST_SEASON))
+    if played(line, role):
+        return last, line
+    if name and career_ready(kind) and LAST_SEASON in (_last_season_cache if role == 'bat' else _last_season_arms):
+        seasons = _career_seasons.get(kind, {})
+        years = seasons.get(cbl_feed.match_name(name, seasons), {}).get('years', {})
+        year = max((y for y, t in years.items() if y < last and (t['career_ab'] if role == 'bat' else t['outs'])), default=0)
+        if year:
+            return year, older_line(years[year], role)
+    return 0, None
+
+def batter_stat_line(p, source, last=None):
     """Every pickable stat for one source. Unknown values come back as '-'."""
     gs = p.get('game_stats', {})
     today = {'AB': p.get('at_bats', 0), 'H': p.get('hits', 0), 'R': p.get('runs', 0),
@@ -3810,9 +3812,9 @@ def batter_stat_line(p, source):
     today = {k: v or 0 for k, v in today.items()}
     line = dict.fromkeys(STAT_PICKS, NO_STAT)
 
-    if source == 'today' or (source == 'season' and _prev_active(p)):
+    if source == 'today':
         # The rate helpers read season_* too, so give them today's numbers alone
-        only_today = {k: v for k, v in p.items() if not k.startswith('season_') and k != 'prev_team'}
+        only_today = {k: v for k, v in p.items() if not k.startswith('season_')}
         line.update(today)
         line.update({'AVG': format_combined_avg(only_today), 'OBP': format_combined_obp(only_today),
                      'SLG': format_combined_slg(only_today), 'OPS': format_combined_ops(only_today)})
@@ -3827,13 +3829,14 @@ def batter_stat_line(p, source):
         line.update({'AVG': format_combined_avg(p), 'OBP': format_combined_obp(p),
                      'SLG': format_combined_slg(p), 'OPS': format_combined_ops(p)})
     elif source == 'last_season':
-        st = last_season_stats(p.get('name'))
+        st = last or last_season_stats(p.get('name'))
         if st:
             line.update({'AVG': st['season_avg'], 'OBP': st['season_obp'], 'SLG': st['season_slg'],
                          'OPS': st['season_ops'], 'HR': st['season_hr'], 'RBI': st['season_rbi'],
                          'H': st['season_h'], '2B': st['season_2b'], '3B': st['season_3b'],
                          'R': st['season_runs'], 'SB': st['season_sb'], 'BB': st['season_bb'],
                          'AB': st['season_ab'], 'G': st['season_gp']})
+            line.update({k: NO_STAT for k, v in line.items() if v is None})
     elif source == 'career' and p.get('career_games'):
         base = {'AB': 'career_ab', 'H': 'career_h', 'R': 'career_runs', 'RBI': 'career_rbi', 'SB': 'career_sb',
                 '2B': 'career_2b', '3B': 'career_3b', 'HR': 'career_hr'}
@@ -4038,7 +4041,7 @@ def player_page():
     return jsonify({'name': p['name'], 'number': p.get('number', ''), 'position': 'Pitcher' if role == 'pitch' else p.get('position', ''), 'team': team['name'],
                     'colour': get_team_assets(team['name'])['primary'], 'photo': shot['url'] if shot else row.get('headshot_url') or '',
                     'say': say_name(team, p), 'own': cbl_feed.career_name(p['name']) in names_said.own,
-                    'facts': profiles.facts(row, page), 'games': profiles.games(page, kind, other), 'against': other, 'waiting': bool(row) and page is None,
+                    'facts': profiles.facts(row, page) + [['Before', other_leagues.sentence(line)] for line in [elsewhere.line(p['name'], role)] if line], 'games': profiles.games(page, kind, other), 'against': other, 'waiting': bool(row) and page is None,
                     'close': [t.split(': ', 1)[1] for t in nearly_there() if t.startswith(p['name'] + ' (')], 'table': player_table(p, kind)})
 
 NEARLY = {'hr': 1, 'rbi': 3, 'sb': 1, 'h': 2, 'k': 5}      # how close to a milestone is worth a mention: what a good game could bring
@@ -4166,10 +4169,10 @@ def current_batter_fields():
     gs = p.get('game_stats', {})
     slab, choice = settle_auto(BATTER_LOWER_THIRD)
     source, stats = (choice['source'], choice['stats']) if choice else ('season', USUAL['bat']['season'])
-    picked = {**dict.fromkeys(STAT_PICKS, NO_STAT), **slab_values(slab, source, slab_subject(slab))} if source in graphics.RECENT or source in ON_BASE_LEAST else {
-        **batter_stat_line(p, source), 'K': gs.get('K') or 0}
+    picked = {**dict.fromkeys(STAT_PICKS, NO_STAT), **slab_values(slab, source, slab_subject(slab))} if source in graphics.RECENT or source in ON_BASE_LEAST or source == 'other' else {
+        **batter_stat_line(p, 'season' if source == 'info' else source, last_in_cbl(p.get('name') or '', 'bat')[1] if source == 'last_season' else None), 'K': gs.get('K') or 0}
     picked.setdefault('H-AB', f"{picked['H']}-{picked['AB']}")
-    info = panel_info(BATTER_LOWER_THIRD)
+    info = about(p, team['name']) if source == 'info' else {}
     season = batter_stat_line(p, 'season')
     name = (p.get('name') or '').strip()
     first, last = split_name(name)
@@ -4184,9 +4187,9 @@ def current_batter_fields():
 
         # Follows the operator's selection
         'layout': batter_graphic['layout'],
-        'stat_source': 'info' if info else source,
+        'stat_source': source,
         'stat_title': 'Player Info' if info else (choice or {}).get('label') or (
-            slab_label(p.get('name') or '', team['name'], source) or batter_stat_title(p, source, picked)),
+            slab_label(p.get('name') or '', team['name'], source) or batter_stat_title(p, 'season' if source == 'info' else source, picked)),
     }
     if info:
         stats, picked = list(info), info
@@ -4933,7 +4936,7 @@ def player_from_season(name, role):
         p.update(find_career(kind, name) or {})
     return p
 
-def pitcher_stat_line(p, source):
+def pitcher_stat_line(p, source, last=None):
     """Season and career are coming into today, as on the commentary page."""
     def record(w, l): return f'{w or 0}-{l or 0}'
     if source == 'today':
@@ -4944,12 +4947,12 @@ def pitcher_stat_line(p, source):
         return {} if not p.get('career_ip') else {
             'W-L': record(p.get('career_w'), p.get('career_l')), 'ERA': p.get('career_era'), 'K': p.get('career_k') or 0,
             'BB': p.get('career_bb') or 0, 'IP': p['career_ip'], 'GS': p.get('career_gs') or 0}
-    st = (last_season_pitching(p.get('name')) or {}) if source == 'last_season' else p
+    st = (last or last_season_pitching(p.get('name')) or {}) if source == 'last_season' else p
     return {} if 'season_era' not in st else {
         'W-L': record(st.get('season_w'), st.get('season_l')), 'ERA': f"{st['season_era'] or 0:.2f}",
         'WHIP': f"{st.get('season_whip') or 0:.2f}", 'K': st.get('season_k') or 0, 'BB': st.get('season_bb') or 0,
-        'IP': st.get('season_ip') or '0.0', 'G': st.get('season_games') or 0, 'GS': st.get('season_gs') or 0,
-        'SV': st.get('season_saves') or 0}
+        'IP': st.get('season_ip') or '0.0', 'GS': st.get('season_gs') or 0,
+        **{pick: st.get(key, 0) if last else st.get(key) or 0 for pick, key in (('G', 'season_games'), ('SV', 'season_saves'))}}
 
 def team_stat_line(name, source):
     if source == 'today':
@@ -5001,7 +5004,7 @@ def slab_subject(slab):
 def source_titles():
     return {'season': f'{season_year(SUPABASE_SEASON)} Season', 'last_season': f'{season_year(LAST_SEASON)} Season',
             'career': 'Career', 'today': 'Today', **{k: f'Last {n} Games' if n > 1 else 'Last Game' for k, n in graphics.RECENT.items()},
-            'full': 'Bases Loaded', 'risp': 'Runners in Scoring Position'}
+            'full': 'Bases Loaded', 'risp': 'Runners in Scoring Position', 'other': 'Other League'}
 
 on_base = situations.Situations(os.path.join(BESIDE, 'situations.json'))
 
@@ -5035,6 +5038,7 @@ USUAL = {'bat': {
          'pitch': {'season': ('ERA', 'W-L', 'K', 'IP'), 'last_season': ('ERA', 'W-L', 'K', 'IP'), 'career': ('ERA', 'W-L', 'K', 'IP'),
                    'today': ('IP', 'K', 'Pitches', 'R'), 'last_3': ('ERA', 'IP', 'K', 'BB')}}
 OFFERED = {'bat': ('season', 'today', 'last_5', 'last_10', 'last_20', 'career'), 'pitch': ('season', 'today', 'last_3', 'career')}
+INFO_ON = ('stats', 'slab')      # the graphics that can show height, weight and hometown in place of numbers
 ENOUGH_AT_BATS = 15             # before a season's numbers are worth showing
 ENOUGH_OUTS = 15
 HOT_ERA, COLD_ERA = 2.25, 8.5   # over three games and nine innings. About one stretch in eight is this good, and one in eight this bad
@@ -5052,12 +5056,33 @@ def auto_who(slab):
     first = not in_game or (p.get('outs_recorded') or 0) <= game_state['outs']
     return (game_state.get('game_id'), team_name, 'P ' + name, 0 if first else game_state['inning'])
 
+def first_look(slab, pick, opening, word):
+    """What to open with: this season, or whatever says the most about them until there is enough of it."""
+    team_name, _, p, _ = slab_subject(slab)
+    name, role = p.get('name') or '', slab['role']
+    least, now = (ENOUGH_AT_BATS, ENOUGH_OUTS)[role == 'pitch'], played(p, role)
+    if now >= least:
+        return pick('season', opening)
+    year, last = last_in_cbl(name, role)
+    line, enough, few = elsewhere.line(name, role), played(last, role) >= least, f'{opening}, and not many {word} this season yet'
+    if enough and year == _num(season_year(LAST_SEASON)):
+        return pick('last_season', few)
+    if line and (line['year'] > year or not enough):
+        return pick('other', f"{opening}, from {line['team']}", stats=[k for k, _ in line['stats']])
+    if enough:
+        return pick('last_season', f'{opening}, last in the CBL in {year}')
+    if (p.get('career_ab') or 0 if role == 'bat' else cbl_feed.outs_from_ip(float(p.get('career_ip') or 0))) >= least:
+        return pick('career', few)
+    if not now and not year and slab['design'] in INFO_ON and _career_seasons.get(career_kind(role)) and people.details(name, team_name):
+        return pick('info', f'{opening}, and no stats anywhere yet', stats=[])
+    return pick('season', opening)
+
 def auto_pick(slab):
     """{'source', 'stats', 'why', 'kind', 'label'}: what an automatic graphic shows for this player right now. A bad run is shown like a good one."""
     team_name, _, p, in_game = slab_subject(slab)
     who, name, role = auto_who(slab), p.get('name') or '', slab['role']
     def pick(source, why, kind='', stats=None, label=''):
-        return {'who': who, 'role': role, 'source': source, 'why': why, 'kind': kind, 'stats': list(stats or USUAL[role][source]), 'label': label}
+        return {'who': who, 'role': role, 'source': source, 'why': why, 'kind': kind, 'stats': list(USUAL[role][source] if stats is None else stats), 'label': label}
     def fresh(kind):
         return _auto_used.get((who[0], who[2], kind), who[3]) == who[3]
     def milestone():
@@ -5070,12 +5095,9 @@ def auto_pick(slab):
         stats = [lead, *(k for k in (('AVG', 'HR', 'RBI', 'H') if role == 'bat' else ('ERA', 'W-L', 'IP')) if k != lead)][:4]
         return pick(span, f'{more} {word} from {target}', 'milestone', stats, f"{'Career' if span == 'career' else source_titles()['season']} ({more} {word if word.isupper() else word.title()} From {target})")
     if role == 'pitch':
-        return auto_pick_pitcher(p, team_name, who, pick, fresh, milestone)
+        return auto_pick_pitcher(slab, p, team_name, who, pick, fresh, milestone)
     if not in_game or not who[3]:
-        for source, at_bats in (('season', p.get('season_ab')), ('last_season', (last_season_stats(name) or {}).get('season_ab')), ('career', p.get('career_ab'))):
-            if (at_bats or 0) >= ENOUGH_AT_BATS:
-                return pick(source, 'First time up' + ('' if source == 'season' else ', and not many at-bats this season yet'))
-        return pick('season', 'First time up')
+        return first_look(slab, pick, 'First time up', 'at-bats')
     bases, me = game_state['bases'], current_batter()[1] is p and game_state['outs'] < 3
     close = game_state['inning'] >= 7 and abs(game_state['away']['score']['R'] - game_state['home']['score']['R']) <= 3
     def runners(kind, now, why):
@@ -5099,12 +5121,9 @@ def auto_pick(slab):
                 return pick('last_5', f"{'Hot' if average >= .4 else 'Cold'}: {five['H-AB']} in the last 5 games", 'streak')
     return pick('today', "Today's at-bats")
 
-def auto_pick_pitcher(p, team_name, who, pick, fresh, milestone):
+def auto_pick_pitcher(slab, p, team_name, who, pick, fresh, milestone):
     if not who[3]:
-        for source, innings in (('season', p.get('season_ip')), ('last_season', (last_season_pitching(p.get('name')) or {}).get('season_ip')), ('career', p.get('career_ip'))):
-            if cbl_feed.outs_from_ip(innings) >= ENOUGH_OUTS:
-                return pick(source, 'First inning on the mound' + ('' if source == 'season' else ', and not many innings this season yet'))
-        return pick('season', 'First inning on the mound')
+        return first_look(slab, pick, 'First inning on the mound', 'innings')
     near = milestone()
     if near:
         return near
@@ -5118,8 +5137,20 @@ BATTER_LOWER_THIRD = graphics.clean({'design': 'stats', 'type': 'player', 'name'
 
 def slab_label(name, team_name, source, kind='batting'):
     """'Last 4 Games' or 'Bases Loaded, 2027': what these numbers really cover. '' for a source without one."""
+    role = 'bat' if kind == 'batting' else 'pitch'
+    if source == 'last_season':
+        year = last_in_cbl(name, role)[0]
+        return f'{year} Season' if year and year != _num(season_year(LAST_SEASON)) else ''
+    if source == 'other':
+        line = elsewhere.line(name, role)
+        return other_leagues.label(line) if line else ''
     return (lately(name, team_name, source, kind)[0] if source in graphics.RECENT else
             with_runners(name, team_name, source)[0] if source in ON_BASE_LEAST else '')
+
+def titles_for(name, team_name, sources, role):
+    """source_titles(), with the year a returning player last played, and where a new one came from."""
+    labels = {s: slab_label(name, team_name, s, career_kind(role)) for s in sources if s in ('last_season', 'other') and role != 'team'}
+    return {**source_titles(), **{s: label for s, label in labels.items() if label}}
 
 def panel_missing(slab):
     """Why what the Game tab asks for can't be shown for this batter, or ''. The automatic pick is shown in its place."""
@@ -5129,12 +5160,14 @@ def panel_missing(slab):
     if not name:
         return ''
     if source == 'info':
-        return '' if people.details(name, team_name) else 'No height, weight or hometown'
+        return '' if people.details(name, team_name) else 'No height, weight or hometown from the CBL'
+    if source == 'other':
+        return '' if elsewhere.line(name, 'bat') else 'Nothing is typed in from another league (Game day > New players)'
     if source in graphics.RECENT:
-        return '' if lately(name, team_name, source)[1] else 'No recent games'
+        return '' if lately(name, team_name, source)[1] else 'No recent games from the CBL'
     if source == 'last_season':
-        return '' if last_season_stats(name) else f'No {season_year(LAST_SEASON)} stats'
-    return 'No career stats' if source == 'career' and not p.get('career_games') else ''
+        return '' if last_in_cbl(name, 'bat')[1] else 'No earlier season in the CBL'
+    return 'No career stats from the CBL' if source == 'career' and not p.get('career_games') else ''
 
 def panel_note():
     """A line under the choice on the Game tab: why Automatic picked what it did, or that there was nothing to show."""
@@ -5142,22 +5175,17 @@ def panel_note():
     if not choice:
         return ''
     if missing:
-        return f"{missing} from the CBL for {current_batter()[1]['name']} so far. Automatic shows instead."
-    return '' if choice['panel'] or panel_info(BATTER_LOWER_THIRD) else auto_public(choice, 0)['why']
+        return f"{missing} for {current_batter()[1]['name']}. Automatic shows instead."
+    return '' if choice['panel'] else auto_public(choice, 0)['why']
 
 def picked_for(who, role):
     """The numbers the operator picked for this turn alone, on the Graphics or Rundown page."""
     mine = _auto_mine.get(role)
     return mine['source'] if mine and mine['who'] == who else ''
 
-def panel_info(slab):
-    """{'HT', 'WT', 'FROM'} when the Game tab has the batter's lower third on player info."""
-    if batter_graphic['source'] != 'info' or slab['design'] != 'stats' or slab.get('name') != '@batter' or not any(line.get('source') == 'auto' for line in slab['lines']):
-        return {}
-    team_name, _, p, _ = slab_subject(slab)
-    if not p.get('name') or picked_for(auto_who(slab), 'bat'):
-        return {}
-    found = people.details(p['name'], team_name)
+def about(p, team_name):
+    """{'HT', 'WT', 'FROM'} for player info."""
+    found = people.details(p.get('name') or '', team_name)
     return {k: found[v] for k, v in (('HT', 'height'), ('WT', 'weight'), ('FROM', 'hometown')) if found.get(v)}
 
 def auto_public(choice, screen):
@@ -5176,9 +5204,9 @@ def settle_auto(slab):
     if not slab_subject(slab)[2].get('name'):
         return {**slab, 'lines': [{**line, 'source': 'season', 'stats': []} if line.get('source') == 'auto' else line for line in slab['lines']]}, None
     who, role = auto_who(slab), slab['role']
-    mine, up = picked_for(who, role), next((c for c in list(_auto_up.values()) if c['who'] == who and c['source'] != 'info'), None)
+    mine, up = picked_for(who, role), next((c for c in list(_auto_up.values()) if c['who'] == who and (c['source'] != 'info' or slab['design'] in INFO_ON)), None)
     follows = slab['name'] == '@batter'
-    panel = batter_graphic['source'] if follows and batter_graphic['source'] not in ('auto', 'info') and not panel_missing(slab) else ''
+    panel = batter_graphic['source'] if follows and batter_graphic['source'] != 'auto' and (batter_graphic['source'] != 'info' or slab['design'] in INFO_ON) and not panel_missing(slab) else ''
     if mine or panel:
         source = mine or panel
         choice = {'who': who, 'role': role, 'source': source, 'why': 'Picked by you' if mine else '', 'kind': '', 'stats': list(USUAL[role][source]) if mine else panel_stats(source), 'label': ''}
@@ -5187,6 +5215,16 @@ def settle_auto(slab):
     else:
         choice = auto_pick(slab)
     choice = {**choice, 'panel': '' if mine else panel, 'batter': follows}
+    source, subject = choice['source'], slab_subject(slab)
+    if source == 'info':
+        found = about(subject[2], subject[0])
+        words = [', '.join(found[k] for k in ('HT', 'WT') if k in found), f"From {found['FROM']}" if 'FROM' in found else '']
+        return {**slab, 'lines': [{'kind': 'text', 'text': w} for w in words] if slab['design'] == 'slab' else [{'kind': 'stats', 'source': 'season', 'stats': []}]}, choice
+    if source == 'other':
+        choice['stats'] = [k for k, _ in elsewhere.line(subject[2]['name'], role)['stats']] if elsewhere.line(subject[2]['name'], role) else []
+    if source == 'last_season' and last_in_cbl(subject[2]['name'], role)[1]:           # an older season doesn't have them all
+        values = slab_values({**slab, 'role': role}, source, subject)
+        choice['stats'] = [k for k in choice['stats'] if values.get(k) not in (None, NO_STAT)] or choice['stats']
     stats = choice['stats'][:graphics.MOST_STATS.get(slab['design'], graphics.STATS_PER_LINE)]
     return {**slab, 'lines': [{'kind': 'stats', 'source': choice['source'], 'stats': stats} if line.get('source') == 'auto' else line for line in slab['lines']]}, choice
 
@@ -5198,15 +5236,17 @@ def slab_values(slab, source, subject):
         return team_stat_line(team_name, source)
     if source == 'today' and not in_game:
         return {}
+    if source == 'other':
+        return dict((elsewhere.line(p.get('name') or '', role) or {'stats': []})['stats'])
     if source in graphics.RECENT:
         return lately(p.get('name') or '', team_name, source, 'pitching' if role == 'pitch' else 'batting')[1]
     if source in ON_BASE_LEAST:
         return with_runners(p.get('name') or '', team_name, source)[1]
     if role == 'pitch':
-        return pitcher_stat_line(p, source)
+        return pitcher_stat_line(p, source, last_in_cbl(p.get('name') or '', role)[1] if source == 'last_season' else None)
     if source == 'season' and 'season_ab' not in p and not p.get('plate_appearances'):
         return {}               # nothing from the CBL yet, which is not the same as hitting .000
-    values = batter_stat_line(p, source)
+    values = batter_stat_line(p, source, last_in_cbl(p.get('name') or '', role)[1] if source == 'last_season' else None)
     return {**values, 'H-AB': f"{values['H']}-{values['AB']}", 'K': (p.get('game_stats') or {}).get('K') or 0}
 
 def slab_fields(slab):
@@ -5240,8 +5280,8 @@ def fill_slab(slab):
     if p is not None:
         fields.update(position=str(p.get('position') or slab['position'] or ('P' if role == 'pitch' else '')).upper(),
                       number=str(p.get('number') or slab['number'] or ''))
-    titles = source_titles()
     used = {line['source'] for line in slab['lines'] if line['kind'] == 'stats' and line['stats']}
+    titles = titles_for(name, team_name, used, role)
     mixed = len(used) > 1
     fields['header'] = slab['header'] or ('' if not used else titles[min(used)] if not mixed else
                                           {'bat': 'Batting', 'pitch': 'Pitching', 'team': 'Team stats'}[role])
@@ -5401,11 +5441,10 @@ def draw_graphic(slab):
         if design == 'bumper':
             bumper_graphic(slab)
         return {**graphic, 'design': design, 'sponsor': sponsor_picture(slab)}
-    if panel_info(slab):
-        who, design = auto_who(slab), 'info'
-        graphic = slab_graphic({**slab, 'design': design, 'lines': [{'kind': 'stats', 'source': 'season', 'stats': []}]})
-        return {**graphic, 'design': design, 'sponsor': sponsor_picture(slab),
-                'choice': {'who': who, 'role': 'bat', 'source': design, 'why': '', 'kind': '', 'stats': [], 'label': '', 'panel': design, 'batter': True}}
+    if design == 'stats':
+        settled, choice = settle_auto(slab)
+        if choice and choice['source'] == 'info':
+            return {**slab_graphic({**settled, 'design': 'info'}), 'design': 'info', 'sponsor': sponsor_picture(slab), 'choice': choice}
     graphic = {'slab': slab_graphic, 'text_slab': slab_graphic, 'stats': slab_graphic, 'info': slab_graphic, 'player': player_graphic, 'pitchers': pitchers_graphic,
                'matchup': matchup_graphic, 'lineup': lineup_graphic, 'defense': defense_graphic, 'coach': coach_graphic, 'bar': bar_graphic, 'bumper': bumper_graphic, 'standings': standings_graphic,
                'soon': soon_graphic, 'guest': guest_graphic, 'name': name_graphic, 'count_corner': count_graphic, 'count_bar': count_graphic, 'versus': versus_graphic, 'keys': keys_graphic, 'series': series_graphic, 'week': week_graphic, 'schedule': schedule_graphic, 'event': event_graphic, 'crew': crew_graphic,
@@ -5422,7 +5461,7 @@ def slab_graphic(slab):
         raise NothingToShow('There is nobody to show yet')
     role, most = graphics.role_of(slab), graphics.MOST_STATS.get(slab['design'], graphics.LINES)
     sources = {line['source'] for line in slab['lines'] if line['kind'] == 'stats' and line['stats']}
-    titles = source_titles()
+    titles = titles_for(fields['name'], fields['team'], sources, role)
     rows, tab, seen = [], '', slab_subject(slab)
     for line in slab['lines']:
         if line['kind'] == 'text':
@@ -5479,7 +5518,8 @@ def player_graphic(slab):
         out['choice'] = choice
     for pick, row in zip(picks, out['rows']):
         row.update(label=FULL_NAMES.get(pick, pick), mark=pick in slab['marked'])
-    title = slab['header'] or {'season': 'Season Stats', 'last_season': 'Last Season', 'career': 'Career Stats', 'today': "Tonight's Game"}.get(source) or out['tab']
+    older = source == 'last_season' and out['tab'].split(' ')[0] != season_year(LAST_SEASON)
+    title = slab['header'] or (out['tab'] if older else '') or {'season': 'Season Stats', 'last_season': 'Last Season', 'career': 'Career Stats', 'today': "Tonight's Game"}.get(source) or out['tab']
     return {**out, 'title': title, 'mark_note': (slab['mark_note'] or 'Career Highs') if slab['marked'] else '', 'key': [*out['key'], title]}
 
 def both_teams():
@@ -6376,15 +6416,17 @@ def today_line(p, role, most=4):
 
 def pitcher_card(team, p):
     """Whoever is coming in, or getting ready to: photo, name and four season numbers."""
-    source = 'season' if 'season_era' in p or not last_season_pitching(p['name']) else 'last_season'
-    values = pitcher_stat_line(p, source)
-    picks = ('ERA', 'IP', 'K', 'SV' if values.get('SV') else 'WHIP')
+    line = elsewhere.line(p['name'], 'pitch')
+    year, last = (0, None) if played(p, 'pitch') else last_in_cbl(p['name'], 'pitch')
+    source = 'season' if played(p, 'pitch') else 'other' if line and line['year'] > year else 'last_season' if last else 'season'
+    values = dict(line['stats']) if source == 'other' else pitcher_stat_line(p, source, last)
+    picks = list(values) if source == 'other' else ('ERA', 'IP', 'K', 'SV' if values.get('SV') else 'WHIP')
     first, last = split_name(p['name'])
-    games = values.get('G')
+    games = values.get('G') if source != 'other' else 0
     return {'team': team['name'], 'colour': on_air_colour(team['name']), 'logo': web_picture(vmix_logo(team['name'])),
             'headshot': web_picture(cut_out(headshot_path({'name': team['name']}, p['name']))), 'first_name': first, 'last_name': last,
             'position': 'P', 'number': str(p.get('number') or ''), 'rows': [{'label': k, 'value': str(values.get(k, NO_STAT))} for k in picks],
-            'tab': source_titles()[source] + (f" ({games} Game{'' if games == 1 else 's'})" if games else '')}
+            'tab': titles_for(p['name'], team['name'], [source], 'pitch')[source] + (f" ({games} Game{'' if games == 1 else 's'})" if games else '')}
 
 def change_graphic(slab):
     """Whoever just came in to pitch, who they replaced, and what they are walking into."""
@@ -8406,9 +8448,80 @@ def restore_backup():
         slabs, running_order = graphics.Presets(beside['graphics.json']), rundown.Rundown(beside['rundown.json'])
         sponsor_time, ad_breaks = airtime.Airtime(beside['sponsor_report']), ads.Ads(os.path.dirname(beside['ads.json']))
         names_said.__init__(os.path.dirname(beside['ads.json']))
+        elsewhere.__init__(os.path.dirname(beside['ads.json']))
+        for kind in list(_career_found):
+            join_careers(kind, load_career_history())
         team_library.dress(setup_state().get('looks') or {})
         _apply_config()
     return reply
+
+# ── Players the CBL knows little about ──
+def known_for(name, role, p=None):
+    """What there is to show for a player: 'This season', a year, where they came from, or '' when there is nothing."""
+    if played(p, role) or played(season_row(season_table(career_kind(role)), name), role):
+        return 'This season'
+    year, _ = last_in_cbl(name, role)
+    line = elsewhere.line(name, role)
+    if line and line['year'] >= year:
+        return other_leagues.label(line)
+    return f'CBL, {year}' if year else 'Career totals' if (find_career(career_kind(role), name) if career_ready(career_kind(role)) else None) else ''
+
+def stats_are_in():
+    """Whether every season has been read. Until then nobody can be said to have no stats. Whatever is missing starts loading."""
+    here = [season_stats(k) for k in ('batting', 'pitching')] + [career_ready(k) for k in ('batting', 'pitching')]
+    last_season_stats(''), last_season_pitching('')
+    return all(here) and LAST_SEASON in _last_season_cache and LAST_SEASON in _last_season_arms
+
+def tonights(side):
+    """[(name, role, record)] for the lineup and the pitchers."""
+    team = game_state[side]
+    return [(p['name'], role, p) for role, them in (('bat', team['lineup'][:9]), ('pitch', team['pitchers'])) for p in them if p.get('name')]
+
+@app.route('/api/new-players')
+def new_players():
+    """One team's players, those with nothing to show first."""
+    names = {side: game_state[side]['name'] for side in ('away', 'home')}
+    teams = sorted({full for full, _ in CBL_TEAM_NAMES.values()} | {n for n in names.values() if n not in ('', 'Home', 'Away')})
+    team = request.args.get('team') or names['home']
+    team = team if team in teams else teams[0]
+    ready, year, found = stats_are_in(), _num(season_year(SUPABASE_SEASON)), {}
+    for role, rosters in (('bat', _batting_rosters), ('pitch', _pitching_rosters)):
+        for e in rosters.get(_match_team(team, rosters), []):
+            if role == 'pitch' or (e.get('position') or '').upper() != 'P':
+                found.setdefault((cbl_feed.career_name(e['fullName']), role), (e['fullName'], None))
+    for side in names:
+        if names[side] == team:
+            for name, role, p in tonights(side):
+                found[cbl_feed.career_name(name), role] = (name, p)
+    typed = request.args.get('name') or ''
+    if plain(typed):
+        role = request.args.get('role')
+        for role in [role] if role in other_leagues.PICKS else other_leagues.PICKS:
+            found.setdefault((cbl_feed.career_name(typed), role), (' '.join(typed.split())[:60], None))
+    rows = []
+    for (key, role), (name, p) in found.items():
+        gap = elsewhere.earlier(name, _career_found.get(career_kind(role), {}), year)
+        rows.append({'name': name, 'role': role, 'known': known_for(name, role, p), 'line': elsewhere.line(name, role), 'tonight': p is not None,
+                     'earlier': f'{gap[0]} to {gap[-1]}' if len(gap) > 1 else str(gap[0]) if gap else '', 'same': key in elsewhere.same})
+    return jsonify({'team': team, 'teams': teams, 'ready': ready, 'picks': other_leagues.PICKS, 'year': year,
+                    'players': sorted(rows, key=lambda r: (bool(r['known']), not r['tonight'], r['role'], split_name(r['name'])[::-1]))})
+
+@app.route('/api/new-players', methods=['POST'])
+def keep_new_player():
+    """{name, role, team, year, stats: [[stat, value]]} keeps a line, blank to remove it. {name, same} says whether a returning name is the same person."""
+    d = request.json or {}
+    def change():
+        name = str(d.get('name') or '')
+        if 'same' in d:
+            elsewhere.same_person(name, d['same'] is True)
+            for kind in list(_career_found):
+                join_careers(kind, load_career_history())
+            careers_changed()
+        else:
+            elsewhere.keep(name, d.get('role'), d.get('team'), d.get('year'), d.get('stats') if isinstance(d.get('stats'), list) else [])
+        for screen in list(_auto_up):           # one that is up shows it straight away
+            _auto_up.pop(screen, None)
+    return _slab_reply(change)
 
 # ── Before the game ──
 def pre_game_checks():
@@ -8463,6 +8576,13 @@ def run_checks(out):
             no_logo.append(short)
     if ready:
         check('Game', 'Names', 'look' if unknown else 'good', f'Not on the CBL roster, so check the spelling: {some(unknown)}' if unknown else '')
+        if stats_are_in():
+            new = list(dict.fromkeys(name for side in ('away', 'home') for name, role, p in tonights(side) if not known_for(name, role, p)))
+            back = [name for side in ('away', 'home') for name, role, _ in tonights(side) if cbl_feed.career_name(name) not in elsewhere.same
+                    and elsewhere.earlier(name, _career_found[career_kind(role)], _num(season_year(SUPABASE_SEASON)))]
+            check('Game', 'New players', 'look' if new or back else 'good', '. '.join(filter(None, [
+                f'No stats anywhere for {some(new)}. Add where they came from on the New players tab' if new else '',
+                f'{some(list(dict.fromkeys(back)))}: the CBL has someone of that name from years ago. Say if it is them on the New players tab' if back else ''])))
         pitch = time_words(setup['first_pitch'])
         check('Game', 'First pitch', 'good' if pitch else 'look', pitch or 'No time, so Starting soon can’t count down')
         check('Game', 'Length', 'good', f'{regulation()} innings')

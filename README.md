@@ -17,7 +17,7 @@ The window that opens shows the address for the iPad and the one for the comment
 
 The first run asks for your team name. After that, every new game opens on **Game setup**.
 
-Settings, team files and saved games stay on this PC (`config.json`, `career_history.json`, `team_library/`, `saved_games/`, `headshots/`, `sponsors/`, `sponsor_report/`, `graphics.json`, `rundown.json`, `playoffs.json`, `ads/`, `ads.json`, `ad_report.json`, `pronunciations.json`, `situations.json`, `reports/`, `backups/`) and are not committed to git. One that is damaged doesn't stop the scoreboard: it opens without it and keeps a copy ending in `.unreadable`.
+Settings, team files and saved games stay on this PC (`config.json`, `career_history.json`, `team_library/`, `saved_games/`, `headshots/`, `sponsors/`, `sponsor_report/`, `graphics.json`, `rundown.json`, `playoffs.json`, `ads/`, `ads.json`, `ad_report.json`, `pronunciations.json`, `other_leagues.json`, `situations.json`, `reports/`, `backups/`) and are not committed to git. One that is damaged doesn't stop the scoreboard: it opens without it and keeps a copy ending in `.unreadable`.
 
 ## Game day
 
@@ -361,12 +361,29 @@ Relievers and substitutes need to be in your lineup before their stats can be fi
 
 ## Career stats
 
-Career numbers are added up from the CBL's own stats, which go back to 2010 (there was no 2020 season). A name that comes back after nine years or more is taken as a different person. To count seasons before 2010, upload your career totals once under **Settings > Career Stats**:
+Career numbers are added up from the CBL's own stats, which go back to 2010 (there was no 2020 season). A name that comes back after nine years or more is taken as a different person, unless you say it is the same one (see below). To count seasons before 2010, upload your career totals once under **Settings > Career Stats**:
 
 1. Choose the last season your totals include. CBL seasons after that are added on top, so nothing is counted twice.
 2. Upload the CSV. Batting needs `Player`, `AB`, `H`, `HR`, `RBI` and `SB`, and also uses `G`, `R`, `2B`, `3B` and `Seasons`. Pitching needs `Player`, `IP`, `SO` and `ER`, and also uses `G`, `GS`, `W`, `L`, `BB`, `H` and `Seasons`.
 
 Google Sheets are no longer used.
+
+## New and returning players
+
+**Game day > New players** lists a team's players with what there is to show for each, starting with those who have nothing. Choose one, or type a name that isn't listed, and add the team or league they came from, the year and up to four stats. It is kept for every game, in `other_leagues.json`, and never counts toward CBL career totals, records or milestones. The **New?** button beside each batter on the Lineup tab opens the same page.
+
+The first time up, Automatic uses the first of these a player has:
+
+1. This season, from 15 at-bats on (five innings for a pitcher)
+2. Last season in the CBL
+3. Their line from another league, if it is newer than their last CBL season
+4. Their latest CBL season, however long ago, with its year on the graphic
+5. Career
+6. Height, weight and hometown, if they have not played this season either
+
+2, 4 and 5 also need 15 at-bats or five innings. **Last season** finds the latest CBL season too. Older seasons have no OBP or walks, so those are left off.
+
+If the CBL has someone of the same name from nine or more years ago, the page asks whether it is the same person. The pre-game check lists anyone in tonight's lineup with no stats at all, and any name to confirm.
 
 ## Tests
 

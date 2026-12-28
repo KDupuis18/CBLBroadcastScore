@@ -301,7 +301,7 @@
         lines: linesFor('slab')});
     let draft = blank();
     const role = () => draft.type === 'team' ? 'team' : draft.role;
-    const sourceName = s => ({season: `${options.years.season} season`, last_season: `${options.years.last_season} season`, career: 'Career', today: 'Today', last_1: 'Last game', last_2: 'Last 2 games', last_3: 'Last 3 games', last_5: 'Last 5 games', last_10: 'Last 10 games', last_20: 'Last 20 games', full: 'Bases loaded', risp: 'Runners in scoring position', auto: 'Automatic'}[s]);
+    const sourceName = s => ({season: `${options.years.season} season`, last_season: `${options.years.last_season} season`, career: 'Career', today: 'Today', last_1: 'Last game', last_2: 'Last 2 games', last_3: 'Last 3 games', last_5: 'Last 5 games', last_10: 'Last 10 games', last_20: 'Last 20 games', full: 'Bases loaded', risp: 'Runners in scoring position', other: 'Other league', auto: 'Automatic'}[s]);
 
     /* Drop picks that the new player, team or season doesn't have */
     function fit() {

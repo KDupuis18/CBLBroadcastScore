@@ -912,7 +912,8 @@ def test_career_goes_back_before_the_listed_seasons(league, monkeypatch):
     league['batting', '2023 Summer'] += [bat('Al Same', homeRuns=1), bat('Kyle Thomas', homeRuns=4)]
     league['batting', '2024 Summer'].append(bat('Nick Burdett', homeRuns=1))
     hr = lambda name: sb.find_career('batting', name)['career_hr']
-    assert (hr('Kyle Thomas'), hr('Nick Burdett'), hr('Nic Burdett'), hr('Jan deVos')) == (6, 4, 4, 1)
+    assert (hr('Kyle Thomas'), hr('Nick Burdett'), hr('Nic Burdett')) == (6, 4, 4)
+    assert sb.find_career('batting', 'Jan deVos') is None               # nine years ago, and not back yet
     assert hr('Al Same') == 1                                           # nine years later: someone else
     league['batting', '2016 Summer'] = []                               # already read, so not asked for again
     sb._career.clear()
@@ -968,7 +969,7 @@ def test_current_batter_picks_its_own_stats(client, monkeypatch):
     pick = lambda: sb.settle_auto(slab)[1]
     assert (pick()['source'], pick()['why']) == ('season', 'First time up')
     p['season_ab'] = 3
-    monkeypatch.setattr(sb, 'last_season_stats', lambda name: {'season_ab': 100})
+    monkeypatch.setattr(sb, 'last_season_stats', lambda name: {**dict.fromkeys((*sb.BATTER_SEASON_KEYS, 'season_runs', 'season_slg'), 1), 'season_ab': 100})
     assert pick()['source'] == 'last_season'
     p.update(season_ab=60, plate_appearances=1, at_bats=1)
     assert pick()['source'] == 'today'                                  # 0-for-1 is shown too
@@ -5705,3 +5706,130 @@ def test_the_batter_choice_is_read_back(client):
     for bad in (None, [], {'stats': {'x': 1, 'season': ['ERA']}, 'source': 5, 'games': []}, {'stats': 'HR'}):
         sb.read_batter_graphic(bad)
         assert sb.batter_graphic['source'] == 'auto' and not sb.batter_graphic['stats']
+
+
+# ── New and returning players ──
+@pytest.fixture
+def newcomers(client, league, monkeypatch):
+    """Away Player1 last played in 2024, nobody else has been in the CBL, and every season has been read."""
+    league['batting', '2024 Summer'].append(bat('Away Player1', games=30, atBats=100, hits=30, doubles=5, homeRuns=4, rbi=20, ops=.85))
+    league['pitching', '2024 Summer'].append({'fullName': 'Al Back', 'inningsPitched': 20.0, 'earnedRuns': 5, 'strikeoutsPitching': 18, 'walksAllowed': 4, 'hitsAllowed': 16, 'games': 6, 'gamesStarted': 6, 'wins': 2, 'losses': 1})
+    monkeypatch.setitem(sb._last_season_cache, sb.LAST_SEASON, {}), monkeypatch.setitem(sb._last_season_arms, sb.LAST_SEASON, {})
+    monkeypatch.setattr(sb, 'season_stats', lambda kind, wait=0: True)
+    bio = {}
+    monkeypatch.setattr(sb.people, 'details', lambda name, team='': bio.get(name, {}))
+    sb._auto_up.clear(), sb._auto_mine.clear(), sb._auto_used.clear()
+    setup_game(client)
+    settle()
+    for kind in ('batting', 'pitching'):
+        assert sb.load_career(kind, retry=True)
+    yield client, bio
+    settle()
+    sb.elsewhere.lines, sb.elsewhere.same = {'bat': {}, 'pitch': {}}, set()
+    sb._career_found.clear(), sb._career_seasons.clear()
+    with contextlib.suppress(OSError):
+        os.remove(sb.elsewhere.path)
+
+
+def up_next(c, spot):
+    sb.game_state['away']['current_batter_index'] = spot
+    return sb.settle_auto(sb.BATTER_LOWER_THIRD)[1]
+
+
+def test_a_returning_player_opens_with_their_last_cbl_season(newcomers):
+    c, _ = newcomers
+    choice = up_next(c, 0)
+    assert (choice['source'], choice['why']) == ('last_season', 'First time up, last in the CBL in 2024')
+    g = sb.build_graphic(sb.BATTER_LOWER_THIRD)
+    assert (g['tab'], [r['value'] for r in g['rows']]) == ('2024 Season (30 Games)', ['.300', '4', '20', '.850'])
+    # The same from the Game tab and in the vMix file, and a stat that season doesn't have is left off
+    c.post('/api/batter-graphic', json={'source': 'last_season', 'stats': ['AVG', 'OBP', 'SLG']})
+    assert [r['label'] for r in sb.build_graphic(sb.BATTER_LOWER_THIRD)['rows']] == ['AVG', 'SLG']
+    f = fields(c)
+    assert (f['stat_title'], f['stat_1'], f['stat_2']) == ('2024 Season', '.300', '.470')
+    assert sb.last_in_cbl('Al Back', 'pitch')[0] == 2024
+    slab = sb.graphics.clean({'type': 'player', 'name': 'Al Back', 'role': 'pitch', 'team': 'X', 'lines': [{'kind': 'stats', 'source': 'last_season', 'stats': ['ERA', 'WHIP', 'IP']}]})
+    assert (sb.build_graphic(slab)['tab'], [r['value'] for r in sb.build_graphic(slab)['rows']]) == ('2024 Season (6 Games)', ['2.25', '1.00', '20.0'])
+    # Two pitchers side by side share one year, so there it stays last season
+    assert sb.pitcher_stat_line({'name': 'Al Back'}, 'last_season') == {}
+
+
+def test_a_line_from_another_league(newcomers):
+    c, bio = newcomers
+    name = sb.game_state['away']['lineup'][1]['name']
+    keep = lambda **d: c.post('/api/new-players', json={'name': name, 'role': 'bat', 'team': 'Western University', 'year': 2025, 'stats': [['AVG', '0.342'], ['HR', '8'], ['RBI', '']], **d}).get_json()
+    assert up_next(c, 1)['source'] == 'season'                                    # nothing known at all
+    bio[name] = {'height': '6\'1"', 'weight': '200 lbs', 'hometown': 'Windsor, ON'}
+    assert (up_next(c, 1)['source'], sb.build_graphic(sb.BATTER_LOWER_THIRD)['design']) == ('info', 'info')
+    slab = {**sb.BATTER_LOWER_THIRD, 'design': 'slab'}
+    assert [r['text'] for r in sb.build_graphic(slab)['rows']] == ['6\'1", 200 lbs', 'From Windsor, ON']
+    assert sb.settle_auto({**sb.BATTER_LOWER_THIRD, 'design': 'player'})[1]['source'] == 'season'
+
+    for bad, said in (({'team': ''}, 'team or league'), ({'stats': []}, 'at least one stat'), ({'year': 'x'}, 'year'), ({'stats': [['ERA', '1']]}, 'not available'),
+                      ({'stats': [['HR', '1'], ['HR', '2']]}, 'different'), ({'role': 'x'}, 'batting or pitching'), ({'name': ' '}, 'Which player')):
+        assert said in keep(**bad)['error']
+    assert keep()['success']
+    choice = up_next(c, 1)
+    assert (choice['source'], choice['why'], choice['stats']) == ('other', 'First time up, from Western University', ['AVG', 'HR'])
+    g = sb.build_graphic(sb.BATTER_LOWER_THIRD)
+    assert (g['tab'], [r['value'] for r in g['rows']]) == ('Western University, 2025', ['.342', '8'])
+    c.post('/api/batter-graphic', json={'source': 'other'})
+    assert (fields(c)['stat_title'], fields(c)['single_line']) == ('Western University, 2025', '.342 AVG   8 HR')
+    up_next(c, 2)
+    assert 'New players' in c.get('/api/batter-graphic').get_json()['note']
+    c.post('/api/batter-graphic', json={'source': 'auto'})
+    # Enough at-bats here come first, and it adds nothing to a career
+    p = sb.game_state['away']['lineup'][1]
+    assert not p.get('career_hr') and not sb.find_career('batting', name)
+    p.update(season_ab=15, season_h=5)
+    assert up_next(c, 1)['source'] == 'season'
+    # For someone who has played here, whichever is newer
+    assert keep(name='Away Player1')['success'] and up_next(c, 0)['source'] == 'other'
+    assert keep(name='Away Player1', year=2023)['success'] and up_next(c, 0)['source'] == 'last_season'
+    assert dict(c.get('/api/player', query_string={'side': 'away', 'name': name, 'role': 'bat'}).get_json()['facts'])['Before'] == 'Western University, 2025: .342 AVG, 8 HR'
+    # Read back after a restart, less anything damaged
+    again = sb.other_leagues.OtherLeagues(os.path.dirname(sb.elsewhere.path))
+    assert again.lines == sb.elsewhere.lines and again.line(name, 'bat')['year'] == 2025
+    with open(sb.elsewhere.path, 'w') as f:
+        json.dump({'bat': {'a b': {'team': 'X'}, 'c d': 5}, 'pitch': [], 'same': 3}, f)
+    assert sb.other_leagues.OtherLeagues(os.path.dirname(sb.elsewhere.path)).lines == {'bat': {}, 'pitch': {}}
+    assert keep(team='', stats=[])['success'] and not sb.elsewhere.line(name, 'bat')
+
+
+def test_a_reliever_from_another_league(newcomers):
+    c, _ = newcomers
+    team = sb.game_state['home']
+    c.post('/api/new-players', json={'name': 'Bo New', 'role': 'pitch', 'team': 'Guelph Gryphons', 'year': 2026, 'stats': [['ERA', '3.10'], ['K', '61']]})
+    card = sb.pitcher_card(team, {'name': 'Bo New'})
+    assert (card['tab'], card['rows']) == ('Guelph Gryphons, 2026', [{'label': 'ERA', 'value': '3.10'}, {'label': 'K', 'value': '61'}])
+    assert sb.pitcher_card(team, {'name': 'Al Back'})['tab'] == '2024 Season (6 Games)'
+
+
+def test_the_same_person_after_a_long_gap(newcomers):
+    c, _ = newcomers
+    name = sb.game_state['away']['lineup'][3]['name']
+    season = lambda hr: {'outs': 0, 'ops': .7, 'teams': ['X'], **dict.fromkeys(sb.cbl_feed.CAREER_COLUMNS['batting'], 0), 'career_ab': 50, 'career_h': 10, 'career_hr': hr}
+    sb._career_found['batting'][sb.cbl_feed.career_name(name)] = {'fullName': name, 'position': 'CF', 'years': {2012: season(3), 2013: season(2)}}
+    sb.join_careers('batting', {})
+    assert sb.find_career('batting', name) is None and sb.last_in_cbl(name, 'bat') == (0, None)
+    row = lambda: next(p for p in c.get('/api/new-players', query_string={'team': sb.game_state['away']['name']}).get_json()['players'] if p['name'] == name)
+    assert (row()['earlier'], row()['same'], row()['known']) == ('2012 to 2013', False, '')
+    check = lambda: next(x for x in sb.pre_game_checks() if x['name'] == 'New players')
+    assert check()['state'] == 'look' and 'No stats anywhere for' in check()['detail'] and f'{name}: the CBL has someone' in check()['detail']
+    c.post('/api/new-players', json={'name': name, 'same': True})
+    settle()
+    assert (row()['same'], row()['known']) == (True, 'CBL, 2013') and sb.find_career('batting', name)['career_hr'] == 5
+    assert sb.game_state['away']['lineup'][3]['career_hr'] == 5 and 'someone of that name' not in check()['detail']
+    c.post('/api/new-players', json={'name': name, 'same': False})
+    settle()
+    assert sb.find_career('batting', name) is None and not sb.game_state['away']['lineup'][3]['career_hr']
+
+
+def test_new_players_page(newcomers):
+    c, _ = newcomers
+    get = lambda **q: c.get('/api/new-players', query_string=q).get_json()
+    d = get(team=sb.game_state['away']['name'])
+    assert d['ready'] and not d['players'][0]['known'] and d['players'][0]['tonight'] and {p['name']: p['known'] for p in d['players'] if p['role'] == 'bat'}['Away Player1'] == 'CBL, 2024'
+    assert {p['role'] for p in get(name='Zed New')['players'] if p['name'] == 'Zed New'} == {'bat', 'pitch'}
+    assert {p['role'] for p in get(name='Zed New', role='bat')['players'] if p['name'] == 'Zed New'} == {'bat'}
+    assert get(team='nowhere')['team'] in d['teams']

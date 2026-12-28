@@ -28,11 +28,12 @@ CATALOG = {
     'bat': {'season': _BAT, 'last_season': _BAT,
             'career': {k: k for k in ('AVG', 'HR', 'RBI', 'H', '2B', '3B', 'R', 'SB', 'AB', 'G')},
             'today': {'H-AB': '', **{k: k for k in ('HR', 'RBI', 'R', '2B', '3B', 'SB', 'BB', 'K')}},
-            **dict.fromkeys(RECENT, _LATELY), 'full': _ON_BASE, 'risp': _ON_BASE,
-            'auto': {}},             # whichever of these suits the moment
+            **dict.fromkeys(RECENT, _LATELY), 'full': _ON_BASE, 'risp': _ON_BASE, 'other': _BAT,
+            'auto': {}},             # whichever of these suits the moment. 'other' is another league's, as typed in
     'pitch': {'season': _ARM, 'last_season': _ARM, 'career': {k: _ARM[k] for k in ('W-L', 'ERA', 'K', 'BB', 'IP', 'GS')},
               'today': {'IP': 'IP', 'K': 'K', 'BB': 'BB', 'H': 'H', 'R': 'R', 'Pitches': 'PITCHES', 'Strikes': 'STRIKES'},
               'last_3': {k: k for k in ('IP', 'ERA', 'K', 'BB', 'WHIP', 'H', 'R', 'G')},
+              'other': _ARM,
               'auto': {}},
     'team': {'season': _TEAM, 'last_season': _TEAM, 'today': {'R': 'R', 'H': 'H', 'E': 'E'}},
 }

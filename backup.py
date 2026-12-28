@@ -11,7 +11,7 @@ import zipfile
 
 import disk
 
-FILES = ('config.json', 'graphics.json', 'rundown.json', 'playoffs.json', 'career_history.json', 'ads.json', 'ad_report.json', 'pronunciations.json')
+FILES = ('config.json', 'graphics.json', 'rundown.json', 'playoffs.json', 'career_history.json', 'ads.json', 'ad_report.json', 'pronunciations.json', 'other_leagues.json')
 FOLDERS = ('team_library', 'sponsors', 'sponsor_report', 'graphic_images', 'saved_games', 'reports')
 PICTURES = ('.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp4', '.mov', '.webm')
 MARKER = 'scoreboard-backup.json'

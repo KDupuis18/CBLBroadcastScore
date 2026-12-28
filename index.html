@@ -125,7 +125,7 @@
         .chips { display:grid; grid-template-columns:repeat(auto-fill,minmax(52px,1fr)); gap:5px; }
         .chip { min-height:42px; padding:8px 0; border:1px solid var(--line); border-radius:5px; background:var(--well); color:var(--muted); font-family:var(--num); font-size:16px; font-weight:600; cursor:pointer; }
         .bg-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px; } .bg-head .card-title { margin:0; } .bg-head .seg { flex:0 1 220px; }
-        #bg-source { display:grid; grid-template-columns:repeat(12,1fr); gap:1px; background:var(--line); } #bg-source button { grid-column:span 3; border:0; background:var(--well); } #bg-source button:nth-child(n+5) { grid-column:span 4; }
+        #bg-source { display:grid; grid-template-columns:repeat(4,1fr); gap:1px; background:var(--line); } #bg-source button { border:0; background:var(--well); }
         #bg-source button.on { background:var(--accent); }
         #bg-games { margin-top:8px; } #bg-games button:first-child { flex:2; } #bg-games[hidden] { display:none; } #bg-stats:not(:empty) { margin-top:8px; }
         .bg-preview { margin-top:8px; padding:8px 10px; background:var(--well); border-radius:5px; font-family:var(--num); font-size:18px; font-weight:600; display:flex; flex-wrap:wrap; gap:2px 14px; min-height:38px; }
@@ -174,7 +174,7 @@
         .lineup-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
         .team-header { display:flex; gap:8px; margin-bottom:12px; }
         .lineup-slots, .pitcher-list { display:grid; gap:6px; }
-        .lineup-slot { display:grid; grid-template-columns:30px minmax(0,1fr) 52px 52px 56px 30px 90px; gap:5px; align-items:center; }
+        .lineup-slot { display:grid; grid-template-columns:30px minmax(0,1fr) 52px 52px 56px 30px 56px; gap:5px; align-items:center; }
         .order-number { font-family:var(--num); font-weight:700; font-size:22px; color:var(--muted); text-align:center; }
         .pitcher-section { margin-top:14px; padding-top:14px; border-top:1px solid var(--line); }
         .pitcher-slot { display:grid; grid-template-columns:1fr 80px 50px; gap:6px; align-items:center; }
@@ -402,7 +402,7 @@
                 </div>
                 <div class="seg" id="bg-source">
                     <button data-v="auto">Automatic</button><button data-v="season">This season</button><button data-v="last_season">Last season</button><button data-v="career">Career</button>
-                    <button data-v="today">Today</button><button data-v="games">Last games</button><button data-v="info">Player info</button>
+                    <button data-v="today">Today</button><button data-v="games">Last games</button><button data-v="other">Other league</button><button data-v="info">Player info</button>
                 </div>
                 <div class="seg" id="bg-games" hidden>
                     <button data-v="last_1">Last game</button><button data-v="last_2">2</button><button data-v="last_3">3</button><button data-v="last_5">5</button><button data-v="last_10">10</button><button data-v="last_20">20</button>
@@ -1910,7 +1910,7 @@
                 '<input type="text" placeholder="Pos" value="'+esc(p.position)+'" onchange="updatePlayer(\''+team+'\','+i+',\'position\',this.value)">' +
                 '<input type="number" placeholder="HR" min="0" title="Season HRs (pre-game baseline)" value="'+(p.season_hr||0)+'" onchange="updatePlayer(\''+team+'\','+i+',\'season_hr\',parseInt(this.value)||0)">' +
                 '<span title="Total season HRs including today" style="font-size:12px;color:var(--link);margin-left:2px;">('+( (p.season_hr||0)+(p.game_stats&&p.game_stats.HR||0) )+')</span>' +
-                '<input type="text" placeholder="Prev Team (if new)" title="Previous team name — shown in lower third instead of \'This Season\'" value="'+esc(p.prev_team)+'" style="font-size:12px;color:var(--muted);width:90px;" onchange="updatePlayer(\''+team+'\','+i+',\'prev_team\',this.value)">' +
+                (p.name ? '<a class="btn" style="padding:8px 4px;font-size:13px;text-align:center;text-decoration:none;" title="Stats from another league" href="/gameday?team='+encodeURIComponent(state[team].name)+'&name='+encodeURIComponent(p.name)+'&role=bat#players">New?</a>' : '<span></span>') +
                 '</div>'
             ).join('');
             document.getElementById(team+'-pitchers').innerHTML = state[team].pitchers.map((p,i) =>

@@ -47,6 +47,9 @@
     th, td { padding:6px 10px 6px 0; border-bottom:1px solid var(--line); vertical-align:middle; } td.n, th.n { text-align:right; white-space:nowrap; }
     td input { width:100%; } td img { display:block; width:110px; height:48px; object-fit:contain; background:#fff; padding:4px; border-radius:3px; }
     td button { min-height:44px; }
+    #np-list button { display:flex; justify-content:space-between; align-items:center; gap:12px; width:100%; margin-bottom:6px; text-align:left; } #np-list button[aria-pressed=true] { background:var(--text); color:#111; }
+    #np-list span { font-weight:500; color:var(--muted); } #np-list button[aria-pressed=true] span { color:#333; } #np-list .none { color:var(--gold); } #np-form h2 { margin-bottom:2px; } #np-form .f { margin-top:12px; }
+    #np-stats { display:grid; grid-template-columns:1fr 1fr; gap:10px; } #np-stats div { display:grid; grid-template-columns:86px 1fr; gap:6px; } #np-stats select, #np-stats input { width:100%; }
     .round { margin-bottom:14px; } .round p { padding:4px 0; }
     @media (max-width:1100px) { .check { padding:4px 0; } #groups .plate { padding:10px 12px; } }
 </style>
@@ -55,13 +58,23 @@
 <header><h1>Game day</h1><span><a href="/graphics">Graphics</a><a href="/">Scoreboard</a></span></header>
 <p class="bar" id="offline" role="alert" hidden>The scoreboard isn't answering. This may be out of date.</p>
 <div role="tablist" aria-label="Game day">
-    <button role="tab" id="t-check" aria-controls="check">Pre-game check</button><button role="tab" id="t-plays" aria-controls="plays">Highlights</button>
+    <button role="tab" id="t-check" aria-controls="check">Pre-game check</button><button role="tab" id="t-players" aria-controls="players">New players</button><button role="tab" id="t-plays" aria-controls="plays">Highlights</button>
     <button role="tab" id="t-ads" aria-controls="ads">Ad breaks</button><button role="tab" id="t-reads" aria-controls="reads">Ad reads</button>
     <button role="tab" id="t-sponsors" aria-controls="sponsors">Sponsor report</button><button role="tab" id="t-playoffs" aria-controls="playoffs">Playoffs</button>
     <button role="tab" id="t-backup" aria-controls="backup">Backup</button>
 </div>
 <main>
     <section id="check" role="tabpanel" aria-labelledby="t-check"><p id="verdict" role="status">Checking</p><div id="groups"></div></section>
+
+    <section id="players" role="tabpanel" aria-labelledby="t-players" hidden>
+        <div class="plate row"><label><span class="lab">Team</span><select id="np-team"></select></label>
+            <form id="np-find" class="row" style="align-items:end;"><label><span class="lab">Someone not listed</span><input id="np-name" placeholder="Name" maxlength="60" autocomplete="off"></label><button>Add</button></form>
+            <p id="np-sum" style="flex:1; min-width:200px; align-self:flex-end; padding-bottom:11px;" role="status"></p></div>
+        <div class="cols">
+            <div class="plate"><div class="scroll" id="np-list"></div></div>
+            <div class="plate"><div class="scroll" id="np-form"><p class="note">Choose a player to add what they did in another league, such as college. It is saved for every game.</p></div></div>
+        </div>
+    </section>
 
     <section id="plays" role="tabpanel" aria-labelledby="t-plays" hidden>
         <div class="plate row">
@@ -137,7 +150,7 @@
 </main>
 <script>
     'use strict';
-    const byId = id => document.getElementById(id), TABS = ['check', 'plays', 'ads', 'reads', 'sponsors', 'playoffs', 'backup'];
+    const byId = id => document.getElementById(id), TABS = ['check', 'players', 'plays', 'ads', 'reads', 'sponsors', 'playoffs', 'backup'];
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
     const post = async (url, body) => { try { return await (await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})).json(); } catch { return {success: false, error: 'The scoreboard isn\'t answering'}; } };
     const time = s => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
@@ -159,6 +172,15 @@
                 `<div class="check"><span class="mark ${c.state}" role="img" aria-label="${said[c.state]}">${sign[c.state]}</span><div><b>${esc(c.name)}</b>${c.detail ? `<small>${esc(c.detail)}</small>` : ''}</div></div>`).join('')}</div></div>`;
             const wide = g => ['Game', 'vMix'].includes(g);
             put('groups', `<div id="main">${groups.filter(wide).map(card).join('')}</div><div id="rest">${groups.filter(g => !wide(g)).map(card).join('')}</div>`);
+        },
+        async players() {
+            const d = await get('/api/new-players?' + new URLSearchParams({team: np.team, name: np.typed, role: np.role}));
+            np.d = d; np.team = d.team;
+            put('np-team', d.teams.map(t => `<option${t === d.team ? ' selected' : ''}>${esc(t)}</option>`).join(''));
+            const none = d.players.filter(p => !p.known).length;
+            byId('np-sum').textContent = !d.ready ? 'Still reading the CBL\'s stats' : !d.players.length ? 'The CBL has no roster for this team yet. Add names as you get them.' : none ? `${none} with no stats anywhere` : 'Everyone here has something to show';
+            put('np-list', d.players.map((p, i) => `<button data-i="${i}" aria-pressed="${np.key === keyOf(p)}"><b>${esc(p.name)}</b><span class="${p.known || !d.ready ? '' : 'none'}">${p.role === 'pitch' ? 'Pitching' : 'Batting'}, ${esc(p.known.replace(/^(This|Career)/, w => w.toLowerCase()) || (d.ready ? 'nothing yet' : 'checking'))}${p.earlier && !p.same ? ', same person?' : ''}</span></button>`).join(''));
+            if (np.typed && !np.key) { const p = d.players.find(p => sameName(p.name, np.typed)); if (p) choose(p); }
         },
         async plays() {
             const kinds = Object.keys(KINDS).filter(k => byId('kind-' + k).checked);
@@ -296,6 +318,38 @@
         if (skip || back) ad('break', {n: Number(skip || back), skip: !!skip});
     };
     byId('ad-breaks').onchange = e => { if (e.target.dataset.add && e.target.value) setBreak(Number(e.target.dataset.add), a => a.push(e.target.value)); };
+
+    /* ── New players ── */
+    const asked = new URLSearchParams(location.search), np = {team: asked.get('team') || '', typed: asked.get('name') || '', role: asked.get('role') || '', key: '', d: null};
+    const keyOf = p => p.role + '|' + p.name, sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+    function choose(p, said) {
+        np.key = keyOf(p);
+        const l = p.line || {team: '', year: np.d.year - 1, stats: []}, picks = np.d.picks[p.role];
+        const spare = picks.filter(k => !l.stats.some(s => s[0] === k)), rows = [...l.stats, ...spare.map(k => [k, ''])].slice(0, 4);
+        byId('np-form').innerHTML = `<h2>${esc(p.name)}</h2><p class="note">${p.role === 'pitch' ? 'Pitching' : 'Batting'}. ${p.known ? 'Has: ' + esc(p.known) : 'Nothing to show yet'}</p>
+            ${p.earlier ? `<div class="f"><p>The CBL has a ${esc(p.name)} from ${esc(p.earlier)}. ${p.same ? 'Those seasons count for this player.' : 'After that long it is taken as someone else.'}</p><button data-same="${p.same ? '' : 1}" style="margin-top:8px;">${p.same ? 'Not the same person' : 'It is the same person'}</button></div>` : ''}
+            <form id="np-line"><div class="f row"><label style="flex:1;"><span class="lab">Team or league</span><input id="np-from" maxlength="40" value="${esc(l.team)}" placeholder="Western University" autocomplete="off" style="width:100%;"></label><label><span class="lab">Year</span><input id="np-year" type="number" value="${esc(l.year)}" style="width:90px;"></label></div>
+            <div class="f" id="np-stats">${rows.map(([k, v], i) => `<div><select aria-label="Stat ${i + 1}">${picks.map(x => `<option${x === k ? ' selected' : ''}>${x}</option>`).join('')}</select><input aria-label="Number for stat ${i + 1}" maxlength="8" value="${esc(v)}" autocomplete="off"></div>`).join('')}</div>
+            <p class="f row"><button class="go">Save</button>${p.line ? '<button type="button" id="np-clear">Remove</button>' : ''}<span id="np-said" role="status">${esc(said || '')}</span></p></form>
+            <p class="note f">These show on the lower third the first time up, until there are enough at-bats this season. They never count toward CBL career totals, records or milestones.</p>`;
+        drawn['np-list'] = null;
+    }
+    const chosen = () => np.d.players.find(p => keyOf(p) === np.key);
+    async function keep(body, said) {
+        const p = chosen(), r = await post('/api/new-players', {name: p.name, role: p.role, ...body});
+        if (!r.success) { byId('np-said').className = 'bad'; byId('np-said').textContent = r.error; return; }
+        if (document.activeElement) document.activeElement.blur();
+        await look();
+        if (chosen()) choose(chosen(), said);
+        await look();
+        const on = byId('np-list').querySelector('[aria-pressed=true]');
+        if (on) on.scrollIntoView({block: 'nearest'});
+    }
+    byId('np-team').onchange = e => { Object.assign(np, {team: e.target.value, typed: '', role: '', key: ''}); e.target.blur(); look(); };
+    byId('np-find').onsubmit = e => { e.preventDefault(); if (!byId('np-name').value.trim()) return; Object.assign(np, {typed: byId('np-name').value, role: '', key: ''}); byId('np-name').value = ''; byId('np-name').blur(); look(); };
+    byId('np-list').onclick = e => { const b = e.target.closest('[data-i]'); if (b) { choose(np.d.players[b.dataset.i]); look(); } };
+    byId('np-form').onsubmit = e => { e.preventDefault(); keep({team: byId('np-from').value, year: byId('np-year').value, stats: [...byId('np-stats').children].map(x => [x.children[0].value, x.children[1].value])}, 'Saved'); };
+    byId('np-form').onclick = e => { if (e.target.id === 'np-clear') keep({team: '', stats: []}, 'Removed'); if (e.target.dataset.same !== undefined) keep({same: !!e.target.dataset.same}, 'Saved'); };
 
     /* ── Ad reads ── */
     const read = async body => { const r = await post('/api/ad-reads', body); byId('read-problem').hidden = r.success; byId('read-problem').textContent = r.error || ''; if (r.success) look(); };

@@ -275,7 +275,7 @@ def career_by_year(kind):
                 continue
             player = players.setdefault(career_name(name), {'years': {}})
             if player['years'] and year - max(player['years']) >= LONG_GAP:
-                player['years'] = {}
+                player['before'], player['years'] = {**player.get('before', {}), **player['years']}, {}
             player.update(fullName=name, position=row.get('position') or player.get('position', ''))
             totals = player['years'].setdefault(year, {'outs': 0, **dict.fromkeys(CAREER_COLUMNS[kind], 0)})
             # Only a season with one team has an OPS here
