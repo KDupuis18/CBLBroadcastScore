@@ -4,6 +4,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -5288,3 +5289,41 @@ def test_undo_works_on_what_was_waiting_when_the_program_stopped(client, monkeyp
     assert moved_on != was and (g['game_final'] or press == 'next-batter' or out)
     assert play(client, 'undo')['success'] and {k: json.dumps(g[k]) for k in was} == was
     assert sb._advance and not sb.undo_history                              # and it is waiting again
+
+
+# ── A new PC ──
+
+def run_apart(folder, code, typed=''):
+    """Python run on its own, in a copy of the program."""
+    for f in os.listdir(ROOT):
+        if f.endswith('.py'):
+            shutil.copy(os.path.join(ROOT, f), folder)
+    return subprocess.run([sys.executable, '-c', code], cwd=folder, input=typed, capture_output=True, text=True, timeout=60)
+
+
+def test_opens_without_any_of_the_extras(tmp_path):
+    done = run_apart(tmp_path, "import sys\nfor extra in ('anthropic', 'onnxruntime', 'numpy', 'PIL', 'reportlab'): sys.modules[extra] = None\n"
+                               "import baseball_scoreboard\nprint('opened')")
+    assert done.stdout.strip() == 'opened', done.stderr
+
+
+@pytest.mark.parametrize('failed, says', [(0, 'Installed.'), (1, 'That did not work.')])
+def test_a_pc_without_flask_offers_to_install_it(tmp_path, failed, says):
+    done = run_apart(tmp_path, f"import runpy, subprocess, sys\nsys.modules['flask'] = None\nsubprocess.call = lambda line: print(line) or {failed}\n"
+                               "runpy.run_path('baseball_scoreboard.py', run_name='__main__')", '\n\n')
+    assert '(flask)' in done.stdout and 'requirements.txt' in done.stdout and says in done.stdout and not done.stderr
+
+
+def test_the_check_says_why_the_photos_are_not_done(client, tmp_path, monkeypatch):
+    setup_game(client)
+    monkeypatch.setattr(sb, 'headshot_path', lambda team, name: 'photo.jpg')
+    monkeypatch.setattr(sb, 'cut_out', lambda shot: False)
+    says = lambda: next(c['detail'] for c in client.get('/api/gameday').get_json()['checks'] if c['name'] == 'Headshots')
+    monkeypatch.setattr(sb.headshots, 'message', '')
+    assert says() == '20 still having the background removed'
+    shots = sb.Headshots(str(tmp_path))
+    monkeypatch.setattr(shots, '_make', lambda source, done: (_ for _ in ()).throw(ImportError('onnxruntime')))
+    shots.ready('http://cbl/a.png', 'Al Smith')
+    assert wait_for(lambda: shots.message)
+    monkeypatch.setattr(sb.headshots, 'message', shots.message)
+    assert says().startswith('Background removal is not installed. Run: python -m pip install onnxruntime')

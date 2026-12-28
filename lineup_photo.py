@@ -112,7 +112,7 @@ def _ask_claude(image_bytes, media_type, prompt, api_key, client):
         from pydantic import BaseModel, ValidationError
     except ImportError:
         raise LineupPhotoError('Photo reading needs one more package on this PC: '
-                               'pip install anthropic')
+                               'python -m pip install anthropic')
 
     class Batter(BaseModel):
         written: str = ''

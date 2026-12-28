@@ -87,7 +87,7 @@ class Headshots:
                 with self._lock:
                     self._waiting[done] = time.time() + RETRY_SECONDS
                 missing = isinstance(e, ImportError)
-                self.message = ('Background removal is not installed. Run: pip install -r requirements.txt' if missing
+                self.message = ('Background removal is not installed. Run: python -m pip install onnxruntime numpy pillow (if it can’t be found, this PC needs Python 3.14 or older)' if missing
                                 else 'Some photos could not be prepared. Trying again in a few minutes.')
                 print(f'[Headshots] {os.path.basename(done)}: {type(e).__name__}: {e}')
 

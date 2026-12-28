@@ -4,10 +4,14 @@ Baseball scorekeeping and vMix graphics data for CBL broadcasts. Runs on the bro
 
 ## Start
 
+Needs Python from python.org, 3.11 or newer. Use 3.14 for now: on 3.15 everything works except removing headshot backgrounds.
+
 ```
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 python baseball_scoreboard.py
 ```
+
+On a PC that has never run it, the second line is enough. It says what is missing, and pressing Enter installs it.
 
 The window that opens shows the address for the iPad and the one for the commentators. Keep it open during the game. If it says the scoreboard is already open, use the window that is open: two at once would show two different games.
 
@@ -79,7 +83,7 @@ An ad counts once it has played to its end on air. One you cut away from is mark
 
 ### Sponsor PDF
 
-When a game goes final, a PDF is saved in `reports/`: a summary by sponsor, every ad break as it aired, a confirmation of ads owed and played with the time each one aired, and the time each logo was on screen. It is updated by itself for the break after the game and the post-show, until the next game is started. A game called early gets its PDF when you press New Game, or press **Make tonight's PDF now** on the Sponsor report tab. Practice games have none. It needs `reportlab`, so run `pip install -r requirements.txt` once after updating.
+When a game goes final, a PDF is saved in `reports/`: a summary by sponsor, every ad break as it aired, a confirmation of ads owed and played with the time each one aired, and the time each logo was on screen. It is updated by itself for the break after the game and the post-show, until the next game is started. A game called early gets its PDF when you press New Game, or press **Make tonight's PDF now** on the Sponsor report tab. Practice games have none. It needs `reportlab`, so run `python -m pip install reportlab` once after updating.
 
 ## Practice game
 
@@ -352,6 +356,6 @@ Google Sheets are no longer used.
 ## Tests
 
 ```
-pip install pytest
+python -m pip install pytest
 python -m pytest tests
 ```

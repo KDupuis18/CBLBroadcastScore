@@ -1,10 +1,12 @@
 flask>=3.0
 flask-cors>=4.0
 requests>=2.31
-# Only needed for reading lineups from a photo
-anthropic>=1.0
+
+# The rest are extras. One with no version for this PC's Python is left out, or pip would install nothing at all.
+# Reads lineup photos with a paid Claude key. The free Gemini one doesn't need it
+anthropic>=1.0; python_version >= "3.10"
 # Removes headshot backgrounds
-onnxruntime>=1.17
+onnxruntime>=1.17; python_version < "3.15"
 numpy>=1.24
 pillow>=10.0
 # Makes the sponsor report PDF

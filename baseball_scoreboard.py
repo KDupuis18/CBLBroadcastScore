@@ -15,6 +15,7 @@ import logging
 import random
 import shutil
 import socket
+import subprocess
 import time
 from datetime import datetime, timedelta
 import uuid
@@ -24,9 +25,15 @@ import traceback
 from urllib.parse import parse_qsl, quote, urlencode
 from xml.sax.saxutils import escape
 
-from flask import Flask, Response, g as this_request, has_request_context, jsonify, redirect, request, send_file, send_from_directory
-from flask_cors import CORS
-import requests as http_requests
+try:
+    from flask import Flask, Response, g as this_request, has_request_context, jsonify, redirect, request, send_file, send_from_directory
+    from flask_cors import CORS
+    import requests as http_requests
+except ImportError as missing:          # or the window would close before anyone could read why
+    input(f'This PC is missing a part the scoreboard needs ({missing.name}).\nConnect to the internet, then press Enter to install it. ')
+    failed = subprocess.call([sys.executable, '-m', 'pip', 'install', '-r', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'requirements.txt')])
+    input('\nThat did not work. The lines above say why. Press Enter to close. ' if failed else '\nInstalled. Press Enter to close this, then start the scoreboard again. ')
+    raise SystemExit(1)
 
 import ads
 import airtime
@@ -7869,7 +7876,7 @@ def write_sponsor_pdf():
         try:
             import sponsor_pdf as maker
         except ImportError:
-            raise ValueError('The PDF needs one more part. On this PC run: pip install -r requirements.txt')
+            raise ValueError('The PDF needs one more part. On this PC run: python -m pip install reportlab')
         try:
             os.makedirs(REPORTS, exist_ok=True)
             data = sponsor_pdf_data()
@@ -8105,7 +8112,7 @@ def run_checks(out):
         crew = [c['name'] for c in setup['broadcasters'] if c['name']]
         check('Game', 'Broadcasters', 'good' if crew else 'look', ' and '.join(crew) or 'None named')
         check('Pictures', 'Headshots', 'look' if no_photo or waiting else 'good',
-              '; '.join(filter(None, [f'No photo of {some(no_photo)}' if no_photo else '', f'{waiting} still having the background removed' if waiting else ''])))
+              '; '.join(filter(None, [f'No photo of {some(no_photo)}' if no_photo else '', headshots.message or f'{waiting} still having the background removed' if waiting else ''])))
         check('Pictures', 'Team logos', 'bad' if no_logo else 'good', f"None for {' or '.join(no_logo)}" if no_logo else '')
     age = time.time() - league.updated
     check('CBL', 'Scores and standings', 'good' if age < 300 else 'bad', '' if age < 300 else 'The CBL has not answered' + (f' for {round(age / 60)} minutes' if league.updated else ' yet'))
@@ -8128,7 +8135,7 @@ def run_checks(out):
         wrong = [ad_link['error']] if ad_link['error'] else [] if ad_breaks.data['input'] else ['No vMix List chosen']
         wrong += [f"No room for {sum(p['short'].values())} of the ads sold"] if p['short'] else []
         check('Sponsors', 'Ad breaks', 'bad' if wrong else 'good' if p['ready'] else 'look', '; '.join(wrong) or ('' if p['ready'] else 'No ads to play today'))
-    check('Sponsors', 'Sponsor PDF', 'good' if importlib.util.find_spec('reportlab') else 'bad', '' if importlib.util.find_spec('reportlab') else 'On this PC run: pip install -r requirements.txt')
+    check('Sponsors', 'Sponsor PDF', 'good' if importlib.util.find_spec('reportlab') else 'bad', '' if importlib.util.find_spec('reportlab') else 'On this PC run: python -m pip install reportlab')
     check('This PC', 'Auto-save', 'bad' if autosave_error else 'good', autosave_error)
     check('This PC', 'Files', 'bad' if disk.problems else 'good', '; '.join(f'{name}: {why}' for name, why in list(disk.problems.items())))
     with contextlib.suppress(OSError):
