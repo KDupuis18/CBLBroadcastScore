@@ -491,9 +491,10 @@
     (async () => {
         await document.fonts.ready.catch(() => {});
         await Promise.all(["500 20px 'Bug'", "600 20px 'Bug'", "600 20px 'Bug Narrow'", "20px 'Bug Caps'"].map(f => document.fonts.load(f))).catch(() => {});
+        let look;
         for (;;) {
             const stop = new AbortController(), limit = setTimeout(() => stop.abort(), 3000);
-            try { const g = await (await fetch('/api/scorebug', {signal: stop.signal, cache: 'no-store'})).json(); cut(g); fill(g); } catch (e) { /* asked again below */ }
+            try { const g = await (await fetch('/api/scorebug', {signal: stop.signal, cache: 'no-store'})).json(); if (look !== undefined && g.look !== look) return location.reload(); look = g.look; cut(g); fill(g); } catch (e) { /* asked again below */ }
             clearTimeout(limit);
             await wait(preview ? 1000 : 150);
         }

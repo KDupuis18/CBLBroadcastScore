@@ -1,4 +1,4 @@
-"""Weather for Chatham, Ontario from Environment Canada: conditions now, any alerts, and three hours of
+"""Weather for the ballpark's city from Environment Canada: conditions now, any alerts, and three hours of
 forecast: the hour of first pitch and the two after it, or the next three if there is no first pitch time.
 
 Free, with no key. Their licence asks for a credit wherever it is shown (the 'credit' field).
@@ -11,7 +11,10 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
-URL = 'https://api.weather.gc.ca/collections/citypageweather-realtime/items/on-11?f=json'
+URL = 'https://api.weather.gc.ca/collections/citypageweather-realtime/items/{}?f=json'
+# Their code for each city a CBL team has played in
+CITIES = {'Barrie': 'on-151', 'Brantford': 'on-86', 'Burlington': 'on-95', 'Chatham': 'on-11', 'Guelph': 'on-5', 'Hamilton': 'on-77', 'Kitchener': 'on-82', 'London': 'on-137',
+          'Mississauga': 'on-24', 'Ottawa': 'on-118', 'St. Catharines': 'on-107', 'Toronto': 'on-143', 'Welland': 'on-14'}
 CREDIT = 'Data: Environment and Climate Change Canada'
 HOURS = 3
 REFRESH_SECONDS = 600
@@ -32,6 +35,7 @@ if getattr(sys, 'frozen', False):
     ICON_FOLDERS.insert(0, os.path.join(os.path.dirname(sys.executable), 'weather_icons'))
 
 _lock = threading.Lock()
+_city = 'Chatham'
 _latest = {}                   # last good reply; kept if the service goes down
 _next_try = 0
 _hours = {}                    # hour -> forecast. Environment Canada drops an hour once it has passed
@@ -130,7 +134,7 @@ def _remember(properties, now):
 
 def parse(properties, now, start=None, hours=None):
     """Field/value pairs. Every field is always there, blank if unknown, so rows never move."""
-    fields = {'location': 'Chatham, ON'}
+    fields = {'location': f'{_city}, ON' if _city else ''}
 
     current = properties.get('currentConditions') or {}
     seen = _time(_en(current, 'timestamp'))
@@ -172,14 +176,27 @@ def parse(properties, now, start=None, hours=None):
     return fields
 
 
+def use(city):
+    """Whose weather it is. '' for a team whose city isn't known, which has none."""
+    global _city, _latest, _next_try
+    with _lock:
+        if city == _city:
+            return
+        _city, _latest, _next_try = city, {}, 0
+        _hours.clear()
+
+
 def _fetch():
     global _latest
+    city = _city
     try:
-        reply = requests.get(URL, timeout=15)
+        reply = requests.get(URL.format(CITIES[city]), timeout=15)
         reply.raise_for_status()
         properties = reply.json()['properties']
         now = datetime.now(timezone.utc)
         parse(properties, now)      # don't replace a good forecast with an unreadable one
+        if city != _city:
+            return False            # the city was changed while this was on its way
         _remember(properties, now)
         _latest = properties
         return True
@@ -192,13 +209,14 @@ def refresh():
     """Fetch in the background when it's time to, so vMix never waits on the weather service."""
     global _next_try
     with _lock:
-        if time.time() < _next_try:
+        if not _city or time.time() < _next_try:
             return
         _next_try = time.time() + RETRY_SECONDS
 
     def run():
         global _next_try
-        if _fetch():
+        city = _city
+        if _fetch() and city == _city:
             _next_try = time.time() + REFRESH_SECONDS
     threading.Thread(target=run, daemon=True).start()
 

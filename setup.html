@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scoreboard setup</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<style>
+    :root { --bg:#0e1814; --panel:#16241e; --well:#0b1310; --raised:#253a31; --line:#2b4238; --text:#f4efdf; --muted:#9db3a7; --accent:#f4c542; --bad:#f08a76; --good:#7fd092; }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    html { color-scheme:dark; }
+    body { font:16px/1.4 Barlow,-apple-system,'Segoe UI',Arial,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; display:flex; justify-content:center; padding:24px 16px; }
+    main { width:100%; max-width:900px; display:flex; flex-direction:column; }
+    button, input, select { font:inherit; color:inherit; }
+    button { cursor:pointer; } :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+    #steps { display:flex; list-style:none; margin-bottom:24px; }
+    #steps li { flex:1; } #steps li + li { margin-left:8px; }
+    #steps button { width:100%; background:none; border:0; border-top:4px solid var(--line); padding:8px 0; text-align:left; font-weight:600; color:var(--muted); }
+    #steps .now button { border-color:var(--accent); color:var(--text); }
+    h1 { font:700 34px/1.1 'Barlow Condensed',sans-serif; } .sub { color:var(--muted); margin:4px 0 18px; }
+    section { flex:1; } [hidden] { display:none !important; }
+    #teams { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:10px; }
+    .pick { background:var(--panel); border:2px solid var(--line); border-radius:10px; text-align:left; overflow:hidden; }
+    .pick.on { border-color:var(--accent); }
+    #teams .pick { display:flex; align-items:center; min-height:64px; font-weight:600; padding:0 12px 0 0; }
+    #teams i { width:60px; align-self:stretch; margin-right:12px; flex:none; display:flex; align-items:center; justify-content:center; font:700 20px 'Barlow Condensed',sans-serif; }
+    #teams img { width:48px; height:48px; object-fit:contain; }
+    .two { display:grid; grid-template-columns:1fr 1fr; gap:14px 18px; } .wide { grid-column:1/-1; }
+    label { display:block; font-weight:600; font-size:15px; } .hint { color:var(--muted); font-weight:400; font-size:14px; }
+    input, select { display:block; width:100%; min-height:44px; margin-top:5px; background:var(--well); border:1px solid var(--line); border-radius:8px; padding:8px 12px; font-weight:400; }
+    input::placeholder { color:#718a7e; }
+    #logo { display:flex; align-items:center; background:var(--panel); border-radius:10px; padding:12px; }
+    #logo-box { width:220px; height:84px; flex:none; margin-right:16px; background:#f1f1f3; color:#242432; border-radius:6px; display:flex; align-items:center; justify-content:center; font-weight:700; text-align:center; overflow:hidden; }
+    #logo-box img { max-width:200px; max-height:72px; }
+    .small { background:var(--raised); border:0; border-radius:8px; min-height:44px; padding:0 16px; font-weight:600; margin:0 8px 0 0; }
+    #looks { display:grid; grid-template-columns:repeat(auto-fill,minmax(380px,1fr)); gap:14px; }
+    #looks .pick b, #looks .pick span { display:block; padding:0 14px; } #looks .pick b { font-size:19px; padding-top:10px; } #looks .pick span { color:var(--muted); padding-bottom:12px; }
+    #looks img { display:block; width:100%; aspect-ratio:16/9; background:var(--well); object-fit:cover; }
+    footer { display:flex; align-items:center; margin-top:22px; } footer p { flex:1; padding:0 16px; }
+    #next { background:var(--accent); color:#1c1703; border:0; border-radius:8px; min-height:50px; padding:0 28px; font-weight:700; font-size:18px; }
+    #back { background:none; border:1px solid var(--line); border-radius:8px; min-height:50px; padding:0 22px; font-weight:600; }
+    .bad { color:var(--bad); } #lost { background:#43201a; border-radius:8px; padding:12px; margin-bottom:16px; }
+    @media (max-width:640px) { .two { grid-template-columns:1fr; } #looks { grid-template-columns:1fr; } #logo { flex-wrap:wrap; } #logo-box { margin-bottom:10px; } }
+</style>
+</head>
+<body>
+<main>
+    <ol id="steps"></ol>
+    <p id="lost" hidden>The settings file on this PC was damaged and could not be read. A copy is kept as config.json.unreadable. Fill this in to carry on, or put your last backup back from the Game day page afterwards.</p>
+    <section data-step="Your team">
+        <h1>Which team is this for?</h1>
+        <p class="sub">This is the home team at your ballpark. Everything here can be changed later in Settings.</p>
+        <div id="teams"></div>
+        <div class="two" style="margin-top:16px">
+            <label id="other" hidden>Team name<input id="team_name" maxlength="80" autocomplete="off"></label>
+            <label>Short name <span class="hint">for the scorebug</span><input id="home_team_abbrev" maxlength="5" autocomplete="off"></label>
+        </div>
+    </section>
+    <section data-step="Your broadcast" hidden>
+        <h1>Your broadcast</h1>
+        <p class="sub">Leave a box empty to use what is shown in grey.</p>
+        <div class="two">
+            <div id="logo" class="wide"><div id="logo-box"></div><div>
+                <button class="small" id="logo-pick" type="button">Upload logo</button><button class="small" id="logo-drop" type="button">Remove</button>
+                <input type="file" id="logo-file" accept="image/*" hidden>
+                <p class="hint" id="logo-said" role="status" style="margin-top:8px">Shown on white in the graphics and posts. A see-through PNG about 800 wide is best.</p></div></div>
+            <label>Broadcast name<input id="network_name" maxlength="60"></label>
+            <label>Ticket link<input id="ticket_link" maxlength="120" placeholder="None"></label>
+            <label>Social handle<input id="social_handle" maxlength="60" placeholder="None"></label>
+            <label>Ballpark<input id="ballpark" maxlength="80"></label>
+            <label>City for the weather<select id="weather_city"></select></label>
+        </div>
+    </section>
+    <section data-step="Graphic look" hidden>
+        <h1>Graphic look</h1>
+        <p class="sub" id="look-note"></p>
+        <div id="looks"></div>
+    </section>
+    <section data-step="Connections" hidden>
+        <h1>Connections</h1>
+        <p class="sub">All of this can wait. Input numbers and everything else for vMix are in Settings.</p>
+        <div class="two">
+            <label>vMix address <span class="hint">127.0.0.1 if vMix is on this PC</span><input id="vmix_host"></label>
+            <label>vMix port<input id="vmix_port" inputmode="numeric"></label>
+            <label class="wide">Google Gemini key <span class="hint">free, for reading lineup card photos</span><input id="gemini_api_key" type="password" autocomplete="off"></label>
+            <label class="wide">Folder for sponsor reports <span class="hint">such as one in Google Drive</span><input id="report_folder" placeholder="None"></label>
+            <label>Email the reports from <span class="hint">a Gmail address</span><input id="report_email_from" autocomplete="off" placeholder="None"></label>
+            <label>Gmail app password<input id="report_email_password" type="password" autocomplete="new-password"></label>
+            <label class="wide">Email the reports to<input id="report_email_to" autocomplete="off" placeholder="None"></label>
+        </div>
+    </section>
+    <footer><button id="back" type="button">Back</button><p id="said" class="bad" role="alert"></p><button id="next" type="button">Next</button></footer>
+</main>
+<script>
+    const byId = id => document.getElementById(id), sections = [...document.querySelectorAll('section')];
+    const SENT = ['home_team_abbrev', 'network_name', 'ticket_link', 'social_handle', 'ballpark', 'weather_city', 'vmix_host', 'vmix_port', 'report_folder', 'report_email_from', 'report_email_to'];
+    const OTHER = {id: 'other', name: '', abbr: '', colour: '#3a3a3d', network: 'Your team\'s name and TV', has_logo: false, tickets: '', ballpark: '', city: ''};
+    let info, team, look, logo, step = 0;
+
+    const light = c => { const n = parseInt(c.slice(1), 16); return (n >> 16) * .299 + (n >> 8 & 255) * .587 + (n & 255) * .114 > 150; };
+    function make(tag, text, into) { const el = document.createElement(tag); if (text) el.textContent = text; if (into) into.append(el); return el; }
+    function show(to) {
+        step = to;
+        sections.forEach((s, i) => { s.hidden = i !== step; });
+        [...byId('steps').children].forEach((li, i) => li.classList.toggle('now', i <= step));
+        byId('back').style.visibility = step || !info.first ? '' : 'hidden';
+        byId('back').textContent = step ? 'Back' : 'Cancel';
+        byId('next').textContent = step < sections.length - 1 ? 'Next' : info.first ? 'Open the scoreboard' : 'Save';
+        byId('said').textContent = '';
+        scrollTo(0, 0);
+    }
+    function paintLogo() {
+        const box = byId('logo-box'), own = team.has_logo;
+        box.replaceChildren();
+        if (logo) make('img', '', box).src = logo;
+        else if (own && team.id === info.team && info.own_logo) make('img', '', box).src = info.own_logo;
+        else box.textContent = own ? `The ${team.network} logo` : byId('network_name').value || (team.id === 'other' ? 'No logo yet' : team.network);
+        byId('logo-drop').hidden = !logo;
+    }
+    function choose(t, typed) {
+        const before = team;
+        team = t;
+        [...byId('teams').children].forEach(b => { const on = b.dataset.id === t.id; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+        byId('other').hidden = t.id !== 'other';
+        if (!typed) byId('home_team_abbrev').value = t.abbr;
+        if (before && before !== t) for (const k of ['network_name', 'ticket_link', 'ballpark', 'weather_city', 'social_handle']) byId(k).value = '';      // those were the other team's
+        byId('network_name').placeholder = t.network; byId('ticket_link').placeholder = t.tickets || 'None'; byId('ballpark').placeholder = t.ballpark || 'None';
+        byId('weather_city').options[0].textContent = t.city || 'Choose a city';
+        byId('look-note').textContent = `Each look works for any team, in ${t.id === 'other' ? 'your' : `the ${t.name.split(' ').slice(1).join(' ')}`}${t.id === 'other' ? ' team\'s' : ''} colours. Change it any time before a game.`;
+        paintLogo();
+    }
+    function pickLook(id) { look = id; [...byId('looks').children].forEach(b => { const on = b.dataset.id === id; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
+    async function sendLogo(file) {
+        const body = new FormData(), said = byId('logo-said');
+        if (file) body.append('file', file);
+        try {
+            const d = await (await fetch('/api/setup/logo', file ? {method: 'POST', body} : {method: 'DELETE'})).json();
+            if (d.success) logo = d.logo;
+            said.textContent = d.success ? d.warning || (file ? 'Logo saved.' : 'Logo removed.') : d.error;
+            said.classList.toggle('bad', !d.success || !!d.warning);
+        } catch { said.textContent = 'The scoreboard did not answer. Is it still running?'; said.classList.add('bad'); }
+        paintLogo();
+    }
+    async function save() {
+        const data = {team_name: team.id === 'other' ? byId('team_name').value.trim() : team.name, look};
+        for (const k of SENT) data[k] = byId(k).value.trim();
+        for (const k of ['gemini_api_key', 'report_email_password']) if (byId(k).value.trim()) data[k] = byId(k).value.trim();
+        byId('next').disabled = true;
+        try {
+            const d = await (await fetch('/api/config/save', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)})).json();
+            if (d.success) return location.assign('/');
+            byId('said').textContent = d.error;
+        } catch { byId('said').textContent = 'The scoreboard did not answer. Is it still running?'; }
+        byId('next').disabled = false;
+    }
+    function go(to) {
+        if (to > 0 && (!team || team.id === 'other' && !byId('team_name').value.trim())) { byId('said').textContent = team ? 'Type the team name' : 'Choose a team'; return; }
+        if (to >= sections.length) save(); else if (to < 0) location.assign('/'); else show(to);
+    }
+    async function start() {
+        try { info = await (await fetch('/api/setup')).json(); }
+        catch { document.body.textContent = 'The scoreboard did not answer. Check that it is still running, then open this page again.'; return; }
+        for (const s of sections) { const li = make('li', '', byId('steps')), n = byId('steps').children.length - 1; make('button', `${n + 1}. ${s.dataset.step}`, li).onclick = () => go(n); }
+        const other = {...OTHER};
+        for (const t of [...info.teams, other]) {
+            const b = make('button', '', byId('teams')), i = make('i', '', b);
+            b.type = 'button'; b.className = 'pick'; b.dataset.id = t.id; b.onclick = () => choose(t);
+            i.style.background = t.colour; i.style.color = light(t.colour) ? '#242432' : '#fff';
+            if (t.logo) { const img = make('img', '', i); img.alt = ''; img.onerror = () => { i.textContent = t.abbr; }; img.src = t.logo; } else i.textContent = t.abbr || '+';
+            make('span', t.name || 'Another team', b);
+        }
+        make('option', 'Choose a city', byId('weather_city')).value = '';
+        for (const c of info.cities) make('option', c, byId('weather_city'));
+        for (const l of info.looks) {
+            const b = make('button', '', byId('looks')), img = make('img', '', b);
+            b.type = 'button'; b.className = 'pick'; b.dataset.id = l.id; b.onclick = () => pickLook(l.id);
+            img.alt = ''; img.src = `/brand/look/${l.id}`; img.onerror = () => { img.hidden = true; };
+            make('b', l.name, b); make('span', l.about, b);
+        }
+        logo = info.logo; byId('lost').hidden = !info.lost;
+        if (info.team) choose(info.teams.find(t => t.id === info.team) || other, true);
+        for (const [k, v] of Object.entries(info.values)) byId(k).value = v;
+        if (info.reader) byId('gemini_api_key').placeholder = 'Lineup photos are already set up';
+        if (info.password) byId('report_email_password').placeholder = 'Saved';
+        if (team) paintLogo();
+        pickLook(info.look); show(0);
+    }
+    byId('next').onclick = () => go(step + 1); byId('back').onclick = () => go(step - 1);
+    byId('logo-pick').onclick = () => byId('logo-file').click();
+    byId('logo-file').onchange = e => { if (e.target.files[0]) sendLogo(e.target.files[0]); e.target.value = ''; };
+    byId('logo-drop').onclick = () => sendLogo(null);
+    byId('network_name').oninput = () => { if (team) paintLogo(); };
+    start();
+</script>
+</body>
+</html>

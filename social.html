@@ -50,7 +50,8 @@
         lineup: {name: 'Starting lineup', w: 1080, h: 1350, title: 'Starting Lineup', type: 'image/png'},
         final: {name: 'Final score', w: 1080, h: 1350, title: 'Final', type: 'image/png'},
     };
-    const RED = '#890000', INK = '#242432', GOLD = '#ecd3a0', GREY = '#3a3a3d';
+    let RED = '#890000', SHADES = ['#b30a0a', RED, '#4d0000'];
+    const INK = '#242432', GOLD = '#ecd3a0', GREY = '#3a3a3d';
     const DEFAULTS = {watch: 'Live on YouTube', foot: '', ...Object.fromEntries(Object.entries(POSTS).map(([k, p]) => [k, p.title]))};
     /* What is typed stays on this computer */
     let words = {...DEFAULTS}, data = null, side = '';
@@ -89,39 +90,42 @@
             const k = Math.min((x1 - x0) / img.width, (y1 - y0) / img.height), w = img.width * k, h = img.height * k;
             c.drawImage(img, (x0 + x1 - w) / 2, (y0 + y1 - h) / 2, w, h);
         };
+        /* The broadcast's logo, or its name when it has none */
+        const net = (img, name, x0, y0, x1, y1) => img ? fit(img, x0, y0, x1, y1) : text(up(name), (x0 + x1) / 2, (y0 + y1) / 2, (y1 - y0) * .6, x1 - x0, INK);
         /* The moving background's own picture, then the red panel between two grey end caps with a gold line */
         const panel = (back, m) => {
             const {width: w, height: h} = canvas, k = Math.max(w / back.width, h / back.height);
             c.drawImage(back, (w - back.width * k) / 2, (h - back.height * k) / 2, back.width * k, back.height * k);
+            if (data.brand.tint) { c.save(); c.globalCompositeOperation = 'hue'; c.fillStyle = data.brand.tint; c.fillRect(0, 0, w, h); c.restore(); }
             const g = c.createLinearGradient(0, m, 0, h - m);
-            g.addColorStop(0, '#b30a0a'); g.addColorStop(.5, RED); g.addColorStop(1, '#4d0000');
+            SHADES.forEach((shade, i) => g.addColorStop(i / 2, shade));
             c.save(); c.shadowColor = 'rgba(0,0,0,.55)'; c.shadowBlur = 30; c.shadowOffsetY = 8; box(m, m, w - m, h - m, g); c.restore();
             for (const [x, line] of [[m, m + 20], [w - m - 20, w - m - 23]]) { box(x, m, x + 20, h - m, '#5a5a5f'); c.fillStyle = GOLD; c.fillRect(line, m, 3, h - 2 * m); }
         };
-        return {box, white, text, fit, panel};
+        return {box, white, text, fit, net, panel};
     }
 
     const up = s => String(s || '').toUpperCase();
     const DRAW = {
         async thumbnail(p, d) {
-            const g = d.matchup.graphic, [back, net, away, home] = await Promise.all(['/backgrounds/barnstormers.jpg', '/wordmarks/BARNSTORMERSTV.png', g.away_logo, g.home_logo].map(picture));
+            const g = d.matchup.graphic, [back, net, away, home] = await Promise.all([d.brand.cover, d.brand.logo, g.away_logo, g.home_logo].map(picture));
             return () => {
                 p.panel(back, 34);
                 for (const [s, img, x] of [['away', away, 72], ['home', home, 868]]) {
                     p.white(x, 60, x + 340, 540); p.fit(img, x + 22, 82, x + 318, 518);
                     p.box(x, 540, x + 340, 660, g[s + '_colour']); p.text(up(g[s + '_last']), x + 170, 600, 70, 310, on(g[s + '_colour']));
                 }
-                p.white(424, 60, 856, 250); p.fit(net, 444, 74, 836, 236);
+                p.white(424, 60, 856, 250); p.net(net, d.brand.name, 444, 74, 836, 236);
                 p.text(up(words.thumbnail), 640, d.playoff || d.time ? 370 : 400, 190, 410, '#fff');
                 p.text(up(g.date.replace(/^\w+, |, \d{4}$/g, '')), 640, d.playoff || d.time ? 515 : 565, 62, 410, GOLD);
                 p.text(up(d.playoff || d.time), 640, 605, 62, 410, '#fff');
             };
         },
         async live(p, d) {
-            const g = d.matchup.graphic, [back, net, away, home] = await Promise.all(['/backgrounds/barnstormers.jpg', '/wordmarks/BARNSTORMERSTV.png', g.away_logo, g.home_logo].map(picture));
+            const g = d.matchup.graphic, [back, net, away, home] = await Promise.all([d.brand.cover, d.brand.logo, g.away_logo, g.home_logo].map(picture));
             return () => {
                 p.panel(back, 50);
-                p.white(94, 80, 986, 280); p.fit(net, 114, 98, 966, 262);
+                p.white(94, 80, 986, 280); p.net(net, d.brand.name, 114, 98, 966, 262);
                 p.text(up(words.live), 540, 385, 160, 870, '#fff');
                 for (const [s, img, x] of [['away', away, 94], ['home', home, 547]]) {
                     p.white(x, 490, x + 439, 850); p.fit(img, x + 30, 510, x + 409, 830);
@@ -136,7 +140,7 @@
         },
         async lineup(p, d) {
             const g = d.lineups[side].graphic, m = d.matchup.graphic, sp = d.pitchers[side], other = side === 'home' ? 'away' : 'home';
-            const [back, logo] = await Promise.all(['/backgrounds/barnstormers.jpg', g.logo].map(picture));
+            const [back, logo] = await Promise.all([d.brand.cover, g.logo].map(picture));
             const rows = g.rows.slice(0, 9), team = g.colour;
             return () => {
                 p.panel(back, 50);
@@ -157,13 +161,13 @@
             };
         },
         async final(p, d) {
-            const g = d.final.graphic, m = d.matchup.graphic, [back, net, away, home] = await Promise.all(['/backgrounds/barnstormers.jpg', '/wordmarks/BARNSTORMERSTV.png', m.away_logo, m.home_logo].map(picture));
+            const g = d.final.graphic, m = d.matchup.graphic, [back, net, away, home] = await Promise.all([d.brand.cover, d.brand.logo, m.away_logo, m.home_logo].map(picture));
             /* The winner is on the left of the summary, whichever side they are */
             const ours = d.ours, leftIs = Number(g.away_R) >= Number(g.home_R) ? 'away' : 'home';
             const spot = ours === leftIs ? 'left' : 'right', bats = [0, 1, 2].filter(i => g[`${spot}_bat${i}`]);
             return () => {
                 p.panel(back, 50);
-                p.white(94, 80, 986, 280); p.fit(net, 114, 98, 966, 262);
+                p.white(94, 80, 986, 280); p.net(net, d.brand.name, 114, 98, 966, 262);
                 /* Before the last out it says the inning, so an unfinished score can't pass for a final one */
                 p.text(up(d.is_final ? words.final === 'Final' ? g.tag : words.final : g.tag), 540, 360, 116, 870, '#fff');
                 for (const [s, img, y] of [['away', away, 436], ['home', home, 614]]) {
@@ -226,6 +230,7 @@
             byId('offline').hidden = true;
             if (now !== last || missing) {
                 last = now; data = JSON.parse(now);
+                [SHADES, RED] = data.brand.shades ? [data.brand.shades, data.brand.shades[1]] : [['#b30a0a', '#890000', '#4d0000'], '#890000'];
                 side ||= data.ours; byId('side').value = side;
                 byId('practice').hidden = !data.practice;
                 await draw();

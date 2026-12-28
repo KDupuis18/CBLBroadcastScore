@@ -155,7 +155,7 @@ def clean(design, typed):
             out[key] = value is True
             continue
         text = str(value if value is not None else '')[:500 if kind == PICTURE else 120]
-        if kind == PICTURE and not text.startswith(('/api/graphics/picture?path=', '/wordmarks/', 'https://', 'http://')) or kind == COLOUR and not re.fullmatch(r'#[0-9a-fA-F]{6}', text):
+        if kind == PICTURE and not text.startswith(('/api/graphics/picture?path=', '/wordmarks/', '/brand/logo', 'https://', 'http://')) or kind == COLOUR and not re.fullmatch(r'#[0-9a-fA-F]{6}', text):
             text = ''
         out[key] = text
     return out

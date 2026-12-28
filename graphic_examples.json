@@ -282,7 +282,7 @@
   "title": "DEFENSIVE LINEUP"
  },
  "matchup": {
-  "network_logo": "/wordmarks/BARNSTORMERSTV.png",
+  "network_logo": "@network",
   "away_colour": "#11133c",
   "away_first": "Barrie",
   "away_last": "Baycats",
@@ -880,7 +880,7 @@
   ]
  },
  "soon": {
-  "network_logo": "/wordmarks/BARNSTORMERSTV.png",
+  "network_logo": "@network",
   "away_first": "Barrie",
   "away_last": "Baycats",
   "away_logo": "@away",
@@ -1173,7 +1173,7 @@
   "away_logo": "@away",
   "home_logo": "@home",
   "title": "Thanks for Watching",
-  "network_logo": "/wordmarks/BARNSTORMERSTV.png",
+  "network_logo": "@network",
   "tag": "Final",
   "link": "ckbarnstormers.com/single-game-tickets",
   "handle": "@yourhandle",

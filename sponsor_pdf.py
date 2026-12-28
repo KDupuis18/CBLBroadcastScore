@@ -64,11 +64,13 @@ def _state(owed, played):
 
 def write(path, d):
     """d is {title, game, score, made, logo, sponsors, breaks, total, ads, graphics}. See sponsor_pdf_data in baseball_scoreboard.py."""
+    red = colors.HexColor(d.get('colour') or '#890000')
+    section = ParagraphStyle('section', SECTION, textColor=red)
     story = []
     top = Table([[[_p(d['title'], TITLE), _p(d['game']), _p(d['score'])], _picture(d['logo'], 130, 48)]], [WIDE - 140, 140])
-    top.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'MIDDLE'), ('ALIGN', (1, 0), (1, 0), 'RIGHT'), ('LINEBELOW', (0, 0), (-1, 0), 2, RED),
+    top.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'MIDDLE'), ('ALIGN', (1, 0), (1, 0), 'RIGHT'), ('LINEBELOW', (0, 0), (-1, 0), 2, red),
                              ('LEFTPADDING', (0, 0), (0, 0), 0), ('RIGHTPADDING', (1, 0), (1, 0), 0), ('BOTTOMPADDING', (0, 0), (-1, -1), 8)]))
-    story += [top, Spacer(1, 14), _p('Summary', SECTION)]
+    story += [top, Spacer(1, 14), _p('Summary', section)]
     if d['sponsors']:
         story.append(_table(['Sponsor', 'Ads owed', 'Ads played', 'All played', 'Ad time', 'Logo on screen', 'Logo time'],
                             [[s['name'], s['owed'] or '-', s['played'], _state(s['owed'], s['played']) if s['owed'] or s['played'] else '-', s['ad_time'], s['times'], s['logo_time']]
@@ -76,7 +78,7 @@ def write(path, d):
     else:
         story.append(_p('No ads or sponsor logos were on screen in this game.'))
 
-    story += [PageBreak(), _p('Ad breaks', SECTION), _p('What went to air in each break. An ad that was cut away from is marked.', NOTE)]
+    story += [PageBreak(), _p('Ad breaks', section), _p('What went to air in each break. An ad that was cut away from is marked.', NOTE)]
     half, blocks = (WIDE - 16) / 2, []
     for b in d['breaks']:
         rows = [[_p(b['name'] + ('' if b['plays'] else ': no break' if b['skip'] else ': no ads played'), HEAD), '', _p(b['total'] if b['plays'] else '', HEAD_RIGHT)]]
@@ -93,19 +95,19 @@ def write(path, d):
         rows = [[first, ''], *([innings[i], innings[i + 1]] for i in range(0, len(innings), 2)), [last, '']]
         story.append(Table(rows, [half + 8, half + 8], style=[('VALIGN', (0, 0), (-1, -1), 'TOP'), ('LEFTPADDING', (0, 0), (0, -1), 0), ('RIGHTPADDING', (0, 0), (0, -1), 8), ('LEFTPADDING', (1, 0), (1, -1), 8),
                                                               ('RIGHTPADDING', (1, 0), (1, -1), 0), ('TOPPADDING', (0, 0), (-1, -1), 0), ('BOTTOMPADDING', (0, 0), (-1, -1), 5)]))
-    story += [Spacer(1, 8), Table([[_p('Commercial time', bold=True), _p(d['total'], RIGHT, True)]], [WIDE * .7, WIDE * .3], style=[('LINEABOVE', (0, 0), (-1, 0), 1.5, RED)])]
+    story += [Spacer(1, 8), Table([[_p('Commercial time', bold=True), _p(d['total'], RIGHT, True)]], [WIDE * .7, WIDE * .3], style=[('LINEABOVE', (0, 0), (-1, 0), 1.5, red)])]
 
-    story += [PageBreak(), _p('Ad confirmation', SECTION), _p('Counted from what vMix played on air. Only ads that ran to the end count.', NOTE)]
+    story += [PageBreak(), _p('Ad confirmation', section), _p('Counted from what vMix played on air. Only ads that ran to the end count.', NOTE)]
     if d['ads']:
         story.append(_table(['Ad', 'Owed', 'Time owed', 'Played', 'Time played', 'All played', 'Extra'],
                             [[a['name'], a['owed'] or '-', a['time_owed'], a['played'], a['time_played'], _state(a['owed'], a['played']) if not a['missing'] else _p('No video', RIGHT, True, BAD),
                               max(0, a['played'] - a['owed']) if a['owed'] else '-'] for a in d['ads']], [.34, .08, .13, .1, .14, .13, .08]))
-        story += [PageBreak(), _p('Air times', SECTION),
+        story += [PageBreak(), _p('Air times', section),
                   _table(['Ad', 'Aired at'], [[a['name'], _p(', '.join(a['at']))] for a in d['ads'] if a['at']] or [['None', '']], [.34, .66], left=2)]
     else:
         story.append(_p('No ads were sold or played.'))
 
-    story += [PageBreak(), _p('Sponsor graphics', SECTION), _p('How long each logo was on screen in the graphics and the scorebug.', NOTE)]
+    story += [PageBreak(), _p('Sponsor graphics', section), _p('How long each logo was on screen in the graphics and the scorebug.', NOTE)]
     for g in d['graphics']:
         story.append(KeepTogether([Table([[_picture(g['file'], 90, 36), _p(g['name'], bold=True)]], [100, WIDE - 100], style=[('VALIGN', (0, 0), (-1, -1), 'MIDDLE'), ('LEFTPADDING', (0, 0), (0, 0), 0)]),
                                    _table(['Where', 'Times on screen', 'Time on screen'], [*([p['place'], p['times'], p['clock']] for p in g['places']),

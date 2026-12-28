@@ -109,9 +109,7 @@ class Sponsors:
     def set_logo(self, slot_id, data, inning=''):
         """Save a logo. The file gets a new name each time so vMix loads the new picture.
         Returns a warning for the operator, or ''."""
-        if not data.startswith((PNG, JPG)):
-            data = self._to_png(data)
-        data, warning = self._check(data)
+        data, warning = self.picture(data)
         with self._lock:
             slot = self._find(slot_id)
             place, key = self._place(slot, inning)
@@ -127,6 +125,11 @@ class Sponsors:
             self._write()
             self._drop_file(old)
         return warning
+
+    @classmethod
+    def picture(cls, data):
+        """(an uploaded logo ready to use, a warning for the operator or '')"""
+        return cls._check(data if data.startswith((PNG, JPG)) else cls._to_png(data))
 
     @staticmethod
     def _to_png(data):

@@ -21,7 +21,7 @@ _work = tempfile.mkdtemp()
 for f in os.listdir(ROOT):
     if f.endswith(('.py', '.html')) or f == 'graphic_examples.json':
         shutil.copy(os.path.join(ROOT, f), _work)
-for f in ('weather_icons', 'wordmarks', 'backgrounds', 'fonts'):
+for f in ('weather_icons', 'wordmarks', 'looks', 'fonts'):
     shutil.copytree(os.path.join(ROOT, f), os.path.join(_work, f))
 sys.path.insert(0, _work)
 os.chdir(_work)
@@ -1935,7 +1935,7 @@ def test_slab_never_comes_on_by_itself(slabs):
     assert on_air(slabs)['on']
     assert graphics.Presets(sb.slabs.path).on_air == set()              # not after a restart
     pitchers, sb.game_state['home']['pitchers'] = sb.game_state['home']['pitchers'], []
-    assert {k: v for k, v in on_air(slabs).items() if k != 'now'} == {'on': False, 'cut': 0, 'preset': 'pitcher', 'graphic': None, 'why': 'There is nobody to show yet', 'choice': None}
+    assert {k: v for k, v in on_air(slabs).items() if k not in ('now', 'brand')} == {'on': False, 'cut': 0, 'preset': 'pitcher', 'graphic': None, 'why': 'There is nobody to show yet', 'choice': None}
     assert slabs.get('/api/slab/show').get_json()['error'] == 'There is nobody to show yet'
     sb.game_state['home']['pitchers'] = pitchers
     assert on_air(slabs)['graphic'] and not on_air(slabs)['on']
@@ -3034,7 +3034,7 @@ def test_sign_off(slabs, monkeypatch):
     monkeypatch.setattr(league, '_schedule', cbl_schedule(('2027-06-09', '7:05 PM', 'London Majors', US), ('2027-06-10', '7:05 PM', US, 'Guelph Royals'),
                                                           ('2027-06-11', '7:05 PM', 'Guelph Royals', US, None, None, 'postponed'), ('2027-06-12', '1:35 PM', 'Barrie Baycats', US)))
     g = ask(text={'handle': '@us'})['graphic']                   # not tonight's, the road game or the one called off
-    assert (g['next_name'], g['next_date'], g['next_time'], g['handle'], g['link']) == ('vs Baycats', 'Saturday, June 12', '1:35 PM', '@us', sb.TICKETS)
+    assert (g['next_name'], g['next_date'], g['next_time'], g['handle'], g['link']) == ('vs Baycats', 'Saturday, June 12', '1:35 PM', '@us', 'ckbarnstormers.com/single-game-tickets')
 
 
 def test_social_posts(slabs, monkeypatch):
@@ -6072,3 +6072,115 @@ def test_a_foul_ball_plays_its_sponsor(slabs, tmp_path, monkeypatch):
     assert len(fired) == 2 and look()['id'] == now[0]
     slabs.post('/api/reset')
     assert look() is None
+
+
+# ── Whose broadcast it is ──
+@pytest.fixture
+def owner(slabs, tmp_path, monkeypatch):
+    """A scoreboard that has not been set up yet."""
+    monkeypatch.setattr(sb, 'CONFIG_PATH', str(tmp_path / 'config.json'))
+    monkeypatch.setattr(sb, 'BRANDING', str(tmp_path / 'branding'))
+    slabs.save = lambda **d: slabs.post('/api/config/save', json=d).get_json()
+    yield slabs
+    monkeypatch.undo()
+    sb._apply_config()
+
+
+def picture_file(size=(900, 300), kind='PNG'):
+    from PIL import Image
+    out = io.BytesIO()
+    Image.new('RGB', size, 'navy').save(out, kind)
+    return {'file': (io.BytesIO(out.getvalue()), 'x')}
+
+
+def test_first_launch_asks_whose_broadcast_it_is(owner):
+    assert owner.get('/').headers['Location'].endswith('/setup')
+    d = owner.get('/api/setup').get_json()
+    assert d['first'] and not d['team'] and [t['name'] for t in d['teams']] == [n for n, _ in sb.CBL_TEAM_NAMES.values()]
+    assert d['looks'][0]['id'] == 'barnstormers' and d['look'] == 'barnstormers'
+    london = next(t for t in d['teams'] if t['id'] == 'LONDONMAJORS')
+    assert (london['network'], london['city'], london['tickets'], london['has_logo']) == ('Majors TV', 'London', '', False)
+    assert owner.save(team_name='London Majors', look='barnstormers', weather_city='')['success']
+    assert owner.get('/').status_code == 200 and not owner.get('/api/setup').get_json()['first']
+
+
+def test_the_barnstormers_broadcast_is_as_it_was(owner):
+    for name in ('Chatham-Kent Barnstormers', 'Barnstormers'):
+        owner.save(team_name=name)
+        b = sb.broadcast()
+        assert (b['name'], b['tickets'], b['colour'], b['look']) == ('Barnstormers TV', 'ckbarnstormers.com/single-game-tickets', '', 'barnstormers')
+        assert owner.get('/brand/style.css').data == b'' and owner.get('/brand/logo').status_code == 200
+        assert sb.weather.fields()['location'] == 'Chatham, ON'
+
+
+def test_another_team_never_carries_our_name(owner):
+    owner.save(team_name='London Majors')
+    setup_game(owner)
+    assert sb.weather.fields()['location'] == 'London, ON'
+    g = preview(owner, 'matchup')['graphic']
+    assert (g['title'], g['network_logo']) == ('Majors TV', '')
+    assert owner.get('/brand/logo').status_code == 404
+    css = owner.get('/brand/style.css').get_data(as_text=True)
+    assert '#000825' in css and 'hue' in css
+    d = owner.get('/api/social').get_json()['brand']
+    assert (d['name'], d['logo'], d['tint']) == ('Majors TV', '', '#000825')
+    assert 'arnstormers' not in json.dumps({k: v for k, v in sb.broadcast().items() if k != 'look'})
+
+
+def test_the_broadcast_logo(owner):
+    owner.save(team_name='London Majors')
+    before = owner.get('/api/onair').get_json()['brand']
+    assert not owner.post('/api/setup/logo', data={'file': (io.BytesIO(b'words'), 'x.png')}).get_json()['success']
+    d = owner.post('/api/setup/logo', data=picture_file()).get_json()
+    assert d['success'] and d['logo'] and not d['warning']
+    assert owner.get('/brand/logo').data[:4] == b'\x89PNG'
+    assert owner.get('/api/onair').get_json()['brand'] != before == before           # the page in vMix opens itself again
+    assert owner.get('/api/onair').get_json()['brand'] == owner.get('/api/scorebug').get_json()['look']
+    owner.post('/api/setup/logo', data=picture_file(kind='WEBP'))
+    assert len(os.listdir(sb.BRANDING)) == 1                                         # the old one is not left behind
+    assert owner.delete('/api/setup/logo').get_json()['logo'] == '' and not os.listdir(sb.BRANDING)
+    owner.save(team_name='Chatham-Kent Barnstormers')
+    assert owner.get('/brand/logo').status_code == 200                               # back to the one that comes with the look
+
+
+def test_setup_checks_what_was_typed(owner):
+    assert 'not on this PC' in owner.save(team_name='London Majors', look='../secret')['error']
+    assert 'city' in owner.save(team_name='London Majors', weather_city='Paris')['error']
+    assert not owner.get('/api/setup').get_json()['values']['team_name']             # nothing is kept from a refused save
+    owner.save(team_name=' London  Majors ', ticket_link='https://www.example.com/tickets/', ballpark='Our Park', social_handle='@us', network_name='LTV', weather_city='Guelph')
+    b = sb.broadcast()
+    assert (b['tickets'], b['name'], b['handle'], sb.club_name()) == ('example.com/tickets', 'LTV', '@us', 'London Majors')
+    assert sb.ballpark('London Majors')[0] == 'Our Park' and sb.ballpark('Barrie Baycats')[0] != 'Our Park'
+    assert sb.weather.fields()['location'] == 'Guelph, ON'
+
+
+def test_a_look_can_bring_its_own_scorebug(owner, tmp_path, monkeypatch):
+    import brand
+    looks = tmp_path / 'looks'
+    shutil.copytree(brand.LOOKS, looks)
+    (looks / 'other').mkdir()
+    (looks / 'other' / 'look.json').write_text(json.dumps({'name': 'Other TV', 'team': 'LONDONMAJORS'}))
+    (looks / 'other' / 'scorebug.html').write_text('their own scorebug')
+    monkeypatch.setattr(brand, 'LOOKS', str(looks))
+    monkeypatch.setattr(brand, '_looks', {})
+    owner.save(team_name='London Majors', look='other')
+    assert owner.get('/scorebug').data == b'their own scorebug' and b'id="stage"' in owner.get('/onair').data
+    assert owner.get('/brand/cover.jpg').status_code == 200                          # what it leaves out comes from the usual one
+    assert owner.get('/brand/style.css').data == b''
+    shutil.rmtree(looks / 'other')
+    brand.looks(again=True)
+    assert b'their own scorebug' not in owner.get('/scorebug').data and sb.broadcast()['look'] == 'barnstormers'
+
+
+def test_weather_for_a_new_city_is_never_the_old_one(monkeypatch):
+    w = sb.weather
+    def slow(url, **k):
+        w.use('Barrie')                 # changed while it was on its way
+        return types.SimpleNamespace(raise_for_status=lambda: None, json=lambda: {'properties': {'lastUpdated': '2027-05-15T12:00:00Z'}})
+    was = w._city
+    try:
+        w.use('London')
+        monkeypatch.setattr(w.requests, 'get', slow)
+        assert not w._fetch() and w._latest == {}
+    finally:
+        w.use(was)

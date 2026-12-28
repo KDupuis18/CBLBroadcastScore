@@ -38,6 +38,7 @@ except ImportError as missing:          # or the window would close before anyon
 import ads
 import airtime
 import backup
+import brand
 import delivery
 import graphics
 import highlights
@@ -198,6 +199,9 @@ def whole_setting(cfg, key, usual):
 
 def club_name():
     return setting(load_config(), 'team_name', 'Chatham-Kent Barnstormers')
+
+def club_id():
+    return _match_team(club_name(), CBL_TEAM_NAMES) or _norm_team_id(club_name())
 
 _cfg = load_config()
 
@@ -1648,120 +1652,55 @@ def html_page(name):
 
 @app.route('/setup')
 def setup_page():
-    """First-run setup wizard."""
+    """Whose broadcast this is and how it looks. It opens by itself the first time, and from Settings after that."""
+    return html_page('setup.html')
+
+@app.route('/api/setup')
+def setup_state_now():
     cfg = load_config()
-    def v(key, default=''):
-        return escape(setting(cfg, key, default), {'"': '&quot;'})
-    lost = os.path.exists(CONFIG_PATH + '.unreadable') and not v('team_name')
-    lost = '<div class="section">The settings file on this PC was damaged and could not be read. A copy of it is kept as config.json.unreadable. Fill this in to carry on, or put your last backup back from the Game day page afterwards.</div>' if lost else ''
-    return f"""<!DOCTYPE html>
-<html>
-<head>
-<title>Scoreboard Setup</title>
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<style>
-  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-  body {{ background: #0e1814; color: #f4efdf; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; padding: 32px 16px; }}
-  .wrap {{ max-width: 640px; margin: 0 auto; }}
-  h1 {{ font-size: 24px; font-weight: 800; color: #f4c542; margin-bottom: 6px; }}
-  .sub {{ color: #9db3a7; font-size: 14px; margin-bottom: 32px; }}
-  .section {{ background: #16241e; border-radius: 12px; padding: 20px; margin-bottom: 20px; border: 1px solid #2b4238; }}
-  .section-title {{ font-size: 11px; font-weight: 700; color: #9db3a7; margin-bottom: 14px; }}
-  label {{ display: block; font-size: 13px; color: #9db3a7; margin-bottom: 4px; margin-top: 12px; }}
-  label:first-of-type {{ margin-top: 0; }}
-  input {{ width: 100%; background: #0b1310; border: 1px solid #2b4238; border-radius: 7px; padding: 10px 12px; color: #f4efdf; font-size: 13px; outline: none; }}
-  input:focus {{ border-color: #f4c542; }}
-  .hint {{ font-size: 11px; color: #718a7e; margin-top: 3px; }}
-  .required {{ color: #f4c542; }}
-  .btn {{ width: 100%; padding: 14px; border-radius: 9px; border: none; background: #253a31; color: #f4c542; font-size: 16px; font-weight: 700; cursor: pointer; margin-top: 8px; }}
-  .btn:hover {{ background: #2f7d4f; }}
-  .success {{ background: #1a3a1a; border: 1px solid #4ade80; color: #4ade80; padding: 14px; border-radius: 9px; text-align: center; font-weight: 700; display: none; margin-top: 16px; }}
-  .row2 {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }}
-</style>
-</head>
-<body>
-<div class="wrap">
-  <h1>Scoreboard Setup</h1>
-  <p class="sub">One-time setup for this PC. Only the team name is required, and you can change all of it later in Settings.</p>
-  {lost}
+    people.stadium('')
+    if not _team_assets_loaded:             # the first time, the logos and ballparks are still on their way
+        loading = _in_background('assets', _load_team_assets)
+        if loading:
+            loading.join(4)
+    def team(name, abbr, tid):
+        own = brand.made_for(tid)[1]
+        return {'id': tid, 'name': name, 'abbr': abbr, 'colour': on_air_colour(name), 'logo': get_team_assets(name)['logo'], 'network': own.get('network') or f'{split_team(name)[1]} TV',
+                'has_logo': bool(brand.usual_logo(tid)), 'tickets': own.get('tickets', ''), 'ballpark': people.stadium(name)[0] or own.get('ballpark', ''), 'city': usual_city(name)}
+    return jsonify({
+        'teams': [team(name, abbr, tid) for tid, (name, abbr) in CBL_TEAM_NAMES.items()], 'cities': list(weather.CITIES),
+        'looks': [{'id': k, 'name': v.get('name') or k, 'about': v.get('about', '')} for k, v in brand.looks(again=True).items()],
+        'team': club_id() if setting(cfg, 'team_name') else '', 'look': brand.chosen(cfg.get('look')), 'logo': broadcast_logo({'logo': _uploaded_logo(cfg)}), 'own_logo': broadcast_logo({'logo': brand.usual_logo(club_id())}),
+        'first': not setting(cfg, 'team_name'), 'lost': os.path.exists(CONFIG_PATH + '.unreadable') and not setting(cfg, 'team_name'),
+        'reader': photo_reader_ready(), 'password': bool(cfg.get('report_email_password')),
+        'values': {k: setting(cfg, k, usual) for k, usual in SETUP_FIELDS.items()}})
 
-  <div class="section">
-    <div class="section-title">Team Info <span class="required">*</span></div>
-    <label>Home Team Name <span class="required">*</span></label>
-    <input id="team_name" placeholder="e.g. Chatham-Kent Barnstormers" value="{v('team_name')}">
-    <label>Home Team Abbreviation</label>
-    <input id="home_team_abbrev" placeholder="e.g. CKB" value="{v('home_team_abbrev')}">
-  </div>
+SETUP_FIELDS = {'team_name': '', 'home_team_abbrev': '', 'network_name': '', 'ticket_link': '', 'social_handle': '', 'ballpark': '', 'weather_city': '',
+                'vmix_host': '127.0.0.1', 'vmix_port': '8088', 'report_folder': '', 'report_email_from': '', 'report_email_to': ''}
 
-  <div class="section">
-    <div class="section-title">vMix Integration</div>
-    <div class="row2">
-      <div>
-        <label>vMix IP Address</label>
-        <input id="vmix_host" placeholder="127.0.0.1" value="{v('vmix_host', '127.0.0.1')}">
-      </div>
-      <div>
-        <label>vMix Port</label>
-        <input id="vmix_port" placeholder="8088" value="{v('vmix_port', '8088')}">
-      </div>
-    </div>
-    <div class="row2">
-      <div>
-        <label>HR Home Input #</label>
-        <input id="vmix_homerun_home_input" placeholder="20" value="{v('vmix_homerun_home_input', '20')}">
-      </div>
-      <div>
-        <label>HR Away Input #</label>
-        <input id="vmix_homerun_away_input" placeholder="21" value="{v('vmix_homerun_away_input', '21')}">
-      </div>
-    </div>
-    <div class="row2">
-      <div>
-        <label>Strikeout Input #</label>
-        <input id="vmix_strikeout_input" placeholder="22" value="{v('vmix_strikeout_input', '22')}">
-      </div>
-      <div>
-        <label>Foul Ball Input #</label>
-        <input id="vmix_foul_input" placeholder="23" value="{v('vmix_foul_input', '23')}">
-      </div>
-    </div>
-    <label>Scorebug Input Name</label>
-    <input id="vmix_scorebug_input" placeholder="Scorebug" value="{v('vmix_scorebug_input', 'Scorebug')}">
-  </div>
+def _uploaded_logo(cfg):
+    path = os.path.join(BRANDING, os.path.basename(setting(cfg, 'network_logo') or 'none'))
+    return path if os.path.isfile(path) else ''
 
-  <button class="btn" onclick="saveSetup()">Save and open scoreboard</button>
-  <div class="success" id="success-msg">Saved! Launching scoreboard...</div>
-</div>
-<script>
-  async function saveSetup() {{
-    const fields = ['team_name','home_team_abbrev','vmix_host','vmix_port',
-                    'vmix_homerun_home_input','vmix_homerun_away_input',
-                    'vmix_strikeout_input','vmix_foul_input','vmix_scorebug_input'];
-    const required = ['team_name'];
-    const data = {{}};
-    for (const f of fields) {{
-      const el = document.getElementById(f);
-      if (el) data[f] = el.value.trim();
-    }}
-    for (const r of required) {{
-      if (!data[r]) {{ alert('Please fill in: ' + r.replace(/_/g,' ')); return; }}
-    }}
-    const resp = await fetch('/api/config/save', {{
-      method: 'POST',
-      headers: {{'Content-Type': 'application/json'}},
-      body: JSON.stringify(data)
-    }});
-    const d = await resp.json();
-    if (d.success) {{
-      document.getElementById('success-msg').style.display = 'block';
-      setTimeout(() => window.location.href = '/', 1500);
-    }} else {{
-      alert('Error saving: ' + (d.error || 'unknown'));
-    }}
-  }}
-</script>
-</body>
-</html>"""
+@app.route('/api/setup/logo', methods=['POST', 'DELETE'])
+def setup_logo():
+    """The broadcast's own logo. Taking it off goes back to the one that comes with the team's look, if there is one."""
+    old, name, warning = _uploaded_logo(load_config()), '', ''
+    try:
+        if request.method == 'POST':
+            upload = request.files.get('file')
+            if not upload:
+                raise ValueError('Choose a picture first')
+            name, warning = brand.save_logo(BRANDING, upload.read())
+        save_config({'network_logo': name})
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)})
+    except OSError as e:
+        return jsonify({'success': False, 'error': f'The logo could not be saved: {e}'})
+    if old:
+        with contextlib.suppress(OSError):
+            os.remove(old)
+    return jsonify({'success': True, 'logo': broadcast_logo({'logo': _uploaded_logo(load_config())}), 'warning': warning})
 
 @app.route('/api/config', methods=['GET'])
 def get_config():
@@ -1786,6 +1725,7 @@ def save_config_endpoint():
                 return jsonify({'success': False, 'error': f'The {called} has to be a number'})
             data[key] = int(typed or usual)
     try:
+        data.update(brand.clean(data, weather.CITIES))
         now = load_config()             # what is already there isn't checked again: Google Drive may be closed
         changed = {k: v for k, v in data.items() if k.startswith('report_') and v != now.get(k, '')}
         data = {**{k: v for k, v in data.items() if not k.startswith('report_')}, **delivery.clean(changed)}
@@ -1834,6 +1774,7 @@ def _apply_config():
     LAST_SEASON = setting(cfg, 'last_season') or previous_season(SUPABASE_SEASON)
     CBL_STATS_URL = setting(cfg, 'cbl_stats_url').rstrip('/')
     read_vmix_settings(cfg)
+    weather.use(weather_city())
     print('[Config] Reloaded from config.json')
 
 
@@ -5422,13 +5363,63 @@ class NothingToShow(ValueError):
 class CouldNotDraw(NothingToShow):
     """Something is wrong with a graphic. One that is on air stays as it was."""
 
-BACKGROUNDS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backgrounds')
-BACKGROUND_VIDEO = 'barnstormers.webm'
-FONTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fonts')
+# ── Whose broadcast it is ─────────────────────────────────────────────────────
+BRANDING = os.path.join(BESIDE, 'branding')
 
-@app.route('/backgrounds/<name>')
-def background_file(name):
-    return send_from_directory(BACKGROUNDS, name, max_age=86400)
+def broadcast():
+    """The team's own broadcast: what the setup page has, then what comes with the look that was made for them."""
+    cfg, club = load_config(), club_id()
+    own = brand.made_for(club)[1]
+    look = brand.chosen(cfg.get('look'))
+    logo = _uploaded_logo(cfg) or brand.usual_logo(club)
+    return {'look': look, 'logo': logo, 'name': setting(cfg, 'network_name') or own.get('network') or f'{split_team(club_name())[1]} TV',
+            'tickets': setting(cfg, 'ticket_link') or own.get('tickets', ''), 'handle': setting(cfg, 'social_handle'),
+            'ballpark': setting(cfg, 'ballpark') or own.get('ballpark', ''),
+            'colour': '' if brand.looks().get(look, {}).get('team') == club else on_air_colour(club_name())}       # blank when the look already has the team's colours
+
+def broadcast_logo(b):
+    return f"/brand/logo?v={int(os.path.getmtime(b['logo']))}" if b['logo'] else ''
+
+def broadcast_stamp():
+    """Changes when a page on air has to be opened again to look right."""
+    b = broadcast()
+    return '|'.join((b['look'], b['colour'], broadcast_logo(b)))
+
+def ballpark(team_name):
+    """(stadium, city). Ours can be typed on the setup page."""
+    stadium, city = people.stadium(team_name)
+    if _match_team(team_name, {club_id()}):
+        stadium = setting(load_config(), 'ballpark') or stadium or broadcast()['ballpark']
+    return stadium, city
+
+def weather_city():
+    """The city chosen for the weather, or the one in the team's name."""
+    return setting(load_config(), 'weather_city') or usual_city(club_name() if club_id() not in CBL_TEAM_NAMES else CBL_TEAM_NAMES[club_id()][0])
+
+def usual_city(team_name):
+    return next((c for c in weather.CITIES if team_name.lower().startswith(c.lower())), '')
+
+weather.use(weather_city())
+
+@app.route('/brand/<name>')
+def brand_file(name):
+    b = broadcast()
+    if name == 'style.css':
+        return Response(brand.style(b['colour']), mimetype='text/css', headers={'Cache-Control': 'no-cache'})
+    path = b['logo'] if name == 'logo' else brand.file(b['look'], name) if name in ('cover.jpg', 'film.webm') else ''
+    return send_file(path, max_age=0) if path else (jsonify({'error': 'Not found'}), 404)
+
+@app.route('/brand/look/<look_id>')
+def look_picture(look_id):
+    path = os.path.join(brand.LOOKS, look_id, 'preview.jpg') if look_id in brand.looks() else ''
+    return send_file(path) if os.path.isfile(path) else (jsonify({'error': 'Not found'}), 404)
+
+def look_page(name):
+    """An on-air page, from the look in use if it has its own."""
+    path = brand.file(broadcast()['look'], name)
+    return html_page(path or name)
+
+FONTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fonts')
 
 def build_graphic(slab):
     """What the on-air page draws. Raises NothingToShow with the reason when it would be empty."""
@@ -5440,7 +5431,7 @@ def build_graphic(slab):
         complain(f"The {graphics.DESIGNS[slab['design']][0]} graphic", e)
         raise CouldNotDraw('Something is wrong with that graphic. The scoreboard window has the details') from e
     if slab.get('video'):
-        graphic.update(video=f'/backgrounds/{BACKGROUND_VIDEO}', cover=False)
+        graphic.update(video=f"/brand/film.webm?v={brand.chosen(load_config().get('look'))}", cover=False)
     return graphic
 
 def draw_graphic(slab):
@@ -5734,9 +5725,9 @@ def soon_graphic(slab):
     names, text, delay = both_teams(), slab['text'], slab['source'] == 'delay'
     if text['time'] and not clock_time(text['time']):
         raise NothingToShow('Type the time like 7:05 PM')
-    stadium, city = people.stadium(names['home'])
+    stadium, city = ballpark(names['home'])
     out = {'colour': on_air_colour(names['home']), 'cover': slab['behind'] == 'cover', 'key': [slab['source'], *names.values()], 'time': text['time'],
-           'place': ', '.join(x for x in (stadium, city_words(city)) if x), 'network_logo': NETWORK_LOGO}
+           'place': ', '.join(x for x in (stadium, city_words(city)) if x), 'network_logo': broadcast_logo(broadcast())}
     for side, team_name in names.items():
         out.update(side_card(side, team_name, *split_team(team_name)))
         out[f'{side}_record'], out[f'{side}_logo'] = team_record(team_name), circle_logo(team_name)
@@ -5862,8 +5853,6 @@ def tape_graphic(slab):
         raise NothingToShow(f"The CBL has no numbers for {batter['name']} or {arm['name']} yet")
     return out
 
-TICKETS = 'ckbarnstormers.com/single-game-tickets'
-
 def our_team():
     return get_team_assets(club_name())['teamName']
 
@@ -5881,7 +5870,8 @@ def signoff_graphic(slab):
     final, inning = game_state.get('game_final'), game_state['inning']
     half = half_over()
     runs = {s: game_state[s]['score']['R'] for s in names}
-    out = {'title': text['title'] or 'Thanks for Watching', 'network_logo': NETWORK_LOGO, 'link': text['link'] or TICKETS, 'handle': text['handle'],
+    b = broadcast()
+    out = {'title': text['title'] or 'Thanks for Watching', 'network_logo': broadcast_logo(b), 'link': text['link'] or b['tickets'], 'handle': text['handle'] or b['handle'],
            'colour': on_air_colour(names['home']), 'key': [*names.values()],
            'tag': final_words() if final else f"{('Mid' if half[1] else 'End') if half else 'Top' if game_state['top_inning'] else 'Bot'} {ordinal(half[0] if half else inning)}"}
     for side, other in (('away', 'home'), ('home', 'away')):
@@ -5928,8 +5918,6 @@ def lineup_graphic(slab):
 def city_words(city):
     return 'Chatham, ON' if city == 'Chatham-Kent' else f'{city}, ON' if city else ''
 
-NETWORK_LOGO = '/wordmarks/BARNSTORMERSTV.png'
-
 def matchup_graphic(slab):
     names, text = both_teams(), slab['text']
     out = {'key': list(names.values())}
@@ -5937,14 +5925,15 @@ def matchup_graphic(slab):
         out.update(side_card(side, team_name, *split_team(team_name)))
         out[f'{side}_record'] = team_record(team_name)
         out[f'{side}_logo'] = circle_logo(team_name)
-    stadium, city = people.stadium(names['home'])
+    stadium, city = ballpark(names['home'])
     now = playoff_now()
     if now:
         city, game_day = '', now['words'] or nice_date(game_state['game_date'])
     else:
         city, game_day = city_words(city), nice_date(game_state['game_date'])
     # The network's logo stands in for the title, until one is typed
-    out.update(title=text['title'] or 'Barnstormers TV', network_logo='' if text['title'] else NETWORK_LOGO, venue=text['venue'] or stadium,
+    b = broadcast()
+    out.update(title=text['title'] or b['name'], network_logo='' if text['title'] else broadcast_logo(b), venue=text['venue'] or stadium,
                city=text['city'] or city, date=text['date'] or game_day,
                round=now['label'] if now and not text['city'] else '')
     return out
@@ -6195,12 +6184,12 @@ def event_graphic(slab):
     game = next((g for g in next_games() if g['home']), None)
     if not text['headline'] and not game:
         raise NothingToShow('Type a headline, or add the schedule sheet in Settings')
-    out = {'headline': text['headline'], 'date': text['date'], 'details': text['details'], 'link': text['link'] or TICKETS}
+    out = {'headline': text['headline'], 'date': text['date'], 'details': text['details'], 'link': text['link'] or broadcast()['tickets']}
     if game and not text['headline']:
-        stadium = people.stadium(us)[0] or 'Fergie Jenkins Field'
+        stadium = ballpark(us)[0]
         when = f"{game['day']:%a, %b} {game['day'].day}" + (f" | {schedule_sheet.time_text(game['time'])[:-2]} {schedule_sheet.time_text(game['time'])[-2:].upper()}" if game['time'] else '')
         out['headline'] = game['theme'] or f"Next home game vs. {split_team(game['opponent'])[1]}"
-        out['date'] = text['date'] or f'{when} - {stadium}'
+        out['date'] = text['date'] or ' - '.join(x for x in (when, stadium) if x)
     image = os.path.join(GRAPHIC_IMAGES, slab['image']) if slab['image'] else ''
     out.update(image=web_picture(image) if os.path.isfile(image) else '', colour=on_air_colour(us))
     out['key'] = [out['headline'], out['date']]
@@ -6555,7 +6544,7 @@ def summary_graphic(slab):
     left = 'away' if score['away'] >= score['home'] else 'home'
     right = 'home' if left == 'away' else 'away'
     half = half_over()
-    stadium = people.stadium(names['home'])[0]
+    stadium = ballpark(names['home'])[0]
     out = {**both_lines(), 'title': 'Game Summary', 'heading': text['heading'] or ', '.join(x for x in (stadium, nice_date(game_state['game_date'])) if x),
            'tag': final_words() if final else f"{('Mid' if half[1] else 'End') if half else 'Top' if game_state['top_inning'] else 'Bot'} {ordinal(half[0] if half else game_state['inning'])}",
            'away_name': names['away'], 'home_name': names['home'], 'left_colour': on_air_colour(names[left]), 'right_colour': on_air_colour(names[right]),
@@ -6784,7 +6773,7 @@ def put_up(screen):
 @app.route('/onair2')
 def on_air_page():
     """The see-through pages vMix shows as Web Browser inputs, one for each screen. /onair is screen 1."""
-    return html_page('onair.html')
+    return look_page('onair.html')
 
 @app.route('/api/onair')
 def on_air_state():
@@ -6794,7 +6783,7 @@ def on_air_state():
     _page_seen[f'screen {screen}'] = time.time()
     up = state['on'] and live
     safely('Sponsor time', lambda: sponsor_time.seen(f'screen {screen}', sponsor_file(live['slab']) if up else '', graphics.DESIGNS[live['slab']['design']][0] if up else '', report_game()))
-    return jsonify(state)
+    return jsonify({**state, 'brand': broadcast_stamp()})
 
 def asked_screen():
     return 2 if request.args.get('screen') == '2' else 1
@@ -6828,7 +6817,7 @@ def slab_button(action):
 @app.route('/scorebug')
 def scorebug_page():
     """The see-through scorebug, for its own vMix Web Browser input."""
-    return html_page('scorebug.html')
+    return look_page('scorebug.html')
 
 def bug_logo(team_name):
     """The logo for the team's own colour: the alternate from the Teams tab, or the CBL's version for dark backgrounds."""
@@ -6984,6 +6973,7 @@ def scorebug_state():
     for k in ('hr_sponsor', 'k_sponsor', 'f_sponsor'):
         out[k] = sponsor(k)
     out['play'] = safely('The scorebug animation', lambda: scorebug_play(bug))
+    out['look'] = safely('The graphic look', broadcast_stamp)
     out['foul'] = safely('The foul ball animation', scorebug_foul)
     out['milestone'] = safely('The scorebug milestone', lambda: scorebug_milestone(bug))
     out['scores'] = {k: out_of_town[k] for k in ('id', 'kind', 'seconds', 'games')} if time.time() < out_of_town['until'] else None
@@ -7141,10 +7131,11 @@ def social_state():
             return {'why': str(e)}
     names = {s: game_state[s]['name'] for s in ('away', 'home')}
     sides = {_norm_team_id(name): s for s, name in reversed(names.items())}
-    now = playoff_now()
-    return jsonify({'matchup': look('matchup', text={'date': nice_date(game_state['game_date']), 'city': city_words(people.stadium(names['home'])[1])}), 'playoff': now['label'] if now else '', 'final': look('summary'), 'lineups': {s: look('lineup', side=s) for s in names},
+    now, b = playoff_now(), broadcast()
+    return jsonify({'matchup': look('matchup', text={'date': nice_date(game_state['game_date']), 'city': city_words(ballpark(names['home'])[1])}), 'playoff': now['label'] if now else '', 'final': look('summary'), 'lineups': {s: look('lineup', side=s) for s in names},
                     'pitchers': {s: starting_pitcher_row(s) for s in names}, 'ours': sides.get(_match_team(our_team(), sides), 'home'),
-                    'time': time_words(setup_state()['first_pitch']), 'is_final': bool(game_state.get('game_final')), 'practice': is_practice()})
+                    'time': time_words(setup_state()['first_pitch']), 'is_final': bool(game_state.get('game_final')), 'practice': is_practice(),
+                    'brand': {'name': b['name'], 'logo': broadcast_logo(b), 'cover': f"/brand/cover.jpg?v={b['look']}", 'tint': b['colour'], 'shades': brand.shades(b['colour']) if b['colour'] else None}})
 
 @app.route('/api/graphics/picture')
 def graphics_picture():
@@ -7374,6 +7365,8 @@ def graphic_example(design):
             return [fill(v) for v in value]
         if isinstance(value, dict):
             return {k: fill(v) for k, v in value.items()}
+        if value == '@network':
+            return broadcast_logo(broadcast())
         if value == '@sunny':
             return web_picture(os.path.join(weather.ICON_FOLDERS[0], 'sunny.png'))
         return web_picture(vmix_logo(logos[value])) if value in logos else value
@@ -8281,10 +8274,10 @@ def sponsor_pdf_data():
     last = max([n for n in aired if n != ads.POST] + [ads.number(game_state['inning'], game_state['top_inning']) if _game_started() else 0])
     breaks = [{'name': break_name(n), 'skip': n in ad_breaks.data['skip'], 'total': airtime.clock(sum(p['seconds'] for p in aired.get(n, []))),
                'plays': [{'name': title(p['name']), 'full': p['full'], 'at': at(p), 'time': airtime.clock(p['seconds'])} for p in aired.get(n, [])]} for n in [*range(last + 1), ads.POST]]
-    runs = {s: game_state[s]['score']['R'] for s in ('away', 'home')}
+    runs, b = {s: game_state[s]['score']['R'] for s in ('away', 'home')}, broadcast()
     day = datetime.strptime(game['day'], '%Y-%m-%d')
     return {'title': 'Sponsor report', 'game': f'{away} at {home}, {day:%B} {day.day}, {day.year}', 'score': f"{'Final' if game_state.get('game_final') else 'Not final'}: {away} {runs['away']}, {home} {runs['home']}",
-            'made': datetime.now().strftime('%Y-%m-%d %H:%M'), 'logo': os.path.join(os.path.dirname(os.path.abspath(__file__)), 'wordmarks', 'BARNSTORMERSTV.png'),
+            'made': datetime.now().strftime('%Y-%m-%d %H:%M'), 'logo': b['logo'], 'colour': b['colour'] and brand.shades(b['colour'])[1],
             'sponsors': sorted(totals.values(), key=lambda s: s['name'].lower()), 'breaks': breaks, 'total': airtime.clock(sum(p['seconds'] for p in plays)), 'ads': log, 'graphics': graphics_up}
 
 def pdf_path(game):
