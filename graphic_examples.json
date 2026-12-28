@@ -907,6 +907,22 @@
   "line1": "Who they are",
   "line2": ""
  },
+ "name": {
+  "name1": "First Last",
+  "sub1": "National Anthem"
+ },
+ "count_corner": {
+  "colour": "#890000",
+  "caption": "First Pitch in",
+  "big": "12:34"
+ },
+ "count_bar": {
+  "colour": "#890000",
+  "caption": "First Pitch in",
+  "big": "12:34",
+  "line": "Barrie Baycats at Chatham-Kent Barnstormers",
+  "presented": "Pre-show presented by"
+ },
  "versus": {
   "away_first": "Barrie",
   "away_last": "Baycats",

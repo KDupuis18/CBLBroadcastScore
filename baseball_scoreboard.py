@@ -5293,12 +5293,14 @@ def draw_graphic(slab):
             raise NothingToShow('Nothing is typed in yet')
         if design == 'soon':
             graphic.update(countdown(graphic['time']))
+        if design in ('count_corner', 'count_bar') and graphic['time']:
+            graphic.update(count_to(graphic['time'], graphic['caption']))
         if design == 'bumper':
             bumper_graphic(slab)
         return {**graphic, 'design': design, 'sponsor': sponsor_picture(slab)}
     graphic = {'slab': slab_graphic, 'text_slab': slab_graphic, 'stats': slab_graphic, 'info': slab_graphic, 'player': player_graphic, 'pitchers': pitchers_graphic,
                'matchup': matchup_graphic, 'lineup': lineup_graphic, 'defense': defense_graphic, 'coach': coach_graphic, 'bar': bar_graphic, 'bumper': bumper_graphic, 'standings': standings_graphic,
-               'soon': soon_graphic, 'guest': guest_graphic, 'versus': versus_graphic, 'keys': keys_graphic, 'series': series_graphic, 'week': week_graphic, 'schedule': schedule_graphic, 'event': event_graphic, 'crew': crew_graphic,
+               'soon': soon_graphic, 'guest': guest_graphic, 'name': name_graphic, 'count_corner': count_graphic, 'count_bar': count_graphic, 'versus': versus_graphic, 'keys': keys_graphic, 'series': series_graphic, 'week': week_graphic, 'schedule': schedule_graphic, 'event': event_graphic, 'crew': crew_graphic,
                'due': due_graphic, 'change': change_graphic, 'star': star_graphic, 'linescore': linescore_graphic, 'warming': warming_graphic, 'weather': weather_graphic,
                'umpires': umpires_graphic, 'leaders': leaders_graphic, 'summary': summary_graphic, 'around': around_graphic, 'tape': tape_graphic, 'signoff': signoff_graphic, 'bracket': bracket_graphic}[design](slab)
     graphic.update(design=design, sponsor=sponsor_picture(slab))
@@ -5510,6 +5512,12 @@ def guest_graphic(slab):
     return {'team': team_name, 'league': not team_name, 'colour': on_air_colour(team_name or names['home']), 'logo': circle_logo(team_name) if team_name else '',
             'first_name': first, 'last_name': last, 'line1': text['line1'] or text['line2'], 'line2': text['line2'] if text['line1'] else '', 'key': [team_name, text['name']]}
 
+def name_graphic(slab):
+    """One name in the commentary lower third: an anthem singer, a special guest."""
+    if not slab['text']['name']:
+        raise NothingToShow('Type the name')
+    return {'name1': slab['text']['name'], 'sub1': slab['text']['line'], 'key': [slab['text']['name']]}
+
 def clock_time(text):
     """'7:05 PM', '7:05' or '19:05' as 19:05. '' if it isn't a time."""
     m = re.fullmatch(r'(\d{1,2})(?::([0-5]\d))?\s*(?:([ap])\.?m\.?)?', (text or '').strip().lower())
@@ -5528,12 +5536,38 @@ def time_words(text):
     at = weather.first_pitch_time(clock_time(text))
     return f"{at.hour % 12 or 12}:{at:%M} {'AM' if at.hour < 12 else 'PM'}" if at else ''
 
+def first_pitch_words():
+    """First pitch from Game setup, which is kept as 10:30 or 19:05, so a morning game isn't taken for one at night."""
+    at = weather.first_pitch_time(setup_state()['first_pitch'])
+    return f"{at.hour % 12 or 12}:{at:%M} {'AM' if at.hour < 12 else 'PM'}" if at else ''
+
 def countdown(text):
     """What the page needs to count down to a time: the moment itself, or the time in words when it is still hours away."""
     at = weather.first_pitch_time(clock_time(text))
     if not at:
         return {}
     return {'until': at.timestamp(), 'big': 'Moments Away'} if at.timestamp() - time.time() < COUNT_FROM else {'big': time_words(text)}
+
+def count_to(text, title=''):
+    """The countdown to first pitch, for the corner and the bar. Hours ahead of time it says when that is instead."""
+    clock = countdown(text)
+    title = title or 'First Pitch'
+    return {'title': title, 'caption': title + (' in' if 'until' in clock else ''), **clock, **({'big': 'Soon'} if 'until' in clock else {})}
+
+def count_graphic(slab):
+    """Counts down to first pitch, then says Soon until it is thrown, which takes it off."""
+    names, text = both_teams(), slab['text']
+    if text['time'] and not clock_time(text['time']):
+        raise NothingToShow('Type the time like 7:05 PM')
+    if _game_started():
+        raise NothingToShow('The game has started')
+    at = text['time'] or first_pitch_words()
+    if not clock_time(at):
+        raise NothingToShow('Add the first pitch time in Game setup')
+    out = {'colour': on_air_colour(names['home']), 'time': at, **count_to(at, text['title']), 'key': [names['home']]}
+    if slab['design'] == 'count_bar':
+        out.update(line=text['line'] or f"{names['away']} at {names['home']}", presented='Pre-show presented by')
+    return out
 
 def soon_graphic(slab):
     """Before the game it counts down to first pitch. In a delay it holds the score, or says to stand by."""
@@ -5547,7 +5581,7 @@ def soon_graphic(slab):
         out.update(side_card(side, team_name, *split_team(team_name)))
         out[f'{side}_record'], out[f'{side}_logo'] = team_record(team_name), circle_logo(team_name)
     if not delay:
-        time_set = text['time'] or setup_state()['first_pitch']
+        time_set = text['time'] or first_pitch_words()
         clock = countdown(time_set)
         out.update(title=text['title'] or 'Starting Soon', time=time_set, note=text['line'] or nice_date(game_state['game_date']), **{'big': 'Moments Away', **clock},
                    caption=('Starting' if text['time'] else 'First Pitch') + (' in' if 'until' in clock else '') if clock else '')

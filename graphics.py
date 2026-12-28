@@ -56,6 +56,9 @@ DESIGNS = {
     'standings': ('CBL standings full screen', ('title',), 'player-lower-third'),
     'soon': ('Starting soon or rain delay', ('title', 'time', 'line'), 'player-lower-third'),
     'guest': ('Interview lower third', ('name', 'line1', 'line2'), 'player-lower-third'),
+    'name': ('Single name lower third', ('name', 'line'), ''),
+    'count_corner': ('First pitch countdown, top corner', ('title', 'time'), 'pre-show'),
+    'count_bar': ('First pitch countdown, along the bottom', ('title', 'time', 'line'), 'pre-show'),
     'versus': ('Team comparison full screen', ('title',), 'player-lower-third'),
     'keys': ('Keys to the game full screen', ('title', *(f'{side}{n}' for side in ('away', 'home') for n in (1, 2, 3))), 'player-lower-third'),
     'around': ('Around the CBL full screen', ('title',), 'player-lower-third'),
@@ -85,12 +88,12 @@ VIEWS = {
     'star': (200, 800, 1540, 270), 'change': (200, 760, 1540, 310), 'due': (50, 790, 1820, 290), 'linescore': (200, 780, 1540, 290),
     'warming': (200, 800, 1540, 270), 'player': (160, 90, 1600, 940), 'summary': (160, 90, 1600, 900), 'schedule': (90, 100, 1740, 880),
     'defense': (110, 665, 1700, 380), 'coach': (160, 850, 1600, 200), 'bar': (195, 850, 1530, 200), 'standings': (160, 90, 1600, 900),
-    'bumper': (0, 580, 900, 500), 'soon': (0, 0, 1920, 1080), 'guest': (160, 850, 1600, 200), 'versus': (160, 90, 1600, 900), 'keys': (160, 90, 1600, 900), 'around': (160, 90, 1600, 900), 'tape': (160, 90, 1600, 900), 'signoff': (160, 90, 1600, 900), 'bracket': (160, 90, 1600, 900), 'umpires': (83, 508, 510, 528), 'leaders': (83, 508, 510, 528),
+    'name': (540, 865, 840, 182), 'count_corner': (1390, 16, 520, 240), 'count_bar': (0, 900, 1920, 180), 'bumper': (0, 580, 900, 500), 'soon': (0, 0, 1920, 1080), 'guest': (160, 850, 1600, 200), 'versus': (160, 90, 1600, 900), 'keys': (160, 90, 1600, 900), 'around': (160, 90, 1600, 900), 'tape': (160, 90, 1600, 900), 'signoff': (160, 90, 1600, 900), 'bracket': (160, 90, 1600, 900), 'umpires': (83, 508, 510, 528), 'leaders': (83, 508, 510, 528),
 }
 # These can have the looping background video behind them, in place of the camera
 FULL_SCREEN = ('soon', 'standings', 'versus', 'keys', 'player', 'schedule', 'summary', 'lineup', 'pitchers', 'week', 'around', 'tape', 'signoff', 'bracket')
 # New Game leaves these up. Anything else is about the game that just ended, and would turn into 0-0 on air
-NOT_THE_GAME = ('soon', 'schedule', 'standings', 'around', 'bracket', 'week', 'event', 'weather', 'leaders', 'guest', 'bar')
+NOT_THE_GAME = ('soon', 'schedule', 'standings', 'around', 'bracket', 'week', 'event', 'weather', 'leaders', 'guest', 'name', 'bar')
 AROUND_GAMES = 6            # the most that fit
 STANDINGS_ROWS = 12         # the CBL has nine teams; this leaves room for more
 SCREENS = (1, 2)            # each is its own page and its own vMix input, so two graphics can be up together
@@ -140,6 +143,10 @@ READY_MADE = [
     {'id': 'schedule', 'name': 'Upcoming schedule', 'slab': {'design': 'schedule'}},
     {'id': 'sponsor-bumper', 'name': 'Sponsor bumper', 'slab': {'design': 'bumper'}},
     {'id': 'interview', 'name': 'Interview', 'slab': {'design': 'guest'}},
+    {'id': 'anthem', 'name': 'Anthem singer', 'slab': {'design': 'name', 'text': {'line': 'National Anthem'}}},
+    {'id': 'special-guest', 'name': 'Special guest', 'slab': {'design': 'name', 'text': {'line': 'Special Guest'}}},
+    {'id': 'countdown-corner', 'name': 'First pitch countdown (corner)', 'slab': {'design': 'count_corner', 'screen': 2}},
+    {'id': 'countdown-bar', 'name': 'First pitch countdown (bottom)', 'slab': {'design': 'count_bar', 'screen': 2}},
     {'id': 'rain-delay', 'name': 'Rain delay', 'slab': {'design': 'soon', 'source': 'delay'}},
     {'id': 'team-comparison', 'name': 'Team comparison', 'slab': {'design': 'versus'}},
     {'id': 'keys', 'name': 'Keys to the game', 'slab': {'design': 'keys'}},
@@ -152,7 +159,7 @@ READY_MADE = [
     {'id': 'event', 'name': 'Next home game', 'slab': {'design': 'event'}},
 ]
 # Used every game, so these are buttons on the Graphics page. The rest are in its Extra graphics list.
-EVERY_GAME = ('starting-soon', 'interview', 'sponsor-bumper', 'matchup', 'lineup-away', 'lineup-home', 'defense-away', 'defense-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'linescore', 'warming-up', 'pitching-change', 'umpires', 'player-of-the-game', 'game-summary', 'schedule', 'sign-off')
+EVERY_GAME = ('starting-soon', 'countdown-corner', 'countdown-bar', 'anthem', 'interview', 'sponsor-bumper', 'matchup', 'lineup-away', 'lineup-home', 'defense-away', 'defense-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'linescore', 'warming-up', 'pitching-change', 'umpires', 'player-of-the-game', 'game-summary', 'schedule', 'sign-off')
 
 
 def _text(value, limit=80):

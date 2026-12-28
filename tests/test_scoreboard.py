@@ -1834,9 +1834,9 @@ def test_sponsor_slots_and_logos(client, tmp_path, monkeypatch):
         out = io.BytesIO()
         Image.new('RGBA' if kind != 'JPEG' else 'RGB', (20, 10)).save(out, kind)
         return out.getvalue()
-    assert rows() == [('Player lower third', None), ('Commentary', None), ('Inning sponsor', None)]
+    assert rows() == [('Player lower third', None), ('Commentary', None), ('Inning sponsor', None), ('Pre-show', None)]
     slots = client.post('/api/sponsors', json={'name': 'Starting lineups'}).get_json()['slots']
-    assert [s['name'] for s in slots] == ['Player lower third', 'Commentary', 'Inning sponsor', 'Starting lineups']
+    assert [s['name'] for s in slots] == ['Player lower third', 'Commentary', 'Inning sponsor', 'Pre-show', 'Starting lineups']
     assert upload(slots[1]['id'], image('PNG'))['success']
     first = rows()[1][1]
     assert os.path.isabs(first) and os.path.isfile(first)
@@ -1852,7 +1852,7 @@ def test_sponsor_slots_and_logos(client, tmp_path, monkeypatch):
     client.delete(f"/api/sponsors/{slots[1]['id']}/logo")
     assert rows()[1] == ('Commentary team', None) and not os.path.exists(second)
     client.delete(f"/api/sponsors/{slots[0]['id']}")
-    assert [r[0] for r in rows()] == ['Commentary team', 'Inning sponsor', 'Starting lineups']
+    assert [r[0] for r in rows()] == ['Commentary team', 'Inning sponsor', 'Pre-show', 'Starting lineups']
 
 
 def test_inning_sponsor_follows_the_inning(client, tmp_path, monkeypatch):
@@ -2275,7 +2275,7 @@ def test_every_game_graphics_and_extras(slabs):
     import graphics
     main = lambda: [p['id'] for p in slabs.get('/api/graphics').get_json()['presets'] if p['every_game']]
     ready = ['starting-soon', 'matchup', 'lineup-away', 'lineup-home', 'defense-away', 'defense-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'pitching-change',
-             'warming-up', 'linescore', 'player-of-the-game', 'umpires', 'game-summary', 'schedule', 'sponsor-bumper', 'interview', 'sign-off']
+             'warming-up', 'linescore', 'player-of-the-game', 'umpires', 'game-summary', 'schedule', 'sponsor-bumper', 'interview', 'anthem', 'countdown-corner', 'countdown-bar', 'sign-off']
     assert main() == ready
     save = lambda **over: slabs.post('/api/graphics/presets', json={'id': 'series', 'name': 'Series', 'slab': {'design': 'series'}, **over})
     save()
@@ -3157,7 +3157,7 @@ def test_rundown_order_and_restart(plan, tmp_path):
 def test_usual_sections_and_renaming(plan, tmp_path):
     import rundown
     usual = lambda: [(u['name'], u['count']) for u in plan.look()['usual']]
-    assert usual() == [('Pre-show', 10), ('Post-show', 7)]
+    assert usual() == [('Pre-show', 11), ('Post-show', 7)]
     alpha = ids(plan)['Alpha']
     plan.do('change', id=alpha, name='Opening')
     assert plan.cued() == 'Opening' and not plan.look()['cued']['changed']
@@ -5455,3 +5455,59 @@ def test_the_game_still_to_play_is_listed_first(monkeypatch):
     game = lambda n, status: {'publicGameId': n, 'gameId': n, 'gameDate': '2027-08-09', 'status': status, 'awayTeam': 'A', 'homeTeam': 'B', 'gameTime': '2:00 PM'}
     monkeypatch.setattr(sb.cbl_feed, 'league', lambda path, key, **k: [game('one', 'completed'), game('two', 'setup')] if path == 'feed/live' else [])
     assert [g['id'] for g in sb.cbl_feed.list_games(today=datetime.date(2027, 8, 9))] == ['two', 'one']
+
+
+# ── Before the game ──
+
+def test_a_name_on_its_own(slabs):
+    assert preview(slabs, 'name')['why'] == 'Type the name'
+    g = preview(slabs, 'name', text={'name': 'Pat Singer', 'line': 'National Anthem'})['graphic']
+    assert (g['name1'], g['sub1'], g.get('name2')) == ('Pat Singer', 'National Anthem', None)
+
+
+def test_counting_down_to_first_pitch(slabs, monkeypatch):
+    monkeypatch.setattr(sb.time, 'time', lambda now=sb.time.time: at[0] if at else now())
+    at = [sb.weather.first_pitch_time('19:05').timestamp() - 600]
+    look = lambda design='count_corner', **over: preview(slabs, design, **over)
+    setup_game(slabs, first_pitch='')
+    assert 'Game setup' in look()['why'] and '7:05' in look(text={'time': 'soon'})['why']
+    setup_game(slabs, first_pitch='19:05')
+    g = look()['graphic']
+    assert (g['caption'], g['title'], g['big'], g['until'] - at[0]) == ('First Pitch in', 'First Pitch', 'Soon', 600)
+    g = look('count_bar', text={'title': 'Gates Open', 'time': '7:10 PM', 'line': 'Fireworks after the game'})['graphic']
+    assert (g['caption'], g['until'] - at[0], g['line']) == ('Gates Open in', 900, 'Fireworks after the game')
+    assert look('count_bar')['graphic']['line'] == 'London Majors at Barnstormers'
+    at[0] -= 7 * 3600                                                       # hours ahead it says when, and doesn't count
+    g = look()['graphic']
+    assert (g['caption'], g['big'], 'until' in g) == ('First Pitch', '7:05 PM', False)
+    typed = preview(slabs, 'count_bar', manual={'caption': 'Doors open', 'time': '1:00 PM'})['graphic']
+    assert typed['caption'] == 'Doors open in' and typed['until']
+    at.clear()
+
+
+def test_the_countdown_goes_off_at_the_first_pitch(slabs):
+    setup_game(slabs, first_pitch='19:05')
+    assert slabs.get('/api/slab/show?preset=countdown-corner').get_json()['on']
+    assert slabs.get('/api/onair?screen=2').get_json()['on']
+    slabs.post('/api/ball')
+    assert not slabs.get('/api/onair?screen=2').get_json()['on']
+    assert slabs.get('/api/slab/show?preset=countdown-bar').get_json()['error'] == 'The game has started'
+
+
+def test_the_preshow_sponsor_slot_is_only_added_once(tmp_path):
+    slots = lambda: type(sb.sponsors)(str(tmp_path))
+    names = lambda: [s['name'] for s in slots().all()]
+    with open(tmp_path / 'sponsors.json', 'w') as f:                         # from before there was one
+        json.dump([{'id': 'commentary', 'name': 'Commentary'}, {'id': 'inning', 'name': 'Inning sponsor', 'innings': {}}], f)
+    assert names() == ['Commentary', 'Inning sponsor', 'Pre-show']
+    slots().delete('pre-show')
+    assert names() == ['Commentary', 'Inning sponsor']
+
+
+def test_a_morning_game_counts_down_to_the_morning(slabs, monkeypatch):
+    morning = sb.weather.first_pitch_time('10:30').timestamp()
+    setup_game(slabs, first_pitch='10:30')
+    monkeypatch.setattr(sb.time, 'time', lambda: morning - 60)
+    until = [preview(slabs, design)['graphic']['until'] for design in ('soon', 'count_corner', 'count_bar')]
+    monkeypatch.undo()
+    assert until == [morning] * 3
