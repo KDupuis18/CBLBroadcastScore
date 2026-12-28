@@ -835,6 +835,7 @@ MILESTONE_THRESHOLDS = {
 
 def ordinal(n):
     """Return ordinal string for n: 1st, 2nd, 3rd, 4th..."""
+    n = int(n)
     if 11 <= (n % 100) <= 13:
         return f'{n}th'
     return f'{n}{["th","st","nd","rd","th","th","th","th","th","th"][n % 10]}'
@@ -2867,6 +2868,9 @@ def reset_game():
     cancel_advance()
     keep_unfinished()
     last_sponsor_pdf()
+    for screen in tuple(slabs.on_air):
+        if ((slabs.live(screen) or {}).get('slab') or {}).get('design') not in graphics.NOT_THE_GAME:
+            slabs.on_air.discard(screen)
     slabs.stars({})
     running_order.restart()
     slabs.warming({})

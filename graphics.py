@@ -89,6 +89,8 @@ VIEWS = {
 }
 # These can have the looping background video behind them, in place of the camera
 FULL_SCREEN = ('soon', 'standings', 'versus', 'keys', 'player', 'schedule', 'summary', 'lineup', 'pitchers', 'week', 'around', 'tape', 'signoff', 'bracket')
+# New Game leaves these up. Anything else is about the game that just ended, and would turn into 0-0 on air
+NOT_THE_GAME = ('soon', 'schedule', 'standings', 'around', 'bracket', 'week', 'event', 'weather', 'leaders', 'guest', 'bar')
 AROUND_GAMES = 6            # the most that fit
 STANDINGS_ROWS = 12         # the CBL has nine teams; this leaves room for more
 SCREENS = (1, 2)            # each is its own page and its own vMix input, so two graphics can be up together
