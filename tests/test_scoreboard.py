@@ -985,6 +985,25 @@ def test_current_batter_picks_its_own_stats(client, monkeypatch):
     assert not mine('today')
 
 
+def test_only_big_milestones_within_reach(monkeypatch):
+    monkeypatch.setattr(sb, 'career_ready', lambda kind: True)
+    monkeypatch.setattr(sb, 'find_career', lambda kind, name: career)
+    career = {}
+    def near(**totals):
+        career.clear()
+        career.update({k: v for k, v in totals.items() if k.startswith('career')})
+        p = {'name': 'Al Bat', 'strikeouts': 0, **{k: v for k, v in totals.items() if k.startswith('season')}}
+        return [(span, stat, target) for _, span, stat, _, target in sb.close_to(p, 'pitching' if any(k.endswith('_k') for k in totals) else 'batting')]
+    assert near(season_hr=9) == [('season', 'hr', 10)] and near(career_hr=49) == [('career', 'hr', 50)]
+    assert near(season_rbi=47) == [('season', 'rbi', 50)] and near(career_h=98) == [('career', 'h', 100)] and near(season_k=45) == [('season', 'k', 50)]
+    for far in ({'season_hr': 8}, {'career_hr': 46}, {'season_rbi': 46}, {'career_h': 97}, {'season_sb': 18}, {'season_k': 44}):
+        assert near(**far) == []
+    for small in ({'season_hr': 4}, {'career_rbi': 48}, {'season_rbi': 24}, {'season_sb': 9}, {'career_sb': 24}, {'career_k': 24}):
+        assert near(**small) == []
+    assert set(sb.BIG_MILESTONES) == set(sb.MILESTONE_THRESHOLDS)
+    assert all(any(t % every == 0 for t in sb.MILESTONE_THRESHOLDS[k][0]) for k, every in sb.BIG_MILESTONES.items())
+
+
 def test_situations_are_added_up(tmp_path, monkeypatch):
     play = lambda result, on, rbi=0, who='a': {'data': {'type': 'at_bat_complete', 'batterId': who, 'outcome': result, 'rbiCount': rbi, 'baseRunnersBeforePlay': on}}
     full, second, empty = ({'first': 'x', 'second': 'y', 'third': 'z'}, {'first': None, 'second': 'y', 'third': None}, {'first': None, 'second': None, 'third': None})
@@ -1308,7 +1327,7 @@ def test_commentary_cards(client, monkeypatch):
     assert now['Tonight'] == [('Now', '24\u00b0C, Sunny, wind SW 12 km/h'), ('', 'First meeting of the season'), ('Umpires', 'Pat Plate')]
     assert now['Around the CBL'] == [('Top 4', 'LON 2, BAR 1')]
     near = [t for _, t in now['Close to a milestone']]
-    assert len(near) == 3 and any('2 hits from 100 in a career' in t for t in near) and any('2 home runs from 50 in a career' in t for t in near) and any(t.startswith('Bo Bullpen') and '5 strikeouts from 100' in t for t in near)
+    assert len(near) == 2 and any('2 hits from 100 in a career' in t for t in near) and any(t.startswith('Bo Bullpen') and '5 strikeouts from 100' in t for t in near)
     play(client, 'hit', type='hr')
     now = cards()
     assert now['How they scored'][0][0] == 'Top 1st' and 'home run' in now['How they scored'][0][1]

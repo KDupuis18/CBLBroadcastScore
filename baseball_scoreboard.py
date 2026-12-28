@@ -753,9 +753,11 @@ def ordinal(n):
         return f'{n}th'
     return f'{n}{["th","st","nd","rd","th","th","th","th","th","th"][n % 10]}'
 
-# What the scorebug calls each one, and how often a season one is big enough to play there. Career ones all are.
+# What the scorebug calls each one
 MILESTONE_WORDS = {'k': 'Strikeouts', 'hr': 'Home Runs', 'rbi': 'RBI', 'sb': 'Stolen Bases', 'h': 'Hits'}
-BIG_SEASON = {'season_k': 50, 'season_hr': 10, 'season_rbi': 25, 'season_sb': 10}
+# The few worth putting on air: every so many. Anything smaller only shows on the scoreboard page.
+BIG_MILESTONES = {'career_hr': 25, 'career_rbi': 100, 'career_h': 100, 'career_sb': 50, 'career_k': 100,
+                  'season_hr': 10, 'season_rbi': 50, 'season_sb': 20, 'season_k': 50}
 
 def side_of(player):
     """The side a player in this game is on."""
@@ -812,7 +814,7 @@ def check_milestone(player, stat_key, new_total):
                 'label':         label,
                 'display':       f"{player_name} - {label}",
                 'team':          side_of(player),
-                'plays':         t % BIG_SEASON.get(stat_key, 1) == 0,
+                'plays':         t % BIG_MILESTONES[stat_key] == 0,
             }
             set_milestone(milestone)
             print(f'[Milestone] {milestone["display"]}')
@@ -3697,7 +3699,7 @@ def player_page():
                     'facts': profiles.facts(row, page), 'games': profiles.games(page, kind, other), 'against': other, 'waiting': bool(row) and page is None,
                     'close': [t.split(': ', 1)[1] for t in nearly_there() if t.startswith(p['name'] + ' (')], 'table': player_table(p, kind)})
 
-NEARLY = {'hr': 2, 'rbi': 4, 'sb': 2, 'h': 3, 'k': 8}      # how close to a milestone is worth a mention
+NEARLY = {'hr': 1, 'rbi': 3, 'sb': 1, 'h': 2, 'k': 5}      # how close to a milestone is worth a mention: what a good game could bring
 
 def milestone_word(stat, count):
     """'RBI', 'home runs' or 'home run'"""
@@ -3715,7 +3717,7 @@ def close_to(p, kind):
             if before is None or key not in MILESTONE_THRESHOLDS:
                 continue
             total = before + done
-            target = next((t for t in MILESTONE_THRESHOLDS[key][0] if t > total and t % BIG_SEASON.get(key, 1) == 0), None)
+            target = next((t for t in MILESTONE_THRESHOLDS[key][0] if t > total and t % BIG_MILESTONES[key] == 0), None)
             if target and target - total <= NEARLY[stat]:
                 found.append(((target - total) / NEARLY[stat], span, stat, total, target))
     return found
