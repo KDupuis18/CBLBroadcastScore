@@ -12,6 +12,7 @@ import threading
 import time
 import webbrowser
 
+import updates
 from network import PORT, in_use, is_scoreboard, pc_address
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -36,7 +37,7 @@ def run(script, *args, window=False):
     apart = {'creationflags': subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP} if WINDOWS else {'start_new_session': True}
     with open(LOG, 'a', encoding='utf-8') as log:
         return subprocess.Popen([python(window), '-u', os.path.join(HERE, script), *args], cwd=HERE, stdin=subprocess.DEVNULL,
-                                stdout=log, stderr=log, env={**os.environ, 'PYTHONIOENCODING': 'utf-8'}, **apart)
+                                stdout=log, stderr=log, env={**os.environ, 'PYTHONIOENCODING': 'utf-8', 'SCOREBOARD_ICON': '1'}, **apart)
 
 
 def hold():
@@ -64,8 +65,9 @@ class Scoreboard:
 
     def look(self):
         if self.program and self.program.poll() is not None:
-            self.program = None
-            self.state = 'stopped'
+            ended, self.program, self.state = self.program.poll(), None, 'stopped'
+            if ended == updates.RESTART:        # it closed itself to open again as the new version
+                self.start()
         elif self.program:
             self.state = 'on' if self.state == 'on' or in_use(PORT) else 'starting'
         elif self.state != 'taken':

@@ -1,0 +1,105 @@
+"""Whether a newer version of the scoreboard is out, and getting it. Checks by itself; nothing changes until someone asks."""
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+
+import requests
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PROJECT, BRANCH = 'kdupuis18/cblbroadcastscore', 'claude/dreamy-cerf-4k551v'
+EVERY = 6 * 3600
+RESTART = 75            # how the scoreboard ends when the launcher should start it again
+_state = {'count': 0, 'news': [], 'error': '', 'checked': 0}
+_one = threading.Lock()
+
+
+class Failed(Exception):
+    """Why it didn't work, in words for the page."""
+
+
+def _git(*args, wait=60):
+    """What git says. It never stops to ask for a password, because nobody would see it asking."""
+    git = shutil.which('git') or os.path.join(os.environ.get('ProgramFiles', ''), 'Git', 'cmd', 'git.exe')
+    try:
+        done = subprocess.run([git, '-C', HERE, *args], capture_output=True, stdin=subprocess.DEVNULL, timeout=wait, encoding='utf-8', errors='replace',
+                              env={**os.environ, 'GIT_TERMINAL_PROMPT': '0', 'GCM_INTERACTIVE': 'never'},
+                              creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+    except subprocess.TimeoutExpired:
+        raise Failed('GitHub took too long to answer')
+    except OSError:
+        raise Failed('Git is not on this PC')
+    if done.returncode:
+        print(f'[Update] git {args[0]}: {done.stderr.strip()[-500:]}')
+        raise Failed('Could not reach GitHub' if 'resolve host' in done.stderr else 'Someone changed the scoreboard\'s own files on this PC' if args[0] == 'merge' else 'GitHub did not let this PC in')
+    return done.stdout.strip()
+
+
+def from_git():
+    return os.path.exists(os.path.join(HERE, '.git'))
+
+
+def _downloaded():
+    """The version a zip from GitHub was made from. GitHub writes it into the file, so it is blank in any other copy."""
+    try:
+        with open(os.path.join(HERE, 'version.txt'), encoding='utf-8') as f:
+            version = f.read().strip()
+    except OSError:
+        return ''
+    return version if version.isalnum() else ''
+
+
+def _look():
+    """The title of each newer version, newest first."""
+    if from_git():
+        _git('fetch', '--quiet')
+        return _git('log', '--format=%s', 'HEAD..@{upstream}').splitlines()
+    here = _downloaded()
+    if not here:
+        raise Failed('This copy was not installed from GitHub')
+    try:
+        answer = requests.get(f'https://api.github.com/repos/{PROJECT}/compare/{here}...{BRANCH}', timeout=15)
+        if not answer.ok:
+            raise Failed('GitHub did not let this PC in')
+        return [c['commit']['message'].splitlines()[0] for c in answer.json()['commits']][::-1]
+    except (requests.RequestException, ValueError, KeyError, IndexError):
+        raise Failed('Could not reach GitHub')
+
+
+def check():
+    with _one:
+        try:
+            news = _look()
+            _state.update(count=len(news), news=news[:5], error='')
+        except Failed as e:
+            _state['error'] = str(e)
+        _state['checked'] = time.time()
+    return state()
+
+
+def state():
+    return {**_state, 'one_click': from_git() and bool(os.environ.get('SCOREBOARD_ICON'))}
+
+
+def watch():
+    while True:
+        try:
+            check()
+        except Exception as e:
+            print(f'[Update] {e}')
+        time.sleep(EVERY)
+
+
+def install():
+    """Bring this copy up to date. It takes effect when the scoreboard starts again. Raises Failed."""
+    if not state()['one_click']:
+        raise Failed('Stop the scoreboard and paste the install line again')
+    with _one:
+        _git('fetch', '--quiet')
+        parts = _git('diff', '--name-only', 'HEAD', '@{upstream}', '--', 'requirements.txt')
+        _git('merge', '--ff-only', '@{upstream}')
+        if parts and subprocess.run([sys.executable, '-m', 'pip', 'install', '-r', os.path.join(HERE, 'requirements.txt')], stdin=subprocess.DEVNULL).returncode:
+            print('[Update] Something new it needs did not install. The launcher tries again next time.')
+        _state.update(count=0, news=[], error='')

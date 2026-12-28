@@ -5934,6 +5934,86 @@ def test_the_icon_follows_the_scoreboard(monkeypatch):
     assert launcher.picture(True).size == (128, 128) and launcher.picture(True).tobytes() != launcher.picture(False).tobytes()
 
 
+def test_updates(client, tmp_path, monkeypatch):
+    import subprocess
+    import updates
+    def git(where, *args):
+        return subprocess.run(['git', '-C', str(where), '-c', 'user.name=t', '-c', 'user.email=t@example.com', *args], check=True, capture_output=True, text=True).stdout
+    source, here = tmp_path / 'source', tmp_path / 'here'
+    source.mkdir()
+    git(source, 'init', '-q', '-b', 'main')
+    def release(words):
+        (source / 'app.txt').write_text(words)
+        git(source, 'add', '-A'), git(source, 'commit', '-qm', words)
+    release('First')
+    git(tmp_path, 'clone', '-q', str(source), str(here))
+    monkeypatch.setattr(updates, 'HERE', str(here))
+    monkeypatch.setattr(updates, '_state', {'count': 0, 'news': [], 'error': '', 'checked': 0})
+    monkeypatch.setenv('SCOREBOARD_ICON', '1')
+    closed = []
+    monkeypatch.setattr(sb.os, '_exit', closed.append)
+    monkeypatch.setattr(sb.threading, 'Timer', lambda wait, do, args: types.SimpleNamespace(start=lambda: do(*args)))
+    check = lambda: client.post('/api/update/check').get_json()
+    waiting = lambda: client.get('/api/state').get_json()['update']
+    assert check()['words'] == 'Up to date' and waiting()['count'] == 0
+    release('Second'), release('Third')
+    assert (check()['news'], waiting()) == (['Third', 'Second'], {'count': 2, 'one_click': True})
+    assert (here / 'app.txt').read_text() == 'First'                                 # looking changes nothing
+
+    (here / 'config.json').write_text('mine')
+    sb.game_state['inning'] = 3
+    assert waiting() is None and 'under way' in client.post('/api/update/install').get_json()['error']
+    sb.game_state['inning'] = 1
+    assert client.post('/api/update/install', headers={'Sec-Fetch-Site': 'cross-site'}).status_code == 403
+    assert not closed and (here / 'app.txt').read_text() == 'First'
+    assert client.post('/api/update/install').get_json()['success'] and closed == [updates.RESTART]
+    assert (here / 'app.txt').read_text() == 'Third' and (here / 'config.json').read_text() == 'mine' and waiting()['count'] == 0
+
+    release('Fourth')                                                                # someone changed the program here: it is left as it was
+    (here / 'app.txt').write_text('changed here')
+    check()
+    assert 'changed' in client.post('/api/update/install').get_json()['error']
+    assert (here / 'app.txt').read_text() == 'changed here' and len(closed) == 1
+    monkeypatch.delenv('SCOREBOARD_ICON')                                            # nothing would open it again
+    assert not waiting()['one_click'] and not client.post('/api/update/install').get_json()['success']
+    git(here, 'remote', 'set-url', 'origin', str(tmp_path / 'gone'))
+    assert check()['words'] == 'An update is ready' and updates.state()['error']
+
+
+def test_updates_for_a_copy_from_a_zip(tmp_path, monkeypatch):
+    import updates
+    monkeypatch.setattr(updates, 'HERE', str(tmp_path))
+    monkeypatch.setattr(updates, '_state', {'count': 0, 'news': [], 'error': '', 'checked': 0})
+    (tmp_path / 'version.txt').write_text('$Format:%H$')
+    assert 'not installed' in updates.check()['error']
+    (tmp_path / 'version.txt').write_text('abc123\n')
+    asked = []
+    def get(url, **k):
+        asked.append(url)
+        return types.SimpleNamespace(ok=len(asked) == 1, json=lambda: {'commits': [{'commit': {'message': 'Old\n\nmore'}}, {'commit': {'message': 'New'}}]})
+    monkeypatch.setattr(updates.requests, 'get', get)
+    assert updates.check()['news'] == ['New', 'Old'] and 'compare/abc123...' in asked[0] and not updates.state()['one_click']
+    assert updates.check()['error'] and updates.state()['count'] == 2                # couldn't look: still knows what it saw
+
+
+def test_the_icon_opens_an_updated_scoreboard_again(monkeypatch):
+    import updates
+    opened = []
+    class Program:
+        code = None
+        poll = lambda self: self.code
+    monkeypatch.setattr(launcher, 'run', lambda *a, **k: opened.append(Program()) or opened[-1])
+    monkeypatch.setattr(launcher, 'in_use', lambda p: False)
+    board = launcher.Scoreboard()
+    board.start()
+    opened[0].code = updates.RESTART
+    board.look()
+    assert len(opened) == 2 and board.state == 'starting'
+    opened[1].code = 1
+    board.look()
+    assert len(opened) == 2 and board.state == 'stopped'
+
+
 def test_the_start_files():
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     with open(os.path.join(here, 'Start Scoreboard (Windows).bat'), 'rb') as f:

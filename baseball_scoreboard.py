@@ -57,6 +57,7 @@ from headshots import Headshots
 from sponsors import Sponsors
 import practice
 import profiles
+import updates
 from live_stats import AB_RESULTS, NON_AB_RESULTS, bare, merge_batter, merge_pitcher, own_lines, plain, rebuild_log, split_name
 import cbl_feed
 import disk
@@ -1991,7 +1992,7 @@ def get_state():
                     'runner_labels': [runner_label(batting_team(), p) for p in batting_team()['lineup']],
                     'vmix': {**vmix_link, 'enabled': vmix_config['enabled'],
                              'address': f"{vmix_config['host']}:{vmix_config['port']}"},
-                    'practice': is_practice(), 'milestone_waiting': safely('Milestones', milestone_waiting), 'inning_sponsor_due': safely('The inning sponsor', inning_sponsor_due),
+                    'practice': is_practice(), 'update': None if game_under_way() else {k: updates.state()[k] for k in ('count', 'one_click')}, 'milestone_waiting': safely('Milestones', milestone_waiting), 'inning_sponsor_due': safely('The inning sponsor', inning_sponsor_due),
                     'inning_sponsor_now': safely('The inning sponsor', inning_sponsor_now),
                     'autosave_error': autosave_error, 'unfinished_game': safely('The unfinished game', unfinished_summary)})
 
@@ -4626,6 +4627,9 @@ def _game_started():
             or any(p.get('plate_appearances') or p.get('at_bats')
                    for side in ('away', 'home') for p in game_state[side]['lineup'])
             or any(p.get('pitch_count') for side in ('away', 'home') for p in game_state[side]['pitchers']))
+
+def game_under_way():
+    return bool(_game_started() and not game_state.get('game_final') or is_practice())
 
 def _current_lineup(side):
     lineup = [{k: str(p.get(k) or '') for k in ('name', 'number', 'position')} for p in game_state[side]['lineup'][:9]]
@@ -8586,7 +8590,7 @@ def restore_backup():
     upload = request.files.get('file')
     if not upload:
         return jsonify({'success': False, 'error': 'Choose a backup file'}), 400
-    if _game_started() and not game_state.get('game_final') or is_practice():
+    if game_under_way():
         return jsonify({'success': False, 'error': 'A game is under way. Load the backup before or after it'}), 400
     os.makedirs(BACKUPS, exist_ok=True)
     work = os.path.join(BACKUPS, f'loading-{uuid.uuid4().hex[:8]}.zip')
@@ -8784,6 +8788,8 @@ def run_checks(out):
         check('Sponsors', 'Report delivery', 'bad' if wrong else 'good', wrong)
     check('This PC', 'Auto-save', 'bad' if autosave_error else 'good', autosave_error)
     check('This PC', 'Files', 'bad' if disk.problems else 'good', '; '.join(f'{name}: {why}' for name, why in list(disk.problems.items())))
+    u = updates.state()
+    check('This PC', 'Updates', 'look' if u['count'] or u['error'] else 'good', update_words(u))
     with contextlib.suppress(OSError):
         free = shutil.disk_usage(os.path.abspath(GAMES_DIR)).free / 1024 ** 3
         check('This PC', 'Disk space', 'bad' if free < 1 else 'look' if free < 10 else 'good', f'{free:.0f} GB free')
@@ -8797,6 +8803,41 @@ def run_checks(out):
 def gameday_state():
     league.refresh(SUPABASE_SEASON)
     return jsonify({'checks': pre_game_checks()})
+
+def update_words(u):
+    """What the pages say about updates."""
+    if u['count']:
+        return f"{'An update is' if u['count'] == 1 else str(u['count']) + ' updates are'} ready"
+    return f"Could not check: {u['error']}" if u['error'] else 'Up to date' if u['checked'] else 'Not checked yet'
+
+@app.route('/api/update')
+def update_state():
+    u = updates.state()
+    return jsonify({**u, 'words': update_words(u)})
+
+@app.route('/api/update/check', methods=['POST'])
+def update_check():
+    u = updates.check()
+    return jsonify({**u, 'words': update_words(u)})
+
+@app.route('/api/update/install', methods=['POST'])
+def update_install():
+    """Get the newest version, then close so the launcher starts it."""
+    if from_elsewhere():
+        return jsonify({'success': False, 'error': 'Open the scoreboard to update it'}), 403
+    if game_under_way():
+        return jsonify({'success': False, 'error': 'A game is under way. Update before or after it'})
+    try:
+        updates.install()
+    except updates.Failed as e:
+        return jsonify({'success': False, 'error': str(e)})
+    if game_under_way():
+        return jsonify({'success': False, 'error': 'The update is in, but a game has started. It takes effect the next time the scoreboard starts'})
+    autosave()
+    restart = threading.Timer(1, os._exit, (updates.RESTART,))
+    restart.daemon = True
+    restart.start()
+    return jsonify({'success': True})
 
 @app.route('/api/hello')
 def hello():
@@ -8841,7 +8882,7 @@ if __name__ == '__main__':
         # error console would let anyone on the network run code on this PC
         find_unfinished_game()
         follow_league_season()
-        for watch in (_watch_vmix, _keep_stats_filled, _watch_reports):
+        for watch in (_watch_vmix, _keep_stats_filled, _watch_reports, updates.watch):
             threading.Thread(target=watch, daemon=True).start()
         os.makedirs(ad_breaks.default, exist_ok=True)
         threading.Thread(target=_watch_ads, daemon=True).start()

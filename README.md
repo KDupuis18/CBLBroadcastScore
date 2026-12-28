@@ -16,7 +16,9 @@ If the repository is ever made public, this shorter one does the same with no si
 irm https://raw.githubusercontent.com/kdupuis18/cblbroadcastscore/claude/dreamy-cerf-4k551v/install.ps1 | iex
 ```
 
-Run the same line again to update. Stop the scoreboard first. Teams, settings and saved games are kept.
+**Updates:** the scoreboard looks for a newer version when it starts and every six hours. When there is one, a bar across the top says so, with an **Update now** button that lists what is new, gets it and opens the scoreboard again. Teams, settings and saved games are kept. Nothing is said or changed during a game or a practice game. **Settings > Check for updates** looks right away, and **Game day > Pre-game check** says if it can't. Update well before first pitch, not right at it.
+
+This needs a copy installed with the line above. Pasting the line again, with the scoreboard stopped, also updates it.
 
 ## Start
 

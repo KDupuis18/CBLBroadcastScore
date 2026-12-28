@@ -114,6 +114,7 @@
         .runner-row .home { background:var(--good-bg); color:var(--good); }
         .runner-row .dim { color:var(--muted); }
         .practice { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:-6px 0 8px; padding:3px 4px 3px 12px; border-radius:8px; background:#2c2409; color:var(--accent); font-size:14px; }
+        .update { background:#0d2a3f; color:#a9d8f8; }
         .practice[hidden] { display:none; } .practice .btn { flex:none; padding:7px 12px; }
         .offline { position:sticky; top:49px; z-index:49; margin:-12px -12px 12px; padding:10px 14px; background:var(--bad-bg); color:var(--bad); font-weight:700; text-align:center; }
 
@@ -282,6 +283,8 @@
 </header>
 <div class="offline" id="offline" role="alert" hidden>No connection to the scoreboard. What you see may be out of date, and taps are not being recorded.</div>
 <div class="practice" id="practice" role="status" hidden><span><b>Practice game.</b> Batters’ stats are made up and nothing is saved.</span><button class="btn" onclick="endPractice()">End practice</button></div>
+
+<div class="practice update" id="update" role="status" hidden><span></span><button class="btn" onclick="installUpdate()">Update now</button></div>
 
 <!-- ══ GAME SETUP TAB ════════════════════════════════════════════════════ -->
 <div id="setup-tab" class="tab-content">
@@ -882,6 +885,8 @@
         <label class="set-label">Home Team Abbreviation</label>
         <input class="set-input gap" id="cfg-abbrev">
         <a class="add-btn" href="/setup" style="display:block;text-align:center;text-decoration:none;">Broadcast name, logo and graphic look</a>
+        <button class="add-btn" onclick="checkUpdates(this)" style="width:100%;margin-top:8px;">Check for updates</button>
+        <p class="note" id="update-words" role="status"></p>
     </div>
 
     <div class="card-box">
@@ -2021,6 +2026,7 @@
         askToResume();
         byId('practice').hidden = !g.practice;
         byId('practice-ask').hidden = g.practice;
+        renderUpdate();
         renderLive();
         renderGraphic();
     }
@@ -2035,6 +2041,37 @@
             : down ? `${v.error} (${v.address})` : `Connected to vMix at ${v.address}`;
         byId('cfg-vmix-state').textContent = !v.enabled ? 'vMix triggers are turned off on the Controls tab.' : v.ok === null ? 'Checking…' : el.title;
         byId('cfg-vmix-state').className = 'note ' + (v.enabled && v.ok ? 'good' : v.enabled && v.ok === false ? 'bad' : '');
+    }
+
+    /* ── Updates. Nothing is said during a game ──────────────────────────── */
+    let updating = false;
+    function renderUpdate() {
+        const u = gameState.update, bar = byId('update');
+        if (updating) return;
+        bar.hidden = !(u && u.count);
+        if (bar.hidden) return;
+        bar.querySelector('span').innerHTML = `<b>${u.count === 1 ? 'An update is' : `${u.count} updates are`} ready.</b>${u.one_click ? '' : ' Stop the scoreboard and paste the install line again to get it.'}`;
+        bar.querySelector('button').hidden = !u.one_click;
+    }
+    async function checkUpdates(button) {
+        button.disabled = true; byId('update-words').textContent = 'Checking…';
+        const d = await api('/api/update/check', {});
+        button.disabled = false; byId('update-words').textContent = d.words || d.error;
+        updateDisplay();
+    }
+    async function installUpdate() {
+        const u = await api('/api/update'), more = u.count - (u.news || []).length;
+        if (!u.news) return alert(u.error);
+        if (!confirm(`What's new:\n${u.news.map(n => '• ' + n).join('\n')}${more > 0 ? `\nand ${more} more` : ''}\n\nThe scoreboard closes and opens again, which takes about a minute. Graphics on air go off. Update now?`)) return;
+        const bar = byId('update'), was = await (await fetch('/api/hello')).text(), started = Date.now();
+        updating = true; bar.querySelector('span').textContent = 'Updating. Leave this page open…'; bar.querySelector('button').hidden = true;
+        const d = await api('/api/update/install', {}, 'POST', 600);
+        if (!d.success) { updating = false; renderUpdate(); return alert(d.error); }
+        const back = setInterval(async () => {
+            const now = await fetch('/api/hello').then(r => r.text()).catch(() => '');
+            if (now && now !== was) { clearInterval(back); location.reload(); }
+            else if (Date.now() - started > 180000) { clearInterval(back); updating = false; bar.querySelector('span').textContent = 'The update is in, but the scoreboard has not opened again. Click its icon on the broadcast PC.'; }
+        }, 1500);
     }
 
     /* ── Resume a game that was cut off ──────────────────────────────────── */
