@@ -55,6 +55,9 @@ FIELDS = {
     'slab': SLAB, 'text_slab': SLAB,
     'stats': [_group('Words', ('tab', 'Small tab')), PLAYER, LOOK, *_stats(4)],
     'info': [PLAYER, LOOK, _group('Words', ('line1', 'Line 1'), ('line2', 'Line 2'))],
+    'record': [_group('Words', ('heading', 'Which record'), ('value', 'Number'), ('label', 'Stat')), PLAYER, LOOK],
+    'replay': [_group('Words', ('word', 'Word'), ('colour', 'Colour', COLOUR))],
+    'ticker': [_group('Words', ('title', 'Words in the box'), *((f'items.{n}', f'Message {n + 1}') for n in range(8)), ('colour', 'Colour', COLOUR))],
     'player': [_group('Words', ('title', 'Title'), ('tab', 'Under the title'), ('mark_note', 'Words beside the arrow')), PLAYER, LOOK,
                *_rows(4, 'Stat', ('label', 'Stat'), ('value', 'Number'), ('mark', 'Arrow', TICK))],
     'pitchers': [_group('Words', ('title', 'Title'), ('note', 'Small line at the bottom')), *_sides('First name', 'Last name', photo=True),
@@ -204,6 +207,8 @@ def build(design, typed):
     if design == 'schedule':
         for r in out['rows']:
             r.update(game=bool(r['name']), away=bool(r['name']) and not r['home'], home=bool(r['name']) and r['home'])
+    if design == 'ticker':
+        out['items'] = [t for t in out['items'] if t]
     if design == 'star':
         two = bool(out['b_name'])
         out.update(two=two, one=not two, a_name=f"{out['a_first']} {out['a_last']}".strip())

@@ -2290,7 +2290,7 @@ def test_every_game_graphics_and_extras(slabs):
     import graphics
     main = lambda: [p['id'] for p in slabs.get('/api/graphics').get_json()['presets'] if p['every_game']]
     ready = ['starting-soon', 'matchup', 'lineup-away', 'lineup-home', 'defense-away', 'defense-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'pitching-change',
-             'warming-up', 'linescore', 'player-of-the-game', 'umpires', 'game-summary', 'scoring-summary', 'schedule', 'sponsor-bumper', 'interview', 'anthem', 'countdown-corner', 'countdown-bar', 'sign-off']
+             'warming-up', 'linescore', 'player-of-the-game', 'umpires', 'game-summary', 'scoring-summary', 'schedule', 'sponsor-bumper', 'interview', 'anthem', 'countdown-corner', 'countdown-bar', 'replay', 'sign-off']
     assert main() == ready
     save = lambda **over: slabs.post('/api/graphics/presets', json={'id': 'series', 'name': 'Series', 'slab': {'design': 'series'}, **over})
     save()
@@ -5508,6 +5508,52 @@ def test_the_countdown_goes_off_at_the_first_pitch(slabs):
     slabs.post('/api/ball')
     assert not slabs.get('/api/onair?screen=2').get_json()['on']
     assert slabs.get('/api/slab/show?preset=countdown-bar').get_json()['error'] == 'The game has started'
+
+
+def test_replay_tag(slabs):
+    assert preview(slabs, 'replay')['graphic']['word'] == 'Replay'                 # it works before a game is set up
+    assert preview(slabs, 'replay', text={'word': 'Slow motion'})['graphic']['word'] == 'Slow motion'
+    typed = preview(slabs, 'replay', manual={'word': 'Challenge'})['graphic']
+    assert typed['word'] == 'Challenge'
+
+
+def test_rain_delay_ticker(slabs, monkeypatch):
+    look = lambda **over: preview(slabs, 'ticker', **over)
+    monkeypatch.setitem(sb.game_state['home'], 'name', 'Home')
+    assert look()['why'].startswith('Set up the game')
+    setup_game(slabs)
+    monkeypatch.setattr(sb, 'other_games', lambda: [
+        {'away': 'Barrie Baycats', 'home': 'Hamilton Cardinals', 'away_score': 4, 'home_score': 2, 'status': 'Final'},
+        {'away': 'Welland Jackfish', 'home': 'Guelph Royals', 'away_score': '', 'home_score': '', 'status': '7:05 PM'}])
+    first = look()['graphic']
+    assert first['title'] == 'Rain delay' and first['items'] == [
+        'We will start as soon as possible', 'London Majors at Barnstormers', 'Around the CBL: Baycats 4, Cardinals 2 (Final)']
+    slabs.post('/api/ball')
+    words = {'line1': 'Gates stay open', 'line3': 'Back at 8:15 PM'}
+    now = look(text=words)['graphic']
+    assert now['items'][:2] == ['Gates stay open', 'Back at 8:15 PM'] and now['items'][2] == 'Majors 0, Barnstormers 0 (Top of the 1st)'
+    assert now['key'] == first['key']                                             # new words join in without it opening again
+    assert look(text=words, source='words')['graphic']['items'] == ['Gates stay open', 'Back at 8:15 PM']
+    assert look(source='words')['why'] == 'Type what it should say'
+    assert look(manual={'title': 'Delay', 'items.0': 'One', 'items.4': 'Two'})['graphic']['items'] == ['One', 'Two']
+
+
+def test_record_lower_third(slabs, monkeypatch):
+    setup_game(slabs)
+    who = sb.game_state['home']['lineup'][0]['name']
+    line = lambda source='season', *stats: {'type': 'player', 'team': sb.game_state['home']['name'], 'name': who, 'role': 'bat', 'lines': [{'kind': 'stats', 'source': source, 'stats': list(stats)}]}
+    assert preview(slabs, 'record', **line('career', 'HR'))['why'] == 'There is no number for that yet'
+    monkeypatch.setattr(sb, 'slab_values', lambda *a: {'HR': 16})
+    g = preview(slabs, 'record', **line('season', 'HR'))['graphic']
+    assert (g['value'], g['label']) == ('16', 'HR') and g['heading'] == 'Single season franchise record' and 'rows' not in g
+    assert preview(slabs, 'record', **line('career', 'HR'))['graphic']['heading'] == 'Franchise career record'
+    assert preview(slabs, 'record', **line('season', 'HR'), header='League record')['graphic']['heading'] == 'League record'
+    assert preview(slabs, 'record', **line())['why'] == 'Pick the stat'
+    assert preview(slabs, 'record', **line('season', 'HR', 'RBI'))['error'] == 'Pick one stat'
+    assert not preview(slabs, 'record', **line('auto'))['success']                 # a record is never picked by itself
+    assert not preview(slabs, 'record', type='team', team='@home')['success']
+    typed = preview(slabs, 'record', manual={'last_name': 'Last', 'value': '16', 'label': 'HR'})['graphic']
+    assert (typed['value'], typed['label']) == ('16', 'HR')
 
 
 def test_the_slots_that_come_later_are_only_added_once(tmp_path):

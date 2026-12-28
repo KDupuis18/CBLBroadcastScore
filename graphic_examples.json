@@ -1259,5 +1259,31 @@
     "home_line": "3rd, 28-20"
    }
   ]
+ },
+ "record": {
+  "colour": "#890000",
+  "first_name": "First",
+  "headshot": "",
+  "heading": "Single season franchise record",
+  "label": "HR",
+  "last_name": "Last",
+  "logo": "@home",
+  "number": "4",
+  "position": "CF",
+  "team": "Chatham-Kent Barnstormers",
+  "type": "player",
+  "value": "16"
+ },
+ "replay": {
+  "colour": "#890000",
+  "word": "Replay"
+ },
+ "ticker": {
+  "colour": "#890000",
+  "items": [
+   "Play will resume as soon as possible",
+   "Baycats 2, Barnstormers 4 (Bottom of the 5th)"
+  ],
+  "title": "Rain delay"
  }
 }

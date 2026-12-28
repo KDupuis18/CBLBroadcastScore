@@ -75,6 +75,9 @@ DESIGNS = {
     'linescore': ('Linescore', (), 'player-lower-third'),
     'warming': ('Warming up', (), 'player-lower-third'),
     'weather': ('Weather slab', (), 'player-lower-third'),
+    'record': ('Record lower third', (), 'player-lower-third'),
+    'replay': ('Replay tag', ('word',), 'player-lower-third'),
+    'ticker': ('Rain delay ticker', ('title', 'line1', 'line2', 'line3', 'line4'), 'player-lower-third'),
     'player': ('Player full screen', (), 'player-lower-third'),
     'umpires': ('Umpires slab', ('heading',), 'player-lower-third'),
     'leaders': ('Leaders slab', (), 'player-lower-third'),
@@ -91,6 +94,7 @@ VIEWS = {
     'star': (200, 800, 1540, 270), 'change': (200, 760, 1540, 310), 'due': (50, 790, 1820, 290), 'linescore': (200, 780, 1540, 290),
     'warming': (200, 800, 1540, 270), 'player': (160, 90, 1600, 940), 'summary': (160, 90, 1600, 900), 'scoring': (160, 90, 1600, 900), 'schedule': (90, 100, 1740, 880),
     'defense': (110, 665, 1700, 380), 'coach': (160, 850, 1600, 200), 'bar': (195, 850, 1530, 200), 'standings': (160, 90, 1600, 900),
+    'record': (200, 670, 1540, 390), 'replay': (1190, 16, 710, 160), 'ticker': (0, 900, 1920, 180),
     'name': (540, 865, 840, 182), 'count_corner': (1190, 16, 710, 160), 'count_bar': (0, 900, 1920, 180), 'bumper': (0, 580, 900, 500), 'soon': (0, 0, 1920, 1080), 'guest': (160, 850, 1600, 200), 'versus': (160, 90, 1600, 900), 'keys': (160, 90, 1600, 900), 'around': (160, 90, 1600, 900), 'tape': (160, 90, 1600, 900), 'signoff': (160, 90, 1600, 900), 'bracket': (160, 90, 1600, 900), 'umpires': (83, 508, 510, 528), 'leaders': (83, 508, 510, 528),
 }
 # These can have the looping background video behind them, in place of the camera
@@ -100,8 +104,8 @@ NOT_THE_GAME = ('soon', 'schedule', 'standings', 'around', 'bracket', 'week', 'e
 AROUND_GAMES = 6            # the most that fit
 STANDINGS_ROWS = 12         # the CBL has nine teams; this leaves room for more
 SCREENS = (1, 2)            # each is its own page and its own vMix input, so two graphics can be up together
-ONE_SUBJECT = ('slab', 'text_slab', 'stats', 'info', 'player')
-MOST_STATS = {'stats': 4, 'player': 4}
+ONE_SUBJECT = ('slab', 'text_slab', 'stats', 'info', 'player', 'record')
+MOST_STATS = {'stats': 4, 'player': 4, 'record': 1}
 # What the leaders slab can rank: {pick: (title, 'bat' or 'pitch')}
 LEADERS = {'HR': ('Home Run', 'bat'), 'RBI': ('RBI', 'bat'), 'AVG': ('Batting Average', 'bat'), 'H': ('Hit', 'bat'), 'R': ('Run', 'bat'),
            '2B': ('Double', 'bat'), '3B': ('Triple', 'bat'), 'SB': ('Stolen Base', 'bat'), 'BB': ('Walk', 'bat'), 'OBP': ('On-Base', 'bat'),
@@ -152,6 +156,11 @@ READY_MADE = [
     {'id': 'countdown-corner', 'name': 'First pitch countdown (corner)', 'slab': {'design': 'count_corner', 'screen': 2}},
     {'id': 'countdown-bar', 'name': 'First pitch countdown (bottom)', 'slab': {'design': 'count_bar', 'screen': 2}},
     {'id': 'rain-delay', 'name': 'Rain delay', 'slab': {'design': 'soon', 'source': 'delay'}},
+    {'id': 'replay', 'name': 'Replay', 'slab': {'design': 'replay', 'screen': 2}},
+    {'id': 'ticker', 'name': 'Rain delay ticker', 'slab': {'design': 'ticker', 'screen': 2}},
+    {'id': 'record', 'name': 'Record', 'slab': {
+        'design': 'record', 'type': 'player', 'name': '@batter',
+        'lines': [{'kind': 'stats', 'source': 'season', 'stats': ['HR']}]}},
     {'id': 'team-comparison', 'name': 'Team comparison', 'slab': {'design': 'versus'}},
     {'id': 'keys', 'name': 'Keys to the game', 'slab': {'design': 'keys'}},
     {'id': 'series', 'name': 'Series matchup', 'slab': {'design': 'series'}},
@@ -163,7 +172,7 @@ READY_MADE = [
     {'id': 'event', 'name': 'Next home game', 'slab': {'design': 'event'}},
 ]
 # Used every game, so these are buttons on the Graphics page. The rest are in its Extra graphics list.
-EVERY_GAME = ('starting-soon', 'countdown-corner', 'countdown-bar', 'anthem', 'interview', 'sponsor-bumper', 'matchup', 'lineup-away', 'lineup-home', 'defense-away', 'defense-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'linescore', 'warming-up', 'pitching-change', 'umpires', 'player-of-the-game', 'game-summary', 'scoring-summary', 'schedule', 'sign-off')
+EVERY_GAME = ('starting-soon', 'countdown-corner', 'countdown-bar', 'anthem', 'interview', 'sponsor-bumper', 'matchup', 'lineup-away', 'lineup-home', 'defense-away', 'defense-home', 'pitchers', 'pitcher', 'crew', 'batter', 'replay', 'due-up', 'linescore', 'warming-up', 'pitching-change', 'umpires', 'player-of-the-game', 'game-summary', 'scoring-summary', 'schedule', 'sign-off')
 
 
 def _text(value, limit=80):
@@ -200,6 +209,8 @@ def _clean(spec):
         out = {'design': design, 'screen': screen, 'sponsor': sponsor, 'text': {k: _text(typed.get(k)) for k in DESIGNS[design][1]}}
         if design in ('pitchers', 'standings', 'versus', 'bracket'):
             out['source'] = 'last_season' if spec.get('source') == 'last_season' else 'season'
+        if design == 'ticker':
+            out['source'] = 'words' if spec.get('source') == 'words' else 'scores'
         if design == 'around':
             out['source'] = 'last' if spec.get('source') == 'last' else 'tonight'
         if design == 'soon':
@@ -226,7 +237,7 @@ def _clean(spec):
                 raise ValueError('Choose both players')
         return out
     kind = spec.get('type')
-    if design in ('stats', 'info', 'player') and kind != 'player':
+    if design in ('stats', 'info', 'player', 'record') and kind != 'player':
         raise ValueError('Choose a player')
     if kind not in FOLLOW:
         raise ValueError('Choose a player or a team')
@@ -255,12 +266,12 @@ def _clean(spec):
             out['lines'].append({'kind': 'text', 'text': _text(line.get('text'))})
             continue
         source = line.get('source') or 'season'
-        if source not in CATALOG[role]:
+        if source not in CATALOG[role] or design == 'record' and source == 'auto':
             raise ValueError('Those stats are not available here')
         stats = line.get('stats') if isinstance(line.get('stats'), list) else []
         most = MOST_STATS.get(design, STATS_PER_LINE)
         if len(stats) > most or any(s not in CATALOG[role][source] for s in stats):
-            raise ValueError(f'Pick up to {most} stats for each line')
+            raise ValueError('Pick one stat' if most == 1 else f'Pick up to {most} stats for each line')
         out['lines'].append({'kind': 'stats', 'source': source, 'stats': list(dict.fromkeys(stats))})
     if design == 'player':
         marks = spec.get('marked') if isinstance(spec.get('marked'), list) else []

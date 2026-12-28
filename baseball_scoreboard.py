@@ -5495,7 +5495,7 @@ def draw_graphic(slab):
         settled, choice = settle_auto(slab)
         if choice and choice['source'] == 'info':
             return {**slab_graphic({**settled, 'design': 'info'}), 'design': 'info', 'sponsor': sponsor_picture(slab), 'choice': choice}
-    graphic = {'slab': slab_graphic, 'text_slab': slab_graphic, 'stats': slab_graphic, 'info': slab_graphic, 'player': player_graphic, 'pitchers': pitchers_graphic,
+    graphic = {'slab': slab_graphic, 'text_slab': slab_graphic, 'stats': slab_graphic, 'info': slab_graphic, 'player': player_graphic, 'record': record_graphic, 'replay': replay_graphic, 'ticker': ticker_graphic, 'pitchers': pitchers_graphic,
                'matchup': matchup_graphic, 'lineup': lineup_graphic, 'defense': defense_graphic, 'coach': coach_graphic, 'bar': bar_graphic, 'bumper': bumper_graphic, 'standings': standings_graphic,
                'soon': soon_graphic, 'guest': guest_graphic, 'name': name_graphic, 'count_corner': count_graphic, 'count_bar': count_graphic, 'versus': versus_graphic, 'keys': keys_graphic, 'series': series_graphic, 'week': week_graphic, 'schedule': schedule_graphic, 'event': event_graphic, 'crew': crew_graphic,
                'due': due_graphic, 'change': change_graphic, 'star': star_graphic, 'linescore': linescore_graphic, 'warming': warming_graphic, 'weather': weather_graphic,
@@ -5571,6 +5571,19 @@ def player_graphic(slab):
     older = source == 'last_season' and out['tab'].split(' ')[0] != season_year(LAST_SEASON)
     title = slab['header'] or (out['tab'] if older else '') or {'season': 'Season Stats', 'last_season': 'Last Season', 'career': 'Career Stats', 'today': "Tonight's Game"}.get(source) or out['tab']
     return {**out, 'title': title, 'mark_note': (slab['mark_note'] or 'Career Highs') if slab['marked'] else '', 'key': [*out['key'], title]}
+
+WHICH_RECORD = {'season': 'Single season franchise record', 'last_season': 'Single season franchise record', 'career': 'Franchise career record', 'today': 'Single game franchise record'}
+
+def record_graphic(slab):
+    """A player, a record and its number. The operator decides what is a record: the CBL doesn't publish them."""
+    out, line = slab_graphic(slab), slab['lines'][0]
+    if not out['rows']:
+        raise NothingToShow('Pick the stat')
+    row = out.pop('rows')[0]
+    if row['value'] == NO_STAT:
+        raise NothingToShow('There is no number for that yet')
+    out.update(value=row['value'], label=row['label'] or line['stats'][0], heading=slab['header'] or WHICH_RECORD.get(line['source'], 'New record'))
+    return {**out, 'key': [*out['key'], out['heading']]}
 
 def both_teams():
     names = {side: game_state[side]['name'] for side in ('away', 'home')}
@@ -5763,6 +5776,26 @@ def count_graphic(slab):
     if slab['design'] == 'count_bar':
         out.update(line=text['line'] or f"{names['away']} at {names['home']}", presented='Pre-show presented by')
     return out
+
+def replay_graphic(slab):
+    return {'word': slab['text']['word'] or 'Replay', 'colour': on_air_colour(game_state['home']['name'] if setup_state()['complete'] else club_name()), 'key': ['replay']}
+
+def ticker_graphic(slab):
+    """Words that run along the bottom: what is typed, then the score here and around the league. New ones join the next time around."""
+    names, text = both_teams(), slab['text']
+    items = [text[f'line{n}'] for n in (1, 2, 3, 4) if text[f'line{n}']]
+    if slab['source'] == 'scores':
+        score = lambda g: f"{nickname(g['away'])} {g['away_score']}, {nickname(g['home'])} {g['home_score']} ({g['status']})"
+        started = _game_started()
+        items = items or ['Play will resume as soon as possible' if started else 'We will start as soon as possible']
+        here = {**names, **{f'{s}_score': game_state[s]['score']['R'] for s in names}, 'status': f"{linescore_fields()['half']} of the {ordinal(game_state['inning'])}"}
+        items.append(score(here) if started else f"{names['away']} at {names['home']}")
+        league.refresh(SUPABASE_SEASON)
+        others = [g for g in other_games() if g['away_score'] != '']
+        items += ['Around the CBL: ' + '; '.join(score(g) for g in others)] if others else []
+    if not items:
+        raise NothingToShow('Type what it should say')
+    return {'title': text['title'] or 'Rain delay', 'items': items, 'colour': on_air_colour(names['home']), 'key': list(names.values())}
 
 def soon_graphic(slab):
     """Before the game it counts down to first pitch. In a delay it holds the score, or says to stand by."""

@@ -45,6 +45,10 @@
     /* Defensive lineup: one group of fielders is covered and the next uncovered */
     .page { inset:0; } .on .page:not(.now) .rv, .on:not(.swap) .page:not(.now) .rv { clip-path:inset(-14px -14px calc(100% + 14px) -14px); transition:clip-path .4s cubic-bezier(.65,0,.35,1); }
 
+    /* The ticker's words run along this */
+    .lane { overflow:hidden; } #air .lane div { left:0; top:0; font-size:32px; line-height:50px; font-stretch:100%; font-weight:800; color:var(--navy); white-space:pre; will-change:transform; }
+    #air .lane i { position:static; display:inline-block; width:8px; height:22px; margin:0 30px -2px; background:var(--sky); }
+
     /* The background video comes down over the camera, with the broadcast's logo once, and goes back up */
     #film { position:absolute; inset:0; overflow:hidden; visibility:hidden; } #film.in, #film.out { visibility:visible; }
     #reel { position:absolute; inset:0; background:var(--navy); isolation:isolate; } #reel video { position:absolute; inset:0; width:1920px; height:1080px; object-fit:cover; }
@@ -206,6 +210,15 @@
             return DRAW.between(g, h, w => reveal(700, 'bar', 0, 0, w, 52, say(g.title, 20, 9, w - 40, 35, 'up mid')) + lines.map((l, i) => reveal(850 + i * 130, '', 20, 72 + i * 46, w - 40, 44, say(l, 0, 0, w - 40, 38, 'mid'))).join('') + plate(g.sponsor, w / 2 - 180, h - 86, 360, 68, 1200));
         },
         bumper: g => reveal(0, 'panel strip', 102, 700, 640, 320, tint() + reveal(500, 'plate', 22, 22, 588, 268, `<img src="${safe(g.sponsor || club.logo)}" style="inset:20px 30px;width:528px;height:228px">`, g.sponsor ? '' : 'background:none;')),
+        /* The photo stands on the panel. */
+        record(g) {
+            const body = 960, x = Math.round((1920 - LT.logo - body - (g.sponsor ? LT.sponsor : 0) + 4) / 2) + LT.logo, says = `${g.value || ''} ${g.label || ''}`.trim();
+            return (g.headshot ? reveal(500, 'bot', x + 10, LT.y - 356, 360, 360, img(g.headshot, 0, 0, 360, 360, 'object-position:bottom;', 'shadow')) : '') +
+                lower(g, (w, h) => say([g.number && '#' + g.number, whole(g)].filter(Boolean).join(' '), 34, 18, w - 380, 56, 'up') + say(g.heading, 34, 84, w - 380, 36, 'up sky') +
+                    reveal(900, own(g.colour) ? 'bar' : '', w - 320, 0, 320, h, say(says, 16, (h - 72) / 2, 288, 72, 'wide up mid'), own(g.colour) ? '' : 'background:rgba(0,0,0,.3);'), {body});
+        },
+        replay: g => reveal(0, 'panel strip top', g.sponsor ? 1196 : 1418, 36, 402, 132, tint() + say(g.word, 20, 28, 354, 70, 'wide up mid')) + (g.sponsor ? reveal(500, 'panel plate top', 1594, 36, 226, 132, `<img src="${safe(g.sponsor)}">`, 'background:#fff;') : ''),
+        ticker: g => reveal(0, 'plate', 95, 1016, 1730, 54, box('lane', 316, 2, g.sponsor ? 1230 : 1404, 50) + (g.sponsor ? img(g.sponsor, 1560, 4, 160, 46) : '')) + reveal(200, 'panel', 91, 1012, 320, 62, tint() + say(g.title, 14, 10, 284, 34, 'wide up mid')),
         count_corner: g => reveal(0, 'panel strip top', g.sponsor ? 1196 : 1418, 36, 402, 132, tint() + say(g.caption, 16, 14, 362, 30, 'up mid', 'visibility:var(--caption);') + `<div class="clock wide" style="${at(0, 46, 394, 74)}" data-middle="40"></div>`) + (g.sponsor ? reveal(500, 'panel plate top', 1594, 36, 226, 132, `<img src="${safe(g.sponsor)}">`, 'background:#fff;') : ''),
         count_bar: g => reveal(0, 'panel strip', -6, 944, 1932, 150, tint() + say(g.caption, 60, 46, 390, 44, 'up end', 'visibility:var(--caption);') + `<div class="clock wide" style="${at(470, 28, 330, 80)}" data-middle="40"></div>` + say(g.line, 830, 44, g.sponsor ? 690 : 1040, 46, 'up') + (g.sponsor ? say(g.presented, 1560, 14, 330, 24, 'up mid') + plate(g.sponsor, 1560, 44, 330, 82, 700) : '')),
         due(g) {
@@ -334,6 +347,7 @@
 
     /* What changed is changed in place, so a new number on air doesn't open the graphic again */
     function morph(was, now) {
+        if (was.classList.contains('lane') && now.classList.contains('lane')) return was.setAttribute('style', now.getAttribute('style'));      // its words are on the move
         if (was.tagName !== now.tagName || was.children.length !== now.children.length) return was.replaceWith(now);
         for (const name of ['class', 'style', 'src', 'data-size', 'data-middle']) {
             if (name === 'class' && was.classList.contains('page')) continue;
@@ -360,6 +374,7 @@
         if (air.children.length !== fresh.children.length) air.replaceChildren(...fresh.children);
         else { const next = [...fresh.children]; [...air.children].forEach((x, i) => morph(x, next[i])); }
         fit();
+        if (g.design === 'ticker') air.querySelector('.lane').items = g.items;
         if (['soon', 'count_corner', 'count_bar'].includes(g.design)) clock(g); else clearInterval(ticking);
         if (g.design === 'defense' && !air.querySelector('.page.now')) showGroup(fullGroups(g)[0] || 0);
     }
@@ -371,6 +386,7 @@
     const showGroup = n => air.querySelectorAll('.page').forEach((x, i) => x.classList.toggle('now', i === n));
     function groups(g, loop) {
         clearInterval(turning);
+        ticker(g);
         if (g.design !== 'defense') return;
         const all = fullGroups(g);
         let i = 0;
@@ -380,6 +396,26 @@
             i = (i + 1) % all.length;
             showGroup(all[i]);
         }, EACH_GROUP);
+    }
+
+    /* The ticker. The words cross once, then the next time around follows right behind, with whatever it is meant to say by then */
+    const TICKER_SPEED = 140;           // pixels a second
+    let passing;
+    function ticker(g) {
+        clearTimeout(passing);
+        const lane = document.querySelector('.lane');
+        if (lane) lane.replaceChildren();
+        if (g.design !== 'ticker') return;
+        const pass = from => {
+            if (!lane.isConnected || !lane.closest('.on')) return lane.replaceChildren();
+            const words = document.createElement('div');
+            for (const text of lane.items) words.append(text, document.createElement('i'));
+            lane.append(words);
+            const room = lane.clientWidth, long = words.offsetWidth, start = from ?? room;
+            words.animate([{transform: `translateX(${start}px)`}, {transform: `translateX(${-long}px)`}], {duration: (start + long) / TICKER_SPEED * 1000, fill: 'both'}).onfinish = () => words.remove();
+            passing = setTimeout(pass, Math.max(200, (start + long - room) / TICKER_SPEED * 1000));
+        };
+        passing = setTimeout(pass, preview ? 0 : 600, preview ? 0 : undefined);
     }
 
     /* How wide words are in the clock's lettering, for each pixel of its height */

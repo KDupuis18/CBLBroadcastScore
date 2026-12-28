@@ -158,6 +158,9 @@ These two replace the old `linescore.html` and `warming-up.html` pages, and the 
 | Sponsor bumper | A sponsor's logo in the bottom left corner, in the home team's colours |
 | Single name lower third | One name in the middle, like the commentary graphic. **Anthem singer** and **Special guest** are ready made; type the name |
 | First pitch countdown | Counts down to first pitch in Game setup, with the logo from the **Pre-show** sponsor slot. **Top corner** is a pill with the logo on its right. **Along the bottom** is a bar that lower thirds sit on top of. Both are on screen 2, say Soon at zero, and go off by themselves when the first pitch is scored |
+| Replay tag | One word in the top right corner while a replay runs, so the score stays in view. Add `/api/slab/toggle?preset=replay` to your replay button on the Stream Deck: one press brings it up and the next takes it off. On screen 2 |
+| Rain delay ticker | Words that run along the bottom: up to four messages you type, then the score here and the other CBL games. A change comes in the next time around, without a restart. On screen 2, so lower thirds can sit above it |
+| Record lower third | A player, the record and its number, with the photo standing above the panel. You decide what is a record: the CBL doesn't publish them. The words go by the season you pick (single season, career, single game) until you type your own |
 | Interview lower third | The team's logo, or the CBL's; you type the name and one or two lines |
 | Team comparison full screen | Both teams' record, last 10, runs per game, average, home runs, stolen bases and ERA, with the better one in the team's colour. This season or last |
 | Keys to the game full screen | Nothing but the teams: type up to three points for each. Change them for each game |
