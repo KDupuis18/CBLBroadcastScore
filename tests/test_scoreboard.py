@@ -2354,7 +2354,7 @@ def test_scorebug(slabs, tmp_path):
     assert slabs.get('/api/scorebug/toggle').get_json()['on'] is False and look()['on'] is False
     slabs.post('/api/scorebug/settings', json={'sponsor': 'commentary', 'hr_sponsor': 'inning', 'homeruns': False})
     assert graphics.Presets(str(tmp_path / 'graphics.json')).bug() == {
-        'on': False, 'homeruns': False, 'strikeouts': True, 'milestones': True, 'breaks': True, 'sponsor': 'commentary', 'hr_sponsor': 'inning', 'k_sponsor': '', 'f_sponsor': 'foul-balls', 'every_foul': False, 'extras': True}      # kept over a restart
+        'on': False, 'homeruns': False, 'strikeouts': True, 'milestones': True, 'breaks': True, 'sponsor': 'commentary', 'hr_sponsor': 'inning', 'k_sponsor': '', 'f_sponsor': 'foul-balls', 'every_foul': False, 'extras': True, 'corner': 'faded'}      # kept over a restart
     assert slabs.get('/api/scorebug/show').get_json()['on'] is True and slabs.get('/api/graphics').get_json()['bug']['on']
     assert slabs.get('/api/scorebug/blink').status_code == 404
 
@@ -6199,6 +6199,22 @@ def test_setup_checks_what_was_typed(owner):
     assert (b['tickets'], b['name'], b['handle'], sb.club_name()) == ('example.com/tickets', 'LTV', '@us', 'London Majors')
     assert sb.ballpark('London Majors')[0] == 'Our Park' and sb.ballpark('Barrie Baycats')[0] != 'Our Park'
     assert sb.weather.fields()['location'] == 'Guelph, ON'
+
+
+def test_the_corner_logo(owner):
+    look = lambda: owner.get('/api/scorebug').get_json()['corner']
+    setup_game(owner)
+    assert look() == ''                                                              # not part of the usual look
+    owner.save(team_name='London Majors', look='majors')
+    assert look() == 'faded'
+    owner.post('/api/scorebug/settings', json={'corner': 'solid'})
+    assert look() == 'solid'
+    owner.get('/api/slab/show?preset=replay')                                        # comes up in the same corner
+    assert look() == ''
+    owner.get('/api/slab/hide')
+    assert look() == 'solid'
+    owner.post('/api/scorebug/settings', json={'corner': 'off'})
+    assert look() == ''
 
 
 def test_a_look_can_bring_its_own_scorebug(owner, tmp_path, monkeypatch):

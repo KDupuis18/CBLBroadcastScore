@@ -6953,6 +6953,11 @@ def scorebug_extra(bug):
         return None
     return {'kind': play['kind'], 'id': play['at'], 'side': play['side'], 'fresh': 0 <= time.time() - play['at'] < 5}
 
+def corner_logo(bug):
+    """How the broadcast's logo shows in the top right corner: faded, solid, or '' while a graphic is there."""
+    up = {((slabs.live(screen) or {}).get('slab') or {}).get('design') for screen in list(slabs.on_air)}
+    return '' if bug['corner'] == 'off' or not look_has('corner', False) or up.intersection((*graphics.FULL_SCREEN, 'replay', 'count_corner')) else bug['corner']
+
 def bug_banner():
     """What it says along the top of a scorebug that has room for it: the playoff series, or the broadcast's name."""
     now = playoff_now()
@@ -7066,6 +7071,7 @@ def scorebug_state():
     out['foul'] = safely('The foul ball animation', scorebug_foul)
     out['extra'] = safely('The scorebug animation', lambda: scorebug_extra(bug))
     out['banner'] = safely('The scorebug banner', bug_banner, '')
+    out['corner'] = safely('The corner logo', lambda: corner_logo(bug), '')
     out['milestone'] = safely('The scorebug milestone', lambda: scorebug_milestone(bug))
     out['scores'] = {k: out_of_town[k] for k in ('id', 'kind', 'seconds', 'games')} if time.time() < out_of_town['until'] else None
     _page_seen['scorebug'] = time.time()
@@ -7089,7 +7095,7 @@ def scorebug_button(action):
 @app.route('/api/scorebug/settings', methods=['POST'])
 def scorebug_settings():
     data = request.json or {}
-    return jsonify({'success': True, **slabs.bug(**{k: data[k] for k in ('sponsor', 'hr_sponsor', 'k_sponsor', 'f_sponsor', 'homeruns', 'strikeouts', 'milestones', 'breaks', 'every_foul', 'extras') if k in data})})
+    return jsonify({'success': True, **slabs.bug(**{k: data[k] for k in ('sponsor', 'hr_sponsor', 'k_sponsor', 'f_sponsor', 'homeruns', 'strikeouts', 'milestones', 'breaks', 'every_foul', 'extras', 'corner') if k in data})})
 
 # ── Going to break ────────────────────────────────────────────────────────────
 BREAK_DELAY = 6                # seconds the scorebug stays up after a half inning ends
@@ -7259,7 +7265,7 @@ def graphics_options():
     return jsonify({'teams': playing + sorted(names - set(playing)), 'playing': playing,
                     'designs': {k: {'name': name, 'text': list(text), 'sponsor': slot, 'most': graphics.MOST_STATS.get(k, graphics.STATS_PER_LINE)}
                                 for k, (name, text, slot) in graphics.DESIGNS.items()},
-                    'full_screen': graphics.FULL_SCREEN, 'views': graphic_views(), 'bug_shape': look_has('bug', [1070, 200]), 'bug_plays': look_has('plays', []), 'manual': {k: manual.form(k) for k in graphics.DESIGNS},
+                    'full_screen': graphics.FULL_SCREEN, 'views': graphic_views(), 'bug_shape': look_has('bug', [1070, 200]), 'bug_plays': look_has('plays', []), 'bug_corner': look_has('corner', False), 'manual': {k: manual.form(k) for k in graphics.DESIGNS},
                     'catalog': {role: {src: list(picks) for src, picks in sources.items()} for role, sources in graphics.CATALOG.items()},
                     'leaders': {k: title for k, (title, _) in graphics.LEADERS.items()},
                     'years': {'season': season_year(SUPABASE_SEASON), 'last_season': season_year(LAST_SEASON)}})

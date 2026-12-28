@@ -154,6 +154,7 @@
             <label><span class="lab">Home run sponsor from</span><select id="bug-hr_sponsor"></select></label>
             <label><span class="lab">Strikeout sponsor from</span><select id="bug-k_sponsor"></select></label>
             <label><span class="lab">Foul ball sponsor from (plays once the slot has a logo)</span><select id="bug-f_sponsor"></select></label>
+            <label id="corner-row" hidden><span class="lab">Logo in the top right corner</span><select id="bug-corner"><option value="faded">See-through</option><option value="solid">Solid</option><option value="off">Off</option></select></label>
             <label class="tick"><input type="checkbox" id="bug-every_foul">Play it on every foul, not only the first of each at-bat</label>
             <label class="tick"><input type="checkbox" id="bug-homeruns">Play home runs in the scorebug instead of the vMix input</label>
             <label class="tick"><input type="checkbox" id="bug-strikeouts">Play strikeouts in the scorebug instead of the vMix input</label>
@@ -826,13 +827,14 @@
         byId('bug').querySelector('.tag').hidden = !bug.on;
         byId('bug-air').textContent = bug.on ? 'Hide' : 'Show'; byId('bug-air').className = bug.on ? '' : 'go';
         byId('bug-homeruns').checked = !!bug.homeruns; byId('bug-strikeouts').checked = !!bug.strikeouts; byId('bug-milestones').checked = !!bug.milestones; byId('bug-breaks').checked = !!bug.breaks; byId('bug-extras').checked = !!bug.extras; byId('bug-every_foul').checked = !!bug.every_foul;
+        if (document.activeElement !== byId('bug-corner')) byId('bug-corner').value = bug.corner || 'faded';
         for (const k of ['sponsor', 'hr_sponsor', 'k_sponsor', 'f_sponsor']) {
             const el = byId('bug-' + k), choices = opt('', 'No sponsor', bug[k]) + slotChoices(bug[k]);
             if (el.shown !== choices && document.activeElement !== el) el.innerHTML = el.shown = choices;
         }
     }
     byId('bug-air').onclick = async () => { const r = await api('/api/scorebug/' + (state.bug && state.bug.on ? 'hide' : 'show'), {}); if (!r.success) say(r.error, true, 'list-msg'); refresh(); };
-    for (const k of ['sponsor', 'hr_sponsor', 'k_sponsor', 'f_sponsor', 'homeruns', 'strikeouts', 'milestones', 'breaks', 'every_foul', 'extras']) byId('bug-' + k).onchange = async e => {
+    for (const k of ['sponsor', 'hr_sponsor', 'k_sponsor', 'f_sponsor', 'homeruns', 'strikeouts', 'milestones', 'breaks', 'every_foul', 'extras', 'corner']) byId('bug-' + k).onchange = async e => {
         const r = await api('/api/scorebug/settings', {[k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value});
         if (!r.success) say(r.error, true, 'list-msg');
         e.target.blur(); refresh();
@@ -849,7 +851,7 @@
     (async () => {
         let d;
         while (!(d = await api('/api/graphics/options')).designs) await new Promise(go => setTimeout(go, 2000));       // the scoreboard may still be starting
-        options = {...options, ...d}; byId('bug').querySelector('.slab').style.aspectRatio = options.bug_shape.join('/'); byId('extras-tick').hidden = byId('extras-try').hidden = !options.bug_plays.length; await refresh(); edit(null); if (inRundown) { byId('builder').hidden = true; parent.postMessage('editor ready', location.origin); }
+        options = {...options, ...d}; byId('bug').querySelector('.slab').style.aspectRatio = options.bug_shape.join('/'); byId('extras-tick').hidden = byId('extras-try').hidden = !options.bug_plays.length; byId('corner-row').hidden = !options.bug_corner; await refresh(); edit(null); if (inRundown) { byId('builder').hidden = true; parent.postMessage('editor ready', location.origin); }
         setInterval(refresh, 1500);
     })();
 </script>

@@ -6,6 +6,7 @@
     "colour": "#0a1a3f",
     "plays": ["bb", "dp"],
     "bug": [1000, 500],
+    "corner": true,
     "dark_logos": true,
     "views": {
         "slab": [40, 270, 1240, 790],

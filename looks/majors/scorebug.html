@@ -26,6 +26,8 @@
     .on .second { transition-delay:.25s; }
     .cut *, .cut { transition:none !important; animation:none !important; }
 
+    /* The broadcast's logo, across from the scorebug. It makes way for anything that comes up there. */
+    #corner { position:absolute; left:1610px; top:44px; width:210px; height:97px; object-fit:contain; object-position:right top; opacity:0; transition:opacity .4s; } #corner.solid { opacity:1; filter:drop-shadow(0 3px 5px rgba(0,0,0,.5)); } #corner.faded { opacity:.55; }
     #banner { left:0; top:0; width:432px; height:32px; background:var(--navy); text-align:center; line-height:33px; font-size:25px; }
     #panel { left:0; top:32px; width:432px; height:214px; background:rgba(112,114,120,.86); border:2px solid var(--navy); }
     .team { left:0; width:286px; height:78px; overflow:hidden; } .team.away { top:32px; } .team.home { top:110px; height:79px; }
@@ -90,6 +92,7 @@
     </div>
     <div id="drop"></div>
     <div id="plays"></div>
+    <img id="corner" src="/brand/logo" alt="" onerror="this.hidden = true">
 </div>
 <script>
     const byId = id => document.getElementById(id), preview = location.search.includes('preview'), stage = byId('stage');
@@ -301,6 +304,7 @@
         byId('plate').hidden = !picture(byId('sponsor'), g.sponsor);
         byId('strip').classList.toggle('alone', byId('plate').hidden);
         byId('bug').classList.toggle('on', g.on || preview);
+        byId('corner').className = g.on || preview ? g.corner || '' : '';
     }
 
     /* Roll break: off at once, with no animation */

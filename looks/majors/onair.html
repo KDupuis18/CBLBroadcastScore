@@ -282,7 +282,7 @@
             return full(g, g.title, '', reveal(700, '', 0, 0, 1592, 890, lines) + cols.map((col, c) => reveal(500 + c * 200, 'top', wide * c, 126, wide, 40, say(g['head' + (c + 1)], 10, 4, wide - 20, 32, 'wide up mid')) + col.map(([r, i], n) => reveal(600 + c * 250 + n * 100, '', wide * (c + .5) - cw / 2, spot[i] - rh - 1, cw, rh * 2 + 2, half(r, 'away', 0) + half(r, 'home', rh + 2), 'outline:3px solid rgba(255,255,255,.75);')).join('')).join(''), true);
         },
         player(g) {
-            const rows = g.rows || [], tall = Math.min(150, 560 / Math.max(1, rows.length));
+            const rows = g.rows || [], tall = Math.min(150, (g.mark_note ? 505 : 560) / Math.max(1, rows.length));
             return full(g, g.title, g.tab, reveal(500, 'bot', 0, 166, 620, 726, ghost(g.logo, 20, 60, 580, g.headshot ? .35 : .9) + img(g.headshot, 10, 20, 600, 706, 'object-position:bottom;', 'shadow'), 'overflow:hidden;') + (g.number || g.position ? reveal(700, 'bar', 640, 200, 200, 104, say(g.number, 6, 12, 188, 50, 'wide mid') + say(g.position, 6, 66, 188, 30, 'wide mid')) : '') +
                 reveal(700, '', g.number || g.position ? 866 : 640, 196, g.number || g.position ? 690 : 916, 116, say(g.first_name, 0, 0, g.number || g.position ? 690 : 916, 46, 'up') + say(g.last_name, 0, 46, g.number || g.position ? 690 : 916, 66, 'wide up')) +
                 rows.map((r, i) => reveal(850 + i * 120, '', 640, 330 + i * tall, 920, tall, box('rule', 0, 0, 920, 2) + say(r.label || r.text, 10, tall / 2 - 26, r.text ? 890 : 560, 52, 'up') + say(r.value, 580, tall / 2 - 38, 330, 76, 'wide end' + (r.mark ? ' sky' : '')))).join('') + say(g.mark_note, 640, 846, 916, 28, 'sky end'));
@@ -350,7 +350,7 @@
         if (was.classList.contains('lane') && now.classList.contains('lane')) return was.setAttribute('style', now.getAttribute('style'));      // its words are on the move
         if (was.tagName !== now.tagName || was.children.length !== now.children.length) return was.replaceWith(now);
         for (const name of ['class', 'style', 'src', 'data-size', 'data-middle']) {
-            if (name === 'class' && was.classList.contains('page')) continue;
+            if (name === 'class' && was.classList.contains('page') && now.classList.contains('page')) continue;
             const v = now.getAttribute(name);
             if (v === null) was.removeAttribute(name); else if (was.getAttribute(name) !== v) was.setAttribute(name, v);
         }
