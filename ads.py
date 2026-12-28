@@ -7,16 +7,16 @@
 An ad is known by its file name.
 """
 import copy
-import json
 import os
 import re
-import shutil
 import struct
 import threading
 import time
 import uuid
 import xml.etree.ElementTree as ET
 from collections import Counter
+
+import disk
 
 VIDEOS = ('.mp4', '.mov', '.m4v', '.mpg', '.mpeg', '.avi', '.wmv', '.mxf', '.mkv')
 PRE, NINTH, POST = 0, 17, 99            # breaks are numbered 1 for the top of the 1st, 2 for the bottom, and so on
@@ -86,9 +86,9 @@ def runs_on(text, day):
     return day in days
 
 
-def slots(skip, first=PRE):
-    """The breaks from one on, in order. Extra innings only have a place once they are reached."""
-    usual = [n for n in range(first, NINTH + 1) if n not in skip]
+def slots(skip, first=PRE, last=NINTH):
+    """The breaks from one on, in order. last is after the top of the last inning. Extra innings only have a place once they are reached."""
+    usual = [n for n in range(first, last + 1) if n not in skip]
     return [*(usual or ([first] if first < POST else [])), *([POST] if first <= POST else [])]
 
 
@@ -138,10 +138,10 @@ def fill(ads, count, left, innings, pace, longest, near=(), relax=False, start=0
     return [a['name'] for a in picked]
 
 
-def _plan(ads, played, first, longest, edits, skip, pre, near, relax, start, reads):
+def _plan(ads, played, first, longest, edits, skip, pre, near, relax, start, reads, last):
     known, count, out, twice = {a['name']: a for a in ads}, Counter(played), {}, 0
     holes = 0
-    counted, coming = [n for n in slots(skip) if n != NINTH], slots(skip, first)
+    counted, coming = [n for n in slots(skip, last=last) if n != last], slots(skip, first, last)
     chosen = {n: [x for x in edits[n] if x in known] for n in coming if n in edits}
     who = lambda names: {advertiser(known[x]) for x in names if known[x]['sponsor'] or known[x]['per_game']}
     for n in coming:
@@ -157,7 +157,7 @@ def _plan(ads, played, first, longest, edits, skip, pre, near, relax, start, rea
             ahead = who(chosen[n + 1]) if n % 2 and n + 1 in chosen else set()
             out[n] = fill(ads, count, len(left), innings, sum(x <= n for x in counted) / len(counted), room, beside | ahead, relax, start)
         twice += len(who(out[n]) & beside) + 2 * (len([x for x in out[n] if known[x]['sponsor']]) - len({known[x]['sponsor'].lower() for x in out[n] if known[x]['sponsor']}))
-        holes += n not in (PRE, NINTH, POST) and n not in chosen and sum(known[x]['seconds'] for x in out[n]) < room - 16
+        holes += n not in (PRE, last, POST) and n not in chosen and sum(known[x]['seconds'] for x in out[n]) < room - 16
         count.update(out[n])
     return out, {a['name']: a['per_game'] - count[a['name']] for a in ads if a['per_game'] > count[a['name']]}, (twice, holes)
 
@@ -165,18 +165,19 @@ def _plan(ads, played, first, longest, edits, skip, pre, near, relax, start, rea
 _last = {'asked': None, 'plan': None}
 
 
-def plan(ads, played, first, longest, edits, skip=(), pre=120, near=(), reads=None):
+def plan(ads, played, first, longest, edits, skip=(), pre=120, near=(), reads=None, last=NINTH):
     """({break: [names]} from the first one still to come, {name: how many of the times sold don't fit}, seconds added to each break).
     near is the advertisers in the top of the inning, when the first break is the bottom of it.
-    reads is {break: seconds it ends early}, for the announcers to read a sponsor."""
+    reads is {break: seconds it ends early}, for the announcers to read a sponsor.
+    last is the break after the top of the last inning, sooner in a game of seven."""
     reads = reads or {}
-    asked = repr((ads, sorted(Counter(played).items()), first, longest, sorted(edits.items()), sorted(skip), pre, sorted(near), sorted(reads.items())))
+    asked = repr((ads, sorted(Counter(played).items()), first, longest, sorted(edits.items()), sorted(skip), pre, sorted(near), sorted(reads.items()), last))
     if _last['asked'] == asked:
         return copy.deepcopy(_last['plan'])
     best = None
     for extra in STRETCH:
         for relax, start in ((r, i / 8) for r in (False, True) for i in range(8)):
-            out, short, twice = _plan(ads, played, first, longest + extra, edits, skip, pre + extra, near, relax, start, reads)
+            out, short, twice = _plan(ads, played, first, longest + extra, edits, skip, pre + extra, near, relax, start, reads, last)
             if best is None or (sum(short.values()), extra, twice) < best[0]:
                 best = (sum(short.values()), extra, twice), (out, short, extra)
             if not short and twice == (0, 0):
@@ -210,24 +211,31 @@ def read_vmix(text, wanted):
 
 
 def _load(path, empty):
-    try:
-        with open(path, encoding='utf-8') as f:
-            saved = json.load(f)
-        if isinstance(saved, dict):
-            return {**empty, **saved}
-        raise ValueError
-    except FileNotFoundError:
-        pass
-    except (OSError, ValueError):
-        shutil.copyfile(path, path + '.unreadable')
-        print(f'[Ads] {os.path.basename(path)} could not be read; copied to {os.path.basename(path)}.unreadable')
-    return empty
+    """The saved settings or report. Anything damaged goes back to how it starts out."""
+    saved, out = disk.read(path) or {}, dict(empty)
+    for key, usual in empty.items():
+        if key not in saved:
+            continue
+        value = saved[key]
+        if type(value) is not type(usual):
+            disk.put_aside(path)
+            continue
+        good = _GOOD.get(key)
+        if good and isinstance(value, dict):
+            out[key] = {k: v for k, v in value.items() if good(v)}
+        elif good:
+            out[key] = [v for v in value if good(v)]
+        else:
+            out[key] = value
+    return out
 
 
-def _save(path, data):
-    with open(path + '.part', 'w', encoding='utf-8') as f:
-        json.dump(data, f, indent=1)
-    os.replace(path + '.part', path)
+def _has(**kinds):
+    return lambda v: isinstance(v, dict) and all(isinstance(v.get(k), kind) for k, kind in kinds.items())
+
+
+_GOOD = {'skip': lambda v: isinstance(v, int), 'ads': lambda v: isinstance(v, dict), 'words': _has(name=str, words=str), 'reads': _has(id=str, n=int, name=str, words=str),
+         'plays': _has(game=str, day=str, teams=str, name=str, sponsor=str, at=(int, float), seconds=(int, float), full=bool, **{'break': int})}
 
 
 class Ads:
@@ -292,7 +300,7 @@ class Ads:
             if 'off' in given:
                 ad['off'] = bool(given['off'])
             self.data['ads'][name] = ad
-            _save(self.path, self.data)
+            disk.write(self.path, self.data, indent=1)
 
     def settings(self, given):
         with self._lock:
@@ -314,14 +322,14 @@ class Ads:
                 new['input'] = str(given['input'] or '').strip()[:100]
             if 'on' in given:
                 new['on'] = bool(given['on'])
-            _save(self.path, new)
+            disk.write(self.path, new, indent=1)
             self.data = new
 
     def skip(self, n, on):
         """Half innings that never have a break, in every game."""
         with self._lock:
             self.data['skip'] = sorted({*self.data['skip'], n} if on else {*self.data['skip']} - {n})
-            _save(self.path, self.data)
+            disk.write(self.path, self.data, indent=1)
 
     def edits(self, game):
         kept = self.data['edits']
@@ -337,7 +345,7 @@ class Ads:
                 known = {a['name'] for a in self.all()}
                 breaks[n] = [x for x in names if x in known][:20]
             self.data['edits'] = {'game': game, 'breaks': {str(k): v for k, v in breaks.items()}}
-            _save(self.path, self.data)
+            disk.write(self.path, self.data, indent=1)
 
     def length(self, path):
         """Seconds long, or 0 if it can't be told."""
@@ -375,7 +383,7 @@ class Ads:
                         one['n'] = given['n']
                     one.update(clean)
             self.data.update(words=words, reads=reads)
-            _save(self.path, self.data)
+            disk.write(self.path, self.data, indent=1)
 
     def plays(self, game):
         with self._lock:
@@ -409,10 +417,7 @@ class Ads:
             self._practice.append(play)
             return
         self.report['plays'].append(play)
-        try:
-            _save(self.log, self.report)
-        except OSError as e:
-            print(f'[Ads] The report could not be saved: {e}')
+        disk.save(self.log, self.report, indent=1)
 
     def busy(self):
         return self._up is not None

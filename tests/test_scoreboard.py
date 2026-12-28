@@ -44,15 +44,32 @@ sb.BREAK_DELAY = sb.STRIKEOUT_TIME = 999
 sb.DOUBLE_TAP = 0          # tests press faster than people do
 
 
+always_on = set()          # threads that never finish, such as the one waiting for headshots to cut out
+
+def settle():
+    """Let whatever the last test left loading finish, so its answer doesn't land in the next one."""
+    for t in threading.enumerate():
+        if t.daemon and t not in always_on and t is not sb._live_thread and not isinstance(t, threading.Timer):
+            t.join(1)
+            if t.is_alive():
+                always_on.add(t)
+
+
 @pytest.fixture
 def client():
+    settle()
     c = sb.app.test_client()
     c.post('/api/reset')
     sb.batter_graphic.update(source='season', stats=['AVG', 'HR', 'RBI', 'OPS'], layout='full')
     for side in ('away', 'home'):
         sb.game_state[side]['lineup'] = sb.init_lineup()
         sb.game_state[side]['pitchers'] = []
-    calls.clear()
+    # what the test before this one left behind, so they can run in any order
+    sb.live_status.update(version=0, first_sync=True, team_hits=False)
+    sb.cut_at, sb._live_seen, sb.autosave_error = 0, None, ''
+    for shared in (calls, sb._tried, sb.undo_history, sb._auto_up, sb._auto_mine, sb._auto_used, sb._last_drawn, sb._live_followed,
+                   sb._answers, sb._franchise_records_broken, sb._last_season_cache, sb._last_season_arms, sb.disk.problems):
+        shared.clear()
     return c
 
 
@@ -627,7 +644,7 @@ def test_fielders_choice_moves_each_runner_once(client, from_base, before, after
 
 
 def test_strikeout_milestone_either_way(client, monkeypatch):
-    monkeypatch.setattr(sb.threading, 'Thread', lambda target, args=(), daemon=None: types.SimpleNamespace(start=lambda: target(*args)))
+    monkeypatch.setattr(sb, '_after_this_play', lambda check: check())
     for presses in (['strikeout'], ['strike'] * 3):
         client.post('/api/reset')
         client.post('/api/milestone/clear')
@@ -679,7 +696,7 @@ def crash(c):
     sb.game_state.update(sb.copy.deepcopy(sb.NEW_GAME))
     sb.undo_history.clear()
     sb.live_disconnect()
-    sb._autosaved = None
+    sb._autosaved = (0, None)
     sb.find_unfinished_game()
 
 
@@ -748,7 +765,7 @@ def test_failed_save_is_reported(client, saves, monkeypatch):
     def full(*a):
         raise OSError('disk full')
     with monkeypatch.context() as m:
-        m.setattr(sb, 'write_json', full)
+        m.setattr(sb.disk, 'write', full)
         assert play(client, 'ball')['success']
         assert 'disk full' in client.get('/api/state').get_json()['autosave_error']
     play(client, 'ball')
@@ -841,6 +858,7 @@ def bat(name, team='CHATHAMK', **kw):
 
 @pytest.fixture
 def league(monkeypatch):
+    settle()
     seasons = {('batting', '2024 Summer'): [bat('José Ruiz', games=10, atBats=40, hits=10, homeRuns=2)],
                ('batting', '2025 Summer'): [bat('Jose Ruiz', games=5, atBats=10, hits=5, homeRuns=1),
                                             bat('Jose Ruiz', 'LONDONMA', games=5, atBats=10, hits=5, homeRuns=3)],
@@ -902,7 +920,8 @@ def test_player_pop_up(client, league, monkeypatch):
             'gameLogs': {'batting': [game('2025-08-03', foe, 2, homeRuns=1, rbi=3), game('2025-08-02', foe, 1), game('2025-08-01', 'Other', 1),
                                      game('2025-07-30', 'Other', 0), game('2999-01-01', foe, 4)]}}
     monkeypatch.setattr(sb.people, '_cached', lambda what, load, empty: {('player details',): {'jose ruiz': [('', {'row': row})]}, ('player page', 'x1'): page}.get(what, empty))
-    sb.load_career('batting')
+    settle()
+    sb.load_career('batting', retry=True)
     get = lambda **q: client.get('/api/player', query_string={'side': 'away', 'name': 'Jose Ruiz', 'role': 'bat', **q})
     d = get().get_json()
     facts = dict(d['facts'])
@@ -1119,6 +1138,7 @@ def test_career_name_matching(league):
 
 def test_career_is_never_short_a_season(league, client):
     down = league.pop(('batting', '2025 Summer'))
+    settle(), sb._career.clear(), sb._career_tried.clear()             # the reset before this test may have read them already
     assert sb.find_career('batting', 'Jose Ruiz') is None
     p = {'name': 'Jose Ruiz'}
     sb.hydrate_player(p)
@@ -2236,6 +2256,7 @@ def test_player_of_the_game(slabs):
     choose('Home Hitter1', 'Bo Bullpen')
     g = preview()['graphic']
     assert g['two'] and g['title'] == 'Players of the Game' and g['b_line'] == '7.0 IP, 3 H, 1 R, 0 BB, 9 K' and g['tab'] == 'Barnstormers 6, Majors 1'
+    slabs.post('/api/ball')
     slabs.post('/api/undo')
     assert graphics.Presets(sb.slabs.path).stars()['names'] == ['Home Hitter1', 'Bo Bullpen']          # kept through Undo and a restart
     choose('Someone Else')
@@ -3464,7 +3485,7 @@ def test_team_comparison(slabs, monkeypatch):
 
 
 def test_scorebug_milestones(slabs, monkeypatch):
-    monkeypatch.setattr(sb.threading, 'Thread', lambda target, args=(), daemon=None: types.SimpleNamespace(start=lambda: target(*args)))
+    monkeypatch.setattr(sb, '_after_this_play', lambda check: check())
     monkeypatch.setattr(sb, '_franchise_records_broken', set())
     setup_game(slabs)
     mark = lambda: slabs.get('/api/scorebug').get_json()['milestone']

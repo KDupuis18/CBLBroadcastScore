@@ -2,8 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="/fonts/fonts.css" rel="stylesheet">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CBL Broadcast Score</title>
     <style>
@@ -294,7 +293,8 @@
     <div class="setup-more">
       <section class="card">
         <label class="pair" style="margin-bottom:0;">First pitch <input class="f" type="time" id="first-pitch"></label>
-        <p class="note" style="margin:4px 0 16px;">Sets the weather in Game info: that hour and the two after it.</p>
+        <p class="note" style="margin:4px 0 8px;">Sets the weather in Game info: that hour and the two after it.</p>
+        <label class="pair" style="margin-bottom:16px;">Innings <select class="f" id="innings"><option value="9">9</option><option value="7">7, for a doubleheader</option></select></label>
         <h2 style="margin-bottom:10px;">Umpires</h2>
         <label class="pair">Home plate <input class="f" id="ump-home"></label>
         <label class="pair">First base <input class="f" id="ump-first"></label>
@@ -336,9 +336,9 @@
                 <div class="player-name" id="pitcher-name">No pitcher set</div>
                 <div class="player-detail" id="pitcher-detail"></div>
                 <div style="display:grid;grid-template-columns:40px 1fr 40px 52px;gap:6px;margin-top:8px;">
-                    <button class="score-btn" onclick="adjustPitchCount(-1)" aria-label="One fewer pitch">−</button>
+                    <button class="score-btn" onclick="setPitchCount(-1)" aria-label="One fewer pitch">−</button>
                     <input class="f" type="number" id="pitch-count-input" min="0" aria-label="Pitch count" style="text-align:center;font-weight:700;">
-                    <button class="score-btn" onclick="adjustPitchCount(1)" aria-label="One more pitch">+</button>
+                    <button class="score-btn" onclick="setPitchCount(1)" aria-label="One more pitch">+</button>
                     <button class="btn" style="padding:0;" onclick="setPitchCount()">Set</button>
                 </div>
             </div>
@@ -542,6 +542,7 @@
                     <button class="action-btn" onclick="resetCount()">Reset Count</button>
                     <button class="action-btn" onclick="resetOuts()">Reset Outs</button>
                     <button class="action-btn" onclick="manualInning()">Manual Inning</button>
+                    <button class="action-btn" onclick="endGame()">End Game</button>
                     <button class="action-btn" onclick="saveGame()">Save Game</button>
                     <button class="action-btn" onclick="loadGameDialog()">Load Game</button>
                     <button class="action-btn" onclick="resetGame()">New Game</button>
@@ -692,7 +693,7 @@
                             </div>
                             <div>
                                 <div style="font-size:12px;color:var(--muted);margin-bottom:3px;">Pitcher</div>
-                                <select id="edit-pitcher-index" style="width:100%;padding:8px;border-radius:6px;border:1.5px solid var(--raised);background:var(--well);color:#fff;font-size:13px;" onchange="loadPitcherEditFields()">
+                                <select id="edit-pitcher-index" style="width:100%;padding:8px;border-radius:6px;border:1.5px solid var(--raised);background:var(--well);color:#fff;font-size:13px;" onchange="loadPitcherEditFields(true)">
                                 </select>
                             </div>
                         </div>
@@ -999,14 +1000,18 @@
     }
 
     /* Main display poll */
-    let lastHeard = Date.now();
+    let lastHeard = Date.now(), asked = 0, shown = 0;
     async function updateDisplay() {
         try {
+            const turn = ++asked;
             const stop = new AbortController(), limit = setTimeout(() => stop.abort(), 4000);
             const res = await fetch('/api/state', {signal: stop.signal});
             clearTimeout(limit);
             if (!res.ok) return;
-            gameState = await res.json();
+            const state = await res.json();
+            if (turn < shown) return;           // an older answer that came in late
+            shown = turn;
+            gameState = state;
             lastHeard = Date.now();
 
             document.getElementById('undo-btn').disabled = !gameState.undo_available;
@@ -1220,7 +1225,7 @@
     }
 
     async function clearMilestone() {
-        await api('/api/milestone/clear', {});
+        if (!(await play('milestone/clear')).success) return;
         document.getElementById('milestone-text').textContent = '—';
         document.getElementById('milestone-text').style.color = 'var(--muted)';
         showToast('Milestone cleared', 'var(--raised)');
@@ -1249,7 +1254,7 @@
         const label   = (statLabels[statKey] || (n => `#${n}`))(milestone);
         const display = `${playerName} - ${label}`;
 
-        await api('/api/milestone/set', {player_name: playerName, player_number: playerNumber, stat_key: statKey, milestone, label, display});
+        if (!(await play('milestone/set', {player_name: playerName, player_number: playerNumber, stat_key: statKey, milestone, label, display})).success) return;
         document.getElementById('milestone-text').textContent = display;
         document.getElementById('milestone-text').style.color = 'var(--accent)';
         _lastMilestoneDisplay = display;
@@ -1460,11 +1465,11 @@
         }
     }
 
-    /* Send a play. The scoreboard brings up the next batter or changes sides by itself */
+    /* Send a play or a correction, and say so if it didn't count. The scoreboard brings up the next batter or changes sides by itself */
     async function play(name, details = {}) {
-        const d = await api('/api/' + name, details);
+        const d = await api('/api/' + name, details, 'POST', 8);
         updateDisplay();
-        if (d.success === false && d.error) showToast(d.error, 'var(--bad-bg)');
+        if (d.success === false) showToast(d.lost ? 'No answer from the scoreboard. Check the game before you press it again.' : d.error || 'That did not count', 'var(--bad-bg)');
         return d;
     }
     const addBall         = () => play('ball');
@@ -1479,6 +1484,7 @@
     const recordStrikeoutReached = () => play('strikeout', {reached: true});
     const recordIntentionalWalk  = () => play('walk', {intentional: true});
     const recordSacFly    = () => play('sac-fly');
+    const teamScore       = (team, stat, delta) => play('team-score', {team, stat, delta});
     const fieldingError   = () => teamScore(gameState.top_inning ? 'home' : 'away', 'E', 1);
     const recordHBP       = () => play('hbp');
     const recordROE       = () => play('roe');
@@ -1532,11 +1538,7 @@
         }
 
         // No runners on base — just record FC with batter to first, no dialog needed
-        if (options.length === 0) {
-            const d = await api('/api/fielders-choice', {});
-            updateDisplay();
-            return;
-        }
+        if (options.length === 0) return play('fielders-choice');
 
         const modal = document.createElement('div');
         modal.id = 'fc-modal';
@@ -1555,19 +1557,11 @@
     async function confirmFC(fromBase, batterOut) {
         const modal = document.getElementById('fc-modal');
         if (modal) modal.remove();
-        const d = await api('/api/fielders-choice', {from_base: fromBase, batter_out: batterOut || false});
-        updateDisplay();
+        play('fielders-choice', {from_base: fromBase, batter_out: batterOut || false});
     }
 
     /* Undo */
-    async function undoAction() {
-        const d = await api('/api/undo', {});
-        if (d.success) {
-            // Force an immediate fresh fetch so game line updates right away
-            gameState = await (await fetch('/api/state')).json();
-            updateDisplay();
-        }
-    }
+    const undoAction = () => play('undo');
 
     /* VMix config */
     async function loadVmixConfig() {
@@ -1603,60 +1597,43 @@
             enabled: enb.checked
         });
     }
-    async function testVmixStrikeout() {
-        await api('/api/vmix-config/test', {});
-        alert('Strikeout test trigger sent to VMix!');
+    async function testVmix(url, what) {
+        const d = await api('/api/vmix-config/' + url, {});
+        alert(d.success ? `${what} sent to vMix.` : d.error);
     }
-    async function testVmixFoul() {
-        await api('/api/vmix-config/test-foul', {});
-        alert('Foul ball test trigger sent to VMix!');
-    }
-    async function testVmixHR(team) {
-        await api('/api/vmix-config/test-hr-' + team, {});
-        alert((team === 'home' ? 'Home' : 'Away') + ' home run test trigger sent to VMix!');
-    }
+    const testVmixStrikeout = () => testVmix('test', 'Strikeout');
+    const testVmixFoul      = () => testVmix('test-foul', 'Foul ball');
+    const testVmixHR        = team => testVmix('test-hr-' + team, (team === 'home' ? 'Home' : 'Away') + ' home run');
 
     /* Quick actions */
-    async function adjustPitchCount(delta) {
-        const input = document.getElementById('pitch-count-input');
-        const current = parseInt(input.value) || 0;
-        const newVal = Math.max(0, current + delta);
-        input.value = newVal;
-        await api('/api/set-pitch-count', {count: newVal});
-        updateDisplay();
+    function setPitchCount(change = 0) {
+        const input = byId('pitch-count-input');
+        input.value = Math.max(0, (parseInt(input.value) || 0) + change);
+        play('set-pitch-count', {count: +input.value});
     }
-    async function setPitchCount() {
-        const input = document.getElementById('pitch-count-input');
-        const val = Math.max(0, parseInt(input.value) || 0);
-        input.value = val;
-        await api('/api/set-pitch-count', {count: val});
-        updateDisplay();
+    const resetCount = () => play('reset-count');
+    const resetOuts  = () => play('reset-outs');
+    const manualOut  = () => gameState.outs < 3 && play('manual-out');
+    function manualInning() {
+        const inning = parseInt(prompt('Enter inning number:', gameState.inning));
+        if (inning) play('manual-inning', {inning, top: confirm('Top of inning? (OK = Top, Cancel = Bottom)')});
     }
-    async function resetCount()  { await api('/api/reset-count', {}); updateDisplay(); }
-    async function resetOuts()   { await api('/api/reset-outs', {}); updateDisplay(); }
-    async function manualOut() {
-        if (gameState.outs >= 3) return;
-        await api('/api/manual-out', {});
-        updateDisplay();
-    }
-    async function manualInning() {
-        const inning = prompt('Enter inning number:', gameState.inning);
-        const half   = confirm('Top of inning? (OK = Top, Cancel = Bottom)');
-        if (inning) {
-            await api('/api/manual-inning', {inning:parseInt(inning),top:half});
-            updateDisplay();
-        }
+    function endGame() {
+        const [away, home] = [gameState.away, gameState.home].map(t => `${t.name} ${t.score.R}`);
+        if (confirm(`End the game now, with ${away}, ${home} as the final?\n\nThis is for a game that is called. Any other game ends by itself. Undo brings it back.`)) play('end-game');
     }
     async function resetGame() {
-        if (confirm('Start a new game? This clears the score and all of today\'s stats, and opens Game Setup.')) { await api('/api/reset', {}); setupDirty = false; await updateDisplay(); openTab('setup'); }
+        if (!confirm('Start a new game? This clears the score and all of today\'s stats, and opens Game Setup.')) return;
+        if (!(await play('reset')).success) return;
+        setupDirty = false; await updateDisplay(); openTab('setup');
     }
     async function saveGame() {
         const d = await api('/api/save-game', {});
         if (d.success) alert('Game saved!\nGame ID: ' + d.game_id); else alert('Failed: ' + d.error);
     }
     async function loadGameDialog() {
-        const d = await (await fetch('/api/list-games')).json();
-        if (!d.success || d.games.length === 0) { alert('No saved games found.'); return; }
+        const d = await api('/api/list-games');
+        if (!d.success || !d.games.length) { alert(d.success ? 'No saved games found.' : d.error); return; }
         let list = 'Select a game:\n\n';
         d.games.forEach((g,i) => { list += (i+1)+'. '+g.away_team+' ('+g.away_score+') vs '+g.home_team+' ('+g.home_score+') – '+g.game_date+'\n'; });
         const choice = prompt(list+'\nEnter number:');
@@ -1692,7 +1669,7 @@
 
         modal.innerHTML = `
             <div style="background:var(--panel);border-radius:12px;padding:20px;min-width:280px;border:2px solid var(--raised);">
-                <div style="font-size:13px;color:var(--muted);margin-bottom:14px;font-weight:700;">${runnerName} on ${baseLabels[base]}</div>
+                <div style="font-size:13px;color:var(--muted);margin-bottom:14px;font-weight:700;">${esc(runnerName)} on ${baseLabels[base]}</div>
                 ${stolenBtn}
                 <button onclick="runnerAction('${base}','po')" style="width:100%;padding:12px;border-radius:7px;border:none;background:var(--bad-bg);color:var(--bad);font-size:14px;font-weight:700;cursor:pointer;margin-bottom:8px;">
                     Picked Off
@@ -1715,18 +1692,15 @@
         if (m) m.remove();
     }
 
-    async function runnerAction(base, action) {
+    function runnerAction(base, action) {
         closeRunnerActionMenu();
         if (action === 'sb') {
-            const to = {'first': 'second', 'second': 'third', 'third': 'scores'}[base];
-            await api('/api/move-runner', {from: base, to, is_steal: true});
+            play('move-runner', {from: base, to: {'first': 'second', 'second': 'third', 'third': 'scores'}[base], is_steal: true});
         } else if (action === 'norbi') {
-            await api('/api/move-runner', {from: base, to: 'scores', rbi: false});
+            play('move-runner', {from: base, to: 'scores', rbi: false});
         } else {
-            // Picked off or caught stealing — remove runner and add out
-            const d = await api('/api/runner-out', {base});
+            play('runner-out', {base});         // picked off or caught stealing
         }
-        updateDisplay();
     }
 
     function showRunnerPicker(base) {
@@ -1753,11 +1727,10 @@
         document.body.appendChild(modal);
     }
 
-    async function confirmRunner(base) {
+    function confirmRunner(base) {
         const name = document.getElementById('runner-picker-select').value;
         closeRunnerPicker();
-        await api('/api/toggle-base', {base, name});
-        updateDisplay();
+        play('toggle-base', {base, name});
     }
 
     function closeRunnerPicker() {
@@ -1765,28 +1738,10 @@
         if (m) m.remove();
     }
 
-    async function moveRunner(from, to) {
-        await api('/api/move-runner', {from, to});
-        updateDisplay();
-    }
-    async function removeRunner(base) {
-        await api('/api/remove-runner', {base});
-        updateDisplay();
-    }
-    async function advanceAllRunners() {
-        await api('/api/advance-all-runners', {});
-        updateDisplay();
-    }
-    async function clearBases() {
-        await api('/api/clear-bases', {});
-        updateDisplay();
-    }
-
-    /* Score */
-    async function teamScore(team, stat, delta) {
-        await api('/api/team-score', {team,stat,delta});
-        updateDisplay(); updateControlsDisplay();
-    }
+    const moveRunner        = (from, to) => play('move-runner', {from, to});
+    const removeRunner      = base => play('remove-runner', {base});
+    const advanceAllRunners = () => play('advance-all-runners');
+    const clearBases        = () => play('clear-bases');
 
     /* Toast notification */
     function showToast(msg, color) {
@@ -1799,92 +1754,49 @@
 
     /* Substitutions */
     async function submitBatterChange() {
-        const name=document.getElementById('sub-batter-name').value.trim();
-        const number=document.getElementById('sub-batter-number').value.trim();
-        const position=document.getElementById('sub-batter-pos').value.trim();
+        const [name, number, position] = ['name', 'number', 'pos'].map(k => byId('sub-batter-' + k).value.trim());
         if (!name) { alert('Please enter a player name.'); return; }
         const team = gameState.top_inning ? 'away' : 'home';
-        showToast('Looking up ' + name + '\u2026', 'var(--raised)');
-        await api('/api/add-player-entry', {role:'batter',team,name,number,position});
-        document.getElementById('sub-batter-name').value='';
-        document.getElementById('sub-batter-number').value='';
-        document.getElementById('sub-batter-pos').value='';
-        updateDisplay();
-        // Poll after 3s to pick up background Supabase stats fetch.
-        // Search all lineup slots for the player by name since the batter
-        // index may have already advanced by the time we check.
-        setTimeout(async () => {
-            const fresh = await (await fetch('/api/state')).json();
-            const lineup = fresh[team]?.lineup || [];
-            const searchName = name.trim().toLowerCase();
-            const found = lineup.find(p =>
-                (p.name || '').trim().toLowerCase() === searchName ||
-                (p.name || '').trim().toLowerCase().endsWith(' ' + searchName.split(' ').pop())
-            );
-            if (found && (found.season_ab > 0 || found.season_hr > 0 || found.season_gp > 0)) {
-                showToast('Stats loaded: ' + (found.name || name) + ' AVG ' + (found.season_avg || '.000'), 'var(--good)');
-            } else {
-                showToast('No Supabase stats found for ' + name, 'var(--warn)');
-            }
+        if (!(await play('add-player-entry', {role:'batter',team,name,number,position})).success) return;
+        ['name', 'number', 'pos'].forEach(k => byId('sub-batter-' + k).value = '');
+        // Their season stats come in a moment later, by when the next batter may be up
+        setTimeout(() => {
+            const same = n => (n || '').trim().toLowerCase(), last = same(name).split(' ').pop();
+            const found = gameState[team].lineup.find(p => same(p.name) === same(name) || same(p.name).endsWith(' ' + last));
+            const ready = found && (found.season_ab > 0 || found.season_hr > 0 || found.season_gp > 0);
+            showToast(ready ? `Stats loaded: ${found.name} AVG ${found.season_avg || '.000'}` : `No season stats yet for ${name}`, ready ? 'var(--good)' : 'var(--raised)');
         }, 3000);
     }
     async function submitPitcherChange() {
-        const name=document.getElementById('sub-pitcher-name').value.trim();
-        const number=document.getElementById('sub-pitcher-number').value.trim();
+        const [name, number] = ['name', 'number'].map(k => byId('sub-pitcher-' + k).value.trim());
         if (!name) { alert('Please enter a pitcher name.'); return; }
         const team = gameState.top_inning ? 'home' : 'away';
-        await api('/api/add-player-entry', {role:'pitcher',team,name,number});
-        document.getElementById('sub-pitcher-name').value='';
-        document.getElementById('sub-pitcher-number').value='';
-        updateDisplay();
+        if ((await play('add-player-entry', {role:'pitcher',team,name,number})).success) ['name', 'number'].forEach(k => byId('sub-pitcher-' + k).value = '');
     }
-    async function manualSetBatter(index) {
-        await api('/api/set-batter', {index});
-        updateDisplay();
-    }
+    const manualSetBatter = index => play('set-batter', {index});
 
     /* Emergency stat edit */
-    async function loadPitcherEditFields() {
-        const team  = document.getElementById('edit-pitcher-team').value;
-        const sel   = document.getElementById('edit-pitcher-index');
-        const pitchers = gameState[team] ? gameState[team].pitchers : [];
-        sel.innerHTML = pitchers.map((p, i) =>
-            `<option value="${i}">${p.name || 'Pitcher ' + (i+1)}</option>`
-        ).join('') || '<option value="0">No pitchers</option>';
-        const idx = parseInt(sel.value) || 0;
-        const p   = pitchers[idx];
-        if (p) {
-            document.getElementById('edit-pc').value       = p.pitch_count    || 0;
-            document.getElementById('edit-p-strikes').value = p.strikes       || 0;
-            document.getElementById('edit-p-balls').value   = p.balls         || 0;
-            document.getElementById('edit-p-outs').value    = p.outs_recorded || 0;
-            document.getElementById('edit-p-k').value       = p.strikeouts    || 0;
-            document.getElementById('edit-p-bb').value      = p.walks         || 0;
-            document.getElementById('edit-p-h').value       = p.hits_allowed  || 0;
-            document.getElementById('edit-p-r').value       = p.runs_allowed  || 0;
-        }
+    const PITCHER_BOXES = {'edit-pc': 'pitch_count', 'edit-p-strikes': 'strikes', 'edit-p-balls': 'balls', 'edit-p-outs': 'outs_recorded',
+                           'edit-p-k': 'strikeouts', 'edit-p-bb': 'walks', 'edit-p-h': 'hits_allowed', 'edit-p-r': 'runs_allowed'};
+    /* Whoever is pitching for that team, unless another of its pitchers was picked */
+    function loadPitcherEditFields(picked) {
+        const team = gameState[byId('edit-pitcher-team').value] || {}, pitchers = team.pitchers || [], sel = byId('edit-pitcher-index');
+        const at = picked ? +sel.value : team.current_pitcher_index || 0;
+        sel.innerHTML = pitchers.map((p, i) => `<option value="${i}">${esc(p.name || 'Pitcher ' + (i + 1))}</option>`).join('') || '<option value="0">No pitchers</option>';
+        sel.value = pitchers[at] ? at : 0;
+        const p = pitchers[+sel.value] || {};
+        Object.entries(PITCHER_BOXES).forEach(([id, k]) => byId(id).value = p[k] || 0);
     }
     async function savePitcherStats() {
-        const team  = document.getElementById('edit-pitcher-team').value;
-        const index = parseInt(document.getElementById('edit-pitcher-index').value) || 0;
-        await api('/api/edit-pitcher-stats', {
-            team, index,
-            pitch_count:   parseInt(document.getElementById('edit-pc').value)        || 0,
-            strikes:       parseInt(document.getElementById('edit-p-strikes').value) || 0,
-            balls:         parseInt(document.getElementById('edit-p-balls').value)   || 0,
-            outs_recorded: parseInt(document.getElementById('edit-p-outs').value)    || 0,
-            strikeouts:    parseInt(document.getElementById('edit-p-k').value)       || 0,
-            walks:         parseInt(document.getElementById('edit-p-bb').value)      || 0,
-            hits_allowed:  parseInt(document.getElementById('edit-p-h').value)       || 0,
-            runs_allowed:  parseInt(document.getElementById('edit-p-r').value)       || 0,
-        });
-        updateDisplay();
+        const typed = Object.fromEntries(Object.entries(PITCHER_BOXES).map(([id, k]) => [k, parseInt(byId(id).value) || 0]));
+        const d = await play('edit-pitcher-stats', {team: byId('edit-pitcher-team').value, index: +byId('edit-pitcher-index').value, ...typed});
+        if (d.success) showToast('Pitcher stats saved', 'var(--good-bg)');
     }
 
     async function saveEmergencyStats() {
         const battingTeam = gameState.top_inning ? 'away' : 'home';
         const index = gameState[battingTeam].current_batter_index;
-        await api('/api/edit-player-stats', {
+        const d = await play('edit-player-stats', {
             team: battingTeam, index,
             at_bats: parseInt(document.getElementById('edit-ab').value)   || 0,
             hits:    parseInt(document.getElementById('edit-h').value)    || 0,
@@ -1908,14 +1820,11 @@
                 'SB':   parseInt(document.getElementById('edit-sb').value)   || 0,
             },
         });
-        updateDisplay();
+        if (d.success) showToast('Batter stats saved', 'var(--good-bg)');
     }
 
     /* Team info */
-    async function updateTeamInfo(team, field, value) {
-        await api('/api/team-info', {team,field,value});
-        updateDisplay();
-    }
+    const updateTeamInfo = (team, field, value) => play('team-info', {team, field, value});
 
     /* Lineup tab */
     async function setGameLineMode(mode) {
@@ -1943,8 +1852,8 @@
 
 
     async function updateLineupDisplay() {
-        const state = await (await fetch('/api/state')).json();
-        ['away','home'].forEach(team => {
+        const state = await api('/api/state');
+        if (state.away) ['away','home'].forEach(team => {
             document.getElementById(team+'-team-name').value = state[team].name;
             document.getElementById(team+'-team-abbr').value = state[team].abbr;
             const lineup = state[team].lineup;
@@ -1969,9 +1878,9 @@
             ).join('');
         });
     }
-    async function updatePlayer(team,index,field,value) { await api('/api/update-player', {team,index,field,value}); }
-    async function updatePitcher(team,index,field,value) { await api('/api/update-pitcher', {team,index,field,value}); }
-    async function addPitcher(team) { await api('/api/add-pitcher', {team}); updateLineupDisplay(); }
+    const updatePlayer  = (team, index, field, value) => play('update-player', {team, index, field, value});
+    const updatePitcher = (team, index, field, value) => play('update-pitcher', {team, index, field, value});
+    async function addPitcher(team) { await play('add-pitcher', {team}); updateLineupDisplay(); }
     function handleCSVUpload(event, team) {
         const file = event.target.files[0]; if (!file) return;
         const reader = new FileReader();
@@ -1992,8 +1901,9 @@
                     lineup.push({name:'',number:'',position:'',season_hr:0});
                 }
             }
-            await api('/api/import-lineup', {team,lineup});
-            updateLineupDisplay(); alert('Lineup imported!');
+            const d = await play('import-lineup', {team, lineup});
+            updateLineupDisplay();
+            if (d.success) alert('Lineup imported!');
         };
         reader.readAsText(file); event.target.value='';
     }
@@ -2006,11 +1916,13 @@
     /* ── Helpers ─────────────────────────────────────────────────────────── */
     const byId = id => document.getElementById(id);
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-    async function api(url, body, method) {
+    async function api(url, body, method, seconds = 120) {
+        const stop = new AbortController(), limit = setTimeout(() => stop.abort(), seconds * 1000);
         const opts = body === undefined ? {method: method || 'GET'}
             : {method: method || 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)};
-        try { return await (await fetch(url, opts)).json(); }
-        catch (e) { return {success: false, error: 'The scoreboard did not answer. Is it still running?'}; }
+        try { return await (await fetch(url, {...opts, signal: stop.signal})).json(); }
+        catch (e) { return {success: false, lost: true, error: 'The scoreboard did not answer. Is it still running?'}; }
+        finally { clearTimeout(limit); }
     }
     // Several CBL colours are close to black; lift them until they show on the dark panels
     function onDark(hex) {
@@ -2107,12 +2019,8 @@
         loadCareer();
     }
 
-    async function nextBatterNow() {
-        await api('/api/next-batter', {}); updateDisplay();
-    }
-    async function nextHalfInning() {
-        await api('/api/change-inning', {}); updateDisplay();
-    }
+    const nextBatterNow  = () => play('next-batter');
+    const nextHalfInning = () => play('change-inning');
 
     /* ── Batter graphic ──────────────────────────────────────────────────── */
     const STAT_PICKS = ['AVG','OBP','SLG','OPS','HR','RBI','H','2B','3B','R','SB','BB','AB','G'];
@@ -2175,13 +2083,13 @@
             if (l.kept.length) html += `<p class="note">Your entry is ahead of the CBL: ${esc(l.kept.join(', '))}</p>`;
             if (l.unmatched.length) html += `<p class="note">In the CBL box score but not your lineup: ${esc(l.unmatched.join(', '))}</p>`;
             l.locked.forEach(p => html += `<p class="note">${esc(p.name)} edited by hand. <button class="btn" style="padding:4px 8px;" onclick="unlockPlayer('${p.side}','${p.kind}',${p.index})">Use CBL stats</button></p>`);
-            html += `<label class="note" style="display:flex;gap:8px;margin:8px 0;"><input type="checkbox" ${l.team_hits ? 'checked' : ''} onchange="api('/api/live/options',{team_hits:this.checked})"> Team hits (H) too</label>
+            html += `<label class="note" style="display:flex;gap:8px;margin:8px 0;"><input type="checkbox" ${l.team_hits ? 'checked' : ''} onchange="play('live/options',{team_hits:this.checked})"> Team hits (H) too</label>
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;"><button class="btn" style="padding:10px 4px;" onclick="forceLive()">Use CBL for all</button><button class="btn" style="padding:10px 4px;" onclick="disconnectLive()">Turn off</button></div>`;
         }
         if (html !== liveHtml) { liveHtml = html; byId('live-panel').innerHTML = html; }
     }
-    async function unlockPlayer(side, kind, index) { await api('/api/live/unlock', {side, kind, index}); updateDisplay(); }
-    async function disconnectLive() { await api('/api/live/disconnect', {}); await updateDisplay(); renderSetupLive(); }
+    const unlockPlayer = (side, kind, index) => play('live/unlock', {side, kind, index});
+    async function disconnectLive() { await play('live/disconnect'); await updateDisplay(); renderSetupLive(); }
     async function forceLive() {
         if (!confirm('Replace every manual stat entry with the CBL box score? You can undo this.')) return;
         const d = await api('/api/live/sync', {force: true});
@@ -2222,6 +2130,7 @@
         photoReady = d.photo_reader_ready;
         ['away','home'].forEach(s => buildSide(s, d[s]));
         byId('first-pitch').value = d.setup.first_pitch;
+        byId('innings').value = d.setup.innings;
         UMPS.forEach(u => byId('ump-' + u).value = d.setup.umpires[u]);
         d.setup.broadcasters.slice(0, 2).forEach((b, i) => { byId('crew-name-' + i).value = b.name; byId('crew-role-' + i).value = b.role; });
         byId('setup-save').textContent = d.setup.complete ? 'Save changes' : 'Start game';
@@ -2314,7 +2223,7 @@
     const setupForm = () => {
         const side = s => ({name: byId(s + '-pick').value, abbr: byId(s + '-pick-abbr').value, look: byId(s + '-look').value, lineup: readSlots(byId(s + '-slots')), pitcher: readSlots(byId(s + '-sp'))[0]});
         return {away: side('away'), home: side('home'),
-            first_pitch: byId('first-pitch').value,
+            first_pitch: byId('first-pitch').value, innings: +byId('innings').value,
             umpires: Object.fromEntries(UMPS.map(u => [u, byId('ump-' + u).value])),
             broadcasters: [0, 1].map(i => ({name: byId('crew-name-' + i).value, role: byId('crew-role-' + i).value}))};
     };
@@ -2346,7 +2255,7 @@
     }
     async function endPractice() {
         if (!confirm('End the practice game? Its stats are thrown away and the game you had before comes back.')) return;
-        await api('/api/practice/end', {});
+        if (!(await play('practice/end')).success) return;
         setupDirty = false;
         await updateDisplay(); openTab('setup');
     }

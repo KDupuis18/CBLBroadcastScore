@@ -1,9 +1,9 @@
 """The player pop-up on the commentators' screen: how to say the name, where they are from, awards and recent games."""
-import json
 import os
 from datetime import date
 
 import cbl_feed
+import disk
 import people
 from live_stats import plain
 
@@ -14,13 +14,9 @@ class Names:
     """How names are said, as typed on this PC. These win over the CBL's."""
     def __init__(self, folder):
         self.path = os.path.join(folder, 'pronunciations.json')
-        try:
-            with open(self.path, encoding='utf-8') as f:
-                self.own = {str(k): str(v) for k, v in json.load(f).items()}
-        except (OSError, ValueError, AttributeError):
-            self.own = {}
+        self.own = {k: v for k, v in (disk.read(self.path) or {}).items() if isinstance(v, str)}
 
-    def say(self, name, text, write):
+    def say(self, name, text):
         """Keep how a name is said, or go back to the CBL's when it is blank."""
         key, text = cbl_feed.career_name(name), ' '.join(str(text or '').split())[:60]
         if not key:
@@ -28,7 +24,7 @@ class Names:
         own = {k: v for k, v in self.own.items() if k != key}
         if text:
             own[key] = text
-        write(self.path, own)
+        disk.write(self.path, own)
         self.own = own
 
     def said(self, name, team):

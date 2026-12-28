@@ -3,13 +3,12 @@
 The CBL doesn't add this up, but each finished game says who was on base for every plate appearance. The games are read
 once in the background and only the sums are kept, in a file, so nothing that asks ever waits on the network.
 """
-import json
-import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
 import cbl_feed
+import disk
 from live_stats import plain
 
 HITS = {'single', 'bunt_single', 'double', 'ground_rule_double', 'triple', 'home_run'}
@@ -42,11 +41,7 @@ class Situations:
         self.path = path
         self._lock = threading.Lock()
         self._due, self._ready, self._busy = {}, set(), False      # (year, team) -> when to look again
-        try:
-            with open(path, encoding='utf-8') as f:
-                self.games = {str(k): v for k, v in json.load(f).items()}      # game id -> its sums
-        except (OSError, ValueError, AttributeError):
-            self.games = {}
+        self.games = {k: v for k, v in (disk.read(path) or {}).items() if isinstance(v, dict)}      # game id -> its sums
 
     def line(self, name, team, kind, year):
         """[at-bats, hits, home runs, RBI] this regular season, or None until every one of the team's games is in."""
@@ -79,9 +74,7 @@ class Situations:
             self._ready.add((year, plain(team)))
             self._due[year, team] = time.time() + LOOK_AGAIN
             if new:
-                with open(self.path + '.tmp', 'w', encoding='utf-8') as f:
-                    json.dump(self.games, f)
-                os.replace(self.path + '.tmp', self.path)
+                disk.save(self.path, self.games)
         except Exception as e:              # asked for again in a couple of minutes
             print(f'[Situations] {type(e).__name__}: {e}')
         finally:

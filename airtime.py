@@ -10,11 +10,12 @@ import copy
 import csv
 import hashlib
 import io
-import json
 import os
 import shutil
 import threading
 import time
+
+import disk
 
 GAP = 3                     # seconds without a page asking before it is taken as closed
 COUNTS_AFTER = 1            # up for less than this was a slip
@@ -34,17 +35,20 @@ class Airtime:
         self._lock = threading.RLock()
         self._up, self._known = {}, {}          # what is on each screen now; picture -> its id
         self._dirty, self._saved = False, 0
-        self._data = {'logos': {}, 'games': {}}
-        try:
-            with open(self.path, encoding='utf-8') as f:
-                saved = json.load(f)
-            self._data = {'logos': dict(saved['logos']), 'games': dict(saved['games'])}
-        except FileNotFoundError:
-            pass
-        except (OSError, ValueError, KeyError, TypeError):
-            # Keep the unreadable file rather than overwriting it on the next save
-            shutil.copyfile(self.path, self.path + '.unreadable')
-            print('[Sponsors] report.json could not be read; copied to report.json.unreadable')
+        saved = disk.read(self.path) or {}
+        self._data = {'logos': self._good(saved.get('logos'), lambda v: {'name': str(v['name']), 'file': os.path.basename(v['file'])}),
+                      'games': self._good(saved.get('games'), lambda g: {**{k: str(g[k]) for k in ('day', 'away', 'home')}, 'logos': {
+                          logo: {place: [int(times), float(seconds)] for place, (times, seconds) in places.items()} for logo, places in g['logos'].items()}})}
+
+    def _good(self, saved, clean):
+        """What was saved, without anything damaged."""
+        out = {}
+        for key, value in (saved if isinstance(saved, dict) else {}).items():
+            try:
+                out[key] = clean(value)
+            except (AttributeError, KeyError, TypeError, ValueError):
+                disk.put_aside(self.path)
+        return out
 
     def _logo(self, path):
         """The logo's id, or '' if the file has gone."""
@@ -100,9 +104,7 @@ class Airtime:
     def _save(self, now=None):
         try:
             os.makedirs(self.root, exist_ok=True)
-            with open(self.path + '.part', 'w', encoding='utf-8') as f:
-                json.dump(self._data, f, indent=1)
-            os.replace(self.path + '.part', self.path)
+            disk.write(self.path, self._data, indent=1)
             self._dirty = False
         except OSError as e:
             print(f'[Sponsors] The report could not be saved: {e}')       # it is tried again with the next one

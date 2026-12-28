@@ -4,12 +4,10 @@ An item follows its preset until it is changed here. From then on it has its own
 change for tonight never touches the preset.
 """
 import copy
-import json
-import os
-import shutil
 import threading
 import uuid
 
+import disk
 from graphics import DESIGNS, READY_MADE, clean
 
 # The usual sections to begin with, which are also what a new rundown starts with. All of it can be changed or deleted
@@ -40,36 +38,33 @@ class Rundown:
         return {'id': item_id or _new_id(), 'preset': preset, 'design': design, 'slab': slab, 'name': _text(name)}
 
     def _sections(self, saved):
+        """The sections in a saved file, without anything damaged. None if it isn't a list of them at all."""
+        if not isinstance(saved, list):
+            return None
         sections = []
         for s in saved:
-            items = []
-            for i in s['items']:
-                try:
+            try:
+                items = []
+                for i in s['items']:
                     if i['design'] in DESIGNS:
                         items.append(self._item(str(i['preset']), i['design'], clean(i['slab']) if i.get('slab') else None, i.get('name'), str(i['id'])))
-                except (KeyError, TypeError, ValueError):
-                    print('[Rundown] Skipped an item that could not be read')
-            sections.append({'id': str(s['id']), 'name': _text(s['name']), 'items': items})
+                sections.append({'id': str(s['id']), 'name': _text(s['name']), 'items': items})
+            except (AttributeError, KeyError, TypeError, ValueError):
+                disk.put_aside(self.path)
         return sections
 
     def _read(self):
-        try:
-            with open(self.path, encoding='utf-8') as f:
-                saved = json.load(f)
-            usual = self._sections(saved['usual']) if 'usual' in saved else self._data['usual']
-            self._data = {'cue': str(saved.get('cue') or ''), 'advance': saved.get('advance') is True, 'sections': self._sections(saved['sections']), 'usual': usual}
-        except FileNotFoundError:
-            pass
-        except (OSError, ValueError, KeyError, TypeError):
-            # Keep the unreadable file rather than overwriting it on the next save
-            shutil.copyfile(self.path, self.path + '.unreadable')
-            print(f'[Rundown] {self.path} could not be read; copied to {self.path}.unreadable')
+        saved = disk.read(self.path)
+        if saved is None:
+            return
+        sections, usual = self._sections(saved.get('sections')), self._sections(saved.get('usual'))
+        if sections is None:
+            disk.put_aside(self.path)
+        self._data = {'cue': str(saved.get('cue') or ''), 'advance': saved.get('advance') is True, 'sections': self._data['sections'] if sections is None else sections,
+                      'usual': self._data['usual'] if usual is None else usual}
 
     def _write(self):
-        part = self.path + '.part'
-        with open(part, 'w', encoding='utf-8') as f:
-            json.dump(self._data, f, indent=1)
-        os.replace(part, self.path)
+        disk.save(self.path, self._data, indent=1)
 
     def _items(self):
         return [i for s in self._data['sections'] for i in s['items']]

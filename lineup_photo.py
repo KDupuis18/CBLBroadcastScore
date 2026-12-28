@@ -227,9 +227,9 @@ def _match(player, roster):
     if read.lower() in by_lower:
         found = by_lower[read.lower()]
     else:
-        parts = read.replace('.', ' ').replace(',', ' ').lower().split()
+        parts = read.replace('.', ' ').replace(',', ' ').lower().split() or ['']
         for last, first in ((parts[-1], parts[0]), (parts[0], parts[-1])):
-            same = [r for r in roster if r.lower().split()[-1] == last
+            same = [r for r in roster if r.lower().split()[-1:] == [last]
                     and (len(parts) == 1 or r.lower().startswith(first[0]))]
             if len(same) == 1:
                 found = same[0]

@@ -30,13 +30,14 @@ class FeedError(Exception):
 def _get(path, timeout=10, **params):
     try:
         resp = requests.get(f'{API}/{path}', params=params, timeout=timeout)
-        if resp.ok:
-            return resp.json()
-        problem = f'error {resp.status_code}'
+        reply = resp.json() if resp.ok else None
+        if isinstance(reply, dict):
+            return reply
+        problem = 'unreadable reply' if resp.ok else f'error {resp.status_code}'
+    except ValueError:                              # before RequestException, which requests also counts this one as
+        problem = 'unreadable reply'
     except requests.RequestException:
         problem = 'no connection'
-    except ValueError:
-        problem = 'unreadable reply'
     raise FeedError(f'The CBL stats feed is not answering ({problem})')
 
 

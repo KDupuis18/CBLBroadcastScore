@@ -3,13 +3,12 @@
 A preset holds the choices, not the numbers, so recalling one always shows the latest stats.
 """
 import copy
-import json
 import os
 import re
-import shutil
 import threading
 import uuid
 
+import disk
 import manual
 
 LINES = 3
@@ -277,26 +276,19 @@ class Presets:
                     self._data['presets'].append({**p, 'slab': clean(p['slab']), 'every_game': p['id'] in EVERY_GAME})
 
     def _read(self):
-        path = self.path
-        try:
-            with open(path, encoding='utf-8') as f:
-                saved = json.load(f)
-        except OSError:
+        saved = disk.read(self.path)
+        if saved is None:
             return
-        except ValueError:
-            # Keep the unreadable file rather than overwriting it on the next save
-            shutil.copyfile(path, path + '.unreadable')
-            print(f'[Graphics] {path} could not be read; copied to {path}.unreadable')
-            return
-        self._data['given'] = [str(g) for g in saved.get('given') or (['pitcher'] if saved.get('ready_made') else [])]
-        for p in saved.get('presets') or []:
+        given, presets = saved.get('given'), saved.get('presets')
+        self._data['given'] = [str(g) for g in given] if isinstance(given, list) and given else ['pitcher'] if saved.get('ready_made') else []
+        for p in presets if isinstance(presets, list) else []:
             try:
                 # Before each graphic had its own sponsor there was one choice for all
                 slab = {**({'sponsor': saved['sponsor']} if 'sponsor' in saved else {}), **p['slab']}
                 self._data['presets'].append({'id': str(p['id']), 'name': _text(p['name']), 'slab': clean(slab),
                                               'every_game': bool(p.get('every_game', str(p['id']) in EVERY_GAME))})
-            except (KeyError, TypeError, ValueError):
-                print('[Graphics] Skipped a preset that could not be read')
+            except (AttributeError, KeyError, TypeError, ValueError):
+                disk.put_aside(self.path)
         # These used to be this season's stats every time. One left as it came now picks for itself
         for preset, stats in (('batter', ['AVG', 'HR', 'RBI', 'OPS']), ('pitcher', ['ERA', 'W-L', 'K'])):
             if preset + '-auto' not in self._data['given']:
@@ -403,10 +395,7 @@ class Presets:
         return 'live' if screen == 1 else 'live_2'
 
     def _write(self):
-        part = self.path + '.part'
-        with open(part, 'w', encoding='utf-8') as f:
-            json.dump(self._data, f, indent=1)
-        os.replace(part, self.path)
+        disk.save(self.path, self._data, indent=1)
 
     def all(self):
         with self._lock:

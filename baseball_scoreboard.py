@@ -14,11 +14,13 @@ import json
 import logging
 import random
 import shutil
+import socket
 import time
 from datetime import datetime, timedelta
 import uuid
 import xml.etree.ElementTree as ET
 import threading
+import traceback
 from urllib.parse import parse_qsl, quote, urlencode
 from xml.sax.saxutils import escape
 
@@ -45,13 +47,100 @@ import practice
 import profiles
 from live_stats import AB_RESULTS, NON_AB_RESULTS, find_line, merge_batter, merge_pitcher, plain, rebuild_log
 import cbl_feed
+import disk
 from lineup_photo import LineupPhotoError, read_lineup
 from team_library import ASSET_KINDS, TeamLibrary, first_asset, name_key
 
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 200 * 1024 * 1024   # team videos can be large
-app.config['JSON_SORT_KEYS'] = False
 CORS(app)
+
+# ── One change at a time ──────────────────────────────────────────────────────
+# Held while a press, the timer or the CBL changes the game, so two never mix and it is never copied half changed.
+_game_lock = threading.RLock()
+LOCK_SECONDS = 2                # then it goes ahead anyway: a press has to count even if something is stuck
+
+@contextlib.contextmanager
+def changing_game():
+    held = _game_lock.acquire(timeout=LOCK_SECONDS)
+    try:
+        yield
+    finally:
+        if held:
+            _game_lock.release()
+
+@app.before_request
+def one_at_a_time():
+    """First of all the checks before a request. Nothing here may wait on the network."""
+    if request.path.removeprefix('/api/') in CHANGES_GAME:
+        this_request.holds_game = _game_lock.acquire(timeout=LOCK_SECONDS)
+
+@app.teardown_request
+def next_one(error):
+    if this_request.pop('holds_game', False):
+        _game_lock.release()
+
+@app.before_request
+def readable_request():
+    """Every page here sends an object."""
+    if request.method == 'POST' and request.is_json and not isinstance(request.get_json(silent=True), dict):
+        return jsonify({'success': False, 'error': 'The scoreboard could not read that'}), 400
+    return None
+
+class NotRight(ValueError):
+    """Something sent that makes no sense, such as a blank box. The page says why and nothing changes."""
+
+@app.errorhandler(NotRight)
+def not_right(error):
+    return jsonify({'success': False, 'error': str(error)}), 400
+
+def one_of(value, choices, what):
+    """value, if it is one of the choices."""
+    if value not in list(choices):
+        raise NotRight(f'The scoreboard does not know that {what}')
+    return value
+
+def whole(value, what, least=0, most=999):
+    """value as a whole number. A page can send it as text."""
+    try:
+        n = int(value) if not isinstance(value, bool) else None
+    except (TypeError, ValueError, OverflowError):
+        n = None
+    if n is None or not least <= n <= most:
+        raise NotRight(f'{what} has to be a number from {least} to {most}')
+    return n
+
+def words(value, most=80):
+    """Something typed in, as text on one line."""
+    return ' '.join(str(value).split())[:most] if isinstance(value, (str, int, float)) else ''
+
+@app.errorhandler(500)
+def went_wrong(error):
+    """A press that failed part way is taken back, so the game is never left half changed. The window has the details."""
+    why, before = getattr(error, 'original_exception', None), this_request.get('before')
+    if before is not None and undo_history and undo_history[-1] is before:
+        put_back(undo_history.pop())
+    if isinstance(why, OSError) and not isinstance(why, http_requests.RequestException):
+        return jsonify({'success': False, 'error': f'That could not be saved on this PC: {why.strerror or why}'}), 500
+    return jsonify({'success': False, 'error': 'Something went wrong on the scoreboard, so that was not counted' if before else 'Something went wrong on the scoreboard'}), 500
+
+_complained = {}               # what went wrong -> when the window last said so
+
+def complain(where, error):
+    """The whole story in the window, but not several times a second."""
+    key = (where, type(error).__name__, str(error))
+    if time.time() - _complained.get(key, 0) > 60:
+        _complained[key] = time.time()
+        print(f'[Problem] {where}')
+        traceback.print_exception(error)
+
+def safely(what, work, usual=None):
+    """Something a page can do without. If it fails, the usual stands in and the rest still shows."""
+    try:
+        return work()
+    except Exception as e:
+        complain(what, e)
+        return usual
 
 # ── Config loader ─────────────────────────────────────────────────────────────
 def _find_config():
@@ -70,32 +159,34 @@ def _find_config():
     return candidates[0]  # default write location
 
 CONFIG_PATH = _find_config()
+BESIDE = os.path.dirname(os.path.abspath(CONFIG_PATH))       # everything else the scoreboard keeps is beside it
+
+_config_lock = threading.Lock()
 
 def load_config():
-    try:
-        with open(CONFIG_PATH, 'r') as f:
-            return json.load(f)
-    except Exception:
-        return {}
+    return {k: v for k, v in (disk.read(CONFIG_PATH) or {}).items() if v is not None}
 
 def save_config(data):
-    # Preserve _instructions key
-    existing = load_config()
-    existing.update({k: v for k, v in data.items() if not k.startswith('_')})
-    with open(CONFIG_PATH, 'w') as f:
-        json.dump(existing, f, indent=4)
+    with _config_lock:
+        if disk.read(CONFIG_PATH) is None and os.path.exists(CONFIG_PATH) and not os.path.exists(CONFIG_PATH + '.unreadable'):
+            raise PermissionError(13, 'config.json is in use by another program')       # saving now would lose the other settings
+        # Preserve _instructions key
+        disk.write(CONFIG_PATH, {**load_config(), **{k: v for k, v in data.items() if not k.startswith('_')}}, indent=4)
 
-def write_json(path, data):
-    """Write a file in one step, so a crash or power cut never leaves half of one."""
-    with open(path + '.tmp', 'w', encoding='utf-8') as f:
-        json.dump(data, f)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(path + '.tmp', path)
+def setting(cfg, key, usual=''):
+    """A setting as text. The usual one stands in for one that is missing, blank or not text at all."""
+    value = cfg.get(key)
+    return str(value).strip() if isinstance(value, (str, int, float)) and str(value).strip() else usual
 
-def config_complete(cfg):
-    """Return True if the minimum required fields are filled in."""
-    return bool(cfg.get('team_name', '').strip())
+def whole_setting(cfg, key, usual):
+    """The same for a whole number."""
+    try:
+        return int(float(setting(cfg, key, usual)))
+    except (ValueError, OverflowError):
+        return usual
+
+def club_name():
+    return setting(load_config(), 'team_name', 'Chatham-Kent Barnstormers')
 
 _cfg = load_config()
 
@@ -104,10 +195,10 @@ def previous_season(season):
     return re.sub(r'\d{4}', lambda m: str(int(m.group()) - 1), season, count=1)
 
 # ── Supabase Configuration ────────────────────────────────────────────────────
-SUPABASE_KEY    = _cfg.get('supabase_key', '').strip() or "sb_publishable_AfNTt4D76DVoWZtlq4540g_vdSx3Mb6"
+SUPABASE_KEY    = setting(_cfg, 'supabase_key') or "sb_publishable_AfNTt4D76DVoWZtlq4540g_vdSx3Mb6"
 _league_season  = '2027 Summer'     # used until the CBL says which season is current
-SUPABASE_SEASON = _cfg.get('supabase_season', '').strip() or _league_season
-LAST_SEASON     = _cfg.get('last_season', '').strip() or previous_season(SUPABASE_SEASON)
+SUPABASE_SEASON = setting(_cfg, 'supabase_season') or _league_season
+LAST_SEASON     = setting(_cfg, 'last_season') or previous_season(SUPABASE_SEASON)
 def season_year(season):
     """'2026 Summer' -> '2026'"""
     m = re.search(r'\d{4}', season)
@@ -126,7 +217,7 @@ CBL_ASSETS_API   = "https://cbl.ca/api/stats-api/feed/assets"
 # Companion "cbl-stats" app (RISP/platoon splits, advanced stats) — hosted
 # separately on Render. Set via config.json's "cbl_stats_url", e.g.
 # "https://your-app-name.onrender.com" (no trailing slash).
-CBL_STATS_URL = _cfg.get('cbl_stats_url', '').strip().rstrip('/')
+CBL_STATS_URL = setting(_cfg, 'cbl_stats_url').rstrip('/')
 
 # Official CBL brand colours (from the team GFX spreadsheet). The assets feed
 # carries logos but no colour values, so these are the approved reference hexes.
@@ -152,7 +243,6 @@ DEFAULT_TEAM_COLORS = {'primary': '#d1a940', 'secondary': '#15181d'}
 
 _team_assets = {}          # teamId -> {teamName, logo, coverImage, primary, secondary}
 _team_assets_loaded = False
-_team_assets_tried_at = 0
 
 def _load_team_assets():
     """Fetch team logos from the CBL assets feed and merge with brand colours."""
@@ -252,10 +342,8 @@ def _match_team(team_name, known_ids):
 
 def get_team_assets(team_name):
     """Resolve a scoreboard team name to its logo + brand colours."""
-    global _team_assets_tried_at
-    if not _team_assets_loaded and time.time() - _team_assets_tried_at > 60:
-        _team_assets_tried_at = time.time()
-        _load_team_assets()
+    if not _team_assets_loaded:
+        _in_background('assets', _load_team_assets)         # the built-in colours stand in until it answers
     tid = _match_team(team_name, _team_assets)
     assets = _team_assets.get(tid) if tid else None
     # Colours and logos saved in the team library win over the CBL feed
@@ -279,10 +367,31 @@ def get_team_assets(team_name):
             'lowerThird': colors['primary']}
 
 
-def refresh_team_assets():
-    global _team_assets_loaded
-    _team_assets_loaded = False
-    _load_team_assets()
+_tried, _loading = {}, {}       # what -> when its last load began, and the thread
+_loading_lock = threading.Lock()
+
+def _in_background(what, load):
+    """Start a load at most once a minute, so vMix never waits on the network. Returns its thread."""
+    with _loading_lock:
+        if time.time() - _tried.get(what, 0) > 60:
+            _tried[what] = time.time()
+            _loading[what] = _started(load)
+        return _loading.get(what)
+
+def _started(work):
+    thread = threading.Thread(target=work, daemon=True)
+    thread.start()
+    return thread
+
+def season_stats(kind, wait=0):
+    """Whether this season's batting or pitching stats are here. If not they start loading, and a caller
+    with time to spare can wait that many seconds for them."""
+    here = lambda: _batting_season_loaded if kind == 'batting' else _pitching_season_cache_loaded
+    if not here():
+        loading = _in_background((kind, SUPABASE_SEASON), _load_batting_season_stats if kind == 'batting' else _load_pitching_season_stats)
+        if wait and loading:
+            loading.join(wait)
+    return here()
 
 # In-memory season pitching cache
 _pitching_season_cache_full = {} # full_name_lower -> stats dict
@@ -294,8 +403,9 @@ def _load_pitching_season_stats():
     """Fetch current season pitching stats from CBL API and cache by name and by team."""
     global _pitching_season_cache_full, _pitching_season_cache_loaded
     global _pitching_rosters
-    loaded = _fetch_pitching_season(SUPABASE_SEASON)
-    if loaded:
+    season = SUPABASE_SEASON
+    loaded = _fetch_pitching_season(season)
+    if loaded and season == SUPABASE_SEASON:          # Settings can change it meanwhile
         _pitching_rosters, _pitching_season_cache_full = loaded
         _pitching_season_cache_loaded = True
 
@@ -326,19 +436,19 @@ def _fetch_pitching_season(season):
                 'teamId':          team_id,
                 'teamLogoUrl':     p.get('teamLogoUrl') or '',
                 'headshotUrl':     p.get('headshotUrl') or p.get('playerImageUrl') or '',
-                'season_games':    p.get('games', 0),
-                'season_w':        p.get('wins', 0),
-                'season_l':        p.get('losses', 0),
-                'season_era':      round(p.get('era', 0) or 0, 2),
+                'season_games':    _num(p.get('games')),
+                'season_w':        _num(p.get('wins')),
+                'season_l':        _num(p.get('losses')),
+                'season_era':      round(_num(p.get('era'), float), 2),
                 'season_ip':       p.get('inningsPitched', '0.0'),
-                'season_k':        p.get('strikeoutsPitching', 0),
-                'season_bb':       p.get('walksAllowed', 0),
-                'season_whip':     round(p.get('whip', 0) or 0, 2),
-                'season_saves':    p.get('saves', 0),
+                'season_k':        _num(p.get('strikeoutsPitching')),
+                'season_bb':       _num(p.get('walksAllowed')),
+                'season_whip':     round(_num(p.get('whip'), float), 2),
+                'season_saves':    _num(p.get('saves')),
                 'season_save_opp': adv.get('saveOpportunities') or adv.get('save_opportunities') or 0,
-                'season_gs':       p.get('gamesStarted', 0),
-                'season_h':        p.get('hitsAllowed', 0),
-                'season_holds':    adv.get('holds', 0),
+                'season_gs':       _num(p.get('gamesStarted')),
+                'season_h':        _num(p.get('hitsAllowed')),
+                'season_holds':    _num(adv.get('holds')),
                 'season_bs':       adv.get('blownSaves') or adv.get('blown_saves') or 0,
             }
             if p.get('roster_only'):
@@ -367,30 +477,18 @@ def _fetch_pitching_season(season):
 
 
 def fetch_pitcher_season_stats(full_name):
-    """Look up a pitcher's current season stats from the CBL API cache."""
-    if not full_name:
+    """Look up a pitcher's current season stats from the CBL API cache. Can wait for them to load."""
+    search = (full_name or '').strip().lower()
+    if not search:
         return None
-    if not _pitching_season_cache_loaded:
-        _load_pitching_season_stats()
-    search = full_name.strip().lower()
-    search_last = search.split()[-1]
+    season_stats('pitching', wait=25)
     stats = _pitching_season_cache_full.get(search)
     if not stats:
         # "J. Smith" for "Jake Smith", but never a different Smith
         fits = [st for name, st in _pitching_season_cache_full.items()
-                if name.split()[-1] == search_last and name[0] == search[0]]
+                if name.split()[-1] == search.split()[-1] and name[0] == search[0]]
         stats = fits[0] if len(fits) == 1 else None
-    if stats:
-        print(f'[Pitching-API] Found "{stats["fullName"]}": ERA={stats["season_era"]} K={stats["season_k"]}')
-        return stats
-    print(f'[Pitching-API] No match for "{full_name}"')
-    return None
-
-def refresh_pitching_season_cache():
-    """Force-reload pitching season stats from CBL API."""
-    global _pitching_season_cache_loaded
-    _pitching_season_cache_loaded = False
-    _load_pitching_season_stats()
+    return stats
 
 
 # ── Batting season rosters (for Preshow player highlights) ───────────────────
@@ -405,13 +503,7 @@ SUPABASE_BATTING_API = 'https://wbxajvgduyqycpajxkco.supabase.co/functions/v1/st
 
 def _avg_str(val):
     """Format a 0.xxx average/obp/ops/slg as a baseball-style string ('.312')."""
-    try:
-        f = float(val)
-    except (TypeError, ValueError):
-        return '.000'
-    if f >= 1:
-        return f'1.{int(round((f - 1) * 1000)):03d}'
-    return f'.{int(round(f * 1000)):03d}'
+    return strip_leading_zero(_num(val, float))
 
 def _fetch_batting_season(season):
     """Fetch one season of batting stats. Returns (rosters by team, stats by name),
@@ -440,9 +532,7 @@ def _fetch_batting_season(season):
                 # Derive from team name if the API omits an id
                 team_id = _norm_team_id(p.get('teamName') or '')
             adv = p.get('advancedBatting') or {}
-            def _i(v):
-                try: return int(v or 0)
-                except (TypeError, ValueError): return 0
+            _i = _num
             entry = {
                 'fullName':      name,
                 'firstName':     p.get('firstName', ''),
@@ -468,7 +558,7 @@ def _fetch_batting_season(season):
                 'season_obp':    _avg_str(p.get('obp')),
                 'season_slg':    _avg_str(p.get('slg') or adv.get('slg')),
                 'season_ops':    _avg_str(p.get('ops')),
-                '_ops_num':      float(p.get('ops') or 0),
+                '_ops_num':      _num(p.get('ops'), float),
             }
             if not p.get('roster_only'):
                 new_full[name.lower()] = entry
@@ -486,8 +576,9 @@ def _fetch_batting_season(season):
 def _load_batting_season_stats():
     """Fetch current-season batting stats and cache them by team and by name."""
     global _batting_rosters, _batting_cache_full, _batting_season_loaded
-    loaded = _fetch_batting_season(SUPABASE_SEASON)
-    if loaded:
+    season = SUPABASE_SEASON
+    loaded = _fetch_batting_season(season)
+    if loaded and season == SUPABASE_SEASON:          # Settings can change it meanwhile
         _batting_rosters, _batting_cache_full = loaded
         _batting_season_loaded = True
 
@@ -496,15 +587,8 @@ def fetch_batter_season_stats(full_name):
     """Look up one batter's current-season stats from the batting cache."""
     if not full_name:
         return None
-    if not _batting_season_loaded:
-        _load_batting_season_stats()
+    season_stats('batting', wait=25)
     return _batting_cache_full.get(full_name.strip().lower())
-
-def refresh_batting_season_cache():
-    """Force-reload batting season stats."""
-    global _batting_season_loaded
-    _batting_season_loaded = False
-    _load_batting_season_stats()
 
 
 # ── cbl-stats companion app (RISP / platoon splits, advanced stats) ──────────
@@ -589,7 +673,7 @@ def cbl_stats_get_player_by_name(full_name):
 
 # Career totals are the sum of every season the CBL has (2010 on). Totals from before that,
 # or from the club's own records, can be uploaded once and are kept in career_history.json.
-CAREER_HISTORY_PATH = os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'career_history.json')
+CAREER_HISTORY_PATH = os.path.join(BESIDE, 'career_history.json')
 CAREER_FILE_COLUMNS = {
     'batting': {'career_games': 'G', 'career_ab': 'AB', 'career_runs': 'R', 'career_h': 'H', 'career_2b': '2B',
                 'career_3b': '3B', 'career_hr': 'HR', 'career_rbi': 'RBI', 'career_sb': 'SB', 'career_seasons': 'Seasons'},
@@ -607,18 +691,11 @@ def _num(value, kind=int):
     """A CSV cell as a number; 0 for blanks and text."""
     try:
         return kind(float(value or 0))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return kind(0)
 
 def load_career_history():
-    try:
-        with open(CAREER_HISTORY_PATH, encoding='utf-8') as f:
-            return json.load(f)
-    except FileNotFoundError:
-        return {}
-    except (OSError, ValueError) as e:
-        print(f'[Career] Could not read career_history.json: {e}')
-        return {}
+    return {kind: h for kind, h in (disk.read(CAREER_HISTORY_PATH) or {}).items() if isinstance(h, dict) and isinstance(h.get('players'), list) and isinstance(h.get('through'), int)}
 
 def read_career_file(kind, text):
     """Players and totals from a career stats CSV. Title rows above the header are skipped."""
@@ -671,38 +748,51 @@ def build_career(kind, by_name, history):
 
 def load_career(kind, retry=False):
     """Career totals for 'batting' or 'pitching', fetched once per run. {} if the CBL
-    cannot be reached; tried again after half a minute."""
+    cannot be reached; tried again after half a minute. The first time, this waits for them."""
+    if kind not in _career:
+        with _career_lock:
+            if kind not in _career and (retry or time.time() - _career_tried.get(kind, 0) > 30):
+                read_career(kind)
+    return _career.get(kind, {})
+
+def read_career(kind):
+    """Read every season from the CBL. The totals already here stay if it can't be reached."""
     global _career_years
-    with _career_lock:
-        if kind not in _career and (retry or time.time() - _career_tried.get(kind, 0) > 30):
-            try:
-                years, by_name = cbl_feed.career_by_year(kind)
-                _career_seasons[kind] = by_name
-                _career[kind] = build_career(kind, by_name, load_career_history().get(kind))
-                _career_years = years
-                print(f'[Career] {kind}: {len(_career[kind])} players')
-            except Exception as e:
-                _career_tried[kind] = time.time()
-                print(f'[Career] {type(e).__name__}: {e}')
-        return _career.get(kind, {})
+    try:
+        years, by_name = cbl_feed.career_by_year(kind)
+        _career_seasons[kind] = by_name
+        _career[kind] = build_career(kind, by_name, load_career_history().get(kind))
+        _career_years = years
+        print(f'[Career] {kind}: {len(_career[kind])} players')
+        return True
+    except Exception as e:
+        _career_tried[kind] = time.time()
+        print(f'[Career] {type(e).__name__}: {e}')
+        return False
 
 def find_career(kind, name, retry=False):
     """A player's career totals, or None."""
     totals = load_career(kind, retry) if plain(name) else {}
     return totals.get(cbl_feed.match_name(name, totals))
 
-def career_ready(kind):
+def career_ready(kind, wait=0):
     """Whether totals are loaded. If not, starts loading them without making scoring wait."""
     if kind not in _career:
-        threading.Thread(target=load_career, args=(kind,), daemon=True).start()
+        with _loading_lock:
+            loading = _loading.get(('career', kind))
+            if not (loading and loading.is_alive()) and time.time() - _career_tried.get(kind, 0) > 30:
+                loading = _loading['career', kind] = _started(lambda: load_career(kind))
+        if wait and loading:
+            loading.join(wait)
     return kind in _career
 
-def refresh_career():
-    """Read every season again."""
-    with _career_lock:
-        _career.clear()
-        return {kind: len(load_career(kind, retry=True)) for kind in ('batting', 'pitching')}
 
+def _after_this_play(check):
+    """Look for milestones once the press that earned them is finished, so it never waits for that."""
+    def _run():
+        with changing_game():
+            check()
+    threading.Thread(target=_run, daemon=True).start()
 
 def check_pitcher_milestones(pitcher, delta_k=1):
     """Load career stats for pitcher if needed and check K milestones."""
@@ -710,9 +800,7 @@ def check_pitcher_milestones(pitcher, delta_k=1):
         return
     def _run(p=pitcher, dk=delta_k):
         if not p.get('career_k_loaded') and p.get('name') and career_ready('pitching'):
-            career = find_career('pitching', p['name'])
-            if career:
-                p.update(career)
+            p.update(find_career('pitching', p['name']) or {})
             p['career_k_loaded'] = True
         game_k   = p.get('strikeouts', 0)
         career_k = (p.get('career_k', 0) or 0) + game_k
@@ -721,7 +809,7 @@ def check_pitcher_milestones(pitcher, delta_k=1):
             check_milestone(p, 'career_k', career_k - dk + i + 1)
             check_milestone(p, 'season_k', season_k - dk + i + 1)
         check_franchise_record(p, 'Pitching Strikeouts', season_k, dk)
-    threading.Thread(target=_run, daemon=True).start()
+    _after_this_play(_run)
 
 
 # ── Milestone thresholds ─────────────────────────────────────────────────────
@@ -834,9 +922,7 @@ def check_milestones_for_player(player, delta_hr=0, delta_rbi=0, delta_sb=0, del
     def _run(p=player, dhr=delta_hr, drbi=delta_rbi, dsb=delta_sb, dh=delta_h, dr=delta_r):
         # Ensure career stats are loaded
         if not p.get('career_loaded') and p.get('name') and career_ready('batting'):
-            career = find_career('batting', p['name'])
-            if career:
-                p.update(career)
+            p.update(find_career('batting', p['name']) or {})
             p['career_loaded'] = True  # mark even if not found
 
         gs = p.get('game_stats', {})
@@ -876,7 +962,7 @@ def check_milestones_for_player(player, delta_hr=0, delta_rbi=0, delta_sb=0, del
             season_r = (p.get('season_r', 0) or 0) + p.get('runs', 0)
             check_franchise_record(p, 'Runs', season_r, dr)
 
-    threading.Thread(target=_run, daemon=True).start()
+    _after_this_play(_run)
 
 
 # ── Single-Season Franchise Records ───────────────────────────────────────────
@@ -912,7 +998,7 @@ def check_franchise_record(player_or_pitcher, stat_key, new_total, gained=0):
     if not record or gained and new_total - gained > record['value']:
         return None
     side = side_of(player_or_pitcher)
-    ours, club = (_match_team(n, CBL_TEAM_NAMES) or _norm_team_id(n) for n in (load_config().get('team_name') or 'Chatham-Kent Barnstormers', game_state[side]['name']))
+    ours, club = (_match_team(n, CBL_TEAM_NAMES) or _norm_team_id(n) for n in (club_name(), game_state[side]['name']))
     if ours != club:
         return None
 
@@ -969,12 +1055,12 @@ def check_pitcher_franchise_records(pitcher):
 
 
 # Saved teams + uploaded assets live next to config.json
-team_library = TeamLibrary(os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'team_library'))
-slabs = graphics.Presets(os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'graphics.json'))
-running_order = rundown.Rundown(os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'rundown.json'))
-sponsors = Sponsors(os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'sponsors'))
-sponsor_time = airtime.Airtime(os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'sponsor_report'))
-headshots = Headshots(os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'headshots'))
+team_library = TeamLibrary(os.path.join(BESIDE, 'team_library'))
+slabs = graphics.Presets(os.path.join(BESIDE, 'graphics.json'))
+running_order = rundown.Rundown(os.path.join(BESIDE, 'rundown.json'))
+sponsors = Sponsors(os.path.join(BESIDE, 'sponsors'))
+sponsor_time = airtime.Airtime(os.path.join(BESIDE, 'sponsor_report'))
+headshots = Headshots(os.path.join(BESIDE, 'headshots'))
 
 # ── Game Line Mode: 'full' includes RBI/Runs, 'simple' is hits only ───────────
 game_line_mode = 'full'
@@ -982,25 +1068,26 @@ game_line_mode = 'full'
 # ── VMix Configuration ────────────────────────────────────────────────────────
 def _command_lines(value):
     """Commands are kept as a list; accept pasted text with one per line too."""
-    lines = value.splitlines() if isinstance(value, str) else (value or [])
+    lines = value.splitlines() if isinstance(value, str) else value if isinstance(value, list) else []
     return [str(l).strip() for l in lines if str(l).strip()]
 
-vmix_config = {
-    # Sent when the batter graphic switches layout (Settings > Single line)
-    'single_line_commands':     _command_lines(_cfg.get('vmix_single_line_commands')),
-    'full_layout_commands':     _command_lines(_cfg.get('vmix_full_layout_commands')),
-    'host':                     _cfg.get('vmix_host', '127.0.0.1'),
-    'port':                     int(_cfg.get('vmix_port', 8088)),
-    'strikeout_input':          int(_cfg.get('vmix_strikeout_input', 22)),
-    'strikeout_overlay_channel':int(_cfg.get('vmix_strikeout_channel', 3)),
-    'foul_input':               int(_cfg.get('vmix_foul_input', 23)),
-    'foul_overlay_channel':     int(_cfg.get('vmix_foul_channel', 3)),
-    'homerun_home_input':       int(_cfg.get('vmix_homerun_home_input', 20)),
-    'homerun_away_input':       int(_cfg.get('vmix_homerun_away_input', 21)),
-    'homerun_overlay_channel':  int(_cfg.get('vmix_homerun_channel', 3)),
-    'scorebug_input':           _cfg.get('vmix_scorebug_input', 'Scorebug'),
-    'enabled':                  bool(_cfg.get('vmix_enabled', True)),
-}
+# Setting -> (its name here, the usual number, what the operator calls it)
+VMIX_NUMBERS = {'vmix_port': ('port', 8088, 'vMix port'),
+                'vmix_strikeout_input': ('strikeout_input', 22, 'strikeout input'), 'vmix_strikeout_channel': ('strikeout_overlay_channel', 3, 'strikeout overlay'),
+                'vmix_foul_input': ('foul_input', 23, 'foul ball input'), 'vmix_foul_channel': ('foul_overlay_channel', 3, 'foul ball overlay'),
+                'vmix_homerun_home_input': ('homerun_home_input', 20, 'home team home run input'), 'vmix_homerun_away_input': ('homerun_away_input', 21, 'away team home run input'),
+                'vmix_homerun_channel': ('homerun_overlay_channel', 3, 'home run overlay')}
+vmix_config = {'single_line_commands': [], 'full_layout_commands': [], 'host': '127.0.0.1', **{name: usual for name, usual, _ in VMIX_NUMBERS.values()},
+               'scorebug_input': 'Scorebug', 'enabled': _cfg.get('vmix_enabled', True) is not False}
+
+def read_vmix_settings(cfg):
+    """Whatever is missing or blank stays as it is."""
+    vmix_config.update({name: whole_setting(cfg, key, vmix_config[name]) for key, (name, _, _) in VMIX_NUMBERS.items()},
+                       # Sent when the batter graphic switches layout (Settings > Single line)
+                       single_line_commands=_command_lines(cfg.get('vmix_single_line_commands')), full_layout_commands=_command_lines(cfg.get('vmix_full_layout_commands')),
+                       host=setting(cfg, 'vmix_host', vmix_config['host']), scorebug_input=setting(cfg, 'vmix_scorebug_input', vmix_config['scorebug_input']))
+
+read_vmix_settings(_cfg)
 
 vmix_link = {'ok': None, 'error': ''}      # ok is None until the first check
 
@@ -1051,21 +1138,25 @@ def _vmix_send(label, *queries):
             print(f"[VMix] {label} trigger failed: {e}")
     threading.Thread(target=_fire, daemon=True).start()
 
+def _vmix_name(key):
+    """An input's name from Settings, safe to put in a web address."""
+    return quote(str(vmix_config[key]), safe='')
+
 def trigger_vmix_strikeout():
-    _vmix_send('Strikeout', f"OverlayInput{vmix_config['strikeout_overlay_channel']}&Input={vmix_config['strikeout_input']}")
+    _vmix_send('Strikeout', f"OverlayInput{vmix_config['strikeout_overlay_channel']}&Input={_vmix_name('strikeout_input')}")
 
 def trigger_vmix_foul():
-    _vmix_send('Foul', f"OverlayInput{vmix_config['foul_overlay_channel']}&Input={vmix_config['foul_input']}")
+    _vmix_send('Foul', f"OverlayInput{vmix_config['foul_overlay_channel']}&Input={_vmix_name('foul_input')}")
 
 def trigger_vmix_homerun(side):
     """Fire the home run overlay for 'home' or 'away'."""
-    _vmix_send('Home run', f"OverlayInput{vmix_config['homerun_overlay_channel']}&Input={vmix_config[f'homerun_{side}_input']}")
+    _vmix_send('Home run', f"OverlayInput{vmix_config['homerun_overlay_channel']}&Input={_vmix_name(f'homerun_{side}_input')}")
 
 def trigger_vmix_bases():
     """Show or hide each base on the scorebug to match the game."""
     _vmix_send('Base', *(
         f"SetImageVisible{'On' if game_state['bases'].get(base) else 'Off'}"
-        f"&Input={vmix_config['scorebug_input']}&SelectedName={title}.Source"
+        f"&Input={_vmix_name('scorebug_input')}&SelectedName={title}.Source"
         for base, title in (('first', '1stBase'), ('second', '2ndBase'), ('third', '3rdBase'))))
 
 RESULT_KEYS = ('1B', '2B', '3B', 'HR', 'BB', 'K', 'GO', 'FO', 'GIDP', 'HBP', 'SAC', 'FC', 'ROE', 'SB')
@@ -1091,9 +1182,8 @@ def last_name(name):
     return ((name or '').split() or [''])[-1]
 
 # Directory for saved games
-GAMES_DIR = 'saved_games'
-if not os.path.exists(GAMES_DIR):
-    os.makedirs(GAMES_DIR)
+GAMES_DIR = os.path.join(BESIDE, 'saved_games')
+os.makedirs(GAMES_DIR, exist_ok=True)
 
 # Game state
 game_state = {
@@ -1138,6 +1228,9 @@ game_state = {
     # Filled in on the Game Setup page
     'setup': {
         'complete': False,
+        'innings': 9,
+        'first_pitch': '',
+        'playoff': 'auto',
         'umpires': {'home': '', 'first': '', 'second': '', 'third': ''},
         'broadcasters': [{'name': '', 'role': 'Play-by-Play'}, {'name': '', 'role': 'Colour Commentary'}],
     },
@@ -1202,16 +1295,19 @@ game_state['away']['lineup'] = init_lineup()
 game_state['home']['lineup'] = init_lineup()
 
 
-# Undo history (stores up to 10 states)
+# Undo history
 undo_history = []
 max_undo_history = 30
 
 def save_state_to_history():
     """Save current game state to undo history"""
-    state_copy = copy.deepcopy(game_state)
+    with changing_game():
+        state_copy = copy.deepcopy(game_state)
     undo_history.append(state_copy)
     if len(undo_history) > max_undo_history:
         undo_history.pop(0)  # Remove oldest state
+    if has_request_context():
+        this_request.before = state_copy
 
 # ============================================================================
 # AUTO-SAVE
@@ -1221,33 +1317,37 @@ def save_state_to_history():
 AUTOSAVE_PATH   = os.path.join(GAMES_DIR, 'current_game')
 UNFINISHED_PATH = os.path.join(GAMES_DIR, 'unfinished_game')    # waiting for "Resume?"
 _autosave_lock = threading.Lock()
-_autosaved = None
+_autosave_turns = itertools.count(1)
+_autosaved = (0, None)          # the turn it was, and the game as saved
 autosave_error = ''
 unfinished_game = None
 
 def autosave():
     """Write the current game to disk if anything changed. Never raises."""
     global _autosaved, autosave_error
-    if is_practice() or not (setup_state()['complete'] or _game_started()):
-        return
-    with _autosave_lock:
-        try:
+    try:
+        with changing_game():
+            if is_practice() or not (setup_state()['complete'] or _game_started()):
+                return
+            turn = next(_autosave_turns)
             data = {'game': copy.deepcopy(game_state), 'game_line_mode': game_line_mode,
                     'live': {k: live_status[k] for k in ('enabled', 'game_id', 'label', 'team_hits')}}
-            if data == _autosaved and not autosave_error:
-                return
-            write_json(AUTOSAVE_PATH, {**data, 'saved_at': datetime.now().isoformat()})
-            _autosaved, autosave_error = data, ''
-        except Exception as e:
-            autosave_error = f'{type(e).__name__}: {e}'
-            print(f'[Auto-save] {autosave_error}')
+        with _autosave_lock:
+            if turn < _autosaved[0] or data == _autosaved[1] and not autosave_error:
+                return                      # a newer one got here first, or nothing changed
+            disk.write(AUTOSAVE_PATH, {**data, 'saved_at': datetime.now().isoformat()})
+            _autosaved, autosave_error = (turn, data), ''
+    except Exception as e:
+        autosave_error = f'{type(e).__name__}: {e}'
+        print(f'[Auto-save] {autosave_error}')
 
-class _NotOnAirChecks(logging.Filter):
-    """The on-air page asks several times a second, which would bury everything else in the window."""
+class _OnlyNews(logging.Filter):
+    """The pages and vMix ask several times a second, which would bury everything else in the window.
+    It lists pages being opened, buttons being pressed and anything that went wrong."""
     def filter(self, record):
-        return not re.search('/api/(onair|scorebug|gameday|ads) ', record.getMessage())
+        return not re.search(r'"(\x1b\[\d+m)?GET /(?![\w-]*(\?\S*)? )\S* HTTP/[\d.]+(\x1b\[0m)?" (200|206|304) ', record.getMessage())
 
-logging.getLogger('werkzeug').addFilter(_NotOnAirChecks())
+logging.getLogger('werkzeug').addFilter(_OnlyNews())
 
 @app.after_request
 def autosave_after_change(response):
@@ -1255,23 +1355,62 @@ def autosave_after_change(response):
         autosave()
     return response
 
+def mended(state):
+    """A saved game with whatever is missing or damaged put back to how it starts. Raises ValueError for a file that isn't a game."""
+    if not isinstance(state, dict) or not all(isinstance(state.get(side), dict) for side in ('away', 'home')):
+        raise ValueError('That file is not a saved game')
+    def fits(value, usual):
+        """Whether a saved value is the kind of thing that belongs there. Text can be a number, such as a jersey's."""
+        kind = {bool: bool, int: (int, float), str: (str, int, float)}.get(type(usual), type(usual))
+        return usual is None or isinstance(value, kind) and (isinstance(usual, bool) or not isinstance(value, bool))
+    def filled(usual, saved):
+        saved = saved if isinstance(saved, dict) else {}
+        return {**copy.deepcopy(usual), **{k: _num(v) if isinstance(v, float) and type(usual.get(k)) is int else v
+                                           for k, v in saved.items() if fits(v, usual.get(k))}}
+    def player(usual, saved):
+        p = filled(usual, saved)
+        if 'game_stats' in usual:
+            p['game_stats'] = {**empty_game_stats(), **{k: _num(n) for k, n in p['game_stats'].items()}}
+        return p
+    game = filled({**NEW_GAME, 'setup': {'complete': True}}, state)
+    for side in ('away', 'home'):
+        team = game[side] = filled(NEW_GAME[side], state[side])
+        team['score'] = filled(NEW_GAME[side]['score'], team['score'])
+        for people_in, usual in (('lineup', init_player()), ('substituted_players', init_player()), ('pitchers', init_pitcher())):
+            team[people_in] = [player(usual, p) for p in team[people_in] if isinstance(p, dict)]
+        team['lineup'] = (team['lineup'] + init_lineup())[:max(9, len(team['lineup']))]
+        team['inning_runs'] = [_num(n) for n in team['inning_runs']]
+        team['current_batter_index'] %= 9
+        if not 0 <= team['current_pitcher_index'] < len(team['pitchers']):
+            team['current_pitcher_index'] = max(0, len(team['pitchers']) - 1)
+    for key, least, most in (('inning', 1, 99), ('outs', 0, 3), ('balls', 0, 3), ('strikes', 0, 2)):
+        game[key] = min(max(game[key], least), most)
+    game['bases'] = {base: game['bases'].get(base) or None for base in empty_bases()}
+    return game
+
+def read_game(path):
+    """A game kept for "Resume?", or None. A damaged one is set aside, not lost."""
+    saved = disk.read(path)
+    try:
+        return saved and {**saved, 'game': mended(saved.get('game')), 'saved_at': str(saved.get('saved_at') or '')}
+    except ValueError:
+        disk.put_aside(path)
+        return None
+
 def find_unfinished_game():
     """On startup: pick up a game that was cut off before it was final."""
     global unfinished_game
     try:
-        if os.path.exists(AUTOSAVE_PATH):
-            if os.path.exists(UNFINISHED_PATH):         # never answered; keep it in the Load Game list
-                with open(UNFINISHED_PATH, encoding='utf-8') as f:
-                    write_saved_game(json.load(f)['game'])
-            os.replace(AUTOSAVE_PATH, UNFINISHED_PATH)
-        with open(UNFINISHED_PATH, encoding='utf-8') as f:
-            saved = json.load(f)
-        if saved['game'].get('game_final'):
+        latest, waiting = read_game(AUTOSAVE_PATH), read_game(UNFINISHED_PATH)
+        if latest:
+            if waiting:                                 # never answered; keep it in the Load Game list
+                write_saved_game(waiting['game'])
+            disk.swap_in(AUTOSAVE_PATH, UNFINISHED_PATH)
+            waiting = latest
+        if waiting and waiting['game'].get('game_final'):
             os.remove(UNFINISHED_PATH)
         else:
-            unfinished_game = saved
-    except FileNotFoundError:
-        pass
+            unfinished_game = waiting
     except Exception as e:
         print(f'[Auto-save] Could not read the last game: {type(e).__name__}: {e}')
 
@@ -1287,7 +1426,7 @@ def unfinished_summary():
 def write_saved_game(state, prefix='game'):
     """Add a game to the Load Game list. Returns the file name."""
     name = f"{prefix}_{state.get('game_id', '')}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
-    write_json(os.path.join(GAMES_DIR, name), {**state, 'saved_at': datetime.now().isoformat()})
+    disk.write(os.path.join(GAMES_DIR, name), {**state, 'saved_at': datetime.now().isoformat()})
     return name
 
 def keep_unfinished():
@@ -1302,14 +1441,15 @@ def is_practice():
     return bool(game_state.get('practice'))
 
 def restore_game(state):
-    """Put a saved game on screen."""
-    state = {**copy.deepcopy(NEW_GAME), 'setup': {}, **state}
+    """Put a saved game on screen. Raises ValueError if it isn't one."""
+    state = mended(state)
     state.pop('saved_at', None)
     live_disconnect()
-    game_state.update(state)
-    for key in set(game_state) - set(state):
-        del game_state[key]
-    undo_history.clear()
+    with changing_game():
+        game_state.update(state)
+        for key in set(game_state) - set(state):
+            del game_state[key]
+        undo_history.clear()
     team_library.dress(setup_state().get('looks') or {})
     trigger_vmix_bases()
     resume_advance()
@@ -1325,9 +1465,9 @@ def resume_game():
         end_practice()
         keep_unfinished()
         restore_game(saved['game'])
-        game_line_mode = saved.get('game_line_mode', game_line_mode)
-        live = saved.get('live') or {}
-        if live.get('enabled'):
+        game_line_mode = 'simple' if saved.get('game_line_mode') == 'simple' else 'full'
+        live = saved['live'] if isinstance(saved.get('live'), dict) else {}
+        if live.get('enabled') and live.get('game_id'):
             start_live(live['game_id'], live.get('label'))
             live_status['team_hits'] = bool(live.get('team_hits'))
         autosave()
@@ -1347,7 +1487,7 @@ def resume_game():
 def index():
     """Serve the main HTML interface, or redirect to setup if not configured."""
     cfg = load_config()
-    if not config_complete(cfg):
+    if not setting(cfg, 'team_name'):
         return redirect('/setup')
     return html_page('index.html')
 
@@ -1379,7 +1519,9 @@ def setup_page():
     """First-run setup wizard."""
     cfg = load_config()
     def v(key, default=''):
-        return str(cfg.get(key, default) or '').replace('"', '&quot;')
+        return escape(setting(cfg, key, default), {'"': '&quot;'})
+    lost = os.path.exists(CONFIG_PATH + '.unreadable') and not v('team_name')
+    lost = '<div class="section">The settings file on this PC was damaged and could not be read. A copy of it is kept as config.json.unreadable. Fill this in to carry on, or put your last backup back from the Game day page afterwards.</div>' if lost else ''
     return f"""<!DOCTYPE html>
 <html>
 <head>
@@ -1409,6 +1551,7 @@ def setup_page():
 <div class="wrap">
   <h1>Scoreboard Setup</h1>
   <p class="sub">One-time setup for this PC. Only the team name is required, and you can change all of it later in Settings.</p>
+  {lost}
 
   <div class="section">
     <div class="section-title">Team Info <span class="required">*</span></div>
@@ -1502,20 +1645,19 @@ def get_config():
 @app.route('/api/config/save', methods=['POST'])
 def save_config_endpoint():
     """Save config from setup page or settings tab."""
+    data = request.json or {}
+    for key, (_, usual, called) in VMIX_NUMBERS.items():
+        if key in data:
+            typed = str(data[key] if data[key] is not None else '').strip()
+            if typed and not re.fullmatch(r'\d{1,5}', typed):
+                return jsonify({'success': False, 'error': f'The {called} has to be a number'})
+            data[key] = int(typed or usual)
     try:
-        data = request.json or {}
-        # Coerce numeric fields
-        for num_field in ['vmix_port','vmix_homerun_home_input','vmix_homerun_away_input',
-                          'vmix_strikeout_input','vmix_foul_input']:
-            if num_field in data:
-                try: data[num_field] = int(data[num_field])
-                except: pass
         save_config(data)
-        # Hot-reload config globals so changes take effect without restart
-        _apply_config()
-        return jsonify({'success': True})
-    except Exception as e:
-        return jsonify({'success': False, 'error': str(e)})
+    except OSError as e:
+        return jsonify({'success': False, 'error': f'The settings could not be saved: {e}'})
+    _apply_config()                     # changes take effect without a restart
+    return jsonify({'success': True})
 
 def follow_league_season():
     """Move to the season the CBL is on, unless Settings names one."""
@@ -1546,21 +1688,13 @@ def _apply_config():
     global _batting_season_loaded, _pitching_season_cache_loaded
     global SUPABASE_SEASON, LAST_SEASON
     cfg = load_config()
-    season = cfg.get('supabase_season', '').strip() or _league_season
+    season = setting(cfg, 'supabase_season') or _league_season
     if season != SUPABASE_SEASON:
         SUPABASE_SEASON = season
         _batting_season_loaded = _pitching_season_cache_loaded = False
-    LAST_SEASON = cfg.get('last_season', '').strip() or previous_season(SUPABASE_SEASON)
-    vmix_config['single_line_commands'] = _command_lines(cfg.get('vmix_single_line_commands'))
-    vmix_config['full_layout_commands'] = _command_lines(cfg.get('vmix_full_layout_commands'))
-    CBL_STATS_URL     = cfg.get('cbl_stats_url', CBL_STATS_URL).strip().rstrip('/')
-    vmix_config['host']                      = cfg.get('vmix_host', vmix_config['host'])
-    vmix_config['port']                      = int(cfg.get('vmix_port', vmix_config['port']))
-    vmix_config['homerun_home_input']        = int(cfg.get('vmix_homerun_home_input', vmix_config['homerun_home_input']))
-    vmix_config['homerun_away_input']        = int(cfg.get('vmix_homerun_away_input', vmix_config['homerun_away_input']))
-    vmix_config['strikeout_input']           = int(cfg.get('vmix_strikeout_input', vmix_config['strikeout_input']))
-    vmix_config['foul_input']                = int(cfg.get('vmix_foul_input', vmix_config['foul_input']))
-    vmix_config['scorebug_input']            = cfg.get('vmix_scorebug_input', vmix_config['scorebug_input'])
+    LAST_SEASON = setting(cfg, 'last_season') or previous_season(SUPABASE_SEASON)
+    CBL_STATS_URL = setting(cfg, 'cbl_stats_url').rstrip('/')
+    read_vmix_settings(cfg)
     print('[Config] Reloaded from config.json')
 
 
@@ -1805,34 +1939,12 @@ def build_lt_bar(batter):
 
 @app.route('/api/state')
 def get_state():
-    # Ensure both teams have exactly 9 lineup slots
-    for team in ['away', 'home']:
-        while len(game_state[team]['lineup']) < 9:
-            game_state[team]['lineup'].append({
-                'name': '',
-                'number': '',
-                'position': '',
-                'at_bats': 0,
-                'hits': 0,
-                'game_stats': empty_game_stats(),
-                'at_bat_log': []
-            })
-        # Backfill at_bat_log for any existing players missing it
-        for player in game_state[team]['lineup']:
-            if 'at_bat_log' not in player:
-                player['at_bat_log'] = []
-        # Inject formatted innings_pitched into each pitcher
-        for pitcher in game_state[team]['pitchers']:
-            pitcher['innings_pitched'] = format_ip(pitcher.get('outs_recorded', 0))
-        # Strip leading zeros from stored season stats at read time
-        for player in game_state[team]['lineup']:
-            for field in ('season_avg', 'season_obp', 'season_ops'):
-                v = player.get(field, '')
-                if v and str(v).startswith('0.'):
-                    player[field] = str(v)[1:]
+    # Nothing here may change the game: this is asked for every second, and a press can be under way
+    teams = {side: {**game_state[side], 'lineup': game_state[side]['lineup'] + init_lineup()[len(game_state[side]['lineup']):],
+                    'pitchers': [{**p, 'innings_pitched': format_ip(p.get('outs_recorded', 0))} for p in game_state[side]['pitchers']]} for side in ('away', 'home')}
     batter = current_batter()[1]
-    return jsonify({**game_state, 'undo_available': len(undo_history) > 0, 'game_line_mode': game_line_mode,
-                    'batter_game_line': build_game_line(batter) if batter else '',
+    return jsonify({**game_state, **teams, 'undo_available': len(undo_history) > 0, 'game_line_mode': game_line_mode,
+                    'batter_game_line': safely('The game line', lambda: build_game_line(batter), '') if batter else '',
                     'batter_graphic': batter_graphic,
                     'season_year': season_year(SUPABASE_SEASON),
                     'colors': {side: {k: get_team_assets(game_state[side]['name'])[k] for k in ('primary', 'secondary', 'logo')}
@@ -1841,19 +1953,24 @@ def get_state():
                     'runner_labels': [runner_label(batting_team(), p) for p in batting_team()['lineup']],
                     'vmix': {**vmix_link, 'enabled': vmix_config['enabled'],
                              'address': f"{vmix_config['host']}:{vmix_config['port']}"},
-                    'practice': is_practice(), 'milestone_waiting': milestone_waiting(), 'inning_sponsor_due': inning_sponsor_due(), 'autosave_error': autosave_error, 'unfinished_game': unfinished_summary()})
+                    'practice': is_practice(), 'milestone_waiting': safely('Milestones', milestone_waiting), 'inning_sponsor_due': safely('The inning sponsor', inning_sponsor_due),
+                    'autosave_error': autosave_error, 'unfinished_game': safely('The unfinished game', unfinished_summary)})
+
+def put_back(state):
+    """Go back to a state from the undo history."""
+    with changing_game():
+        game_state.update(state)
+        for key in set(game_state) - set(state):
+            del game_state[key]
+    # Sync VMix bases to the restored state
+    trigger_vmix_bases()
+    resume_advance()
 
 @app.route('/api/undo', methods=['POST'])
 def undo_action():
     """Undo the last action"""
     if len(undo_history) > 0:
-        restored = undo_history.pop()
-        game_state.update(restored)
-        for key in set(game_state) - set(restored):
-            del game_state[key]
-        # Sync VMix bases to the restored state
-        trigger_vmix_bases()
-        resume_advance()
+        put_back(undo_history.pop())
         return jsonify({'success': True, 'undo_available': len(undo_history) > 0})
     return jsonify({'success': False, 'message': 'No actions to undo'})
 
@@ -2010,26 +2127,19 @@ def milestone_xml():
 @app.route('/api/milestone/clear', methods=['POST'])
 def milestone_clear():
     """Clear the last milestone (call after vMix has displayed it)."""
-    game_state['last_milestone'] = {
-        'player_name': '', 'player_number': '', 'stat_key': '',
-        'milestone': 0, 'label': '', 'display': '', 'team': ''
-    }
+    game_state['last_milestone'] = {**NEW_GAME['last_milestone']}
     return jsonify({'success': True})
 
 @app.route('/api/milestone/set', methods=['POST'])
 def milestone_set():
     """Manually set a milestone graphic from the UI."""
-    data, now = request.json, time.time()
+    data, now = request.json or {}, time.time()
     _answers[now] = now                     # setting it is the go-ahead
     game_state['last_milestone'] = {
-        'player_name':   data.get('player_name', ''),
-        'player_number': data.get('player_number', ''),
-        'stat_key':      data.get('stat_key', ''),
-        'milestone':     data.get('milestone', 0),
-        'label':         data.get('label', ''),
-        'display':       data.get('display', ''),
-        'team':          data.get('team') or next((s for s in ('away', 'home') for p in [*game_state[s]['lineup'], *game_state[s]['pitchers']]
-                                                   if p.get('name') and plain(p['name']) == plain(data.get('player_name', ''))), 'home'),
+        **{k: words(data.get(k), 160) for k in ('player_name', 'player_number', 'stat_key', 'label', 'display')},
+        'milestone':     _num(data.get('milestone')),
+        'team':          data['team'] if data.get('team') in ('away', 'home') else next((s for s in ('away', 'home') for p in [*game_state[s]['lineup'], *game_state[s]['pitchers']]
+                                                   if p.get('name') and plain(p['name']) == plain(words(data.get('player_name')))), 'home'),
         'at':            now,
         'plays':         True,
     }
@@ -2047,7 +2157,7 @@ def milestone_answer():
     return jsonify({'success': True})
 
 def _career_lookup(kind):
-    name = ((request.json or {}).get('name') or '').strip()
+    name = words((request.json or {}).get('name'))
     if not name:
         return jsonify({'found': False, 'error': 'No name provided'})
     stats = find_career(kind, name, retry=True)
@@ -2070,16 +2180,17 @@ def pitcher_career_lookup():
 @app.route('/api/career-refresh', methods=['POST'])
 def career_refresh():
     """Load this season's stats again, and add the career totals up again."""
-    refresh_batting_season_cache()
-    refresh_pitching_season_cache()
-    counts = refresh_career()
-    return jsonify({'success': all(kind in _career for kind in counts), **counts})
+    _load_batting_season_stats()
+    _load_pitching_season_stats()
+    with _career_lock:
+        read = [read_career(kind) for kind in ('batting', 'pitching')]
+    return jsonify({'success': all(read), **{kind: len(_career.get(kind, {})) for kind in ('batting', 'pitching')}})
 
 @app.route('/api/career-history', methods=['GET'])
 def get_career_history():
     """What has been uploaded, and the seasons the CBL covers."""
     history = load_career_history()
-    load_career('batting')
+    career_ready('batting', wait=8)
     return jsonify({'years': _career_years, 'last_year': _num(season_year(LAST_SEASON)),
                     **{kind: {'through': history[kind]['through'], 'players': len(history[kind]['players'])}
                        if kind in history else None for kind in ('batting', 'pitching')}})
@@ -2104,21 +2215,20 @@ def save_career_history():
         count = len(players)
     else:
         history.pop(kind, None)
-    write_json(CAREER_HISTORY_PATH, history)
-    refresh_career()
+    disk.write(CAREER_HISTORY_PATH, history)
+    if kind in _career_seasons:
+        _career[kind] = build_career(kind, _career_seasons[kind], history.get(kind))
     # Players already in the game pick up the new totals
-    for side in ('away', 'home'):
-        for p in game_state[side]['lineup']:
-            p['career_loaded'] = False
-            hydrate_player(p)
-        for p in game_state[side]['pitchers']:
-            p['career_k_loaded'] = False
-            hydrate_pitcher(p)
+    with changing_game():
+        for side in ('away', 'home'):
+            for p in game_state[side]['lineup'] + game_state[side]['pitchers']:
+                p.pop('career_loaded', None), p.pop('career_k_loaded', None)
+    fill_in_stats()
     return jsonify({'success': True, 'players': count})
 
 @app.route('/api/team-assets-refresh', methods=['POST'])
 def team_assets_refresh():
-    refresh_team_assets()
+    _load_team_assets()
     return jsonify({'success': True, 'teams_loaded': len(_team_assets)})
 
 def linescore_fields():
@@ -2153,13 +2263,8 @@ def linescore_set_inning():
     side = data.get('team')
     if side not in ('home', 'away'):
         return jsonify({'success': False, 'error': 'team must be home or away'})
-    try:
-        inning = int(data.get('inning', 0))
-        runs   = max(0, int(data.get('runs', 0)))
-    except (TypeError, ValueError):
-        return jsonify({'success': False, 'error': 'inning and runs must be numbers'})
-    if inning < 1:
-        return jsonify({'success': False, 'error': 'inning must be >= 1'})
+    inning, runs = whole(data.get('inning'), 'The inning', 1, max(9, game_state['inning'])), whole(data.get('runs'), 'The runs', 0, 99)
+    save_state_to_history()
     team = game_state[side]
     arr  = team.setdefault('inning_runs', [])
     while len(arr) < inning:
@@ -2251,11 +2356,12 @@ def schedule_advance(action, delay):
     waiting = {'action': action}
     def _run():
         global _advance
-        with _advance_lock:
-            if _advance is not waiting:
-                return                 # undone, or already done by hand
-            _advance = None
-        next_batter() if action == 'next_batter' else end_half_inning()
+        with changing_game():
+            with _advance_lock:
+                if _advance is not waiting:
+                    return             # undone, or already done by hand
+                _advance = None
+            next_batter() if action == 'next_batter' else end_half_inning()
         autosave()
     waiting['timer'] = threading.Timer(delay, _run)
     waiting['timer'].daemon = True
@@ -2285,6 +2391,12 @@ def out_reply():
 
 PITCHES = {'ball', 'strike', 'foul'}
 RESULTS = {'hit', 'in-play', 'ground-out', 'fly-out', 'gidp', 'strikeout', 'walk', 'hbp', 'roe', 'sacrifice', 'sac-fly', 'fielders-choice'}
+# Everything that changes the game. Each answers at once: none of them waits on the network
+CHANGES_GAME = PITCHES | RESULTS | {
+    'move-runner', 'runner-out', 'remove-runner', 'advance-all-runners', 'toggle-base', 'clear-bases', 'set-pitch-count', 'reset-count', 'reset-outs',
+    'manual-inning', 'manual-out', 'end-game', 'team-score', 'linescore/set-inning', 'set-batter', 'next-batter', 'change-inning', 'undo', 'reset', 'resume', 'save-game',
+    'edit-player-stats', 'edit-pitcher-stats', 'add-player-entry', 'import-lineup', 'team-info', 'update-player', 'update-pitcher', 'add-pitcher',
+    'game-setup', 'milestone/set', 'milestone/clear', 'highlights/mark', 'highlights/edit', 'live/unlock', 'practice/start', 'practice/end'}
 DOUBLE_TAP = 1                 # seconds
 _batter_done_at = 0
 
@@ -2396,8 +2508,9 @@ def add_foul():
 
 @app.route('/api/hit', methods=['POST'])
 def record_hit():
+    lengths = {'single': 1, 'double': 2, 'triple': 3, 'hr': 4}
+    bases = lengths[one_of((request.json or {}).get('type'), lengths, 'hit')]
     save_state_to_history()
-    bases = {'single': 1, 'double': 2, 'triple': 3, 'hr': 4}.get(request.json['type'], 1)
     team = batting_team()
     count_pitch(hits_allowed=1)
     record_at_bat({1: '1B', 2: '2B', 3: '3B', 4: 'HR'}[bases], is_hit=True)
@@ -2542,9 +2655,9 @@ def record_sac_fly():
 
 @app.route('/api/fielders-choice', methods=['POST'])
 def record_fielders_choice():
-    save_state_to_history()
     data = request.json or {}
     from_base = data.get('from_base')          # where the runner who was thrown out came from
+    save_state_to_history()
     count_pitch()
     record_at_bat('FC', is_out=True)
     clear_count()
@@ -2581,13 +2694,15 @@ def score_runner(team, runner, batter):
 def move_runner():
     """Move a runner from one base to the next, or score them from third. A steal of home
     (is_steal) or rbi: false scores the run without an RBI."""
-    save_state_to_history()
-    data = request.json
-    from_base = data.get('from')   # 'first', 'second', 'third'
-    to_base   = data.get('to')     # 'second', 'third', 'scores'
-    runner = game_state['bases'].get(from_base)
+    data = request.json or {}
+    from_base = one_of(data.get('from'), empty_bases(), 'base')
+    to_base   = one_of(data.get('to'), [*empty_bases(), 'scores'], 'base')
+    runner = game_state['bases'][from_base]
     if not runner:
         return jsonify({'success': False, 'error': f'No runner on {from_base}'})
+    if game_state['bases'].get(to_base):
+        return jsonify({'success': False, 'error': f"{game_state['bases'][to_base]} is on {to_base}. Move that runner first"})
+    save_state_to_history()
     game_state['bases'][from_base] = None
     team = batting_team()
 
@@ -2609,8 +2724,9 @@ def move_runner():
 @app.route('/api/runner-out', methods=['POST'])
 def runner_out():
     """Remove a runner and add an out (pickoff or caught stealing)."""
+    base = one_of((request.json or {}).get('base'), empty_bases(), 'base')
     save_state_to_history()
-    game_state['bases'][request.json.get('base')] = None
+    game_state['bases'][base] = None
     add_out()
     trigger_vmix_bases()
     if game_state['outs'] >= 3:
@@ -2621,8 +2737,9 @@ def runner_out():
 @app.route('/api/remove-runner', methods=['POST'])
 def remove_runner():
     """Take a runner off without recording an out."""
+    base = one_of((request.json or {}).get('base'), empty_bases(), 'base')
     save_state_to_history()
-    game_state['bases'][request.json.get('base')] = None
+    game_state['bases'][base] = None
     trigger_vmix_bases()
     return jsonify({'success': True, 'bases': game_state['bases']})
 
@@ -2641,16 +2758,15 @@ def advance_all_runners():
 
 @app.route('/api/toggle-base', methods=['POST'])
 def toggle_base():
+    data = request.json or {}
+    base = one_of(data.get('base'), empty_bases(), 'base')
     save_state_to_history()
-    data = request.json
-    base = data.get('base')
-    if base in game_state['bases']:
-        if game_state['bases'][base]:
-            game_state['bases'][base] = None
-        else:
-            # Use provided name or generic
-            game_state['bases'][base] = data.get('name', 'Runner')
-            put_on(game_state['bases'][base])
+    if game_state['bases'][base]:
+        game_state['bases'][base] = None
+    else:
+        # Use provided name or generic
+        game_state['bases'][base] = words(data.get('name')) or 'Runner'
+        put_on(game_state['bases'][base])
     trigger_vmix_bases()
     return jsonify({'success': True, 'bases': game_state['bases']})
 
@@ -2663,10 +2779,11 @@ def clear_bases():
 
 @app.route('/api/set-pitch-count', methods=['POST'])
 def set_pitch_count():
+    count = whole((request.json or {}).get('count'), 'The pitch count')
     save_state_to_history()
     pitcher = active_pitcher()
     if pitcher:
-        pitcher['pitch_count'] = max(0, int(request.json.get('count', 0)))
+        pitcher['pitch_count'] = count
     return jsonify({'success': True})
 
 @app.route('/api/reset-count', methods=['POST'])
@@ -2680,15 +2797,21 @@ def reset_count():
 def reset_outs():
     save_state_to_history()
     game_state['outs'] = 0
+    game_state['batter_leads_off'] = False
+    resume_advance()                # the sides no longer change by themselves
     return jsonify({'success': True})
 
 @app.route('/api/manual-inning', methods=['POST'])
 def manual_inning():
+    data = request.json or {}
+    inning = whole(data.get('inning'), 'The inning', 1, 99)
     save_state_to_history()
-    data = request.json
-    game_state['last_half'] = None
-    game_state['inning'] = data['inning']
-    game_state['top_inning'] = data['top']
+    cancel_advance()                # or the sides would change again when its wait ends
+    if game_state.get('batter_done') or game_state.get('batter_leads_off'):
+        finish_batter()
+    game_state['last_half'] = game_state['last_play'] = None
+    game_state['inning'], game_state['top_inning'] = inning, bool(data.get('top'))
+    game_state['game_final'] = False
     game_state['outs'] = 0
     game_state['balls'] = 0
     game_state['strikes'] = 0
@@ -2707,7 +2830,8 @@ def reset_game():
     slabs.warming({})
     slabs.decisions({})
     slabs.innings_done(clear=True)
-    game_state['record'] = {}
+    for key in ('record', 'put_on_by', 'walk_to', 'strikeout_to'):
+        game_state[key] = {}
     setup_state()['looks'] = {}
     team_library.dress({})             # special jerseys are for one game
     game_state['batter_done'] = game_state['batter_leads_off'] = False
@@ -2728,15 +2852,16 @@ def reset_game():
     game_state['game_id'] = str(uuid.uuid4())[:8]
     game_state['game_date'] = datetime.now().strftime('%Y-%m-%d')
     game_state['game_final'] = False
-    game_state['last_homerun'] = {'type': '', 'batter_name': '', 'batter_number': '', 'season_hr': 0, 'team': ''}
+    for key in ('last_homerun', 'last_milestone'):
+        game_state[key] = {**NEW_GAME[key]}
     game_state['last_strikeout'] = None
     
     for team in [game_state['away'], game_state['home']]:
         for player in team['lineup']:
             for stat in ('at_bats', 'hits', 'plate_appearances', 'rbi', 'runs', 'sb'):
                 player[stat] = 0
-            player.pop('stats_locked', None)
-            player.pop('live_hold', None)
+            for key in ('stats_locked', 'live_hold', 'turns'):
+                player.pop(key, None)
             player['game_stats'] = empty_game_stats()
             player['at_bat_log'] = []
         team['inning_runs'], team['lob'] = [], 0
@@ -2777,63 +2902,57 @@ def save_game():
     if is_practice():
         return jsonify({'success': False, 'error': 'Practice games are not saved'})
     try:
-        return jsonify({'success': True, 'filename': f'{GAMES_DIR}/{write_saved_game(copy.deepcopy(game_state))}',
+        return jsonify({'success': True, 'filename': f'saved_games/{write_saved_game(copy.deepcopy(game_state))}',
                         'game_id': game_state['game_id']})
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)})
 
 @app.route('/api/list-games', methods=['GET'])
 def list_games():
-    """List all saved games"""
+    """List all saved games. Anything else in the folder is passed over."""
+    games = []
     try:
-        games = []
-        for filename in os.listdir(GAMES_DIR):
-            if filename.endswith('.json'):
-                filepath = os.path.join(GAMES_DIR, filename)
-                with open(filepath, 'r') as f:
-                    data = json.load(f)
-                    games.append({
-                        'filename': filename,
-                        'game_id': data.get('game_id'),
-                        'game_date': data.get('game_date'),
-                        'saved_at': data.get('saved_at'),
-                        'away_team': data['away']['name'],
-                        'home_team': data['home']['name'],
-                        'away_score': data['away']['score']['R'],
-                        'home_score': data['home']['score']['R'],
-                        'final_inning': data['inning']
-                    })
-        
-        # Sort by date, newest first
-        games.sort(key=lambda x: x['saved_at'], reverse=True)
-        return jsonify({'success': True, 'games': games})
-    except Exception as e:
+        names = [f for f in os.listdir(GAMES_DIR) if f.endswith('.json')]
+    except OSError as e:
         return jsonify({'success': False, 'error': str(e)})
+    for name in names:
+        with contextlib.suppress(OSError, ValueError, KeyError, TypeError, AttributeError):
+            with open(os.path.join(GAMES_DIR, name), encoding='utf-8') as f:
+                data = json.load(f)
+            games.append({'filename': name, 'game_id': data.get('game_id'), 'game_date': data.get('game_date'), 'saved_at': str(data.get('saved_at') or ''),
+                          'away_team': data['away']['name'], 'home_team': data['home']['name'],
+                          'away_score': data['away']['score']['R'], 'home_score': data['home']['score']['R'], 'final_inning': data['inning']})
+    games.sort(key=lambda g: g['saved_at'], reverse=True)
+    return jsonify({'success': True, 'games': games})
 
 @app.route('/api/load-game/<game_id>', methods=['POST'])
 def load_game(game_id):
     """Load a saved game by file name, or the latest save of a game ID."""
     try:
-        files = [f for f in os.listdir(GAMES_DIR) if f.endswith('.json') and game_id in f]
-        if not files:
+        names = [f for f in os.listdir(GAMES_DIR) if f.endswith('.json') and game_id in f]
+        if not names:
             return jsonify({'success': False, 'error': 'Game not found'})
-        latest = max(files, key=lambda f: os.path.getmtime(os.path.join(GAMES_DIR, f)))
+        latest = max(names, key=lambda f: os.path.getmtime(os.path.join(GAMES_DIR, f)))
         with open(os.path.join(GAMES_DIR, latest), encoding='utf-8') as f:
-            state = json.load(f)
+            state = mended(json.load(f))
         end_practice()
         keep_unfinished()
         restore_game(state)
         return jsonify({'success': True, 'message': 'Game loaded successfully'})
-    except Exception as e:
+    except json.JSONDecodeError:
+        return jsonify({'success': False, 'error': 'That file is damaged'})
+    except (OSError, ValueError) as e:
         return jsonify({'success': False, 'error': str(e)})
 
 @app.route('/api/team-score', methods=['POST'])
 def team_score():
     """Update score for a specific team (away or home)"""
+    data = request.json or {}
+    team = game_state[one_of(data.get('team'), ('away', 'home'), 'team')]
+    stat = one_of(data.get('stat'), team['score'], 'number')
+    delta = whole(data.get('delta'), 'The change', -99, 99)
     save_state_to_history()
-    data = request.json
-    team = game_state[data['team']]
-    team['score'][data['stat']] = max(0, team['score'][data['stat']] + data['delta'])
+    team['score'][stat] = max(0, team['score'][stat] + delta)
     return jsonify({'success': True})
 
 @app.route('/api/manual-out', methods=['POST'])
@@ -2850,35 +2969,32 @@ def manual_out():
 @app.route('/api/set-batter', methods=['POST'])
 def set_batter():
     """Manually set which batter is up to plate"""
+    idx = whole((request.json or {}).get('index'), 'The batter', 0, 8)
     save_state_to_history()
-    data = request.json
-    team_key = 'away' if game_state['top_inning'] else 'home'
-    idx = data.get('index', 0)
-    if 0 <= idx < len(game_state[team_key]['lineup']):
-        game_state['batter_done'] = False
-        resume_advance()                # nothing to wait for now, unless the inning is over
-        game_state[team_key]['current_batter_index'] = idx
-        game_state['last_play'] = None
-        game_state['balls'] = 0
-        game_state['strikes'] = 0
+    game_state['batter_done'] = False
+    resume_advance()                # nothing to wait for now, unless the inning is over
+    batting_team()['current_batter_index'] = idx
+    game_state['last_play'] = None
+    game_state['balls'] = 0
+    game_state['strikes'] = 0
     return jsonify({'success': True})
+
+def in_game(data, kind):
+    """The player a page means by a side and a place in its 'lineup' or 'pitchers'."""
+    players = game_state[one_of(data.get('team'), ('away', 'home'), 'team')][kind]
+    return players[whole(data.get('index', 0), 'The player', 0, len(players) - 1)]
 
 @app.route('/api/edit-player-stats', methods=['POST'])
 def edit_player_stats():
     """Manually override a player's daily stats (emergency use)"""
+    data = request.json or {}
+    player = in_game(data, 'lineup')
+    changes = {k: whole(data[k], 'Each number') for k in ('at_bats', 'hits', 'rbi', 'runs', 'sb') if k in data}
+    results = data.get('game_stats') if isinstance(data.get('game_stats'), dict) else {}
+    results = {k: whole(results[k], 'Each number') for k in RESULT_KEYS if k in results}
     save_state_to_history()
-    data = request.json
-    team = data['team']
-    index = data['index']
-    player = game_state[team]['lineup'][index]
-    if 'at_bats' in data: player['at_bats'] = int(data['at_bats'])
-    if 'hits'    in data: player['hits']    = int(data['hits'])
-    if 'rbi'     in data: player['rbi']     = int(data['rbi'])
-    if 'runs'    in data: player['runs']    = int(data['runs'])
-    if 'sb'      in data: player['sb']      = int(data['sb'])
-    if 'game_stats' in data:
-        for k, v in data['game_stats'].items():
-            player['game_stats'][k] = int(v)
+    player.update(changes)
+    player['game_stats'].update(results)
 
     # Rebuild the at-bat log so the game line reflects the corrected numbers
     rebuild_log(player, game_state['inning'], 'top' if game_state['top_inning'] else 'bottom')
@@ -2893,22 +3009,11 @@ def edit_player_stats():
 @app.route('/api/edit-pitcher-stats', methods=['POST'])
 def edit_pitcher_stats():
     """Manually override a pitcher's stats."""
+    data = request.json or {}
+    p = in_game(data, 'pitchers')
+    changes = {k: whole(data[k], 'Each number') for k in ('pitch_count', 'strikes', 'balls', 'outs_recorded', 'strikeouts', 'walks', 'hits_allowed', 'runs_allowed') if k in data}
     save_state_to_history()
-    data = request.json
-    team  = data.get('team')
-    index = int(data.get('index', 0))
-    pitchers = game_state[team]['pitchers']
-    if index >= len(pitchers):
-        return jsonify({'success': False, 'error': 'Pitcher not found'})
-    p = pitchers[index]
-    if 'pitch_count'   in data: p['pitch_count']   = int(data['pitch_count'])
-    if 'strikes'       in data: p['strikes']        = int(data['strikes'])
-    if 'balls'         in data: p['balls']           = int(data['balls'])
-    if 'outs_recorded' in data: p['outs_recorded']  = int(data['outs_recorded'])
-    if 'strikeouts'    in data: p['strikeouts']      = int(data['strikeouts'])
-    if 'walks'         in data: p['walks']           = int(data['walks'])
-    if 'hits_allowed'  in data: p['hits_allowed']    = int(data['hits_allowed'])
-    if 'runs_allowed'  in data: p['runs_allowed']    = int(data['runs_allowed'])
+    p.update(changes)
     if live_status['enabled']:
         p['stats_locked'] = True
     return jsonify({'success': True})
@@ -2916,11 +3021,11 @@ def edit_pitcher_stats():
 @app.route('/api/add-player-entry', methods=['POST'])
 def add_player_entry():
     """Bring in a substitute: a new pitcher, or a new hitter in the current batter's spot."""
+    data = request.json or {}
+    team, role = game_state[one_of(data.get('team'), ('away', 'home'), 'team')], one_of(data.get('role'), ('pitcher', 'batter'), 'kind of player')
+    who = {'name': words(data.get('name')), 'number': words(data.get('number'), 4)}
     save_state_to_history()
-    data = request.json
-    team = game_state[data.get('team')]
-    who = {'name': data.get('name', ''), 'number': data.get('number', '')}
-    if data.get('role') == 'pitcher':
+    if role == 'pitcher':
         leaving = active_pitcher() if team is fielding_team() else None
         if leaving:
             # The count carries over to the new pitcher
@@ -2929,7 +3034,7 @@ def add_player_entry():
         team['pitchers'].append({**init_pitcher(), **who})
         team['current_pitcher_index'] = len(team['pitchers']) - 1
         threading.Thread(target=hydrate_pitcher, args=(team['pitchers'][-1],), daemon=True).start()
-    elif data.get('role') == 'batter':
+    else:
         idx = team['current_batter_index']
         old = team['lineup'][idx]
         # The replaced player stays in the box score
@@ -2940,7 +3045,7 @@ def add_player_entry():
             # The count carries over, and with two strikes a strikeout still goes to the batter who left
             if team is batting_team() and game_state['strikes'] == 2 and not game_state.get('strikeout_to'):
                 game_state['strikeout_to'] = {'sub': len(team['substituted_players']) - 1}
-        player = {**init_player(), **who, 'position': data.get('position') or old.get('position', '')}
+        player = {**init_player(), **who, 'position': words(data.get('position'), 6) or old.get('position', '')}
         with keep_runners(team):
             team['lineup'][idx] = player
         threading.Thread(target=hydrate_player, args=(player,), daemon=True).start()
@@ -2953,8 +3058,7 @@ def get_game_line_mode():
 @app.route('/api/game-line-mode', methods=['POST'])
 def set_game_line_mode():
     global game_line_mode
-    data = request.json
-    game_line_mode = data.get('mode', 'full')
+    game_line_mode = one_of((request.json or {}).get('mode'), ('full', 'simple'), 'game line')
     return jsonify({'success': True, 'mode': game_line_mode})
 
 def import_batters(side, batters):
@@ -2969,32 +3073,43 @@ def import_batters(side, batters):
     def _hydrate():
         for player, given in jobs:
             hydrate_player(player)
-            player.update(given)
+            with changing_game():
+                player.update(given)
     threading.Thread(target=_hydrate, daemon=True).start()
 
 @app.route('/api/import-lineup', methods=['POST'])
 def import_lineup():
     """Lineup from an uploaded CSV file, already split into players by the page."""
-    batters = request.json['lineup'][:9]
+    data = request.json or {}
+    side, rows = one_of(data.get('team'), ('away', 'home'), 'team'), data.get('lineup') if isinstance(data.get('lineup'), list) else []
+    batters = [b if isinstance(b, dict) else {} for b in rows[:9]]
     if not any(b.get('name') for b in batters):
         return jsonify({'success': False, 'error': 'No batters found in that file'})
-    import_batters(request.json['team'], [{**b, 'season_hr': _num(b.get('season_hr'))} for b in batters])
+    save_state_to_history()
+    import_batters(side, [{**b, 'season_hr': _num(b.get('season_hr'))} for b in batters])
     return jsonify({'success': True})
 
 @app.route('/api/vmix-config/test', methods=['POST'])
 def test_vmix_trigger():
-    trigger_vmix_strikeout()
+    return try_vmix(trigger_vmix_strikeout)
+
+def try_vmix(trigger):
+    """For the Test buttons, which say when vMix isn't there to hear it."""
+    if vmix_config['enabled']:
+        check_vmix()
+    error = vmix_link['error'] if vmix_config['enabled'] else 'vMix triggers are turned off'
+    if error:
+        return jsonify({'success': False, 'error': error})
+    trigger()
     return jsonify({'success': True})
 
 @app.route('/api/vmix-config/test-foul', methods=['POST'])
 def test_vmix_foul_trigger():
-    trigger_vmix_foul()
-    return jsonify({'success': True})
+    return try_vmix(trigger_vmix_foul)
 
 @app.route('/api/vmix-config/test-hr-<any(home, away):side>', methods=['POST'])
 def test_vmix_hr(side):
-    trigger_vmix_homerun(side)
-    return jsonify({'success': True})
+    return try_vmix(lambda: trigger_vmix_homerun(side))
 
 @app.route('/api/vmix-config', methods=['GET'])
 def get_vmix_config():
@@ -3002,40 +3117,30 @@ def get_vmix_config():
 
 @app.route('/api/vmix-config', methods=['POST'])
 def set_vmix_config():
-    data = request.json
-    if 'strikeout_input' in data:
-        vmix_config['strikeout_input'] = int(data['strikeout_input'])
-    if 'strikeout_overlay_channel' in data:
-        vmix_config['strikeout_overlay_channel'] = int(data['strikeout_overlay_channel'])
-    if 'foul_input' in data:
-        vmix_config['foul_input'] = int(data['foul_input'])
-    if 'foul_overlay_channel' in data:
-        vmix_config['foul_overlay_channel'] = int(data['foul_overlay_channel'])
-    if 'homerun_home_input' in data:
-        vmix_config['homerun_home_input'] = int(data['homerun_home_input'])
-    if 'homerun_away_input' in data:
-        vmix_config['homerun_away_input'] = int(data['homerun_away_input'])
-    if 'homerun_overlay_channel' in data:
-        vmix_config['homerun_overlay_channel'] = int(data['homerun_overlay_channel'])
-    if 'scorebug_input' in data:
-        vmix_config['scorebug_input'] = str(data['scorebug_input'])
+    data = request.json or {}
+    changes = {name: whole(data[name], f'The {called}', 0, 99999) for name, _, called in VMIX_NUMBERS.values() if name in data}
+    if words(data.get('scorebug_input')):
+        changes['scorebug_input'] = words(data['scorebug_input'])
     if 'enabled' in data:
-        vmix_config['enabled'] = bool(data['enabled'])
+        changes['enabled'] = bool(data['enabled'])
+    vmix_config.update(changes)
     return jsonify({'success': True, 'config': vmix_config})
 
 @app.route('/api/team-info', methods=['POST'])
 def update_team_info():
-    data = request.json
-    game_state[data['team']][data['field']] = data['value']
+    data = request.json or {}
+    side, field = one_of(data.get('team'), ('away', 'home'), 'team'), one_of(data.get('field'), ('name', 'abbr'), 'box')
+    game_state[side][field] = words(data.get('value'))
     return jsonify({'success': True})
 
 @app.route('/api/update-player', methods=['POST'])
 def update_player():
-    data = request.json
-    player = game_state[data['team']]['lineup'][data['index']]
-    renamed = data['field'] == 'name' and plain(data['value']) != plain(player.get('name'))
+    data = request.json or {}
+    player, field = in_game(data, 'lineup'), one_of(data.get('field'), ('name', 'number', 'position', 'prev_team', 'season_hr'), 'box')
+    value = whole(data.get('value'), 'Home runs') if field == 'season_hr' else words(data.get('value'))
+    renamed = field == 'name' and plain(value) != plain(player.get('name'))
     with keep_runners(game_state[data['team']]):
-        player[data['field']] = data['value']
+        player[field] = value
     if renamed:
         # The old player's season and career numbers must not follow the new name
         player.update({k: v for k, v in init_player().items() if k.startswith(('season_', 'career_'))})
@@ -3045,30 +3150,29 @@ def update_player():
 
 @app.route('/api/update-pitcher', methods=['POST'])
 def update_pitcher():
-    data = request.json
-    pitcher = game_state[data['team']]['pitchers'][data['index']]
-    renamed = data['field'] == 'name' and plain(data['value']) != plain(pitcher.get('name'))
-    if data['field'] == 'name' and pitcher.get('name'):
+    data = request.json or {}
+    pitcher, field = in_game(data, 'pitchers'), one_of(data.get('field'), ('name', 'number'), 'box')
+    value = words(data.get('value'))
+    renamed = field == 'name' and plain(value) != plain(pitcher.get('name'))
+    if field == 'name' and pitcher.get('name'):
         # Their runners and any win or loss go with the corrected name
         for names in (game_state.get('put_on_by', {}), game_state.get('walk_to') or {}, game_state.get('record') or {}):
-            names.update({k: data['value'] for k, v in names.items() if v == pitcher['name'] and k != 'ahead'})
-    pitcher[data['field']] = data['value']
+            names.update({k: value for k, v in names.items() if v == pitcher['name'] and k != 'ahead'})
+    pitcher[field] = value
     if renamed:
-        for key in [k for k in pitcher if k.startswith(('season_', 'career_'))]:
-            del pitcher[key]
         for key in [k for k in pitcher if k.startswith(('season_', 'career_'))]:
             del pitcher[key]
         pitcher.update(season_k=0, career_k=0, career_k_loaded=False)
         def _load():
             hydrate_pitcher(pitcher)
-            check_pitcher_franchise_records(pitcher)
+            with changing_game():
+                check_pitcher_franchise_records(pitcher)
         threading.Thread(target=_load, daemon=True).start()
     return jsonify({'success': True})
 
 @app.route('/api/add-pitcher', methods=['POST'])
 def add_pitcher():
-    data = request.json
-    game_state[data['team']]['pitchers'].append(init_pitcher())
+    game_state[one_of((request.json or {}).get('team'), ('away', 'home'), 'team')]['pitchers'].append(init_pitcher())
     return jsonify({'success': True})
 
 @app.route('/api/next-batter', methods=['POST'])
@@ -3092,21 +3196,50 @@ def api_change_inning():
     return jsonify({'success': True, 'game_final': game_state.get('game_final', False)})
 
 def end_half_inning():
-    """Change sides, or end the game when the home team leads after the top of the 9th or later."""
-    if (game_state['top_inning'] and game_state['inning'] >= 9
+    """Change sides, or end the game when the home team leads after the top of the last inning or later."""
+    if (game_state['top_inning'] and game_state['inning'] >= regulation()
             and game_state['home']['score']['R'] > game_state['away']['score']['R']):
-        _snapshot_inning_runs()
-        game_state['game_final'] = True
-        finish_batter()
-        count_left_on()
-        game_state['outs'] = 0
-        clear_count()
-        game_state['bases'] = empty_bases()
-        trigger_vmix_bases()
-        threading.Thread(target=auto_save_final, daemon=True).start()
+        finish_game()
         print(f"[Game Final] Home leads after top of {game_state['inning']}, no bottom half needed")
     else:
         change_inning()
+
+def finish_game():
+    """The game ends in this half inning."""
+    _snapshot_inning_runs()
+    game_state['game_final'] = True
+    finish_batter()
+    count_left_on()
+    game_state['outs'] = 0
+    clear_count()
+    game_state['bases'] = empty_bases()
+    trigger_vmix_bases()
+    threading.Thread(target=auto_save_final, daemon=True).start()
+
+@app.route('/api/end-game', methods=['POST'])
+def end_game():
+    """For a game that is called by rain or darkness. Undo brings it back."""
+    if not _game_started():
+        raise NotRight('The game has not started yet')
+    if game_state.get('game_final'):
+        return jsonify({'success': True})
+    if cancel_advance() == 'inning_change':
+        end_half_inning()               # the third out is in already, and undo goes back to before it
+    else:
+        save_state_to_history()
+    between = half_over()
+    if between and not game_state.get('game_final'):
+        # Nothing has happened since the last half, so that is where the game ended
+        game_state['inning'], game_state['top_inning'] = between
+        game_state['game_final'] = True
+        threading.Thread(target=auto_save_final, daemon=True).start()
+    elif not game_state.get('game_final'):
+        finish_game()
+    with _break_lock:
+        if _break['timer'] or _break['due']:
+            end_break()                 # due up goes, and the scorebug says final
+    print(f"[Game Final] Ended by hand in inning {game_state['inning']}")
+    return jsonify({'success': True})
 
 def finish_batter():
     """At the end of a half, move on to who leads off next time. A batter whose turn was cut
@@ -3201,11 +3334,7 @@ def force_runners(rbi=True):
     team = batting_team()
     bases = game_state['bases']
     if all(bases.values()):
-        team['score']['R'] += 1
-        credit_run_to_runner(team, bases['third'])
-        charge_runs([bases['third']])
-        if rbi:
-            credit_rbi(1, team['lineup'][team['current_batter_index']])
+        score_runner(team, bases['third'], team['lineup'][team['current_batter_index']] if rbi else None)
     if bases['first']:
         if bases['second']:
             bases['third'] = bases['second']
@@ -3290,7 +3419,9 @@ def auto_save_final():
     if is_practice():
         return
     try:
-        print(f"[Game Final] Saved {write_saved_game({**copy.deepcopy(game_state), 'game_final': True}, 'FINAL')}")
+        with changing_game():
+            game = {**copy.deepcopy(game_state), 'game_final': True}
+        print(f"[Game Final] Saved {write_saved_game(game, 'FINAL')}")
     except Exception as e:
         print(f"[Game Final] Auto-save failed: {e}")
 
@@ -3393,7 +3524,7 @@ def change_inning():
 
     # A finished game stays on the inning it ended in
     away_runs, home_runs = game_state['away']['score']['R'], game_state['home']['score']['R']
-    game_state['game_final'] = was_bottom and ended >= 9 and home_runs != away_runs
+    game_state['game_final'] = was_bottom and ended >= regulation() and home_runs != away_runs
     if not game_state['game_final']:
         game_state['top_inning'] = was_bottom
         if was_bottom:
@@ -3420,13 +3551,26 @@ batter_graphic = {
     'source': 'season',
     'stats':  ['AVG', 'HR', 'RBI', 'OPS'],
     'layout': 'full',          # 'full' or 'single'
-    **{k: v for k, v in (_cfg.get('batter_graphic') or {}).items() if k in ('source', 'stats', 'layout')},
 }
-batter_graphic['stats'] = batter_graphic['stats'][:MAX_STAT_SLOTS]
+
+def batter_graphic_problem(choice):
+    """What is wrong with a change to the batter graphic, or ''."""
+    if 'source' in choice and choice['source'] not in STAT_SOURCES:
+        return 'Unknown stat source'
+    if 'layout' in choice and choice['layout'] not in ('full', 'single'):
+        return 'Unknown layout'
+    stats = choice.get('stats', STAT_PICKS[:1])
+    if not isinstance(stats, list) or not 1 <= len(stats) <= MAX_STAT_SLOTS or any(st not in STAT_PICKS for st in stats) or any(stats.count(st) > 1 for st in stats):
+        return f'Pick 1 to {MAX_STAT_SLOTS} stats'
+    return ''
+
+for _key in ('source', 'stats', 'layout'):
+    _saved = _cfg.get('batter_graphic')
+    if isinstance(_saved, dict) and _key in _saved and not batter_graphic_problem({_key: _saved[_key]}):
+        batter_graphic[_key] = _saved[_key]
 
 _last_season_cache = {}        # season -> stats by lower-case name
 _last_season_rosters = {}      # season -> players by team
-_last_season_tried = {}        # season -> time of last attempt
 
 def load_last_season():
     season = LAST_SEASON
@@ -3445,9 +3589,7 @@ def last_season_stats(name):
     """
     season = LAST_SEASON
     if season not in _last_season_cache:
-        if time.time() - _last_season_tried.get(season, 0) > 60:
-            _last_season_tried[season] = time.time()
-            threading.Thread(target=load_last_season, daemon=True).start()
+        _in_background(('batting', season), load_last_season)
         return None
     return _last_season_cache[season].get(plain(name))
 
@@ -3564,7 +3706,7 @@ def due_up_output(fmt):
     if fmt == 'xml':  return field_xml('dueup', fields)
     return jsonify({'error': 'Use .csv, .xml or .json'}), 404
 
-names_said = profiles.Names(os.path.dirname(os.path.abspath(CONFIG_PATH)))
+names_said = profiles.Names(BESIDE)
 
 def say_name(team, p):
     """How to say a player's name, or '' if it is said the way it is spelled."""
@@ -3683,7 +3825,7 @@ def player_page():
     """One player for the pop-up on the commentators' screen. A POST keeps how to say the name."""
     if request.method == 'POST':
         d = request.json or {}
-        return _slab_reply(lambda: names_said.say(str(d.get('name') or ''), d.get('say'), write_json))
+        return _slab_reply(lambda: names_said.say(str(d.get('name') or ''), d.get('say')))
     side, name, role = (request.args.get(k, '') for k in ('side', 'name', 'role'))
     team, p = player_in_game(game_state[side]['name'], name, role) if side in ('away', 'home') else (None, None)
     if not p:
@@ -3809,8 +3951,8 @@ def commentary():
     if live['enabled']:
         note = ('Player lines come from the CBL box score and can run a few minutes behind.' if not live['error'] else
                 f"CBL box score: {live['error']}. Player lines may be behind.")
-    reads, now = reads_now()
-    return jsonify({'break': break_left(), 'reads': reads, 'read_now': now, 'between': bool(half_over()), 'cards': commentary_cards(),
+    reads, now = safely('The ad reads', reads_now, ([], False))
+    return jsonify({'break': safely('The time left in the break', break_left), 'reads': reads, 'read_now': now, 'between': bool(half_over()), 'cards': safely('The commentators\' cards', commentary_cards, []),
                     'away': commentary_team('away', up_side), 'home': commentary_team('home', up_side),
                     'period': period, 'count': count, 'inning': g['inning'], 'top': top,
                     'final': bool(g.get('game_final')), 'bases': g['bases'] if outs < 3 else empty_bases(), 'note': note,
@@ -3931,17 +4073,12 @@ def get_batter_graphic():
 def set_batter_graphic():
     """Change the stat source, the stats shown, or the layout."""
     data = request.json or {}
-    if 'source' in data and data['source'] not in STAT_SOURCES:
-        return jsonify({'success': False, 'error': 'Unknown stat source'}), 400
-    if 'layout' in data and data['layout'] not in ('full', 'single'):
-        return jsonify({'success': False, 'error': 'Unknown layout'}), 400
-    if 'stats' in data:
-        stats = data['stats']
-        if (not isinstance(stats, list) or not 1 <= len(stats) <= MAX_STAT_SLOTS
-                or any(st not in STAT_PICKS for st in stats) or len(set(stats)) != len(stats)):
-            return jsonify({'success': False, 'error': f'Pick 1 to {MAX_STAT_SLOTS} stats'}), 400
+    problem = batter_graphic_problem(data)
+    if problem:
+        return jsonify({'success': False, 'error': problem}), 400
     batter_graphic.update({k: data[k] for k in ('source', 'stats', 'layout') if k in data})
-    save_config({'batter_graphic': batter_graphic})
+    with contextlib.suppress(OSError):         # the graphic still changes. Game day says what could not be saved
+        save_config({'batter_graphic': batter_graphic})
     # Picking a layout always sends its commands, even if already selected, so
     # the operator can tap again if vMix was not ready the first time.
     vmix = None
@@ -4042,17 +4179,20 @@ def batter_season_fields(st):
     return {**{k: st[k] for k in BATTER_SEASON_KEYS}, 'season_r': st['season_runs']}
 
 def hydrate_player(p):
-    """Fill in season and career numbers for a player known only by name."""
+    """Fill in season and career numbers for a player known only by name. This can wait on the CBL, so it always has a thread of its own."""
     name = p.get('name')
     if not name:
         return
-    if not p.get('season_ab'):
-        st = fetch_batter_season_stats(name)
+    st = None if p.get('season_ab') else fetch_batter_season_stats(name)
+    career = None if p.get('career_loaded') else find_career('batting', name)
+    with changing_game():
+        if p.get('name') != name:
+            return                      # corrected while this was looking
         if st:
             p.update(batter_season_fields(st))
-    if not p.get('career_loaded'):
-        p.update(find_career('batting', name) or {})
-        p['career_loaded'] = 'batting' in _career      # try again later if the CBL was down
+        if not p.get('career_loaded'):
+            p.update(career or {})
+            p['career_loaded'] = 'batting' in _career      # try again later if the CBL was down
 
 PITCHER_SEASON_KEYS = ('season_w', 'season_l', 'season_era', 'season_whip', 'season_ip', 'season_k', 'season_bb',
                        'season_games', 'season_gs', 'season_saves', 'season_h')
@@ -4061,12 +4201,33 @@ def hydrate_pitcher(p):
     name = p.get('name')
     if not name:
         return
-    if not p.get('career_k_loaded'):
-        p.update(find_career('pitching', name) or {})
-        p['career_k_loaded'] = 'pitching' in _career
-    if 'season_era' not in p:           # try again later if the CBL was down
-        st = fetch_pitcher_season_stats(name) or {}
-        p.update({k: st[k] for k in PITCHER_SEASON_KEYS if k in st})
+    career = None if p.get('career_k_loaded') else find_career('pitching', name)
+    st = None if 'season_era' in p else fetch_pitcher_season_stats(name)          # try again later if the CBL was down
+    with changing_game():
+        if p.get('name') != name:
+            return
+        if not p.get('career_k_loaded'):
+            p.update(career or {})
+            p['career_k_loaded'] = 'pitching' in _career
+        if st:
+            p.update({k: st[k] for k in PITCHER_SEASON_KEYS if k in st})
+
+def fill_in_stats():
+    """Look up whoever in the game still has no season or career numbers. One that can't be read doesn't cost the rest theirs."""
+    for side in ('away', 'home'):
+        for p in list(game_state[side]['lineup']):
+            safely(f"The stats for {p.get('name')}", lambda: hydrate_player(p))
+        for p in list(game_state[side]['pitchers']):
+            safely(f"The stats for {p.get('name')}", lambda: hydrate_pitcher(p))
+
+def _keep_stats_filled():
+    """The CBL can be out of reach when a lineup goes in, and Undo can go back to before a player's numbers arrived."""
+    while True:
+        time.sleep(30)
+        try:
+            fill_in_stats()
+        except Exception as e:
+            print(f'[Stats] {type(e).__name__}: {e}')
 
 def set_lineup(side, batters):
     """Set the batting order. Anyone already in the lineup keeps today's stats."""
@@ -4077,7 +4238,7 @@ def set_lineup(side, batters):
         name = (entry.get('name') or '').strip()
         player = current.pop(plain(name), blank) if name else blank
         player.update(name=name, number=str(entry.get('number') or '').strip(),
-                      position=(entry.get('position') or '').strip().upper())
+                      position=str(entry.get('position') or '').strip().upper())
         lineup.append(player)
     # Someone dropped after batting still belongs in the box score
     for p in current.values():
@@ -4108,6 +4269,8 @@ def setup_state():
     setup.setdefault('complete', True)
     setup.setdefault('first_pitch', '')          # '19:05'
     setup.setdefault('playoff', 'auto')          # or 'yes' or 'no'
+    if setup.get('innings') not in (7, 9):
+        setup['innings'] = 9
     umps = setup.setdefault('umpires', {})
     for spot in UMPIRE_SPOTS:
         umps.setdefault(spot, '')
@@ -4115,6 +4278,14 @@ def setup_state():
     while len(crew) < 2:
         crew.append({'name': '', 'role': 'Play-by-Play' if not crew else 'Colour Commentary'})
     return setup
+
+def regulation():
+    """How many innings this game is. Doubleheaders are seven."""
+    return setup_state()['innings']
+
+def final_words():
+    """'Final', with the innings when it wasn't nine."""
+    return 'Final' if game_state['inning'] == 9 else f"Final/{game_state['inning']}"
 
 @app.route('/api/game-setup', methods=['GET'])
 def get_game_setup():
@@ -4129,8 +4300,7 @@ def get_game_setup():
         }
     if out['home']['name'] == 'Home':
         cfg = load_config()
-        out['home']['name'] = cfg.get('team_name', '')
-        out['home']['abbr'] = cfg.get('home_team_abbrev', '')
+        out['home']['name'], out['home']['abbr'] = setting(cfg, 'team_name'), setting(cfg, 'home_team_abbrev')
     if out['away']['name'] == 'Away':
         out['away']['name'] = out['away']['abbr'] = ''
     return jsonify(out)
@@ -4156,6 +4326,8 @@ def setup_error(data):
 
 def apply_setup(data):
     setup = setup_state()
+    if not _game_started() and not is_practice():
+        game_state['game_date'] = datetime.now().strftime('%Y-%m-%d')
     for side in ('away', 'home'):
         entry = data[side]
         name = entry['name'].strip()
@@ -4170,16 +4342,15 @@ def apply_setup(data):
     if 'first_pitch' in data:
         pitch = str(data['first_pitch'] or '').strip()
         setup['first_pitch'] = pitch if weather.first_pitch_time(pitch) else ''
+    if 'innings' in data:
+        setup['innings'] = 7 if str(data['innings']) == '7' else 9
     crew = (data.get('broadcasters') or [])[:2] + [{}, {}]
     setup['broadcasters'] = [{'name': str(c.get('name') or '').strip(), 'role': str(c.get('role') or '').strip()}
                              for c in crew[:2]]
     setup['complete'] = True
 
-    batters = [p for side in ('away', 'home') for p in game_state[side]['lineup']]
-    pitchers = [p for side in ('away', 'home') for p in game_state[side]['pitchers']]
     def _hydrate():
-        for p in batters:  hydrate_player(p)
-        for p in pitchers: hydrate_pitcher(p)
+        fill_in_stats()
         for side in ('away', 'home'):        # so they are ready before vMix asks
             for p in game_state[side]['lineup'] + game_state[side]['pitchers']:
                 headshot_path(game_state[side], p.get('name') or '')
@@ -4188,10 +4359,9 @@ def apply_setup(data):
 
 def _team_roster(team_name):
     """Everyone the CBL lists for a team this season: {name: position}."""
-    if not _batting_season_loaded:
-        _load_batting_season_stats()
-    if not _pitching_season_cache_loaded:
-        _load_pitching_season_stats()
+    season_stats('batting'), season_stats('pitching')
+    for kind in ('batting', 'pitching'):
+        season_stats(kind, wait=6)
     roster = {e['fullName']: 'P' for e in _pitching_rosters.get(_match_team(team_name, _pitching_rosters), [])}
     roster.update({e['fullName']: e.get('position', '')
                    for e in _batting_rosters.get(_match_team(team_name, _batting_rosters), [])})
@@ -4381,7 +4551,7 @@ NEXT_GAMES = 5
 HOME_COLOUR, AWAY_COLOUR = '#d43329', '#d1af72'      # red and gold from the team's schedule poster
 
 def schedule_link():
-    return str(load_config().get('schedule_sheet') or '').strip()
+    return setting(load_config(), 'schedule_sheet')
 
 def next_games():
     return schedule_sheet.upcoming(schedule_link(), league.game_day())
@@ -4403,7 +4573,7 @@ def next_games_rows():
 def next_home_game_rows():
     g = next((g for g in next_games() if g['home']), {})
     opponent = opponent_columns(g)
-    us = get_team_assets(load_config().get('team_name', ''))['teamName']
+    us = get_team_assets(club_name())['teamName']
     day = schedule_sheet.date_text(g['day']) if g else ''
     first_pitch = schedule_sheet.time_text(g['time']) if g else ''
     return [{'headline': f"{us} vs. {opponent['opponent']}" if g else '',
@@ -4452,13 +4622,6 @@ def extra_stats_xml():
 
 # ── Slab graphics (/graphics) ─────────────────────────────────────────────────
 _last_season_arms = {}         # season -> pitching stats by plain name
-_season_tried = {}             # what -> time of last attempt
-
-def _in_background(what, load):
-    """Start a load at most once a minute, so vMix never waits on the network."""
-    if time.time() - _season_tried.get(what, 0) > 60:
-        _season_tried[what] = time.time()
-        threading.Thread(target=load, daemon=True).start()
 
 def last_season_pitching(name):
     season = LAST_SEASON
@@ -4487,14 +4650,12 @@ def player_from_season(name, role):
     """Someone who isn't in this game, from the numbers already loaded."""
     p, key = {'name': name}, name.strip().lower()
     if role == 'bat':
-        if not _batting_season_loaded:
-            _in_background(('batting', SUPABASE_SEASON), _load_batting_season_stats)
+        season_stats('batting')
         st = _batting_cache_full.get(key)
         if st:
             p.update(batter_season_fields(st))
     else:
-        if not _pitching_season_cache_loaded:
-            _in_background(('pitching', SUPABASE_SEASON), _load_pitching_season_stats)
+        season_stats('pitching')
         p.update(_pitching_season_cache_full.get(key) or {})
     kind = 'batting' if role == 'bat' else 'pitching'
     if career_ready(kind):
@@ -4571,7 +4732,7 @@ def source_titles():
             'career': 'Career', 'today': 'Today', **{k: f'Last {n} Games' for k, n in graphics.RECENT.items()},
             'full': 'Bases Loaded', 'risp': 'Runners in Scoring Position'}
 
-on_base = situations.Situations(os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'situations.json'))
+on_base = situations.Situations(os.path.join(BESIDE, 'situations.json'))
 
 def lately(name, team_name, source, kind='batting'):
     """(label, {pick: value}) for a player's latest games, coming into today. ('', {}) when there are none."""
@@ -4728,6 +4889,9 @@ def slab_values(slab, source, subject):
 
 def slab_fields(slab):
     """Everything on the slab. The same fields every time, blank when there is nothing to show."""
+    return safely('The slab file', lambda: fill_slab(slab), None) or fill_slab(None)
+
+def fill_slab(slab):
     fields = dict.fromkeys(('type', 'header', 'name', 'first_name', 'last_name', 'position', 'number', 'headshot', 'team',
                             'team_abbr', 'team_colour', 'team_colour_2', 'team_logo'), '')
     for i in range(1, graphics.LINES + 1):
@@ -4785,7 +4949,7 @@ def web_picture(source):
     """A picture on this PC, or on the web, as an address a browser can load."""
     return source if not source or source.startswith(('http://', 'https://')) else '/api/graphics/picture?path=' + quote(source, safe='')
 
-GRAPHIC_IMAGES = os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'graphic_images')
+GRAPHIC_IMAGES = os.path.join(BESIDE, 'graphic_images')
 
 _circle_logos = {}              # logo -> when it may be tried again, for ones that failed or are being made
 
@@ -4803,7 +4967,7 @@ def trim_logo(source, path):
     os.makedirs(GRAPHIC_IMAGES, exist_ok=True)
     part = f'{path}.{uuid.uuid4().hex[:6]}.part'
     picture.save(part, 'PNG')
-    os.replace(part, path)
+    disk.swap_in(part, path)
 
 def circle_logo(team_name, source=''):
     """A team's logo without its see-through border. The original stands in until the trimmed one is made."""
@@ -4888,8 +5052,12 @@ def nice_date(text):
 class NothingToShow(ValueError):
     """Why a graphic can't go up yet, for the operator."""
 
+class CouldNotDraw(NothingToShow):
+    """Something is wrong with a graphic. One that is on air stays as it was."""
+
 BACKGROUNDS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backgrounds')
 BACKGROUND_VIDEO = 'barnstormers.webm'
+FONTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fonts')
 
 @app.route('/backgrounds/<name>')
 def background_file(name):
@@ -4897,7 +5065,13 @@ def background_file(name):
 
 def build_graphic(slab):
     """What the on-air page draws. Raises NothingToShow with the reason when it would be empty."""
-    graphic = draw_graphic(slab)
+    try:
+        graphic = draw_graphic(slab)
+    except NothingToShow:
+        raise
+    except Exception as e:
+        complain(f"The {graphics.DESIGNS[slab['design']][0]} graphic", e)
+        raise CouldNotDraw('Something is wrong with that graphic. The scoreboard window has the details') from e
     if slab.get('video'):
         graphic.update(video=f'/backgrounds/{BACKGROUND_VIDEO}', cover=False)
     return graphic
@@ -4924,7 +5098,7 @@ def draw_graphic(slab):
 def slab_graphic(slab):
     """One player or team: up to three rows (four on the lower third), each a stat or a line of words."""
     slab, choice = settle_auto(slab)
-    fields = slab_fields(slab)
+    fields = fill_slab(slab)
     if not fields['name']:
         raise NothingToShow('There is nobody to show yet')
     role, most = graphics.role_of(slab), graphics.MOST_STATS.get(slab['design'], graphics.LINES)
@@ -5242,7 +5416,7 @@ def around_graphic(slab):
             row.update({side: split_team(name)[1], f'{side}_score': str(runs), f'{side}_logo': circle_logo(name), f'{side}_colour': on_air_colour(name),
                         f'{side}_won': g['status'].startswith('Final') and runs > g[f'{other}_score']})
         rows.append(row)
-    us = load_config().get('team_name') or 'Chatham-Kent Barnstormers'
+    us = club_name()
     return {'title': slab['text']['title'] or 'Around the CBL', 'heading': nice_date(day), 'colour': on_air_colour(game_state['home']['name'] if setup_state()['complete'] else us),
             'rows': rows, 'key': [slab['source'], day]}
 
@@ -5288,7 +5462,7 @@ def tape_graphic(slab):
 TICKETS = 'ckbarnstormers.com/single-game-tickets'
 
 def our_team():
-    return get_team_assets(load_config().get('team_name') or 'Chatham-Kent Barnstormers')['teamName']
+    return get_team_assets(club_name())['teamName']
 
 def coming_games(home=False):
     """Our games still to play, soonest first. Tonight's is left out once it is over."""
@@ -5306,7 +5480,7 @@ def signoff_graphic(slab):
     runs = {s: game_state[s]['score']['R'] for s in names}
     out = {'title': text['title'] or 'Thanks for Watching', 'network_logo': NETWORK_LOGO, 'link': text['link'] or TICKETS, 'handle': text['handle'],
            'colour': on_air_colour(names['home']), 'key': [*names.values()],
-           'tag': (f'Final/{inning}' if inning > 9 else 'Final') if final else f"{('Mid' if half[1] else 'End') if half else 'Top' if game_state['top_inning'] else 'Bot'} {ordinal(half[0] if half else inning)}"}
+           'tag': final_words() if final else f"{('Mid' if half[1] else 'End') if half else 'Top' if game_state['top_inning'] else 'Bot'} {ordinal(half[0] if half else inning)}"}
     for side, other in (('away', 'home'), ('home', 'away')):
         out.update({f'{side}_nick': split_team(names[side])[1], f'{side}_R': str(runs[side]), f'{side}_logo': circle_logo(names[side]),
                     f'{side}_colour': on_air_colour(names[side]), f'{side}_won': bool(final and runs[side] > runs[other])})
@@ -5422,16 +5596,11 @@ def series_lines(names):
         lines.append('Last 10: ' + ', '.join(f'{n} {r}' for n, r in recent))
     return lines
 
-PLAYOFFS_PATH = os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'playoffs.json')
+PLAYOFFS_PATH = os.path.join(BESIDE, 'playoffs.json')
 
 def playoff_settings():
     """{year: {round number: {name, best}}} for the rounds named by hand."""
-    try:
-        with open(PLAYOFFS_PATH, encoding='utf-8') as f:
-            saved = json.load(f)
-        return saved if isinstance(saved, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    return {year: {n: r for n, r in rounds.items() if isinstance(r, dict)} for year, rounds in (disk.read(PLAYOFFS_PATH) or {}).items() if isinstance(rounds, dict)}
 
 def nickname(team_name):
     return split_team(get_team_assets(team_name)['teamName'] or team_name)[1]
@@ -5597,7 +5766,7 @@ def schedule_card(day, games):
 
 def schedule_graphic(slab):
     """Seven days of games: the week from Sunday, or the seven days from today. When nothing is left to play in them, the next ones that have a game."""
-    club = get_team_assets(slab['club'] or load_config().get('team_name') or 'Chatham-Kent Barnstormers')['teamName']
+    club = get_team_assets(slab['club'] or club_name())['teamName']
     games = team_schedule(club)
     if not games:
         raise NothingToShow('The schedule has not come in from the CBL yet. Try again in a moment')
@@ -5618,7 +5787,7 @@ def schedule_graphic(slab):
 def event_graphic(slab):
     """An event, or the next home game from the schedule sheet for anything left blank."""
     text = slab['text']
-    us = get_team_assets(load_config().get('team_name') or 'Chatham-Kent Barnstormers')['teamName']
+    us = get_team_assets(club_name())['teamName']
     schedule_sheet.refresh(schedule_link())
     game = next((g for g in next_games() if g['home']), None)
     if not text['headline'] and not game:
@@ -5685,10 +5854,10 @@ def both_lines():
 LINESCORE_INNINGS = 15          # as many as fit across. A longer game shows its last 15.
 
 def linescore_graphic(slab):
-    """Runs by inning for both teams, with room for nine from the start."""
+    """Runs by inning for both teams, with room for every inning from the start."""
     names, line, g = both_teams(), build_linescore(), game_state
     final, bottom = line['game_final'], not line['top_inning']
-    spare = [''] * (9 - len(line['innings']))
+    spare = [''] * (regulation() - len(line['innings']))
     innings = [str(i) for i in range(1, len(line['innings']) + len(spare) + 1)]
     runs = {side: line[side + '_line'] + spare for side in ('away', 'home')}
     if final and not bottom:
@@ -5697,7 +5866,7 @@ def linescore_graphic(slab):
     first = max(0, len(innings) - LINESCORE_INNINGS)
     between = break_line()
     if final:
-        title = 'Final' + (f" ({g['inning']} innings)" if g['inning'] > 9 else '')
+        title = 'Final' + (f" ({g['inning']} innings)" if g['inning'] != 9 else '')
     else:
         title = between['bug_title'] if between else f"{'Bottom' if bottom else 'Top'} of the {ordinal(g['inning'])}"
     return {**both_lines(), 'title': title, 'innings': innings[first:], 'away_runs': runs['away'][first:], 'home_runs': runs['home'][first:],
@@ -5738,13 +5907,9 @@ def season_rows(role, source):
         last_season_stats('') if role == 'bat' else last_season_pitching('')         # starts the load the first time
         found = (_last_season_cache if role == 'bat' else _last_season_arms).get(LAST_SEASON)
     elif role == 'bat':
-        if not _batting_season_loaded:
-            _in_background(('batting', SUPABASE_SEASON), _load_batting_season_stats)
-        found = _batting_cache_full if _batting_season_loaded else None
+        found = _batting_cache_full if season_stats('batting') else None
     else:
-        if not _pitching_season_cache_loaded:
-            _in_background(('pitching', SUPABASE_SEASON), _load_pitching_season_stats)
-        found = _pitching_season_cache_full if _pitching_season_cache_loaded else None
+        found = _pitching_season_cache_full if season_stats('pitching') else None
     return None if found is None else list(found.values())
 
 def leaders(pick, source, team_name=''):
@@ -5984,10 +6149,9 @@ def summary_graphic(slab):
     left = 'away' if score['away'] >= score['home'] else 'home'
     right = 'home' if left == 'away' else 'away'
     half = half_over()
-    extra = f"/{game_state['inning']}" if game_state['inning'] > 9 else ''
     stadium = people.stadium(names['home'])[0]
     out = {**both_lines(), 'title': 'Game Summary', 'heading': text['heading'] or ', '.join(x for x in (stadium, nice_date(game_state['game_date'])) if x),
-           'tag': f'Final{extra}' if final else f"{('Mid' if half[1] else 'End') if half else 'Top' if game_state['top_inning'] else 'Bot'} {ordinal(half[0] if half else game_state['inning'])}",
+           'tag': final_words() if final else f"{('Mid' if half[1] else 'End') if half else 'Top' if game_state['top_inning'] else 'Bot'} {ordinal(half[0] if half else game_state['inning'])}",
            'away_name': names['away'], 'home_name': names['home'], 'left_colour': on_air_colour(names[left]), 'right_colour': on_air_colour(names[right]),
            'left_logo': web_picture(vmix_logo(names[left])), 'right_logo': web_picture(vmix_logo(names[right])), 'key': [*names.values(), bool(final)]}
     stars = slabs.stars()['names']
@@ -6062,25 +6226,34 @@ def defense_done(screen, graphic):
     groups = sum(any(graphic.get(f'f{s}_last') for s in spots) for spots in DEFENSE_GROUPS)
     return now - _defense_up[screen][1] > groups * DEFENSE_SECONDS + .5       # and a moment for the graphic to open
 
-def on_air(screen=1):
-    """What the on-air page should be showing. Goes off by itself once there is nobody to show, so it can't pop back up later."""
+def get_ready():
+    """Start loading what the graphics are going to want."""
     prepare_bullpens()
-    people.details(''), people.stadium('')      # loaded ahead of the first time they're wanted
+    people.details(''), people.stadium('')
     if setup_state()['complete']:
         people.meetings(int(season_year(SUPABASE_SEASON)), game_state['away']['name'], game_state['home']['name'])
         for side in ('away', 'home'):
             circle_logo(game_state[side]['name'])
-    live = slabs.live(screen)
-    if setup_state()['complete']:
         people.warm([(p['name'], game_state[s]['name']) for s in ('away', 'home') for p in [*game_state[s]['lineup'], *game_state[s]['pitchers'][-1:]] if p.get('name')])
         for side in ('away', 'home'):
             for season in (SUPABASE_SEASON, LAST_SEASON):
                 on_base.line('', game_state[side]['name'], 'full', season_year(season))
+
+_last_drawn = {}               # screen -> (what was loaded, the graphic) the last time it could be drawn
+
+def on_air(screen=1):
+    """What the on-air page should be showing. Goes off by itself once there is nobody to show, so it can't pop back up later."""
+    safely('Getting graphics ready', get_ready)
+    live = slabs.live(screen)
     if screen not in slabs.on_air:
         _auto_up.pop(screen, None)
     graphic, why = None, ''
     try:
         graphic = build_graphic(live['slab']) if live else None
+        _last_drawn[screen] = (live, graphic and {**graphic})
+    except CouldNotDraw as e:
+        why, (was, kept) = str(e), _last_drawn.get(screen, (None, None))
+        graphic = {**kept} if kept and was == live and screen in slabs.on_air else None
     except NothingToShow as e:
         why = str(e)
     if not graphic or defense_done(screen, graphic):
@@ -6091,7 +6264,7 @@ def on_air(screen=1):
         _auto_up[screen] = choice
         if choice['kind']:
             _auto_used.setdefault((choice['who'][0], choice['who'][2], choice['kind']), choice['who'][3])
-    inning_sponsor_due()               # notices a bumper that is up, even with no scoring page open
+    safely('The inning sponsor', inning_sponsor_due)     # notices a bumper that is up, even with no scoring page open
     return {'on': screen in slabs.on_air, 'cut': cut_at, 'now': time.time(), 'preset': live['preset'] if live else '', 'graphic': graphic, 'why': why,
             'choice': auto_public(choice, screen)}
 
@@ -6149,12 +6322,12 @@ def on_air_page():
 
 @app.route('/api/onair')
 def on_air_state():
-    weather.refresh()                  # only asks now and then, so a forecast is never hours old when it is wanted
+    safely('The weather', weather.refresh)     # only asks now and then, so a forecast is never hours old when it is wanted
     screen = asked_screen()
     state, live = on_air(screen), slabs.live(screen)
     _page_seen[f'screen {screen}'] = time.time()
     up = state['on'] and live
-    sponsor_time.seen(f'screen {screen}', sponsor_file(live['slab']) if up else '', graphics.DESIGNS[live['slab']['design']][0] if up else '', report_game())
+    safely('Sponsor time', lambda: sponsor_time.seen(f'screen {screen}', sponsor_file(live['slab']) if up else '', graphics.DESIGNS[live['slab']['design']][0] if up else '', report_game()))
     return jsonify(state)
 
 def asked_screen():
@@ -6212,6 +6385,12 @@ def wordmark(team_name):
         return circle_logo(team_name, saved['path'])
     name = f'{_norm_team_id(team_name)}.png'
     return f'/wordmarks/{name}' if os.path.isfile(os.path.join(WORDMARKS, name)) else ''
+
+@app.route('/fonts/<name>')
+def font_file(name):
+    """The pages' lettering, kept here so they open at once with no internet."""
+    kind = {'.css': 'text/css', '.woff2': 'font/woff2'}.get(os.path.splitext(name)[1])       # Windows can have its own idea of these
+    return send_from_directory(FONTS, name, mimetype=kind, max_age=86400)
 
 @app.route('/wordmarks/<name>')
 def wordmark_file(name):
@@ -6307,10 +6486,11 @@ def scorebug_scores(what):
 
 @app.route('/api/scorebug')
 def scorebug_state():
-    league.refresh(SUPABASE_SEASON)
+    safely('CBL scores', lambda: league.refresh(SUPABASE_SEASON))
     f, bug = scoreboard_fields(), slabs.bug()
     batting, fielding = ('away', 'home') if f['is_top'] else ('home', 'away')
-    out = {'on': bug['on'], 'cut': cut_at, 'sponsor': sponsor_picture(bug), 'top': bool(f['is_top']), 'final': bool(f['game_final']),
+    sponsor = lambda slot: safely('A scorebug sponsor', lambda: sponsor_picture({'sponsor': bug[slot]}), '')
+    out = {'on': bug['on'], 'cut': cut_at, 'sponsor': sponsor('sponsor'), 'top': bool(f['is_top']), 'final': bool(f['game_final']),
            'bases': [bool(f[f'base_{n}']) for n in (1, 2, 3)], **{k: f[k] for k in ('inning', 'balls', 'strikes', 'outs')}}
     for side in ('away', 'home'):
         team = f[f'{side}_team']
@@ -6321,17 +6501,20 @@ def scorebug_state():
     if f['pitcher']:
         out[fielding].update(name=split_name(f['pitcher'])[1], stat=f['pitch_count'])
     for k in ('hr_sponsor', 'k_sponsor'):
-        out[k] = sponsor_picture({'sponsor': bug[k]})
-    out['play'], out['milestone'] = scorebug_play(bug), scorebug_milestone(bug)
+        out[k] = sponsor(k)
+    out['play'] = safely('The scorebug animation', lambda: scorebug_play(bug))
+    out['milestone'] = safely('The scorebug milestone', lambda: scorebug_milestone(bug))
     out['scores'] = {k: out_of_town[k] for k in ('id', 'kind', 'seconds', 'games')} if time.time() < out_of_town['until'] else None
     _page_seen['scorebug'] = time.time()
+    safely('Sponsor time', lambda: count_bug_sponsors(bug, out['play']))
+    return jsonify(out)
+
+def count_bug_sponsors(bug, play):
     sponsor_time.seen('scorebug', sponsor_file(bug) if bug['on'] else '', 'Scorebug', report_game())
-    play = out['play']
     if bug['on'] and play and play['fresh'] and play['kind'] in PLAY_SPONSORS and _play_counted.get(play['kind']) != play['id']:
         _play_counted[play['kind']] = play['id']
         where, seconds = PLAY_SPONSORS[play['kind']]
         sponsor_time.played(sponsor_file({'sponsor': bug[play['kind'] + '_sponsor']}), where, report_game(), seconds)
-    return jsonify(out)
 
 @app.route('/api/scorebug/<any(show, hide, toggle):action>', methods=['GET', 'POST'])
 def scorebug_button(action):
@@ -6369,7 +6552,7 @@ def hide_bug():
 def game_ending():
     """Whether the third out that is in was the last one."""
     away, home = (game_state[s]['score']['R'] for s in ('away', 'home'))
-    return game_state['outs'] > 2 and game_state['inning'] >= 9 and (home > away if game_state['top_inning'] else home != away)
+    return game_state['outs'] > 2 and game_state['inning'] >= regulation() and (home > away if game_state['top_inning'] else home != away)
 
 def start_break():
     """The scorebug goes a few seconds after a half ends, then due up comes on."""
@@ -6442,7 +6625,7 @@ def after_play(reply):
         return reply
     before, after, name = this_request.half, half_over(), request.path.removeprefix('/api/')
     if not after:
-        if before or name in PITCHES | RESULTS and (reply.get_json() or {}).get('success'):
+        if before and name != 'end-game' or name in PITCHES | RESULTS and (reply.get_json() or {}).get('success'):
             end_break()
     elif after != before and name in PITCHES | RESULTS | {'runner-out', 'manual-out', 'change-inning', 'next-batter'}:
         start_break()
@@ -6469,7 +6652,7 @@ def social_state():
     """What the posts are drawn from: the same graphics that go on air, and why any of them can't be made yet."""
     def look(design, **choices):
         try:
-            return {'graphic': draw_graphic(graphics.clean({'design': design, **choices}))}
+            return {'graphic': build_graphic(graphics.clean({'design': design, **choices}))}
         except NothingToShow as e:
             return {'why': str(e)}
     names = {s: game_state[s]['name'] for s in ('away', 'home')}
@@ -6492,18 +6675,21 @@ def graphics_picture():
 def graphics_state():
     saved = slabs.all()
     live = saved['live']
-    return jsonify({'presets': saved['presets'], 'stars': {**saved['stars'], 'players': [
-                        {'name': p['name'], 'number': str(p.get('number') or ''), 'line': today_line(p, role)[1]} for p, role in home_players().values()]},
-                    'decisions': {'picked': saved['decisions'], 'found': pitchers_of_record(), 'ahead': (game_state.get('record') or {}).get('ahead', ''),
+    ours = lambda: [{'name': p['name'], 'number': str(p.get('number') or ''), 'line': today_line(p, role)[1]} for p, role in home_players().values()]
+    return jsonify({'presets': saved['presets'], 'playing': teams_playing(), 'stars': {**saved['stars'], 'players': safely('Player of the game', ours, [])},
+                    'decisions': {'picked': saved['decisions'], 'found': safely('The pitchers of record', pitchers_of_record, {'win': '', 'loss': '', 'save': ''}), 'ahead': (game_state.get('record') or {}).get('ahead', ''),
                                   'pitchers': {s: [p['name'] for p in game_state[s]['pitchers'] if p.get('name')] for s in ('away', 'home')}},
-                    'warming': saved['warming'], 'coaches': coaches_now(), 'bug': saved['bug'], 'live': live, 'screens': [{'live': slabs.live(n), 'air': on_air(n)} for n in graphics.SCREENS], 'fields': slab_fields(live['slab'] if live else None),
+                    'warming': saved['warming'], 'coaches': safely('The coaches', coaches_now, {}), 'bug': saved['bug'], 'live': live, 'screens': [{'live': slabs.live(n), 'air': on_air(n)} for n in graphics.SCREENS], 'fields': slab_fields(live['slab'] if live else None),
                     'inning': game_state['inning']})
+
+def teams_playing():
+    return [game_state[s]['name'] for s in ('home', 'away') if setup_state()['complete'] and game_state[s]['name'] not in ('Home', 'Away', '')]
 
 @app.route('/api/graphics/options')
 def graphics_options():
     league.refresh_schedule()           # so it's in by the time it's wanted
     names = {name for name, _ in CBL_TEAM_NAMES.values()} | {t['name'] for t in team_library.list()}
-    playing = [game_state[s]['name'] for s in ('home', 'away') if setup_state()['complete'] and game_state[s]['name'] not in ('Home', 'Away', '')]
+    playing = teams_playing()
     return jsonify({'teams': playing + sorted(names - set(playing)), 'playing': playing,
                     'designs': {k: {'name': name, 'text': list(text), 'sponsor': slot, 'most': graphics.MOST_STATS.get(k, graphics.STATS_PER_LINE)}
                                 for k, (name, text, slot) in graphics.DESIGNS.items()},
@@ -6973,16 +7159,15 @@ def live_sync(force=False):
         return
     with _live_lock:
         try:
-            made_up = 0
-            if game_id == practice.FEED:
-                box, made_up = practice.box_score(game_state)
-            else:
-                box = cbl_feed.fetch_box_score(game_id)
-            if live_status['game_id'] != game_id:
-                return                     # switched or disconnected while waiting
-            live_apply(box, force)
-            if made_up:
-                del game_state['practice']['waiting'][:made_up]
+            box, made_up = None if game_id == practice.FEED else cbl_feed.fetch_box_score(game_id), 0
+            with changing_game():
+                if live_status['game_id'] != game_id:
+                    return                 # switched or disconnected while waiting
+                if box is None:
+                    box, made_up = practice.box_score(game_state)
+                live_apply(box, force)
+                if made_up:
+                    del game_state['practice']['waiting'][:made_up]
             live_status.update(last_ok=time.time(), error='')
             autosave()
         except cbl_feed.FeedError as e:
@@ -7016,7 +7201,7 @@ def _live_loop():
 def live_games():
     try:
         return jsonify({'success': True, 'games': cbl_feed.list_games(SUPABASE_SEASON),
-                        'my_team': load_config().get('team_name', '')})
+                        'my_team': setting(load_config(), 'team_name')})
     except cbl_feed.FeedError as e:
         return jsonify({'success': False, 'error': str(e)})
 
@@ -7108,7 +7293,7 @@ def start_practice():
         return jsonify({'success': False, 'error': 'A game is under way. Finish it before you practise'})
     inning = data.get('inning') if data.get('inning') in (1, 5, 9) else 1
     try:
-        home = ((data.get('home') or {}).get('name') or load_config().get('team_name') or '').strip()
+        home = ((data.get('home') or {}).get('name') or setting(load_config(), 'team_name')).strip()
         away = ((data.get('away') or {}).get('name') or '').strip()
         if not away:
             away = random.choice([name for name, _ in CBL_TEAM_NAMES.values() if name != home])
@@ -7188,7 +7373,8 @@ def gameday_page():
 @app.before_request
 def before_highlight():
     if request.method == 'POST':
-        this_request.began = _play_mark()
+        with contextlib.suppress(Exception):            # the log can miss a play, but it can't stop one
+            this_request.began = _play_mark()
 
 def _play_mark():
     """What the highlight log compares, before and after each press."""
@@ -7201,13 +7387,20 @@ def _play_mark():
 
 @app.after_request
 def log_highlights(reply):
+    if this_request.get('began') and reply.status_code < 400:
+        try:
+            log_play(this_request.began)
+        except Exception as e:
+            print(f'[Highlights] {type(e).__name__}: {e}')
+    return reply
+
+def log_play(was):
     """Log each inning's first pitch, and every run, home run and strikeout. It is kept in the game, so Undo takes a play back out."""
-    was = this_request.get('began')
-    if not was or not setup_state()['complete'] or request.path.startswith(('/api/undo', '/api/resume', '/api/load-game', '/api/reset', '/api/practice')) or reply.status_code >= 400:
-        return reply
+    if not setup_state()['complete'] or request.path.startswith(('/api/undo', '/api/resume', '/api/load-game', '/api/reset', '/api/practice')):
+        return
     now, log = _play_mark(), game_state.setdefault('highlights', [])
     if now['game'] != was['game']:
-        return reply
+        return
     if _stream['start'] and 'stream_start' not in game_state and time.time() - _stream['start'] < 12 * 3600:
         game_state['stream_start'] = _stream['start']
     names = {s: split_team(game_state[s]['name'])[1] or game_state[s]['name'] for s in ('away', 'home')}
@@ -7231,7 +7424,6 @@ def log_highlights(reply):
         add('k', f"{split_name(k['name'])[1] or names[k['side']]} strikeout, {ordinal(k['count'])} of the game" if k.get('count') else 'Strikeout')
     if now['final'] and not was['final']:
         add('final', f'Final: {score}')
-    return reply
 
 HIGHLIGHT_KINDS = ('inning', 'hr', 'run', 'k', 'final', 'mark')
 HIGHLIGHT_LEAD = 15             # seconds a play starts before it is pressed
@@ -7281,11 +7473,15 @@ def edit_highlight():
     return _slab_reply(edit)
 
 # ── Commercial breaks ─────────────────────────────────────────────────────────
-ad_breaks = ads.Ads(os.path.dirname(os.path.abspath(CONFIG_PATH)))
+ad_breaks = ads.Ads(BESIDE)
 ad_link = {'lists': [], 'error': '', 'loaded': None, 'now': None, 'seen': 0, 'try_at': 0, 'asked': False}      # loaded is (game, break, ads) as last put in vMix
 
 def ad_game():
     return {'id': game_state['game_id'], 'day': str(game_state.get('game_date') or league.game_day())[:10], 'away': game_state['away']['name'], 'home': game_state['home']['name'], 'practice': is_practice()}
+
+def last_break():
+    """After the top of the last inning, unless the game goes to extras."""
+    return ads.number(regulation(), True)
 
 def next_break():
     """The break that is on, or the one coming up."""
@@ -7294,7 +7490,7 @@ def next_break():
     half = half_over()
     if not half and not _game_started():
         return ads.PRE
-    return ads.slots(ad_breaks.data['skip'], ads.number(*(half or (game_state['inning'], game_state['top_inning']))))[0]
+    return ads.slots(ad_breaks.data['skip'], ads.number(*(half or (game_state['inning'], game_state['top_inning']))), last_break())[0]
 
 def all_reads():
     """{break: [what is read coming out of it]}, with 0 for before the first pitch. An inning's sponsor is read at the start of the
@@ -7363,7 +7559,7 @@ def ad_plan():
     top = ads.before(n + begun, [x for x in tops if (x + 1) // 2 == game_state['inning']])
     reads = ad_reads()
     near = {ads.advertiser(p) for p in plays if p['break'] == top and p['sponsor']}
-    coming, short, extra = ads.plan(ready, [p['name'] for p in plays if p['full']], n + begun, d['longest'], ad_breaks.edits(game['id']), d['skip'], d['pre'], near, reads)
+    coming, short, extra = ads.plan(ready, [p['name'] for p in plays if p['full']], n + begun, d['longest'], ad_breaks.edits(game['id']), d['skip'], d['pre'], near, reads, last_break())
     who = {a['name']: a['sponsor'] for a in ready}
     again, last = {}, {x.lower() for x in near}
     for x, names in coming.items():
@@ -7508,7 +7704,7 @@ def full_sponsor_report(year=''):
     return out
 
 # ── Sponsor PDF ──
-REPORTS = os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'reports')
+REPORTS = os.path.join(BESIDE, 'reports')
 pdf_state = {'live': '', 'game': '', 'holds': None, 'next': 0, 'error': ''}      # live is the game being scored, holds is what the last PDF had in it
 _pdf_lock = threading.Lock()
 
@@ -7562,16 +7758,12 @@ def sponsor_pdf_data():
 def pdf_path(game):
     """One file per game. The second game of a doubleheader gets its own."""
     index = os.path.join(REPORTS, 'index.json')
-    try:
-        with open(index, encoding='utf-8') as f:
-            known = json.load(f)
-    except (OSError, ValueError):
-        known = {}
+    known = disk.read(index) or {}
     name = next((n for n, i in known.items() if i == game['id']), None)
     if not name:
         plain_name = re.sub(r'[\\/:*?"<>|]', '', f"{game['day']} {game['away']} at {game['home']}")
         name = next(n for i in itertools.count(1) if (n := plain_name + (f' game {i}' if i > 1 else '') + '.pdf') not in known and not os.path.exists(os.path.join(REPORTS, n)))
-        write_json(index, {**known, name: game['id']})
+        disk.write(index, {**known, name: game['id']})
     return os.path.join(REPORTS, name)
 
 def write_sponsor_pdf():
@@ -7679,7 +7871,7 @@ def playoffs_state():
                     chosen['name'] = ' '.join(str(data['name'] or '').split())[:40]
                 if data.get('best') in playoffs.BEST_OF:
                     chosen['best'] = data['best']
-                write_json(PLAYOFFS_PATH, saved)
+                disk.write(PLAYOFFS_PATH, saved)
         reply = _slab_reply(change)
         if request.args.get('quiet') or isinstance(reply, tuple):
             return reply
@@ -7700,14 +7892,14 @@ def from_elsewhere():
     """Whether another web site is asking. Nothing but this scoreboard's own page has any reason to touch a backup."""
     return request.headers.get('Sec-Fetch-Site') in ('cross-site', 'same-site')
 
-BACKUPS = os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), 'backups')
+BACKUPS = os.path.join(BESIDE, 'backups')
 
 def write_backup(prefix='scoreboard'):
     os.makedirs(BACKUPS, exist_ok=True)
     sponsor_time.save()
     path = os.path.join(BACKUPS, f"{prefix}-{datetime.now().strftime('%Y-%m-%d-%H%M%S')}.zip")
-    backup.make(backup_places(), path + '.part', {'made': datetime.now().isoformat(timespec='seconds'), 'team': load_config().get('team_name', '')})
-    os.replace(path + '.part', path)
+    backup.make(backup_places(), path + '.part', {'made': datetime.now().isoformat(timespec='seconds'), 'team': setting(load_config(), 'team_name')})
+    disk.swap_in(path + '.part', path)
     # The newest few are plenty, and only files named this way are ever removed
     kept = sorted(f for f in os.listdir(BACKUPS) if re.fullmatch(prefix + r'-\d{4}-\d\d-\d\d-\d{6}\.zip', f))
     for old in kept[:-5]:
@@ -7765,7 +7957,16 @@ def restore_backup():
 # ── Before the game ──
 def pre_game_checks():
     """[{group, name, state, detail}]. state is good, look (worth a look) or bad."""
-    out, setup = [], setup_state()
+    out = []
+    try:
+        run_checks(out)
+    except Exception as e:
+        complain('The checks before a game', e)
+        out.append({'group': 'This PC', 'name': 'Checks', 'state': 'bad', 'detail': 'Could not finish. The scoreboard window has the details'})
+    return out
+
+def run_checks(out):
+    setup = setup_state()
     def check(group, name, state, detail=''):
         out.append({'group': group, 'name': name, 'state': state, 'detail': detail})
     def some(names, most=4):
@@ -7833,6 +8034,7 @@ def pre_game_checks():
         check('Sponsors', 'Ad breaks', 'bad' if wrong else 'good' if p['ready'] else 'look', '; '.join(wrong) or ('' if p['ready'] else 'No ads to play today'))
     check('Sponsors', 'Sponsor PDF', 'good' if importlib.util.find_spec('reportlab') else 'bad', '' if importlib.util.find_spec('reportlab') else 'On this PC run: pip install -r requirements.txt')
     check('This PC', 'Auto-save', 'bad' if autosave_error else 'good', autosave_error)
+    check('This PC', 'Files', 'bad' if disk.problems else 'good', '; '.join(f'{name}: {why}' for name, why in list(disk.problems.items())))
     with contextlib.suppress(OSError):
         free = shutil.disk_usage(os.path.abspath(GAMES_DIR)).free / 1024 ** 3
         check('This PC', 'Disk space', 'bad' if free < 1 else 'look' if free < 10 else 'good', f'{free:.0f} GB free')
@@ -7841,32 +8043,65 @@ def pre_game_checks():
         check('This PC', 'Backup', 'good' if days < 14 else 'look', 'Made today' if not days else f"Made {days} day{'' if days == 1 else 's'} ago")
     except (TypeError, ValueError):
         check('This PC', 'Backup', 'look', 'None made yet')
-    return out
 
 @app.route('/api/gameday')
 def gameday_state():
     league.refresh(SUPABASE_SEASON)
     return jsonify({'checks': pre_game_checks()})
 
+PORT = 5000
+
+def steady_window():
+    """The window this runs in can't be allowed to stop it. A click in a Windows console pauses the program until
+    a key is pressed, and a name with a letter the console doesn't know is an error."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, 'reconfigure'):
+            stream.reconfigure(errors='replace')
+    if os.name == 'nt':
+        import ctypes
+        kernel, mode = ctypes.windll.kernel32, ctypes.c_uint32()
+        kernel.GetStdHandle.restype = ctypes.c_void_p
+        keys = ctypes.c_void_p(kernel.GetStdHandle(-10))
+        if kernel.GetConsoleMode(keys, ctypes.byref(mode)):
+            kernel.SetConsoleMode(keys, mode.value & ~0x40 | 0x80)      # quick edit off
+
+def already_running():
+    """Whether something is using the port. Windows lets two copies share it, and then the iPad scores on one while vMix shows the other."""
+    with socket.socket() as s:
+        s.settimeout(1)
+        return s.connect_ex(('127.0.0.1', PORT)) == 0
+
+def pc_address():
+    """This PC's address on the ballpark network. Nothing is sent."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(('192.0.2.1', 9))
+            return s.getsockname()[0]
+        except OSError:
+            return 'localhost'
+
 if __name__ == '__main__':
     try:
-        print("Baseball Scoreboard Server")
-        print("=" * 50)
-        print("Server starting on http://0.0.0.0:5000")
-        print("Access from iPad: http://[YOUR_PC_IP]:5000")
-        print("")
-        print("Stats for the commentators: http://[YOUR_PC_IP]:5000/stats")
-        print("")
-        print("VMix JSON Endpoints:")
-        print("  Scoreboard:   http://[YOUR_PC_IP]:5000/api/scoreboard.json")
-        print("  Current Batter: http://[YOUR_PC_IP]:5000/api/currentbatter.xml  (or .csv / .json)")
-        print("  Game Info:      http://[YOUR_PC_IP]:5000/api/gameinfo.xml  (or .csv / .json)")
-        print("=" * 50)
+        safely('Setting up the window', steady_window)
+        if already_running():
+            print('The scoreboard is already open in another window, or another program is using its place on this PC.')
+            print('Use the one that is open, or close it and start this again.')
+            print('On a Mac, also turn off AirPlay Receiver in System Settings > General > AirDrop & Handoff.')
+            raise SystemExit
+        here = f'http://{pc_address()}:{PORT}'
+        print('Baseball Scoreboard Server')
+        print('=' * 50)
+        print(f'On the iPad:           {here}')
+        print(f'For the commentators:  {here}/stats')
+        print(f'In vMix on this PC:    http://localhost:{PORT}/onair1 and /scorebug')
+        print('Keep this window open during the game.')
+        print('=' * 50)
         # debug stays off: its auto-restart would wipe a game in progress, and its
         # error console would let anyone on the network run code on this PC
         find_unfinished_game()
         follow_league_season()
-        threading.Thread(target=_watch_vmix, daemon=True).start()
+        for watch in (_watch_vmix, _keep_stats_filled):
+            threading.Thread(target=watch, daemon=True).start()
         os.makedirs(ad_breaks.default, exist_ok=True)
         threading.Thread(target=_watch_ads, daemon=True).start()
         weather.refresh()
@@ -7875,7 +8110,7 @@ if __name__ == '__main__':
         schedule_sheet.refresh(schedule_link())
         for kind in ('batting', 'pitching'):
             career_ready(kind)
-        app.run(host='0.0.0.0', port=5000, threaded=True)
+        app.run(host='0.0.0.0', port=PORT, threaded=True)
     except Exception as e:
         print("\n" + "=" * 50)
         print("ERROR - Could not start server:")

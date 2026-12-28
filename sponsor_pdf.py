@@ -1,5 +1,4 @@
 """The sponsor report for one game, as a PDF: a summary, the ad breaks as they aired, proof of every ad, and the graphics."""
-import os
 from io import BytesIO
 from xml.sax.saxutils import escape
 
@@ -8,6 +7,8 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.platypus import Image, KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+import disk
 
 RED, DARK, LINE, PALE = (colors.HexColor(c) for c in ('#890000', '#2b2c2f', '#c9cbd0', '#f3f3f5'))
 GOOD, BAD = colors.HexColor('#1f7a3a'), colors.HexColor('#b3261e')
@@ -119,4 +120,4 @@ def write(path, d):
         canvas.drawRightString(letter[0] - 40, 24, f'Page {doc.page}')
     part = path + '.part'
     SimpleDocTemplate(part, pagesize=letter, leftMargin=40, rightMargin=40, topMargin=36, bottomMargin=44, title=f"{d['title']}: {d['game']}", author='').build(story, onFirstPage=foot, onLaterPages=foot)
-    os.replace(part, path)
+    disk.swap_in(part, path)

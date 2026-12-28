@@ -9,6 +9,8 @@ import shutil
 import tempfile
 import zipfile
 
+import disk
+
 FILES = ('config.json', 'graphics.json', 'rundown.json', 'playoffs.json', 'career_history.json', 'ads.json', 'ad_report.json', 'pronunciations.json')
 FOLDERS = ('team_library', 'sponsors', 'sponsor_report', 'graphic_images', 'saved_games', 'reports')
 PICTURES = ('.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp4', '.mov', '.webm')
@@ -33,12 +35,11 @@ def _wanted(name):
 def make(places, target, note):
     """Write the backup. places is {name: where it is on this PC}."""
     count = 0
-    with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as z:
+    with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED, strict_timestamps=False) as z:
         z.writestr(MARKER, json.dumps(note))
         for name, path in places.items():
             if name == 'config.json' and os.path.isfile(path):
-                with open(path, encoding='utf-8') as f:
-                    z.writestr(name, json.dumps(public(json.load(f)), indent=4))
+                z.writestr(name, json.dumps(public(disk.read(path) or {}), indent=4))
                 count += 1
             elif os.path.isfile(path):
                 z.write(path, name)
@@ -95,18 +96,11 @@ def load(source, places):
             if name == 'config.json':
                 _merge_config(path, to)
             shutil.copyfile(path, to + '.part')
-            os.replace(to + '.part', to)
+            disk.swap_in(to + '.part', to)
     return len(names)
 
 
 def _merge_config(path, here):
     """This PC keeps its own keys."""
-    try:
-        with open(here, encoding='utf-8') as f:
-            own = json.load(f)
-    except (OSError, ValueError):
-        own = {}
-    with open(path, encoding='utf-8') as f:
-        new = public(json.load(f))
-    with open(path, 'w', encoding='utf-8') as f:
-        json.dump({**new, **{k: v for k, v in own.items() if _SECRET.search(k)}}, f, indent=4)
+    own, new = disk.read(here) or {}, disk.read(path) or {}
+    disk.write(path, {**public(new), **{k: v for k, v in own.items() if _SECRET.search(k)}}, indent=4)

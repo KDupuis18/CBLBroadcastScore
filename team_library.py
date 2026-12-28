@@ -5,12 +5,13 @@ Everything lives in one folder so it can be copied between broadcast PCs:
     team_library/teams.json
     team_library/<team id>/<asset file>
 """
-import json
 import os
 import re
 import shutil
 import threading
 import uuid
+
+import disk
 
 ASSET_KINDS = ('logo', 'logo_alt', 'wordmark', 'background', 'headshot', 'video', 'other')
 # No SVG/HTML: these files are served from the scoreboard's own address.
@@ -36,24 +37,20 @@ class TeamLibrary:
         self._teams = self._read()
 
     def _read(self):
-        try:
-            with open(self.index_path, 'r', encoding='utf-8') as f:
-                return json.load(f)
-        except FileNotFoundError:
-            return {}
-        except ValueError:
-            # Keep the unreadable file rather than overwriting it on next save
-            backup = self.index_path + '.unreadable'
-            shutil.copyfile(self.index_path, backup)
-            print(f'[Teams] teams.json could not be read; copied to {backup}')
-            return {}
+        saved, teams = disk.read(self.index_path) or {}, {}
+        for team_id, t in saved.items():
+            try:
+                teams[team_id] = {**t, 'id': team_id, 'name': str(t['name']), 'abbr': str(t.get('abbr') or t['name'][:3].upper()),
+                                  'primary': t.get('primary') or '#d1a940', 'secondary': t.get('secondary') or '#15181d',
+                                  'assets': [{**a, 'id': a['id'], 'kind': a['kind'], 'file': os.path.basename(a['file']), 'label': str(a.get('label') or '')} for a in t.get('assets') or []],
+                                  'looks': [{**x, 'id': x['id'], 'name': str(x['name']), 'primary': x['primary'], 'secondary': x['secondary']} for x in t.get('looks') or []]}
+            except (AttributeError, KeyError, TypeError):
+                disk.put_aside(self.index_path)
+        return teams
 
     def _write(self):
         os.makedirs(self.root, exist_ok=True)
-        tmp = self.index_path + '.tmp'
-        with open(tmp, 'w', encoding='utf-8') as f:
-            json.dump(self._teams, f, indent=2)
-        os.replace(tmp, self.index_path)
+        disk.write(self.index_path, self._teams, indent=2)
 
     # ── Teams ────────────────────────────────────────────────────────────
     def list(self):

@@ -21,6 +21,9 @@ backups/
 graphic_images/
 sponsors/
 saved_games/
+# A file on its way to disk, and the copy kept when one can't be read
+*.part
+*.unreadable
 build/
 dist/
 *.spec

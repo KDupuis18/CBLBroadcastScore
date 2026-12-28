@@ -4,8 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Graphics</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<link href="/fonts/fonts.css" rel="stylesheet">
 <style>
     /* Same desk as the commentary page: dark plates, and green only ever means on air */
     :root {
@@ -831,11 +830,15 @@
     async function refresh() {
         const d = await api('/api/graphics');
         if (!d.presets) return;
-        heard = Date.now(); state = d; paintState(); paintBug(); markInning();
+        heard = Date.now(); state = d; options.playing = d.playing; paintState(); paintBug(); markInning();
     }
-    setInterval(refresh, 1500);
     setInterval(() => byId('offline').hidden = Date.now() - heard < 6000, 1000);
-    (async () => { options = {...options, ...await api('/api/graphics/options')}; await refresh(); edit(null); if (inRundown) { byId('builder').hidden = true; parent.postMessage('editor ready', location.origin); } })();
+    (async () => {
+        let d;
+        while (!(d = await api('/api/graphics/options')).designs) await new Promise(go => setTimeout(go, 2000));       // the scoreboard may still be starting
+        options = {...options, ...d}; await refresh(); edit(null); if (inRundown) { byId('builder').hidden = true; parent.postMessage('editor ready', location.origin); }
+        setInterval(refresh, 1500);
+    })();
 </script>
 </body>
 </html>

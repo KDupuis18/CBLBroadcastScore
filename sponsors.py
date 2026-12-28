@@ -4,12 +4,11 @@
     sponsors/<slot>-<id>.png
 """
 import io
-import json
 import os
-import shutil
 import threading
 import uuid
 
+import disk
 from team_library import slugify
 
 FIRST_SLOTS = ('Player lower third', 'Commentary')
@@ -23,17 +22,15 @@ class Sponsors:
         self.root = os.path.abspath(root)
         self.index_path = os.path.join(self.root, 'sponsors.json')
         self._lock = threading.RLock()
-        try:
-            with open(self.index_path, encoding='utf-8') as f:
-                self._slots = [self._read_slot(s) for s in json.load(f)]
-        except FileNotFoundError:
-            self._slots = [{'id': slugify(n), 'name': n, 'file': ''} for n in FIRST_SLOTS]
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            # Keep the unreadable file rather than overwriting it on the next save
-            shutil.copyfile(self.index_path, self.index_path + '.unreadable')
-            print('[Sponsors] sponsors.json could not be read; copied to sponsors.json.unreadable')
-            self._slots = [{'id': slugify(n), 'name': n, 'file': ''} for n in FIRST_SLOTS]
-
+        saved = disk.read(self.index_path, list)
+        if saved is None:
+            saved = [{'id': slugify(n), 'name': n} for n in FIRST_SLOTS]
+        self._slots = []
+        for s in saved:
+            try:
+                self._slots.append(self._read_slot(s))
+            except (KeyError, TypeError, AttributeError):
+                disk.put_aside(self.index_path)
         if not any(s['id'] == INNING_ID for s in self._slots):
             self._slots.append({'id': INNING_ID, 'name': 'Inning sponsor', 'file': '', 'innings': {}})
 
@@ -49,10 +46,7 @@ class Sponsors:
 
     def _write(self):
         os.makedirs(self.root, exist_ok=True)
-        part = self.index_path + '.part'
-        with open(part, 'w', encoding='utf-8') as f:
-            json.dump(self._slots, f, indent=1)
-        os.replace(part, self.index_path)
+        disk.write(self.index_path, self._slots, indent=1)
 
     def _find(self, slot_id):
         slot = next((s for s in self._slots if s['id'] == slot_id), None)
