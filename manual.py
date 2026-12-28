@@ -6,6 +6,8 @@ import hashlib
 import json
 import re
 
+from live_stats import split_name
+
 TEXT, PICTURE, COLOUR, TICK = 'text', 'picture', 'colour', 'tick'
 INNINGS = 15
 
@@ -163,7 +165,7 @@ def take(design, graphic, blank=False):
             value = value.get(part) if isinstance(value, dict) else value[int(part)] if isinstance(value, list) and int(part) < len(value) else None
         out[key] = value if not blank or LABELS.search(key) else None
     if design == 'star' and graphic.get('two') and not blank:
-        first, _, last = str(graphic.get('a_name') or '').rpartition(' ')
+        first, last = split_name(str(graphic.get('a_name') or ''))
         out.update(a_first=first, a_last=last)
     return clean(design, out)
 

@@ -10,6 +10,8 @@ from typing import List
 
 import requests
 
+from live_stats import bare, plain, split_name
+
 MODEL = 'claude-opus-5-6'
 # Google keeps these names pointed at its current models, so they outlast any one version.
 # The light one reads real cards well in a few seconds and is rarely busy. The other is tried when
@@ -222,21 +224,20 @@ def _match(player, roster):
     player['matched'] = False
     if not read:
         return player
-    by_lower = {r.lower(): r for r in roster}
-    found = None
-    if read.lower() in by_lower:
-        found = by_lower[read.lower()]
-    else:
-        parts = read.replace('.', ' ').replace(',', ' ').lower().split() or ['']
-        for last, first in ((parts[-1], parts[0]), (parts[0], parts[-1])):
-            same = [r for r in roster if r.lower().split()[-1:] == [last]
-                    and (len(parts) == 1 or r.lower().startswith(first[0]))]
-            if len(same) == 1:
-                found = same[0]
-                break
-        if not found:
-            close = difflib.get_close_matches(read.lower(), list(by_lower), n=1, cutoff=0.82)
-            found = by_lower[close[0]] if close else None
+    by_name = {plain(r): r for r in roster}
+    found = by_name.get(plain(read))
+    if not found:
+        parts = bare(read).split() or ['']
+        same_last = [r for r in roster if plain(split_name(r)[1]) == plain(read)]          # just "De La Rosa"
+        same_initial = [[r for r in roster if bare(r).split()[-1:] == [last] and (len(parts) == 1 or plain(r)[:1] == first[0])]
+                        for last, first in ((parts[-1], parts[0]), (parts[0], parts[-1]))]
+        fits = [same_last, *same_initial]
+        found = next((same[0] for same in fits if len(same) == 1), None)
+        # With two T. Smiths on the roster it is left for a person to pick
+        initial_only = len(parts) == 1 or min(len(parts[0]), len(parts[-1])) == 1
+        if not found and not same_last and not (initial_only and any(fits)):
+            close = difflib.get_close_matches(plain(read), list(by_name), n=1, cutoff=0.82)
+            found = by_name[close[0]] if close else None
     if found:
         player['matched'] = True
         if found != read:

@@ -405,6 +405,14 @@ class Presets:
         with self._lock:
             return copy.deepcopy(self._data[self._key(screen)])
 
+    def loaded(self, change=None):
+        """What is loaded on the two screens, whether or not it is up."""
+        with self._lock:
+            if change is not None:
+                self._data['live'], self._data['live_2'] = change
+                self._write()
+            return [self.live(1), self.live(2)]
+
     def video(self, screen, on=None):
         """Turn the background video behind the loaded graphic on or off, or over with None. The preset keeps its own setting."""
         with self._lock:

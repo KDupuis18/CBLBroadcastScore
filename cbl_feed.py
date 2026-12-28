@@ -11,7 +11,7 @@ from datetime import date, timedelta
 
 import requests
 
-from live_stats import plain
+from live_stats import bare, plain, split_name
 
 API = 'https://cbl.ca/api/stats-api'
 POSITIONS = {'P', 'C', '1B', '2B', '3B', 'SS', 'IF', 'INF', 'OF', 'LF', 'CF', 'RF',
@@ -192,14 +192,13 @@ LONG_GAP = 9                # a name coming back after this many years is taken 
 SPELLINGS = {'garret takamatsu': 'garrett takamatsu', 'frankin torres': 'franklin torres', 'nic burdett': 'nick burdett',
              'jonathan solazzo': 'johnathan solazzo', 'ca bouillere howard': 'casey bouillere howard',
              'andy groening': 'andrew groening', 'charlie bowman': 'charles bowman', 'colbey klepper': 'colby klepper',
-             'sebastian kahn': 'sebastian khan', 'sebatian khan': 'sebastian khan', 'cam bauer jr': 'cam bauer',
-             'joshua tibbits': 'josh tibbits'}
+             'sebastian kahn': 'sebastian khan', 'sebatian khan': 'sebastian khan', 'joshua tibbits': 'josh tibbits'}
 _old_seasons = {}           # (kind, year) -> rows. Seasons the CBL no longer lists don't change
 
 
 def career_name(name):
     """The name career totals are kept under."""
-    name = plain(name)
+    name = bare(name)
     return SPELLINGS.get(name, name)
 
 
@@ -216,9 +215,18 @@ def match_name(name, table):
     name = career_name(name)
     if not name or name in table:
         return name or None
-    first, _, last = name.rpartition(' ')
-    fits = [n for n in table if n.rpartition(' ')[2] == last and (n.startswith(first) or first.startswith(n.rpartition(' ')[0]))]
+    end = ' ' + name.split()[-1]
+    fits = [n for n in table if n.endswith(end) and _shorter_first_name(name, n)]
     return fits[0] if len(fits) == 1 else None
+
+
+def _shorter_first_name(a, b):
+    """Whether these are one name with the first name cut short, with "De La Rosa" or just "Rosa" as the last."""
+    for split in (split_name, lambda n: n.rpartition(' ')[::2]):
+        (first, last), (other, other_last) = split(a), split(b)
+        if last == other_last and (first.startswith(other) or other.startswith(first)):
+            return True
+    return False
 
 
 def player_profile(player_id):

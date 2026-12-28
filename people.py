@@ -64,7 +64,7 @@ def hometown(row):
 def _load_players():
     found = {}
     for row in cbl_feed.league('feed/public-players', 'players'):
-        name = plain(f"{row.get('first_name') or ''} {row.get('last_name') or ''}")
+        name = cbl_feed.career_name(f"{row.get('first_name') or ''} {row.get('last_name') or ''}")
         details = {'height': height(row.get('height')), 'weight': weight(row.get('weight')), 'hometown': hometown(row)}
         if name:
             found.setdefault(name, []).append((str(row.get('current_team_name') or ''), {**details, 'row': row}))
@@ -73,7 +73,7 @@ def _load_players():
 
 def details(name, team=''):
     """{height, weight, hometown}, or {} when the CBL has none or two players share the name."""
-    fits = _cached(('player details',), _load_players, {}).get(plain(name), [])
+    fits = _cached(('player details',), _load_players, {}).get(cbl_feed.career_name(name), [])
     if len(fits) > 1:
         fits = [f for f in fits if plain(f[0]) == plain(team)]
     return fits[0][1] if len(fits) == 1 else {}
@@ -82,7 +82,7 @@ def details(name, team=''):
 def row(name, team=''):
     """The CBL's whole line for a player, or {}. A player spelled another way is found when only one fits."""
     found = _cached(('player details',), _load_players, {})
-    fits = found.get(plain(name)) or found.get(cbl_feed.match_name(name, found)) or []
+    fits = found.get(cbl_feed.match_name(name, found)) or []
     fits = [f for f in fits if plain(f[0]) == plain(team)] or fits
     return fits[0][1].get('row') or {} if len(fits) == 1 else {}
 

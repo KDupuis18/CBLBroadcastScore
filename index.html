@@ -150,6 +150,8 @@
         .btn.risk { color:var(--bad); }
         .btn:disabled { opacity:.5; cursor:not-allowed; }
         .batter-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; }
+        /* Two long names, on first and third, sit side by side */
+        .on-base { position:absolute; transform:translate(-50%,-50%); width:max-content; max-width:94px; text-align:center; pointer-events:none; color:#fff; font-size:11px; font-weight:700; line-height:1.1; text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000; }
         .batter-btn { padding:10px 4px; border-radius:6px; border:1px solid var(--line); background:var(--well); color:var(--text); font-size:13px; cursor:pointer; }
         .batter-btn.active { border-color:var(--accent); color:var(--accent); font-weight:700; }
         .actions-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
@@ -463,13 +465,13 @@
                     <div style="position:relative;width:142px;height:142px;margin:0 auto;">
                         <!-- Second base (top) -->
                         <button id="base-second" onclick="toggleBase('second')" style="position:absolute;top:0;left:50%;transform:translateX(-50%) rotate(45deg);width:42px;height:42px;border:3px solid var(--faint);background:var(--panel);cursor:pointer;border-radius:4px;transition:background 0.15s,border-color 0.15s;"></button>
-                        <div id="base-label-second" style="position:absolute;top:2px;left:50%;transform:translateX(-50%);font-size:11px;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;font-weight:700;white-space:nowrap;text-align:center;pointer-events:none;"></div>
+                        <div id="base-label-second" class="on-base" style="top:9px;left:50%;"></div>
                         <!-- Third base (left) -->
                         <button id="base-third" onclick="toggleBase('third')" style="position:absolute;top:50%;left:0;transform:translateY(-50%) rotate(45deg);width:42px;height:42px;border:3px solid var(--faint);background:var(--panel);cursor:pointer;border-radius:4px;transition:background 0.15s,border-color 0.15s;"></button>
-                        <div id="base-label-third" style="position:absolute;top:50%;left:2px;transform:translateY(-50%);font-size:11px;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;font-weight:700;white-space:nowrap;pointer-events:none;"></div>
+                        <div id="base-label-third" class="on-base" style="top:50%;left:21px;"></div>
                         <!-- First base (right) -->
                         <button id="base-first" onclick="toggleBase('first')" style="position:absolute;top:50%;right:0;transform:translateY(-50%) rotate(45deg);width:42px;height:42px;border:3px solid var(--faint);background:var(--panel);cursor:pointer;border-radius:4px;transition:background 0.15s,border-color 0.15s;"></button>
-                        <div id="base-label-first" style="position:absolute;top:50%;right:2px;transform:translateY(-50%);font-size:11px;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;font-weight:700;white-space:nowrap;text-align:right;pointer-events:none;"></div>
+                        <div id="base-label-first" class="on-base" style="top:50%;left:121px;"></div>
                         <!-- Home plate (bottom) -->
                         <div style="position:absolute;bottom:0;left:50%;transform:translateX(-50%) rotate(45deg);width:28px;height:28px;border:3px solid var(--faint);background:var(--raised);border-radius:4px;"></div>
                         <!-- Base path lines -->
@@ -1109,7 +1111,7 @@
                 // Manual batter select buttons
                 document.getElementById('manual-batter-buttons').innerHTML = battingTeam.lineup.map((p, i) => {
                     const active = i === battingTeam.current_batter_index;
-                    const label  = (i+1) + '. ' + (p.name ? p.name.split(' ').pop() : 'P'+(i+1));
+                    const label  = (i+1) + '. ' + (p.name ? esc(lastName(p.name)) : 'P'+(i+1));
                     return '<button onclick="manualSetBatter(' + i + ')" class="batter-btn' + (active ? ' active' : '') + '">' + label + '</button>';
                 }).join('');
             } else {
@@ -1762,7 +1764,7 @@
         ['name', 'number', 'pos'].forEach(k => byId('sub-batter-' + k).value = '');
         // Their season stats come in a moment later, by when the next batter may be up
         setTimeout(() => {
-            const same = n => (n || '').trim().toLowerCase(), last = same(name).split(' ').pop();
+            const same = n => (n || '').trim().toLowerCase(), last = lastName(same(name));
             const found = gameState[team].lineup.find(p => same(p.name) === same(name) || same(p.name).endsWith(' ' + last));
             const ready = found && (found.season_ab > 0 || found.season_hr > 0 || found.season_gp > 0);
             showToast(ready ? `Stats loaded: ${found.name} AVG ${found.season_avg || '.000'}` : `No season stats yet for ${name}`, ready ? 'var(--good)' : 'var(--raised)');
@@ -1916,6 +1918,16 @@
 
     /* ── Helpers ─────────────────────────────────────────────────────────── */
     const byId = id => document.getElementById(id);
+    /* "De La Rosa" and "Bauer Jr.", the same as on the graphics */
+    function lastName(name) {
+        const words = name.trim().split(/\s+/);
+        let at = words.length - 1;
+        if (at > 0 && /^(jr|sr|ii|iii|iv)\.?$/i.test(words[at])) at--;
+        const joined = words.map(w => /^(de|del|dei|di|da|dos|das|du|la|las|los|le|van|vant|von|der|den|te|ter|ten|ste?)\.?$/i.test(w));
+        while (at > 1 && joined[at - 1]) at--;
+        if (at === 1 && joined[0] && joined[1]) at = 0;
+        return words.slice(at).join(' ');
+    }
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     async function api(url, body, method, seconds = 120) {
         const stop = new AbortController(), limit = setTimeout(() => stop.abort(), seconds * 1000);
@@ -2331,7 +2343,7 @@
     }
     const slotSide = el => el.closest('#setup-away') ? 'away' : 'home';
     const field = (row, k) => row.querySelector(`[data-k=${k}]`);
-    const fold = v => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const fold = v => v.normalize('NFD').replace(/[\u0300-\u036f'’‘`]/g, '').toLowerCase().trim();
     function closeSuggestions() { document.querySelectorAll('.sugg').forEach(x => x.remove()); }
     function suggest(input) {
         closeSuggestions();

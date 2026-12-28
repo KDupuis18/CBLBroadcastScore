@@ -24,15 +24,41 @@ HIT_RESULTS = ('HR', '3B', '2B', '1B')
 UNSPECIFIED = ('GO', 'FO', 'GIDP', 'ROE', 'FC')
 
 
+SUFFIXES = ('jr', 'sr', 'ii', 'iii', 'iv')
+# Words that go with the last name: Eduardo De Oleo, Andy St. Gelais
+JOINED = ('de', 'del', 'dei', 'di', 'da', 'dos', 'das', 'du', 'la', 'las', 'los', 'le', 'van', 'vant', 'von', 'der', 'den',
+          'te', 'ter', 'ten', 'st', 'ste')
+
+
 def plain(name):
-    """Lower-case, accent-free, 'Last, First' turned round."""
-    name = name or ''
+    """Lower-case, accent-free, 'Last, First' turned round. An iPad types O'Farrell with a curly apostrophe."""
+    name = re.sub("['’‘`´ʼ]", '', name or '')
     if ',' in name:
         last, first = name.split(',', 1)
-        name = f'{first} {last}'
+        name = f'{last} {first}' if first.strip(' .').lower() in SUFFIXES else f'{first} {last}'
     name = unicodedata.normalize('NFKD', name)
     name = ''.join(c for c in name if not unicodedata.combining(c))
-    return ' '.join(re.sub(r"[^a-z0-9 ]", ' ', name.lower().replace("'", '')).split())
+    return ' '.join(re.sub(r"[^a-z0-9 ]", ' ', name.lower()).split())
+
+
+def bare(name):
+    """A plain name without Jr. or III, which some lists leave out."""
+    words = plain(name).split()
+    return ' '.join(words[:-1] if len(words) > 2 and words[-1] in SUFFIXES else words)
+
+
+def split_name(name):
+    """('Eduardo', 'De Oleo')"""
+    words = (name or '').split()
+    at = len(words) - 1
+    if at > 0 and words[at].rstrip('.').lower() in SUFFIXES:
+        at -= 1
+    joined = [w.rstrip('.').lower() in JOINED for w in words]
+    while at > 1 and joined[at - 1]:
+        at -= 1
+    if at == 1 and joined[:2] == [True, True]:
+        at = 0                      # "De La Rosa" with no first name
+    return ' '.join(words[:max(at, 0)]), ' '.join(words[max(at, 0):])
 
 
 def find_line(player, lines):
@@ -43,15 +69,15 @@ def find_line(player, lines):
     exact = [l for l in lines if plain(l['name']) == name]
     if len(exact) == 1:
         return exact[0]
-    last, first = name.split()[-1], name[0]
-    same_last = [l for l in (exact or lines) if plain(l['name']).split()[-1:] == [last]]
+    first, last = split_name(bare(name))
+    same_last = [l for l in (exact or lines) if bare(l['name']).split()[-1:] == last.split()[-1:]]
     number = str(player.get('number') or '').strip()
     if number:
         by_number = [l for l in same_last if str(l.get('number') or '') == number]
         if len(by_number) == 1:
             return by_number[0]
-    initial = [l for l in same_last if plain(l['name'])[:1] == first]
-    return initial[0] if len(initial) == 1 else None
+    fits = [l for l in same_last if not first or plain(l['name'])[:1] == first[0]]
+    return fits[0] if len(fits) == 1 else None
 
 
 def own_lines(players, lines):

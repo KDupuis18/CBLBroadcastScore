@@ -45,7 +45,7 @@ from headshots import Headshots
 from sponsors import Sponsors
 import practice
 import profiles
-from live_stats import AB_RESULTS, NON_AB_RESULTS, merge_batter, merge_pitcher, own_lines, plain, rebuild_log
+from live_stats import AB_RESULTS, NON_AB_RESULTS, bare, merge_batter, merge_pitcher, own_lines, plain, rebuild_log, split_name
 import cbl_feed
 import disk
 from lineup_photo import LineupPhotoError, read_lineup
@@ -395,7 +395,7 @@ def season_stats(kind, wait=0):
     return here()
 
 # In-memory season pitching cache
-_pitching_season_cache_full = {} # full_name_lower -> stats dict
+_pitching_season_cache_full = {} # plain name -> stats dict
 _pitching_rosters = {}           # teamId_upper -> [stats dict, ...] sorted by IP desc
 _pitching_season_cache_loaded = False
 
@@ -427,7 +427,7 @@ def _fetch_pitching_season(season):
         stats_list = cbl_feed.rows(data, 'stats')
         new_cache_full = {}
         new_rosters = {}
-        listed = {(p.get('fullName') or '').strip().lower() for p in stats_list}
+        listed = {plain(p.get('fullName')) for p in stats_list}
         for p in cbl_feed.combine_trades(stats_list) + _roster_only(season, listed, pitchers=True):
             name = (p.get('fullName') or '').strip()
             if not name:
@@ -464,9 +464,9 @@ def _fetch_pitching_season(season):
             def _ip_of(e):
                 try: return float(e.get('season_ip') or 0)
                 except: return 0.0
-            prev_full = new_cache_full.get(name.lower())
-            if prev_full is None or _ip_of(entry) > _ip_of(prev_full):
-                new_cache_full[name.lower()] = entry
+            key = cbl_feed.career_name(name)
+            if key not in new_cache_full or _ip_of(entry) > _ip_of(new_cache_full[key]):
+                new_cache_full[key] = entry
             if team_id:
                 new_rosters.setdefault(team_id, []).append(entry)
         # Sort each roster: most innings first (starters/workhorses at top)
@@ -482,19 +482,16 @@ def _fetch_pitching_season(season):
     return None
 
 
+def season_row(table, name):
+    """A player's row in one of the season tables, or None. "J. Smith" finds Jake Smith, but never a different Smith."""
+    return table.get(cbl_feed.match_name(name, table))
+
 def fetch_pitcher_season_stats(full_name):
     """Look up a pitcher's current season stats from the CBL API cache. Can wait for them to load."""
-    search = (full_name or '').strip().lower()
-    if not search:
+    if not full_name:
         return None
     season_stats('pitching', wait=25)
-    stats = _pitching_season_cache_full.get(search)
-    if not stats:
-        # "J. Smith" for "Jake Smith", but never a different Smith
-        fits = [st for name, st in _pitching_season_cache_full.items()
-                if name.split()[-1] == search.split()[-1] and name[0] == search[0]]
-        stats = fits[0] if len(fits) == 1 else None
-    return stats
+    return season_row(_pitching_season_cache_full, full_name)
 
 
 # ── Batting season rosters (for Preshow player highlights) ───────────────────
@@ -502,7 +499,7 @@ def fetch_pitcher_season_stats(full_name):
 # resolved CBL teamId so the Preshow tab can list every hitter on a team with
 # their season batting line + headshot, straight from the Supabase batting API.
 _batting_rosters = {}          # teamId_upper -> [stats dict, ...] sorted by OPS desc
-_batting_cache_full = {}       # full_name_lower -> stats dict (best stint)
+_batting_cache_full = {}       # plain name -> stats dict (best stint)
 _batting_season_loaded = False
 
 SUPABASE_BATTING_API = 'https://wbxajvgduyqycpajxkco.supabase.co/functions/v1/stats-api/stats/batting'
@@ -529,7 +526,7 @@ def _fetch_batting_season(season):
         rows = cbl_feed.rows({'stats': rows}, 'stats')
         new_rosters = {}
         new_full = {}
-        listed = {(p.get('fullName') or '').strip().lower() for p in rows}
+        listed = {plain(p.get('fullName')) for p in rows}
         for p in cbl_feed.combine_trades(rows) + _roster_only(season, listed, pitchers=False):
             name = (p.get('fullName') or '').strip()
             if not name:
@@ -568,7 +565,7 @@ def _fetch_batting_season(season):
                 '_ops_num':      _num(p.get('ops'), float),
             }
             if not p.get('roster_only'):
-                new_full[name.lower()] = entry
+                new_full[cbl_feed.career_name(name)] = entry
             if team_id:
                 new_rosters.setdefault(team_id, []).append(entry)
         # Sort each roster best-OPS first so stars surface at the top of the picker
@@ -597,7 +594,7 @@ def fetch_batter_season_stats(full_name):
     if not full_name:
         return None
     season_stats('batting', wait=25)
-    return _batting_cache_full.get(full_name.strip().lower())
+    return season_row(_batting_cache_full, full_name)
 
 
 # ── cbl-stats companion app (RISP / platoon splits, advanced stats) ──────────
@@ -638,15 +635,7 @@ def cbl_stats_find_player_id(full_name):
     if not full_name or not cbl_stats_available():
         return None
     _cbl_stats_load_player_index()
-    target = full_name.strip().lower()
-    # Exact match first, then substring fallback
-    for p in _cbl_stats_player_index:
-        if (p.get('name') or '').strip().lower() == target:
-            return p.get('id')
-    for p in _cbl_stats_player_index:
-        if target in (p.get('name') or '').strip().lower():
-            return p.get('id')
-    return None
+    return season_row({cbl_feed.career_name(p.get('name')): p.get('id') for p in _cbl_stats_player_index}, full_name)
 
 def cbl_stats_get_player(player_id):
     """Fetch season stats + platoon splits for one player from cbl-stats.
@@ -1188,7 +1177,7 @@ def active_pitcher():
     return team['pitchers'][team['current_pitcher_index']] if team['pitchers'] else None
 
 def last_name(name):
-    return ((name or '').split() or [''])[-1]
+    return split_name(name)[1]
 
 # Directory for saved games
 GAMES_DIR = os.path.join(BESIDE, 'saved_games')
@@ -1691,7 +1680,7 @@ def _roster_only(season, listed, pitchers):
         print(f'[Roster] {e}')
         return []
     return [{**p, 'roster_only': True} for p in rows
-            if (p.get('position', '').upper() == 'P') == pitchers and p.get('fullName', '').lower() not in listed]
+            if (p.get('position', '').upper() == 'P') == pitchers and plain(p.get('fullName')) not in listed]
 
 def _apply_config():
     """Re-read config.json and update all global config variables live."""
@@ -2176,7 +2165,7 @@ def _career_lookup(kind):
         return jsonify({'found': True, **stats})
     if kind not in _career:
         return jsonify({'found': False, 'error': 'The CBL stats feed is not answering'})
-    last = plain(name).split()[-1:]
+    last = bare(name).split()[-1:]
     close = sorted(t['fullName'] for n, t in _career[kind].items() if n.split()[-1:] == last)
     return jsonify({'found': False, 'error': f'No career stats found for "{name}"', 'similar': close})
 
@@ -2840,8 +2829,7 @@ def set_pitch_count():
 @app.route('/api/reset-count', methods=['POST'])
 def reset_count():
     save_state_to_history()
-    game_state['balls'] = 0
-    game_state['strikes'] = 0
+    clear_count()
     return jsonify({'success': True})
 
 @app.route('/api/reset-outs', methods=['POST'])
@@ -2864,8 +2852,7 @@ def manual_inning():
     game_state['inning'], game_state['top_inning'] = inning, bool(data.get('top'))
     game_state['game_final'] = game_state['walk_off'] = False
     game_state['outs'] = 0
-    game_state['balls'] = 0
-    game_state['strikes'] = 0
+    clear_count()
     game_state['bases'] = empty_bases()
     return jsonify({'success': True})
 
@@ -2885,7 +2872,7 @@ def reset_game():
     slabs.warming({})
     slabs.decisions({})
     slabs.innings_done(clear=True)
-    for key in ('record', 'put_on_by', 'walk_to', 'strikeout_to'):
+    for key in ('record', 'put_on_by'):
         game_state[key] = {}
     setup_state()['looks'] = {}
     team_library.dress({})             # special jerseys are for one game
@@ -2893,8 +2880,7 @@ def reset_game():
     game_state['inning'] = 1
     game_state['top_inning'] = True
     game_state['outs'] = 0
-    game_state['balls'] = 0
-    game_state['strikes'] = 0
+    clear_count()
     game_state['bases'] = empty_bases()
     game_state['away']['score'] = {'R': 0, 'H': 0, 'E': 0}
     game_state['home']['score'] = {'R': 0, 'H': 0, 'E': 0}
@@ -3016,8 +3002,7 @@ def set_batter():
     resume_advance()                # nothing to wait for now, unless the inning is over
     batting_team()['current_batter_index'] = idx
     game_state['last_play'] = None
-    game_state['balls'] = 0
-    game_state['strikes'] = 0
+    clear_count()
     return jsonify({'success': True})
 
 def in_game(data, kind):
@@ -3039,8 +3024,8 @@ def edit_player_stats():
 
     # Rebuild the at-bat log so the game line reflects the corrected numbers
     rebuild_log(player, game_state['inning'], 'top' if game_state['top_inning'] else 'bottom')
-    player['plate_appearances'] = sum(player['game_stats'].get(r, 0)
-                                      for r in AB_RESULTS + NON_AB_RESULTS)
+    known = lambda kinds: sum(player['game_stats'].get(r, 0) for r in kinds)
+    player['plate_appearances'] = max(player['at_bats'], known(AB_RESULTS)) + known(NON_AB_RESULTS)
     # A hand correction stands until it is released from the live panel
     if live_status['enabled']:
         player['stats_locked'] = True
@@ -3615,7 +3600,7 @@ for _key in ('source', 'stats', 'layout'):
     if isinstance(_saved, dict) and _key in _saved and not batter_graphic_problem({_key: _saved[_key]}):
         batter_graphic[_key] = _saved[_key]
 
-_last_season_cache = {}        # season -> stats by lower-case name
+_last_season_cache = {}        # season -> stats by plain name
 _last_season_rosters = {}      # season -> players by team
 
 def load_last_season():
@@ -3624,7 +3609,7 @@ def load_last_season():
         loaded = _fetch_batting_season(season)
         if loaded:
             _last_season_rosters[season] = loaded[0]
-            _last_season_cache[season] = {plain(n): st for n, st in loaded[1].items()}
+            _last_season_cache[season] = loaded[1]
     return season in _last_season_cache
 
 def last_season_stats(name):
@@ -3637,7 +3622,7 @@ def last_season_stats(name):
     if season not in _last_season_cache:
         _in_background(('batting', season), load_last_season)
         return None
-    return _last_season_cache[season].get(plain(name))
+    return season_row(_last_season_cache[season], name)
 
 def current_batter():
     """(side, player) for whoever is up."""
@@ -3710,7 +3695,7 @@ def headshot_path(team, name):
     saved = team_library.find(team['name'])
     shot = team_library.headshot(saved['id'], name) if saved else None
     source = shot['path'] if shot else next(
-        (e['headshotUrl'] for e in (_batting_cache_full.get(name.lower()), _pitching_season_cache_full.get(name.lower()))
+        (e['headshotUrl'] for e in (season_row(table, name) for table in (_batting_cache_full, _pitching_season_cache_full))
          if e and e.get('headshotUrl')), '')
     return headshots.ready(source, name)
 
@@ -3733,7 +3718,7 @@ def due_up_fields():
         spot = (team['current_batter_index'] + i) % 9
         p = team['lineup'][spot] if spot < len(team['lineup']) else init_player()
         name = (p.get('name') or '').strip()
-        first, _, last = name.rpartition(' ')
+        first, last = split_name(name)
         season = batter_stat_line(p, 'season')
         up_yet = bool(p.get('at_bats') or p.get('plate_appearances'))
         batter = {'name': name, 'first_name': first, 'last_name': last, 'number': p.get('number', ''),
@@ -4014,7 +3999,7 @@ def current_batter_fields():
     picked = batter_stat_line(p, source)
     season = batter_stat_line(p, 'season')
     name = (p.get('name') or '').strip()
-    first, _, last = name.rpartition(' ')
+    first, last = split_name(name)
     up_yet = bool(p.get('at_bats') or p.get('plate_appearances'))
     game_line = build_game_line(p) if name else 'No batter'
 
@@ -4554,7 +4539,7 @@ def starting_lineups_xml():
 def starting_pitcher_columns(number, side):
     team, p = game_state[side], starting_pitcher(side)
     name = str(p.get('name') or '').strip()
-    first, _, last = name.rpartition(' ')
+    first, last = split_name(name)
     brand = get_team_assets(team['name'])
     row = {'page': number, 'side': side, 'team': team['name'], 'team_abbr': team['abbr'],
            'team_colour': brand['primary'], 'team_colour_2': brand['secondary'], 'team_logo': vmix_logo(team['name']),
@@ -4719,10 +4704,10 @@ def last_season_pitching(name):
         def load():
             loaded = _fetch_pitching_season(season)
             if loaded:
-                _last_season_arms[season] = {plain(n): st for n, st in loaded[1].items()}
+                _last_season_arms[season] = loaded[1]
         _in_background(('pitching', season), load)
         return None
-    return _last_season_arms[season].get(plain(name))
+    return season_row(_last_season_arms[season], name)
 
 def player_in_game(team_name, name, role):
     """(team, their record in this game), or (None, None)."""
@@ -4738,15 +4723,15 @@ def player_in_game(team_name, name, role):
 
 def player_from_season(name, role):
     """Someone who isn't in this game, from the numbers already loaded."""
-    p, key = {'name': name}, name.strip().lower()
+    p = {'name': name}
     if role == 'bat':
         season_stats('batting')
-        st = _batting_cache_full.get(key)
+        st = season_row(_batting_cache_full, name)
         if st:
             p.update(batter_season_fields(st))
     else:
         season_stats('pitching')
-        p.update(_pitching_season_cache_full.get(key) or {})
+        p.update(season_row(_pitching_season_cache_full, name) or {})
     kind = 'batting' if role == 'bat' else 'pitching'
     if career_ready(kind):
         p.update(find_career(kind, name) or {})
@@ -5120,16 +5105,6 @@ def split_team(name):
     """('Chatham-Kent', 'Barnstormers')"""
     first, _, rest = (name or '').partition(' ')
     return (first, rest) if rest else ('', first)
-
-def split_name(name):
-    """('Eduardo', 'De Oleo')"""
-    words = (name or '').split()
-    at = len(words) - 1
-    while at > 1 and words[at - 1].lower() in ('de', 'del', 'la', 'las', 'los', 'da', 'dos', 'van', 'von', 'der', 'den', 'st.'):
-        at -= 1
-    if at > 1 and words[at].rstrip('.').lower() in ('jr', 'sr', 'ii', 'iii', 'iv'):
-        at -= 1
-    return ' '.join(words[:max(at, 0)]), ' '.join(words[max(at, 0):])
 
 def team_record(name):
     return str(team_stat_line(name, 'season').get('Record') or '')
@@ -7412,7 +7387,8 @@ def start_practice():
     end_practice()
     autosave()
     _set_aside = {'game': copy.deepcopy(game_state), 'live': {k: live_status[k] for k in ('enabled', 'game_id', 'label', 'team_hits')},
-                  'stars': slabs.stars(), 'warming': slabs.warming(), 'decisions': slabs.decisions(), 'innings_done': slabs.innings_done()}
+                  'stars': slabs.stars(), 'warming': slabs.warming(), 'decisions': slabs.decisions(), 'innings_done': slabs.innings_done(),
+                  'loaded': slabs.loaded()}
     restore_game({'game_id': 'practice', 'game_date': datetime.now().strftime('%Y-%m-%d'), 'practice': {'waiting': []},
                   **{side: {**copy.deepcopy(NEW_GAME[side]), 'lineup': init_lineup()} for side in ('away', 'home')}})
     clear_for_practice()
@@ -7453,13 +7429,13 @@ def end_practice():
     saved, _set_aside = _set_aside, None
     clear_for_practice()
     restore_game(saved['game'])
-    for k in ('stars', 'warming', 'decisions'):
+    for k in ('stars', 'warming', 'decisions', 'loaded'):
         getattr(slabs, k)(saved[k])
     for inning in saved['innings_done']:
         slabs.innings_done(inning)
     if saved['live']['enabled']:
         start_live(saved['live']['game_id'], saved['live']['label'])
-        live_status['team_hits'] = bool(saved['live']['team_hits'])
+    live_status['team_hits'] = bool(saved['live']['team_hits'])
 
 @app.route('/api/practice/end', methods=['POST'])
 def end_practice_endpoint():
