@@ -9,6 +9,7 @@ Rules when the feed and the scoreboard disagree:
     entry. A feed that has stalled can therefore never erase manual scoring.
   * Same plate appearances, but the feed has fewer R/RBI/SB: wait until the feed
     has updated again and at least HOLD_SECONDS have passed, then accept it.
+    The same goes for a pitcher's runs and strikeouts.
   * A player edited by hand is locked and skipped until unlocked.
 """
 import re
@@ -53,6 +54,13 @@ def find_line(player, lines):
     return initial[0] if len(initial) == 1 else None
 
 
+def own_lines(players, lines):
+    """[(player, their line or None)]. A line that is exactly one player's name is never given to a teammate with a name like it."""
+    named = {plain(p.get('name')) for p in players}
+    return [(p, find_line(p, [l for l in lines if plain(l['name']) == plain(p.get('name')) or plain(l['name']) not in named]))
+            for p in players]
+
+
 def rebuild_log(player, inning, half):
     """Rebuild the at-bat log from the counts so the game line matches them."""
     gs = player['game_stats']
@@ -60,6 +68,12 @@ def rebuild_log(player, inning, half):
         {'result': r, 'inning': inning, 'half': half,
          'is_hit': r in HIT_RESULTS, 'is_ab': r in AB_RESULTS}
         for r in AB_RESULTS + NON_AB_RESULTS for _ in range(gs.get(r, 0) or 0)]
+
+
+def _too_soon(player, feed_version, now):
+    """Whether to go on waiting before a number comes down."""
+    hold = player.setdefault('live_hold', {'version': feed_version, 'since': now})
+    return feed_version == hold['version'] or now - hold['since'] < HOLD_SECONDS
 
 
 def merge_batter(player, line, feed_version, inning=1, half='top', force=False, now=None):
@@ -81,10 +95,8 @@ def merge_batter(player, line, feed_version, inning=1, half='top', force=False, 
     new = {k: line[k] for k in old}
 
     lower = pa == local_pa and any(new[k] < old[k] for k in ('r', 'rbi', 'sb'))
-    if lower and not force:
-        hold = player.setdefault('live_hold', {'version': feed_version, 'since': now})
-        if feed_version == hold['version'] or now - hold['since'] < HOLD_SECONDS:
-            return None
+    if lower and not force and _too_soon(player, feed_version, now):
+        return None
     player.pop('live_hold', None)
 
     gs = player['game_stats']
@@ -108,8 +120,9 @@ def merge_batter(player, line, feed_version, inning=1, half='top', force=False, 
     return {k: new[k] - old[k] for k in new if new[k] > old[k]}
 
 
-def merge_pitcher(pitcher, line, force=False):
+def merge_pitcher(pitcher, line, feed_version, force=False, now=None):
     """Apply one pitching line. Returns the increase in strikeouts, or None."""
+    now = time.time() if now is None else now
     if pitcher.get('stats_locked') and not force:
         return None
     seen = line['outs'] + line['h'] + line['bb']
@@ -117,6 +130,11 @@ def merge_pitcher(pitcher, line, force=False):
              + (pitcher.get('walks', 0) or 0))
     if seen < local and not force:
         return None
+    # A run on a wild pitch or a steal changes none of those, so an older box score looks level
+    lower = seen == local and (line['r'] < (pitcher.get('runs_allowed') or 0) or line['k'] < (pitcher.get('strikeouts') or 0))
+    if lower and not force and _too_soon(pitcher, feed_version, now):
+        return None
+    pitcher.pop('live_hold', None)
     gained = line['k'] - (pitcher.get('strikeouts', 0) or 0)
     pitcher.update(outs_recorded=line['outs'], strikeouts=line['k'], walks=line['bb'],
                    hits_allowed=line['h'], runs_allowed=line['r'])

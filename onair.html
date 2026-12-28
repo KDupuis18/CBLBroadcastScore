@@ -1477,7 +1477,7 @@
         if (g.design === 'crew') crew(el, g);
         if (g.design === 'star' && g.one) star(el, g);
         if (g.design === 'standings') standings(el, g);
-        if (g.design === 'versus') el.querySelectorAll('.versus-row').forEach((x, i) => x.setAttribute('transform', `translate(0 ${418 + 529 * (i + .5) / g.rows.length})`));
+        if (g.design === 'versus') el.querySelectorAll('.versus-row').forEach((x, i) => x.setAttribute('transform', `translate(0 ${418 + 529 * (i + .5) / (g.rows.length || 1)})`));
         if (g.design === 'around') cards(el, g);
         if (g.design === 'bracket') bracket(el, g);
         if (g.design === 'tape') tape(el, g);
@@ -1572,7 +1572,7 @@
     function bracket(el, g) {
         const rounds = [], at = [];
         g.rows.forEach((r, i) => (rounds[Math.min(4, Math.max(1, Math.round(Number(r.round)) || 1)) - 1] ||= []).push(i));
-        const cols = Array.from(rounds, x => x || []), wide = 1395 / cols.length, most = Math.max(...cols.map(c => c.length)), size = Math.min(1.35, (wide - 56) / 380, 560 / most / 172);
+        const cols = Array.from(rounds, x => x || []), wide = 1395 / (cols.length || 1), most = Math.max(1, ...cols.map(c => c.length)), size = Math.min(1.35, (wide - 56) / 380, 560 / most / 172);
         const next = (c, n) => cols[c].length > cols[c + 1].length ? Math.floor(n * cols[c + 1].length / cols[c].length) : n;
         for (let c = cols.length - 1; c >= 0; c--) cols[c].forEach((i, n) => {
             const level = c < cols.length - 1 && cols[c].length < cols[c + 1].length;
@@ -1589,12 +1589,14 @@
             }
         });
         el.querySelector('.bracket-lines').setAttribute('d', cols.slice(0, -1).flatMap((col, c) => col.map((i, n) => {
-            const [x, y] = at[i], [a, b] = at[cols[c + 1][next(c, n)]], m = (x + a) / 2;
+            const [x, y] = at[i], to = at[cols[c + 1][next(c, n)]];
+            if (!to) return '';                     // a round with nobody in it yet
+            const [a, b] = to, m = (x + a) / 2;
             return `M${x + 190 * size} ${y}H${m}V${b}H${a - 190 * size}`;
         })).join(''));
     }
     function tape(el, g) {
-        el.querySelectorAll('.tape-row').forEach((x, i) => x.setAttribute('transform', `translate(0 ${332 + 602 * (i + .5) / g.rows.length})`));
+        el.querySelectorAll('.tape-row').forEach((x, i) => x.setAttribute('transform', `translate(0 ${332 + 602 * (i + .5) / (g.rows.length || 1)})`));
         for (const s of ['away', 'home']) el.querySelector(`.${s}-words`).setAttribute('transform', g[s + '_line'] ? '' : 'translate(0 20)');
     }
     /* The rows share the height, and tonight's two teams are picked out in their own colours */
