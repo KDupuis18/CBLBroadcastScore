@@ -63,7 +63,7 @@
             <div id="logo" class="wide"><div id="logo-box"></div><div>
                 <button class="small" id="logo-pick" type="button">Upload logo</button><button class="small" id="logo-drop" type="button">Remove</button>
                 <input type="file" id="logo-file" accept="image/*" hidden>
-                <p class="hint" id="logo-said" role="status" style="margin-top:8px">Shown on white in the graphics and posts. A see-through PNG about 800 wide is best.</p></div></div>
+                <p class="hint" id="logo-said" role="status" style="margin-top:8px">A see-through PNG about 800 wide is best. Until you add one, the CBL logo is used.</p></div></div>
             <label>Broadcast name<input id="network_name" maxlength="60"></label>
             <label>Ticket link<input id="ticket_link" maxlength="120" placeholder="None"></label>
             <label>Social handle<input id="social_handle" maxlength="60" placeholder="None"></label>
@@ -114,7 +114,8 @@
         box.replaceChildren();
         if (logo) make('img', '', box).src = logo;
         else if (own && team.id === info.team && info.own_logo) make('img', '', box).src = info.own_logo;
-        else box.textContent = own ? `The ${team.network} logo` : byId('network_name').value || (team.id === 'other' ? 'No logo yet' : team.network);
+        else if (own) box.textContent = `The ${team.network} logo`;
+        else make('img', '', box).src = info.league_logo;
         byId('logo-drop').hidden = !logo;
     }
     function choose(t, typed) {

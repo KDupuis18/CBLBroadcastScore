@@ -6194,6 +6194,15 @@ def test_the_majors_look(owner):
         assert owner.get(page).status_code == 200, page
     for name in ('look.json', '..%2Flook.json', 'nothing.webp', '..'):
         assert owner.get('/brand/art/' + name).status_code == 404
+    assert owner.get('/brand/club').get_json()['logo'] == '/brand/art/mark.webp'     # the L alone in the small boxes
+    setup_game(owner)
+    logo = lambda: preview(owner, 'matchup')['graphic']['network_logo'].split('?')[0]
+    assert logo() == '/brand/logo'
+    owner.save(team_name='London Majors', look='barnstormers')
+    assert logo() == '/brand/logo-light' and owner.get('/brand/logo-light').status_code == 200      # navy on our white plate
+    assert owner.get('/api/social').get_json()['brand']['logo'].startswith('/brand/logo-light')
+    assert owner.get('/api/setup').get_json()['own_logo'].startswith('/brand/logo-light')
+    owner.save(team_name='London Majors', look='majors')
     page = owner.get('/onair').get_data(as_text=True)
     same = dict(re.findall(r"(\w+): '(\w+)'", re.search(r'const SAME = \{(.*?)\}', page)[1]))
     drawn = set(re.findall(r'^        (\w+)(?:\(g\) \{|: g => )', page.split('const DRAW = {')[1].split('const SAME')[0], re.M))
@@ -6203,7 +6212,10 @@ def test_the_majors_look(owner):
     assert owner.get('/brand/club').get_json()['tint'] == ''
     assert owner.get('/api/social').get_json()['brand']['shades']                    # its posts are navy, not our red
     owner.save(team_name='Hamilton Cardinals', look='majors')
-    assert owner.get('/brand/club').get_json()['tint'] and owner.get('/brand/logo').status_code == 404
+    assert owner.get('/brand/club').get_json()['tint']
+    assert sb.broadcast()['logo'].endswith(os.path.join('cbl', 'logo.png'))          # no broadcast logo of its own yet: the league's
+    assert owner.get('/brand/club').get_json()['logo'].startswith('/brand/logo') and owner.get('/brand/logo').status_code == 200
+    assert owner.get('/api/setup').get_json()['own_logo'] == '' and owner.get('/brand/league').status_code == 200
 
 
 def test_examples_are_about_the_club_on_the_setup_page(owner):

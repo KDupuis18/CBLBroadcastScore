@@ -1811,7 +1811,8 @@
         }
         thread(g);
         reel.play().catch(() => {});            // a page that isn't allowed to play it still has its first picture
-        film.classList.remove('out'); film.classList.add('in');
+        if (!film.classList.contains('in')) film.className = '';         // its logo opens it, even after a graphic without a video
+        film.classList.add('in');
     }
 
     /* A different graphic, player, team or choice of stats goes out and comes back in. New numbers just change. */

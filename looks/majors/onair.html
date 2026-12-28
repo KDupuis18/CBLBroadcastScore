@@ -198,7 +198,7 @@
         matchup(g) {
             const h = g.sponsor ? 330 : 264, name = (s, x, w) => say(g[s + '_first'], x, 74, w, 32, 'up mid') + say(g[s + '_last'], x, 110, w, 44, 'wide up mid') + say(g[s + '_record'], x, 164, w, 34, 'mid sky');
             return DRAW.between(g, h, w => reveal(700, 'bar', 0, 0, w, 52, say(g.round || g.title, 20, 9, w - 40, 35, 'up mid')) +
-                reveal(900, 'top', 0, 0, w, h - 8, name('away', 20, w / 2 - 130) + name('home', w / 2 + 110, w / 2 - 130) + (g.network_logo ? img(g.network_logo, w / 2 - 90, 82, 180, 100, '', 'shadow') : say('AT', w / 2 - 60, 112, 120, 50, 'wide mid')) +
+                reveal(900, 'top', 0, 0, w, h - 8, name('away', 20, w / 2 - 130) + name('home', w / 2 + 110, w / 2 - 130) + (g.network_logo ? img(g.network_logo, w / 2 - 88, 60, 176, 144, '', 'shadow') : say('AT', w / 2 - 60, 112, 120, 50, 'wide mid')) +
                     say(g.date, 40, 208, w / 2 - 60, 33, 'up') + say([g.venue, g.city].filter(Boolean).join(', '), w / 2 + 20, 208, w / 2 - 60, 33, 'end up')) + plate(g.sponsor, w / 2 - 170, 252, 340, 66, 1100));
         },
         series(g) {
@@ -288,7 +288,7 @@
         },
         soon(g) {
             const side = (s, x) => reveal(500, `team ${light(g[s + '_colour']) ? 'light' : ''}`, x, 196, 480, 662, ghost(g[s + '_logo'], -70, -40, 620) + img(g[s + '_logo'], 70, 50, 340, 340, '', 'shadow') + say(g[s + '_first'], 16, 430, 448, 46, 'up mid') + say(g[s + '_last'], 16, 482, 448, 62, 'wide up mid') + say(g[s + '_record'], 16, 566, 448, 46, 'mid'), paint(g[s + '_colour']) + 'overflow:hidden;border:4px solid #fff;');
-            return (g.cover ? `<img class="cover" src="/brand/cover.jpg" style="inset:0;width:1920px;height:1080px;object-fit:cover">` : '') + full(g, g.title, '', side('away', 24) + side('home', 1088) + reveal(750, 'top', 520, 180, 552, 690, img(g.network_logo, 86, 24, 380, 160, '', 'shadow') + say(g.caption, 10, 222, 532, 54, 'up mid', 'visibility:var(--caption);') +
+            return (g.cover ? `<div class="cover" style="inset:0;isolation:isolate"><img src="/brand/cover.jpg" style="inset:0;width:1920px;height:1080px;object-fit:cover">${tint()}</div>` : '') + full(g, g.title, '', side('away', 24) + side('home', 1088) + reveal(750, 'top', 520, 180, 552, 690, img(g.network_logo, 86, 10, 380, 200, '', 'shadow') + say(g.caption, 10, 222, 532, 54, 'up mid', 'visibility:var(--caption);') +
                 box('bar', 20, 296, 512, 200, `<div class="clock wide" style="${at(0, 30, 512, 140)}" data-middle="84"></div>`, 'border:4px solid #fff;') + say(g.note, 10, 540, 532, 42, 'mid') + say(g.place, 10, 594, 532, 36, 'mid')));
         },
         versus(g) {
@@ -317,7 +317,7 @@
         },
         signoff(g) {
             const line = (s, y) => reveal(600 + (y > 200 ? 130 : 0), `team ${light(g[s + '_colour']) ? 'light' : ''}`, 24, y, 760, 150, img(g[s + '_logo'], 18, 12, 160, 126, '', 'shadow') + say(g[s + '_nick'], 204, 46, 370, 58, 'wide up') + say(g[s + '_R'], 590, 30, 150, 96, 'wide mid'), paint(g[s + '_colour']) + (g[(s === 'away' ? 'home' : 'away') + '_won'] ? 'filter:brightness(.62);' : ''));
-            return full(g, g.title, '', say(g.tag, 24, 190, 760, 44, 'wide up mid sky') + line('away', 246) + line('home', 402) + reveal(900, '', 24, 580, 760, 290, img(g.network_logo, 180, 6, 400, 150, '', 'shadow') + say(g.link, 10, 176, 740, 42, 'mid') + say(g.handle, 10, 230, 740, 42, 'mid sky')) +
+            return full(g, g.title, '', say(g.tag, 24, 190, 760, 44, 'wide up mid sky') + line('away', 246) + line('home', 402) + reveal(900, '', 24, 580, 760, 290, img(g.network_logo, 180, 0, 400, 166, '', 'shadow') + say(g.link, 10, 176, 740, 42, 'mid') + say(g.handle, 10, 230, 740, 42, 'mid sky')) +
                 reveal(800, 'top', 808, 190, 760, 680, box('', 0, 0, 760, 680, g.next_name ? box('bar', 0, 0, 754, 64, say(g.next_title, 20, 12, 714, 38, 'wide up mid')) + img(g.next_logo, 217, 90, 320, 250, '', 'shadow') + say(g.next_name, 20, 366, 714, 70, 'wide up mid') + say(g.next_date, 20, 456, 714, 52, 'mid') + say(g.next_time, 20, 520, 714, 52, 'mid sky') + say(g.next_info, 20, 592, 714, 42, 'mid') : say(g.bye || 'See you next season', 20, 300, 714, 60, 'wide up mid'), 'background:rgba(0,8,37,.6);border:3px solid #fff;')));
         }
     };
@@ -382,6 +382,9 @@
         }, EACH_GROUP);
     }
 
+    /* How wide words are in the clock's lettering, for each pixel of its height */
+    const wordy = text => { pen.font = '900 100px Majors'; if ('fontStretch' in pen) pen.fontStretch = 'ultra-expanded'; return Math.max(1, pen.measureText(text.toUpperCase()).width / 100 * ('fontStretch' in pen ? 1 : 1.3)); };
+
     /* Counting down to a moment. Each digit has its own place, so the clock doesn't shiver as they change */
     let ticking, ahead = 0;            // ahead: the scoreboard's clock less this one, in seconds
     function clock(g) {
@@ -394,7 +397,7 @@
             if (text === said) return;
             said = text;
             air.style.setProperty('--caption', left > 0 || !g.until ? 'visible' : 'hidden');
-            const digits = /^[\d:]+$/.test(text), units = [...text].reduce((n, c) => n + (c === ':' ? .36 : .82), 0), size = Math.min(t.clientHeight * 1.05, (t.clientWidth - 24) / (digits ? units : Math.max(1, text.length * .84)));
+            const digits = /^[\d:]+$/.test(text), units = [...text].reduce((n, c) => n + (c === ':' ? .36 : .82), 0), size = Math.min(t.clientHeight * 1.05, (t.clientWidth - (digits ? 24 : 60)) / (digits ? units : wordy(text)));
             t.style.cssText += `;font-size:${size}px;line-height:${t.clientHeight}px;text-align:center;letter-spacing:0;`;
             t.innerHTML = digits ? [...text].map(c => `<span style="display:inline-block;width:${c === ':' ? .36 : .82}em">${c}</span>`).join('') : safe(text.toUpperCase());
             if (left <= 0) clearInterval(ticking);
@@ -436,7 +439,8 @@
         }
         thread(g);
         reel.play().catch(() => {});            // a page that isn't allowed to play it still has its first picture
-        film.classList.remove('out'); film.classList.add('in');
+        if (!film.classList.contains('in')) film.className = '';         // its logo opens it, even after a graphic without a video
+        film.classList.add('in');
     }
 
     /* A different graphic, player, team or choice of stats goes out and comes back in. New numbers just change. */

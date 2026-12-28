@@ -1,7 +1,7 @@
 """Whose broadcast this is, and how it looks.
 
 Each folder in looks/ is one graphic look: look.json with its name and the team it was made for, that team's
-broadcast logo (logo.png), the full-screen background (cover.jpg and film.webm), and a picture for the setup
+broadcast logo (logo.png, and logo-light.png if light backgrounds need another), the full-screen background (cover.jpg and film.webm), and a picture for the setup
 page (preview.jpg). A look can also bring its own scorebug.html or onair.html, with the pictures and lettering for
 them in art/. Anything it leaves out comes from the default one. look.json can also have views, the part of the screen
 each graphic fills where that isn't the usual one; colour, for the posts and reports of the team it was made for;
@@ -60,9 +60,22 @@ def made_for(club):
     return next(((name, look) for name, look in looks().items() if club and look.get('team') == club), ('', {}))
 
 
-def usual_logo(club):
-    path = os.path.join(LOOKS, made_for(club)[0], 'logo.png')
-    return path if os.path.isfile(path) else ''
+def usual_logo(club, light=False):
+    """The logo that comes with a team's look. light: for a light background, if there is another one for that."""
+    return _logo(made_for(club)[0], light)
+
+
+def league_logo(light=False):
+    """The CBL's, for a team without a broadcast logo."""
+    return _logo('cbl', light)
+
+
+def _logo(folder, light):
+    for name in ('logo-light.png', 'logo.png') if light else ('logo.png',):
+        path = os.path.join(LOOKS, folder, name)
+        if os.path.isfile(path):
+            return path
+    return ''
 
 
 def save_logo(folder, data):
