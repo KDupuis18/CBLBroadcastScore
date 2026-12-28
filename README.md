@@ -10,7 +10,7 @@ Open **PowerShell** from the Start menu, paste this and press Enter. It installs
 winget install --exact --id Git.Git --source winget --accept-package-agreements --accept-source-agreements; & "$env:ProgramFiles\Git\cmd\git.exe" clone -b ready-for-air https://github.com/kdupuis18/cblbroadcastscore "$HOME\Scoreboard"; powershell -ExecutionPolicy Bypass -File "$HOME\Scoreboard\install.ps1"
 ```
 
-If the repository is ever made public, this shorter one does the same with no sign-in:
+Once the repository is public, this shorter one does the same with no sign-in:
 
 ```
 irm https://raw.githubusercontent.com/kdupuis18/cblbroadcastscore/ready-for-air/install.ps1 | iex

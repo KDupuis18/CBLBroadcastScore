@@ -2,7 +2,8 @@
 & {
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'            # the progress bar makes downloads many times slower
-    $zip = 'https://github.com/kdupuis18/cblbroadcastscore/archive/refs/heads/ready-for-air.zip'
+    $project = 'https://github.com/kdupuis18/cblbroadcastscore'
+    $zip = "$project/archive/refs/heads/ready-for-air.zip"
     $folder = if ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot 'launcher.py'))) { $PSScriptRoot } else { Join-Path $HOME 'Scoreboard' }
 
     function Test-Python {
@@ -32,6 +33,18 @@
                 Update-Path
             }
             if (-not (Test-Python)) { throw 'Python did not install. Get Python 3.14 from https://www.python.org/downloads/windows/ and try again.' }
+        }
+
+        # With Git the scoreboard can update itself. Without it, or when GitHub asks who this is, the zip does
+        $git = { Get-Command git -ErrorAction SilentlyContinue }
+        if (-not (& $git) -and (Get-Command winget -ErrorAction SilentlyContinue)) {
+            Write-Host 'Installing Git...'
+            winget install --exact --id Git.Git --source winget --accept-package-agreements --accept-source-agreements
+            Update-Path
+        }
+        if ((& $git) -and -not (Test-Path (Join-Path $folder '*'))) {
+            Write-Host 'Downloading the scoreboard...'
+            git clone --quiet -b ready-for-air $project $folder
         }
 
         if (Test-Path (Join-Path $folder '.git')) {
