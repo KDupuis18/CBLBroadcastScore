@@ -2,6 +2,22 @@
 
 Baseball scorekeeping and vMix graphics data for CBL broadcasts. Runs on the broadcast PC; score from an iPad or any browser on the same network.
 
+## Install on Windows with one line
+
+Open **PowerShell** from the Start menu, paste this and press Enter. It installs Git and Python if they are missing, downloads the scoreboard to `Scoreboard` in your user folder, puts a shortcut on the desktop and starts it. A browser opens to sign in to GitHub, because this repository is private.
+
+```
+winget install --exact --id Git.Git --source winget --accept-package-agreements --accept-source-agreements; & "$env:ProgramFiles\Git\cmd\git.exe" clone -b claude/dreamy-cerf-4k551v https://github.com/kdupuis18/cblbroadcastscore "$HOME\Scoreboard"; powershell -ExecutionPolicy Bypass -File "$HOME\Scoreboard\install.ps1"
+```
+
+If the repository is ever made public, this shorter one does the same with no sign-in:
+
+```
+irm https://raw.githubusercontent.com/kdupuis18/cblbroadcastscore/claude/dreamy-cerf-4k551v/install.ps1 | iex
+```
+
+Run the same line again to update. Stop the scoreboard first. Teams, settings and saved games are kept.
+
 ## Start
 
 Needs Python from python.org, 3.11 or newer. Use 3.14 for now: on 3.15 everything works except removing headshot backgrounds.
