@@ -1242,6 +1242,7 @@ game_state = {
     'walk_to': {},               # {'name': the pitcher a walk goes to, when it isn't the one on the mound}
     'strikeout_to': {},          # {'sub': place in substituted_players of a batter who left with two strikes}
     'last_half': None,           # the half that ended last, and who leads off this one
+    'walk_off': False,           # the winning run is in, and the game ends once the wait is over
     'last_milestone': {
         'player_name': '',
         'player_number': '',
@@ -2199,7 +2200,7 @@ def get_career_history():
 def save_career_history():
     """Keep an uploaded career file, or remove it when no file is sent."""
     data = request.json or {}
-    kind = data.get('kind')
+    kind = str(data.get('kind'))
     if kind not in CAREER_FILE_COLUMNS:
         return jsonify({'success': False, 'error': 'Choose batting or pitching'}), 400
     history = load_career_history()
@@ -2376,6 +2377,8 @@ def resume_advance():
         return
     if game_state['outs'] >= 3:
         schedule_advance('inning_change', INNING_DELAY)
+    elif game_state.get('walk_off'):
+        schedule_advance('walk_off', INNING_DELAY)
     elif game_state.get('batter_done'):
         schedule_advance('next_batter', NEXT_BATTER_DELAY)
 
@@ -2405,6 +2408,8 @@ def right_batter():
     """Before any play counts: not after the third out, not twice for a double tap, and if the last
     batter is done, the next one comes up now rather than when the wait ends."""
     play = request.path.removeprefix('/api/')
+    if request.method == 'POST' and game_state.get('game_final') and play in PITCHES | RESULTS | {'runner-out', 'manual-out', 'next-batter', 'change-inning'}:
+        return jsonify({'success': False, 'error': 'The game is final. Press Undo or Manual Inning if it should go on'})
     if request.method != 'POST' or play not in PITCHES | RESULTS | {'runner-out'}:
         return None
     if game_state['outs'] >= 3:
@@ -2417,6 +2422,27 @@ def right_batter():
     if play in PITCHES | RESULTS:
         hold_posted_lines()
     return None
+
+def walk_off():
+    """Whether the home team is ahead in the bottom of the last inning."""
+    return (not game_state['top_inning'] and game_state['inning'] >= regulation() and not game_state.get('game_final')
+            and game_state['home']['score']['R'] > game_state['away']['score']['R'])
+
+@app.after_request
+def winning_run(reply):
+    """A walk-off ends the game by itself. It waits as long as a change of sides does, for the other runners or a correction.
+    Another pitch means the game goes on, and then it only ends the usual way."""
+    before, press = this_request.get('before'), request.path.removeprefix('/api/')
+    if not before or press == 'end-game':
+        return reply
+    was, had_lead = game_state.get('walk_off'), before['home']['score']['R'] > before['away']['score']['R']
+    now = walk_off() and (not had_lead or bool(was) and press not in PITCHES | RESULTS)
+    if was or now:
+        game_state['walk_off'] = now
+        resume_advance()
+    if now and not was and reply.is_json:
+        reply.set_data(json.dumps({**reply.get_json(), 'note': f'That wins it. The game goes final in {INNING_DELAY} seconds'}))
+    return reply
 
 # What the CBL box score fills in. Pitch counts are always the scorer's.
 CBL_BATTING = ('at_bats', 'plate_appearances', 'hits', 'rbi', 'runs', 'sb', 'game_stats', 'at_bat_log')
@@ -2607,13 +2633,13 @@ def record_strikeout():
 def record_walk():
     save_state_to_history()
     if not (request.get_json(silent=True) or {}).get('intentional'):
-        count_pitch()                   # an intentional walk is signalled, with no pitches thrown
+        count_pitch(balls=1)            # an intentional walk is signalled, with no pitches thrown
     return walk()
 
 @app.route('/api/hbp', methods=['POST'])
 def record_hbp():
     save_state_to_history()
-    count_pitch()
+    count_pitch(balls=1)
     record_at_bat('HBP')
     force_runners()
     return next_batter_reply()
@@ -2725,6 +2751,8 @@ def move_runner():
 def runner_out():
     """Remove a runner and add an out (pickoff or caught stealing)."""
     base = one_of((request.json or {}).get('base'), empty_bases(), 'base')
+    if not game_state['bases'][base]:
+        return jsonify({'success': False, 'error': f'No runner on {base}'})         # already out, from a second tap
     save_state_to_history()
     game_state['bases'][base] = None
     add_out()
@@ -2811,7 +2839,7 @@ def manual_inning():
         finish_batter()
     game_state['last_half'] = game_state['last_play'] = None
     game_state['inning'], game_state['top_inning'] = inning, bool(data.get('top'))
-    game_state['game_final'] = False
+    game_state['game_final'] = game_state['walk_off'] = False
     game_state['outs'] = 0
     game_state['balls'] = 0
     game_state['strikes'] = 0
@@ -2834,7 +2862,7 @@ def reset_game():
         game_state[key] = {}
     setup_state()['looks'] = {}
     team_library.dress({})             # special jerseys are for one game
-    game_state['batter_done'] = game_state['batter_leads_off'] = False
+    game_state['batter_done'] = game_state['batter_leads_off'] = game_state['walk_off'] = False
     game_state['inning'] = 1
     game_state['top_inning'] = True
     game_state['outs'] = 0
@@ -3182,6 +3210,7 @@ def api_next_batter():
     # and it is undone together with the result
     if cancel_advance() is None:
         save_state_to_history()
+    game_state['walk_off'] = False
     if game_state['outs'] >= 3:
         end_half_inning()               # the next batter is on the other team
     else:
@@ -3214,6 +3243,12 @@ def finish_game():
     clear_count()
     game_state['bases'] = empty_bases()
     trigger_vmix_bases()
+    game_over()
+
+def game_over():
+    """However it ended, put it in the highlight log and save it."""
+    if setup_state()['complete']:
+        safely('The highlight log', lambda: log_highlight('final', f'Final: {score_words()}'))
     threading.Thread(target=auto_save_final, daemon=True).start()
 
 @app.route('/api/end-game', methods=['POST'])
@@ -3232,7 +3267,7 @@ def end_game():
         # Nothing has happened since the last half, so that is where the game ended
         game_state['inning'], game_state['top_inning'] = between
         game_state['game_final'] = True
-        threading.Thread(target=auto_save_final, daemon=True).start()
+        game_over()
     elif not game_state.get('game_final'):
         finish_game()
     with _break_lock:
@@ -3262,8 +3297,8 @@ def batter_is_done(result):
 def record_at_bat(result, is_out=False, is_hit=False):
     """Give the current batter a result, and the pitcher the pitch that ended it."""
     pitcher = active_pitcher()
-    # Every at-bat ends on a strike except a walk, whose balls are counted as they happen
-    if pitcher and result != 'BB':
+    # Every at-bat ends on a strike except a walk or a hit batter
+    if pitcher and result not in ('BB', 'HBP'):
         pitcher['strikes'] = pitcher.get('strikes', 0) + 1
 
     team = batting_team()
@@ -3532,7 +3567,7 @@ def change_inning():
     game_state['last_half'] = {'inning': ended, 'top': not was_bottom, 'next': batting_team()['current_batter_index']}
 
     if game_state['game_final']:
-        threading.Thread(target=auto_save_final, daemon=True).start()
+        game_over()
         print(f"[Game Final] {game_state['away']['name']} {away_runs} - {game_state['home']['name']} {home_runs}")
 
 
@@ -4360,14 +4395,29 @@ def apply_setup(data):
 def _team_roster(team_name):
     """Everyone the CBL lists for a team this season: {name: position}."""
     season_stats('batting'), season_stats('pitching')
+    until = time.time() + 6
     for kind in ('batting', 'pitching'):
-        season_stats(kind, wait=6)
+        season_stats(kind, wait=max(0, until - time.time()))
     roster = {e['fullName']: 'P' for e in _pitching_rosters.get(_match_team(team_name, _pitching_rosters), [])}
     roster.update({e['fullName']: e.get('position', '')
                    for e in _batting_rosters.get(_match_team(team_name, _batting_rosters), [])})
     return roster
 
 _jersey_cache = {}      # (team, season) -> (time, {name: number})
+
+def jersey_numbers(team_name):
+    """From the team's latest game, looked up again every ten minutes. Names still work without them, so this never waits long."""
+    key = (team_name, SUPABASE_SEASON)
+    if time.time() - _jersey_cache.get(key, (0, {}))[0] > 600:
+        def load():
+            try:
+                _jersey_cache[key] = (time.time(), cbl_feed.jersey_numbers(*key))
+            except cbl_feed.FeedError as e:
+                print(f'[Roster] {e}')
+        loading = _in_background(('numbers', *key), load)
+        if loading:
+            loading.join(5)
+    return _jersey_cache.get(key, (0, {}))[1]
 
 @app.route('/api/roster')
 def team_roster():
@@ -4376,14 +4426,7 @@ def team_roster():
     return jsonify({'success': True, 'players': roster_players(team_name) if team_name else []})
 
 def roster_players(team_name):
-    roster = _team_roster(team_name)
-    saved_at, numbers = _jersey_cache.get((team_name, SUPABASE_SEASON), (0, {}))
-    if time.time() - saved_at > 600:
-        try:
-            numbers = cbl_feed.jersey_numbers(team_name, SUPABASE_SEASON)
-            _jersey_cache[(team_name, SUPABASE_SEASON)] = (time.time(), numbers)
-        except cbl_feed.FeedError as e:
-            print(f'[Roster] {e}')         # names still work without numbers
+    roster, numbers = _team_roster(team_name), jersey_numbers(team_name)
     return [{'name': n, 'number': numbers.get(n, ''), 'position': roster.get(n, '')}
             for n in sorted(set(roster) | set(numbers))]
 
@@ -6735,8 +6778,9 @@ def graphics_preview():
 def graphics_manual():
     """The fields to start typing over: the graphic as live data fills it in now, or just its titles and labels."""
     def start():
-        slab = {k: v for k, v in ((request.json or {}).get('slab') or {}).items() if k != 'manual'}
-        if slab.get('design') not in graphics.DESIGNS:
+        asked = (request.json or {}).get('slab')
+        slab = {k: v for k, v in asked.items() if k != 'manual'} if isinstance(asked, dict) else {}
+        if str(slab.get('design')) not in graphics.DESIGNS:
             raise ValueError('Choose a graphic')
         with contextlib.suppress(ValueError):
             graphic = build_graphic(graphics.clean(slab))
@@ -6795,7 +6839,7 @@ def graphics_source():
         role, who = slab['role'], auto_who(slab)
         if source and source not in USUAL[role]:
             raise ValueError('Those stats are not available here')
-        for screen in [n for n, c in _auto_up.items() if c['who'] == who]:
+        for screen in [n for n, c in list(_auto_up.items()) if c['who'] == who]:
             _auto_up.pop(screen, None)
         _auto_mine[role] = {'who': who, 'source': source} if source else None
     return _slab_reply(change)
@@ -6838,7 +6882,7 @@ def graphic_words(g):
 
 def rundown_state():
     presets, plan = {p['id']: p for p in slabs.all()['presets']}, running_order.all()
-    up = {(slabs.live(n) or {}).get('item') for n in slabs.on_air}
+    up = {(slabs.live(n) or {}).get('item') for n in tuple(slabs.on_air)}
     cued = auto = None
     for section in plan['sections']:
         rows = []
@@ -7383,7 +7427,16 @@ def _play_mark():
             'played': sum(p.get('pitch_count') or 0 for t in teams for p in t['pitchers']) + sum(p.get('plate_appearances') or 0 for t in teams for p in t['lineup']),
             'rbi': {f'{s}|{p["name"]}': p.get('rbi') or 0 for s in ('away', 'home') for p in game_state[s]['lineup'] if p.get('name')},
             'hr': (game_state.get('last_homerun') or {}).get('at') or 0, 'k': (game_state.get('last_strikeout') or {}).get('at') or 0,
-            'final': bool(game_state.get('game_final')), 'game': game_state.get('game_id')}
+            'game': game_state.get('game_id')}
+
+def short_names():
+    return {s: split_team(game_state[s]['name'])[1] or game_state[s]['name'] for s in ('away', 'home')}
+
+def score_words():
+    return ', '.join(f"{name} {game_state[s]['score']['R']}" for s, name in short_names().items())
+
+def log_highlight(kind, text):
+    game_state.setdefault('highlights', []).append({'id': uuid.uuid4().hex[:8], 'at': time.time(), 'kind': kind, 'text': text})
 
 @app.after_request
 def log_highlights(reply):
@@ -7403,13 +7456,10 @@ def log_play(was):
         return
     if _stream['start'] and 'stream_start' not in game_state and time.time() - _stream['start'] < 12 * 3600:
         game_state['stream_start'] = _stream['start']
-    names = {s: split_team(game_state[s]['name'])[1] or game_state[s]['name'] for s in ('away', 'home')}
-    def add(kind, text):
-        log.append({'id': uuid.uuid4().hex[:8], 'at': time.time(), 'kind': kind, 'text': text})
+    names, score, add = short_names(), score_words(), log_highlight
     half = f"{'Top' if now['half'][1] else 'Bottom'} {ordinal(now['half'][0])}"
     if now['played'] > was['played'] and was['half'] == now['half'] and not any(e['kind'] == 'inning' and e['text'] == half for e in log):
         add('inning', half)
-    score = f"{names['away']} {now['runs']['away']}, {names['home']} {now['runs']['home']}"
     more = {s: now['runs'][s] - was['runs'][s] for s in names}
     if now['hr'] > was['hr']:
         hr = game_state['last_homerun']
@@ -7422,8 +7472,6 @@ def log_play(was):
     if now['k'] > was['k']:
         k = game_state['last_strikeout']
         add('k', f"{split_name(k['name'])[1] or names[k['side']]} strikeout, {ordinal(k['count'])} of the game" if k.get('count') else 'Strikeout')
-    if now['final'] and not was['final']:
-        add('final', f'Final: {score}')
 
 HIGHLIGHT_KINDS = ('inning', 'hr', 'run', 'k', 'final', 'mark')
 HIGHLIGHT_LEAD = 15             # seconds a play starts before it is pressed
@@ -7844,7 +7892,7 @@ def sponsor_report_csv():
 def sponsor_report_name():
     data = request.json or {}
     def rename():
-        for logo in data.get('logos') or []:
+        for logo in data['logos'] if isinstance(data.get('logos'), list) else []:
             sponsor_time.name(str(logo), data.get('name'))
     return _slab_reply(rename)
 

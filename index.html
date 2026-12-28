@@ -1470,6 +1470,7 @@
         const d = await api('/api/' + name, details, 'POST', 8);
         updateDisplay();
         if (d.success === false) showToast(d.lost ? 'No answer from the scoreboard. Check the game before you press it again.' : d.error || 'That did not count', 'var(--bad-bg)');
+        else if (d.note) showToast(d.note, 'var(--good-bg)', 6000);
         return d;
     }
     const addBall         = () => play('ball');
@@ -1744,12 +1745,12 @@
     const clearBases        = () => play('clear-bases');
 
     /* Toast notification */
-    function showToast(msg, color) {
+    function showToast(msg, color, ms = 2500) {
         const t = document.createElement('div');
         t.textContent = msg;
         t.style.cssText = `position:fixed;bottom:84px;left:50%;transform:translateX(-50%);background:${color||'var(--hit)'};color:#fff;padding:10px 20px;border-radius:8px;font-size:14px;font-weight:700;z-index:9999;pointer-events:none;transition:opacity 0.5s;`;
         document.body.appendChild(t);
-        setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 500); }, 2500);
+        setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 500); }, ms);
     }
 
     /* Substitutions */
