@@ -933,6 +933,16 @@
         <label class="note">Anthropic API key (paid, optional)<input class="set-input gap" type="password" id="cfg-anthropic" autocomplete="off"></label>
         <p class="note">From platform.claude.com. Only used when there is no Gemini key. Keys are kept in config.json on this PC.</p>
     </div>
+    <div class="card" style="padding:16px;margin-bottom:14px;"><h2 style="margin-bottom:10px;">Sponsor reports</h2>
+        <p class="note" style="margin-bottom:8px;">Each game's PDF can go out by itself afterwards. Fill in the folder, the email, or both.</p>
+        <label class="note">Folder, such as one in Google Drive for desktop<input class="set-input gap" id="cfg-report-folder" placeholder="G:\My Drive\Sponsor reports" autocomplete="off" spellcheck="false"></label>
+        <label class="note">Email from (a Gmail account)<input class="set-input gap" id="cfg-report-from" type="email" autocomplete="off"></label>
+        <label class="note">Its app password<input class="set-input gap" id="cfg-report-password" type="password" autocomplete="new-password"></label>
+        <p class="note" style="margin-bottom:8px;">Not the account's own password. Turn on 2-Step Verification, then make one at myaccount.google.com/apppasswords. It is kept in config.json on this PC.</p>
+        <label class="note">Email to (put a comma between addresses)<input class="set-input gap" id="cfg-report-to" autocomplete="off" spellcheck="false"></label>
+        <button class="add-btn" id="report-test" onclick="testReports()">Save and send a test</button>
+        <p class="note" id="report-said" role="status" style="margin-top:6px;"></p>
+    </div>
     <div class="card" style="padding:16px;margin-bottom:14px;"><h2 style="margin-bottom:10px;">vMix data sources</h2>
         <div class="src" id="data-sources"></div>
     </div>
@@ -1421,6 +1431,8 @@
             set('cfg-k-input',     cfg.vmix_strikeout_input || 22);
             set('cfg-foul-input',  cfg.vmix_foul_input || 23);
             set('cfg-scorebug',    cfg.vmix_scorebug_input || 'Scorebug');
+            set('cfg-report-folder', cfg.report_folder); set('cfg-report-from', cfg.report_email_from); set('cfg-report-to', cfg.report_email_to); set('cfg-report-password', '');
+            byId('cfg-report-password').placeholder = cfg.report_password_saved ? 'Saved. Type a new one to change it' : '';
             set('cfg-season',      cfg.supabase_season);
             byId('cfg-season').placeholder = cfg.season_in_use + ' (set by the CBL)';
             set('cfg-last-season', cfg.last_season);
@@ -1469,15 +1481,28 @@
         };
         if (get('cfg-anthropic')) data.anthropic_api_key = get('cfg-anthropic');
         if (get('cfg-gemini')) data.gemini_api_key = get('cfg-gemini');
+        Object.assign(data, {report_folder: get('cfg-report-folder'), report_email_from: get('cfg-report-from'), report_email_to: get('cfg-report-to')});
+        if (get('cfg-report-password')) data.report_email_password = get('cfg-report-password');
         const d = await api('/api/config/save', data);
         const msg = document.getElementById('settings-saved');
         if (d.success) {
             if (msg) { msg.style.display = 'block'; setTimeout(() => msg.style.display = 'none', 3000); }
             showToast('Settings saved', 'var(--good)');
             showSchedule(true);
-        } else {
-            alert('Error saving settings: ' + (d.error || 'unknown'));
+            return true;
         }
+        alert('Error saving settings: ' + (d.error || 'unknown'));
+        return false;
+    }
+
+    async function testReports() {
+        const said = byId('report-said'), button = byId('report-test');
+        if (!await saveSettings()) return;
+        button.disabled = true; said.classList.remove('bad'); said.textContent = 'Trying it…';
+        const d = await api('/api/reports/test', {});
+        button.disabled = false;
+        said.classList.toggle('bad', !d.success);
+        said.textContent = d.success ? `It works: ${d.said}.` : d.error || 'The scoreboard is not answering';
     }
 
     async function refreshCareerCache() {

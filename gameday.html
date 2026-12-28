@@ -122,6 +122,7 @@
     <section id="sponsors" role="tabpanel" aria-labelledby="t-sponsors" hidden>
         <div class="plate row"><span id="sum" style="flex:1;"></span><select id="year" aria-label="Season"></select><a class="button" id="csv" href="/api/sponsor-report.csv">Save as a spreadsheet</a>
             <select id="pdfs" aria-label="Open a game's PDF"></select><button id="pdf-now">Make tonight's PDF now</button></div>
+        <div class="row" id="sent" hidden><span id="sent-said" style="flex:1;" role="status"></span><button id="send-now">Email it now</button></div>
         <p id="pdf-said" role="status" hidden></p>
         <div class="plate scroll"><table><thead><tr><th>Logo</th><th>Sponsor</th><th>Where</th><th class="n">Games</th><th class="n">Times on screen</th><th class="n">Time on screen</th><th class="n">Ads played</th></tr></thead><tbody id="spots"></tbody></table>
             <p class="note" id="no-spots">Nothing yet. Logos are counted while they are on the Graphics screens or the scorebug and the page is open in vMix.</p></div>
@@ -241,6 +242,11 @@
             put('pdfs', '<option value="">Open a PDF</option>' + (d.pdfs || []).map(p => `<option>${esc(p)}</option>`).join(''));
             byId('pdfs').hidden = !(d.pdfs || []).length;
             if (d.pdf_error) { byId('pdf-said').hidden = false; byId('pdf-said').className = 'bad'; byId('pdf-said').textContent = `Tonight's PDF isn't saved yet. ${d.pdf_error}`; }
+            const out = d.delivery;
+            byId('sent').hidden = !out.last && !out.error;
+            if (!sending) byId('sent-said').innerHTML = [out.last && `<b>${esc(out.last.replace(/\.pdf$/, ''))}</b>: ${esc(out.said)}`, out.error && `<span class="bad">${esc(out.error)}</span>`].filter(Boolean).join('<br>');
+            byId('send-now').hidden = !out.email || !out.last;
+            byId('send-now').textContent = out.sent ? 'Email it again' : 'Email it now';
             byId('csv').hidden = byId('no-spots').hidden = false;
             byId(d.sponsors.length ? 'no-spots' : 'csv').hidden = true;
             byId('sum').innerHTML = d.year ? `<b>${esc(d.year)} season</b>, ${d.games} game${d.games === 1 ? '' : 's'}` : '';
@@ -359,6 +365,8 @@
 
     /* ── Sponsors and playoffs ── */
     byId('pdfs').onchange = e => { const f = e.target.value; e.target.value = ''; e.target.blur(); if (f) window.open('/reports/' + encodeURIComponent(f), '_blank', 'noopener'); };
+    let sending = false;
+    byId('send-now').onclick = async () => { sending = byId('send-now').disabled = true; byId('sent-said').textContent = 'Sending…'; await post('/api/reports/send', {}); sending = byId('send-now').disabled = false; look(); };
     byId('pdf-now').onclick = async () => { const r = await post('/api/reports', {}); byId('pdf-said').hidden = false; byId('pdf-said').className = r.success ? '' : 'bad'; byId('pdf-said').textContent = r.success ? `Saved reports/${r.file}` : r.error; look(); };
     byId('year').onchange = () => { byId('year').blur(); look(); };
     byId('spots').onchange = async e => { if (e.target.dataset.logos) { const r = await post('/api/sponsor-report/name', {logos: e.target.dataset.logos.split(','), name: e.target.value}); if (r.success) { e.target.blur(); look(); } } };

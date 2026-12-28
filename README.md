@@ -27,7 +27,7 @@ python baseball_scoreboard.py
 
 The first run asks for your team name. After that, every new game opens on **Game setup**.
 
-Settings, team files and saved games stay on this PC (`config.json`, `career_history.json`, `team_library/`, `saved_games/`, `headshots/`, `sponsors/`, `sponsor_report/`, `graphics.json`, `rundown.json`, `playoffs.json`, `ads/`, `ads.json`, `ad_report.json`, `pronunciations.json`, `other_leagues.json`, `situations.json`, `reports/`, `backups/`) and are not committed to git. One that is damaged doesn't stop the scoreboard: it opens without it and keeps a copy ending in `.unreadable`.
+Settings, team files and saved games stay on this PC (`config.json`, `career_history.json`, `team_library/`, `saved_games/`, `headshots/`, `sponsors/`, `sponsor_report/`, `graphics.json`, `rundown.json`, `playoffs.json`, `ads/`, `ads.json`, `ad_report.json`, `pronunciations.json`, `other_leagues.json`, `situations.json`, `report_delivery.json`, `reports/`, `backups/`) and are not committed to git. One that is damaged doesn't stop the scoreboard: it opens without it and keeps a copy ending in `.unreadable`.
 
 ## Game day
 
@@ -96,6 +96,13 @@ An ad counts once it has played to its end on air. One you cut away from is mark
 ### Sponsor PDF
 
 When a game goes final, a PDF is saved in `reports/`: a summary by sponsor, every ad break as it aired, a confirmation of ads owed and played with the time each one aired, and the time each logo was on screen. It is updated by itself for the break after the game and the post-show, until the next game is started. A game called early gets its PDF when you press New Game, or press **Make tonight's PDF now** on the Sponsor report tab. Practice games have none. It needs `reportlab`, so run `python -m pip install reportlab` once after updating.
+
+**Sending it to people** is set up under **Settings > Sponsor reports**. Use either or both:
+
+- **A folder.** Install Google Drive for desktop on this PC and sign in, then paste the location of a folder inside your Drive (on Windows, Shift + right-click the folder and choose **Copy as path**; on a Mac, right-click, hold Option and choose **Copy as Pathname**). Every PDF is copied there, and again when it changes. Dropbox and OneDrive folders work the same way.
+- **An email** from a Gmail account, which is best made just for the broadcast. Turn on 2-Step Verification for it, make an app password at myaccount.google.com/apppasswords, and type that in, not the account's own password. It is kept in `config.json` on this PC and never put in a backup.
+
+The email goes once per game, after the PDF hasn't changed for five minutes, so the last break and the post-show are in it, and at most 45 minutes after the game. If the scoreboard is closed or the internet is down, it goes the next time both are on. **Send a test** tries what is filled in. The Sponsor report tab says what was sent, and can send it straight away or again.
 
 ## Practice game
 

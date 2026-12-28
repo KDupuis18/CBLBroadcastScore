@@ -38,6 +38,7 @@ fake_get.vmix_ok, fake_get.vmix_says = True, '<vmix><streaming>False</streaming>
 requests.get = fake_get
 
 import baseball_scoreboard as sb
+import delivery
 import launcher
 import live_stats
 import lineup_photo
@@ -869,6 +870,11 @@ def bat(name, team='CHATHAMK', **kw):
             **dict.fromkeys(('games', 'atBats', 'runs', 'hits', 'doubles', 'triples', 'homeRuns', 'rbi', 'stolenBases', 'walks'), 0), **kw}
 
 
+def forget_careers():
+    for kept in (sb._career, sb._career_tried, sb._career_found, sb._career_seasons):
+        kept.clear()
+
+
 @pytest.fixture
 def league(monkeypatch):
     settle()
@@ -889,9 +895,10 @@ def league(monkeypatch):
     monkeypatch.setattr(sb.cbl_feed, '_get', get)
     monkeypatch.setattr(sb.cbl_feed, 'FIRST_SEASON', 2024)
     monkeypatch.setattr(sb.cbl_feed, '_old_seasons', {})
-    sb._career.clear(); sb._career_tried.clear()
+    forget_careers()
     yield seasons
-    sb._career.clear(); sb._career_tried.clear()
+    settle()
+    forget_careers()
     if os.path.exists(sb.CAREER_HISTORY_PATH):
         os.remove(sb.CAREER_HISTORY_PATH)
 
@@ -5728,7 +5735,6 @@ def newcomers(client, league, monkeypatch):
     yield client, bio
     settle()
     sb.elsewhere.lines, sb.elsewhere.same = {'bat': {}, 'pitch': {}}, set()
-    sb._career_found.clear(), sb._career_seasons.clear()
     with contextlib.suppress(OSError):
         os.remove(sb.elsewhere.path)
 
@@ -5890,3 +5896,122 @@ def test_the_start_files():
         mac = f.read()
     assert windows.count(b'\n') == windows.count(b'\r\n') and b'\r' not in mac
     assert b'launcher.py' in windows and b'launcher.py' in mac and (os.name == 'nt' or os.access(f.name, os.X_OK))
+
+
+# ── Sending the sponsor PDF ──
+@pytest.fixture
+def mailed(pdfs, tmp_path, monkeypatch):
+    """The PDFs go to a folder and by email, through a stand-in for Gmail."""
+    import smtplib
+    class Gmail:
+        sent, tries, fails = [], 0, None
+        def __init__(self, host, port, **k):
+            assert (host, port) == ('smtp.gmail.com', 465) and k['context'].verify_mode == __import__('ssl').CERT_REQUIRED
+        __enter__ = lambda self: self
+        __exit__ = lambda self, *a: None
+        def login(self, who, password):
+            Gmail.tries += 1
+            if Gmail.fails:
+                raise Gmail.fails
+            assert (who, password) == ('tv@gmail.com', 'abcdefghijklmnop')
+        def send_message(self, message, sender, to):
+            Gmail.sent.append((message, to))
+            return {}
+    monkeypatch.setattr(smtplib, 'SMTP_SSL', Gmail)
+    drive, config = tmp_path / 'My Drive', {'team_name': 'Barnstormers'}
+    drive.mkdir()
+    monkeypatch.setattr(sb, 'load_config', lambda: dict(config))
+    monkeypatch.setattr(sb, 'save_config', config.update)
+    monkeypatch.setattr(sb, '_apply_config', lambda: None)
+    monkeypatch.setattr(sb, 'reports_out', delivery.Delivery(str(tmp_path / 'out.json'), lambda: sb.REPORTS, sb.load_config))
+    pdfs.gmail, pdfs.drive, pdfs.config = Gmail, drive, config
+    pdfs.save = lambda **d: pdfs.c.post('/api/config/save', json=d).get_json()
+    pdfs.fill = lambda: pdfs.save(report_folder=f'"{drive}"', report_email_from='tv@gmail.com', report_email_password='abcd efgh ijkl mnop', report_email_to='a@x.ca; b@x.ca')
+    return pdfs
+
+
+def end_the_game(m):
+    m.c.post('/api/ball')
+    sb.keep_sponsor_pdf()
+    sb.game_state['game_final'] = True
+    sb.keep_sponsor_pdf()
+    return m.made()[-1]
+
+
+def test_reports_go_to_the_folder_and_by_email_once(mailed):
+    m, out = mailed, sb.reports_out
+    assert m.fill()['success'] and m.config['report_folder'] == str(m.drive) and m.config['report_email_to'] == 'a@x.ca, b@x.ca'
+    name = end_the_game(m)
+    start = out.waiting[name]['made']
+    out.round(now=start + 5)
+    assert os.listdir(m.drive) == [name] and not m.gmail.sent                       # the copy at once, the email when it stops changing
+    out.made(name, 'g', 'A at B', 'Final', True, now=start + 200)
+    out.round(now=start + 400)
+    assert not m.gmail.sent
+    out = sb.reports_out = delivery.Delivery(out.path, lambda: sb.REPORTS, sb.load_config)             # closed and opened again
+    out.round(now=start + 501)
+    (message, to), = m.gmail.sent
+    pdf, = message.iter_attachments()
+    assert to == ['a@x.ca', 'b@x.ca'] and message['Subject'] == 'Sponsor report: A at B' and 'Final' in message.get_body().get_content()
+    assert pdf.get_filename() == name and pdf.get_content().startswith(b'%PDF')
+    out.made(name, 'g', 'A at B', 'Final', True, now=start + 600)                   # changed later: copied again, not emailed again
+    out.round(now=start + 5000)
+    assert len(m.gmail.sent) == 1 and not out.waiting[name]['copy']
+    tab = m.c.get('/api/sponsor-report').get_json()['delivery']
+    assert tab['sent'] and 'Copied to the folder, emailed at' in tab['said'] and not tab['error']
+    assert m.c.post('/api/reports/send', json={}).get_json()['success'] and len(m.gmail.sent) == 2
+
+
+def test_reports_wait_while_an_ending_is_undone(mailed):
+    m, out = mailed, sb.reports_out
+    m.fill()
+    name = end_the_game(m)
+    start = out.waiting[name]['made']
+    out.round(sb.game_state['game_id'], now=start + 1000)
+    assert not m.gmail.sent
+    out.round(now=start + 1100)
+    assert not m.gmail.sent                 # ended again, and five minutes start over
+    # Something that never settles goes after 45 minutes anyway
+    for minutes in range(45):
+        out.made(name, 'g', 'A at B', 'Final', True, now=start + 1100 + minutes * 60)
+    out.round(now=start + 1100 + 45 * 60)
+    assert len(m.gmail.sent) == 1
+
+
+def test_reports_keep_trying_but_not_with_a_wrong_password(mailed):
+    import smtplib
+    m, out = mailed, sb.reports_out
+    m.fill()
+    name = end_the_game(m)
+    due = out.waiting[name]['due']
+    m.gmail.fails = OSError('no internet')
+    m.drive.rename(m.drive.parent / 'gone')
+    out.round(now=due)
+    assert 'when the internet is back' in out.state()['error'] and 'Google Drive is open' in out.state()['error']
+    row = next(x for x in sb.pre_game_checks() if x['name'] == 'Report delivery')
+    assert row['state'] == 'bad'
+    assert m.save(report_folder=str(m.drive), team_name='X')['success']            # the same folder isn't checked again
+    (m.drive.parent / 'gone').rename(m.drive)
+    m.gmail.fails = smtplib.SMTPAuthenticationError(535, b'no')
+    out.round(now=due + 60), out.round(now=due + 5000), out.round(now=due + 50000)
+    assert m.gmail.tries == 2 and 'app password' in out.state()['error'] and os.listdir(m.drive) == [name]
+    m.gmail.fails = None
+    assert m.save(report_email_password='abcdefghijklmnop')['success']
+    out.round(now=due + 50001)
+    assert len(m.gmail.sent) == 1 and not out.state()['error']
+
+
+def test_report_settings_are_checked_and_the_password_stays_here(mailed):
+    m = mailed
+    for sent, says in (({'report_folder': 'reports'}, 'whole location'), ({'report_folder': str(m.drive / 'no')}, 'not on this PC'), ({'report_email_to': 'a@x.ca, bob'}, 'bob is not'),
+                       ({'report_email_from': 'a@x.ca b@x.ca'}, 'one address'), ({'report_email_to': 'a@x.ca\nBcc:'}, 'not an email')):
+        assert says in m.save(**sent)['error']
+    test = lambda: m.c.post('/api/reports/test', json={}).get_json()
+    assert 'Fill in' in test()['error'] and m.save(report_email_from='')['success']
+    # With nothing filled in nothing is kept to send later
+    end_the_game(m)
+    assert not sb.reports_out.waiting and 'no report' in m.c.post('/api/reports/send', json={}).get_json()['error']
+    m.fill()
+    assert 'a@x.ca, b@x.ca' in test()['said'] and os.listdir(m.drive) == ['Scoreboard test.txt']
+    shown = m.c.get('/api/config').get_json()
+    assert shown['report_password_saved'] and 'abcdefgh' not in json.dumps(shown) and 'report_email_password' not in sb.backup.public(m.config)

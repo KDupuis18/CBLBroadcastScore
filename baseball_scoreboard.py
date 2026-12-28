@@ -38,6 +38,7 @@ except ImportError as missing:          # or the window would close before anyon
 import ads
 import airtime
 import backup
+import delivery
 import graphics
 import highlights
 import scoring
@@ -1764,7 +1765,8 @@ def setup_page():
 def get_config():
     """Return current config (minus sensitive keys)."""
     cfg = load_config()
-    safe = {k: v for k, v in cfg.items() if not k.startswith('_') and 'key' not in k.lower()}
+    safe = {k: v for k, v in backup.public(cfg).items() if not k.startswith('_')}
+    safe['report_password_saved'] = bool(cfg.get('report_email_password'))
     safe['season_in_use'] = SUPABASE_SEASON
     safe['last_season_in_use'] = LAST_SEASON
     safe['photo_reader_ready'] = photo_reader_ready()
@@ -1782,10 +1784,16 @@ def save_config_endpoint():
                 return jsonify({'success': False, 'error': f'The {called} has to be a number'})
             data[key] = int(typed or usual)
     try:
+        now = load_config()             # what is already there isn't checked again: Google Drive may be closed
+        changed = {k: v for k, v in data.items() if k.startswith('report_') and v != now.get(k, '')}
+        data = {**{k: v for k, v in data.items() if not k.startswith('report_')}, **delivery.clean(changed)}
         save_config(data)
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)})
     except OSError as e:
         return jsonify({'success': False, 'error': f'The settings could not be saved: {e}'})
     _apply_config()                     # changes take effect without a restart
+    reports_out.retry()
     return jsonify({'success': True})
 
 def follow_league_season():
@@ -8188,7 +8196,7 @@ def full_sponsor_report(year=''):
     years = sorted({*logo_years, *ad_years}, reverse=True)
     year = year if year in years else (years or [''])[0]
     out = sponsor_time.report(year) if year in logo_years else {'games': 0, 'sponsors': []}
-    out.update(years=years, year=year, pdf_error=pdf_state['error'])
+    out.update(years=years, year=year, pdf_error=pdf_state['error'], delivery=reports_out.state())
     with contextlib.suppress(OSError):
         out['pdfs'] = sorted((f for f in os.listdir(REPORTS) if f.endswith('.pdf')), reverse=True)
     by_name = {s['name'].lower(): s for s in out['sponsors'] if s['name']}
@@ -8205,6 +8213,7 @@ def full_sponsor_report(year=''):
 REPORTS = os.path.join(BESIDE, 'reports')
 pdf_state = {'live': '', 'game': '', 'holds': None, 'next': 0, 'error': ''}      # live is the game being scored, holds is what the last PDF had in it
 _pdf_lock = threading.Lock()
+reports_out = delivery.Delivery(os.path.join(BESIDE, 'report_delivery.json'), lambda: REPORTS, load_config)
 
 def sponsor_pdf_data():
     """Everything in the PDF for the game that is loaded."""
@@ -8264,8 +8273,8 @@ def pdf_path(game):
         disk.write(index, {**known, name: game['id']})
     return os.path.join(REPORTS, name)
 
-def write_sponsor_pdf():
-    """Raises ValueError with the reason if it can't be made."""
+def write_sponsor_pdf(over=False):
+    """Raises ValueError with the reason if it can't be made. over is for a game that ended without going final."""
     if is_practice() or not setup_state()['complete']:
         raise ValueError('There is no PDF for a practice game' if is_practice() else 'Fill in Game setup first')
     with _pdf_lock:
@@ -8278,6 +8287,7 @@ def write_sponsor_pdf():
             data = sponsor_pdf_data()
             path = pdf_path(ad_game())
             maker.write(path, data)
+            reports_out.made(os.path.basename(path), game_state['game_id'], data['game'], data['score'], over or bool(game_state.get('game_final')))
         except PermissionError:
             raise ValueError('The PDF is open in another program. Close it there')
         except OSError as e:
@@ -8301,7 +8311,7 @@ def keep_sponsor_pdf(now=False):
     if holds == pdf_state['holds']:
         return
     try:
-        print(f'[Sponsor PDF] Saved {write_sponsor_pdf()}')
+        print(f'[Sponsor PDF] Saved {write_sponsor_pdf(over=True)}')
         pdf_state.update(holds=holds, error='')
     except ValueError as e:
         pdf_state['error'] = str(e)
@@ -8320,6 +8330,28 @@ def last_sponsor_pdf():
 @app.route('/api/reports', methods=['POST'])
 def make_sponsor_pdf():
     return _slab_reply(lambda: {'file': write_sponsor_pdf()})
+
+@app.route('/api/reports/send', methods=['POST'])
+def send_sponsor_pdf():
+    """Email the latest one now, or again."""
+    def send():
+        name = reports_out.state()['last']
+        if not name:
+            raise ValueError('There is no report to send yet')
+        reports_out.send(name)
+    return _slab_reply(send)
+
+@app.route('/api/reports/test', methods=['POST'])
+def test_delivery():
+    return _slab_reply(lambda: {'said': reports_out.test()})
+
+def _watch_reports():
+    while True:
+        try:
+            reports_out.round('' if game_state.get('game_final') else game_state['game_id'])
+        except Exception as e:                  # whatever goes wrong here, keep trying
+            print(f'[Reports] {type(e).__name__}: {e}')
+        time.sleep(5)
 
 @app.route('/reports/<name>')
 def sponsor_pdf_file(name):
@@ -8615,6 +8647,13 @@ def run_checks(out):
         wrong += [f"No room for {sum(p['short'].values())} of the ads sold"] if p['short'] else []
         check('Sponsors', 'Ad breaks', 'bad' if wrong else 'good' if p['ready'] else 'look', '; '.join(wrong) or ('' if p['ready'] else 'No ads to play today'))
     check('Sponsors', 'Sponsor PDF', 'good' if importlib.util.find_spec('reportlab') else 'bad', '' if importlib.util.find_spec('reportlab') else 'On this PC run: python -m pip install reportlab')
+    if any(reports_out.on()):
+        wrong = reports_out.state()['error']
+        try:
+            delivery.folder_path(setting(load_config(), 'report_folder'))
+        except ValueError as e:
+            wrong = wrong or str(e)
+        check('Sponsors', 'Report delivery', 'bad' if wrong else 'good', wrong)
     check('This PC', 'Auto-save', 'bad' if autosave_error else 'good', autosave_error)
     check('This PC', 'Files', 'bad' if disk.problems else 'good', '; '.join(f'{name}: {why}' for name, why in list(disk.problems.items())))
     with contextlib.suppress(OSError):
@@ -8674,7 +8713,7 @@ if __name__ == '__main__':
         # error console would let anyone on the network run code on this PC
         find_unfinished_game()
         follow_league_season()
-        for watch in (_watch_vmix, _keep_stats_filled):
+        for watch in (_watch_vmix, _keep_stats_filled, _watch_reports):
             threading.Thread(target=watch, daemon=True).start()
         os.makedirs(ad_breaks.default, exist_ok=True)
         threading.Thread(target=_watch_ads, daemon=True).start()
