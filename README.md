@@ -6,14 +6,24 @@ Baseball scorekeeping and vMix graphics data for CBL broadcasts. Runs on the bro
 
 Needs Python from python.org, 3.11 or newer. Use 3.14 for now: on 3.15 everything works except removing headshot backgrounds.
 
+Double-click **Start Scoreboard (Windows)** or **Start Scoreboard (Mac)** in this folder. The first time, it installs what it needs from the internet. The window it opens can be closed once it says the scoreboard is on.
+
+The scoreboard then runs from a small baseball icon: by the clock on Windows, in the menu bar at the top of the screen on a Mac.
+
+- **Hover** for the address to type on the iPad.
+- **Click** to open the scoreboard in the browser.
+- **Right-click** for the commentators' page, the log, and **Stop the scoreboard**.
+
+A grey icon means the scoreboard has stopped. Click it to start again; the game is saved. Windows tucks new icons behind the **^** by the clock, so drag it out once to keep it in sight.
+
+The first time, the computer may ask whether to trust the file. On Windows choose **More info > Run anyway** or **Run**. On a Mac open **System Settings > Privacy & Security** and choose **Open Anyway**. If Windows asks about the network, allow it, or the iPad can't connect. On a Mac, turn off **AirPlay Receiver** in System Settings > General > AirDrop & Handoff, because it uses the same port.
+
+It can also be started without the icon, in a window that has to stay open:
+
 ```
 python -m pip install -r requirements.txt
 python baseball_scoreboard.py
 ```
-
-On a PC that has never run it, the second line is enough. It says what is missing, and pressing Enter installs it.
-
-The window that opens shows the address for the iPad and the one for the commentators. Keep it open during the game. If it says the scoreboard is already open, use the window that is open: two at once would show two different games.
 
 The first run asks for your team name. After that, every new game opens on **Game setup**.
 

@@ -38,8 +38,10 @@ fake_get.vmix_ok, fake_get.vmix_says = True, '<vmix><streaming>False</streaming>
 requests.get = fake_get
 
 import baseball_scoreboard as sb
+import launcher
 import live_stats
 import lineup_photo
+import network
 
 sb.BREAK_DELAY = sb.STRIKEOUT_TIME = 999
 sb.DOUBLE_TAP = 0          # tests press faster than people do
@@ -4641,6 +4643,7 @@ def test_settings_typed_by_hand(pc, monkeypatch):
     ('hit', {'type': 'quadruple'}, 'does not know that hit'), ('ball', [1], 'could not read that')])
 def test_a_blank_or_odd_box_changes_nothing(client, url, sent, says):
     setup_game(client)
+    settle()                            # looking up their numbers also changes the game
     on_base(first='Player8')
     before, undo = json.dumps(sb.game_state), len(sb.undo_history)
     reply = client.post(f'/api/{url}', json=sent)
@@ -5563,7 +5566,6 @@ def test_scoring_summary(scored):
 
 def test_an_in_play_says_what_it_was_once_the_cbl_has_it(scored):
     c, look, away = scored
-    import live_stats
     play(c, 'walk'), play(c, 'walk')
     play(c, 'in-play')
     play(c, 'move-runner', **{'from': 'third', 'to': 'scores'})
@@ -5833,3 +5835,58 @@ def test_new_players_page(newcomers):
     assert {p['role'] for p in get(name='Zed New')['players'] if p['name'] == 'Zed New'} == {'bat', 'pitch'}
     assert {p['role'] for p in get(name='Zed New', role='bat')['players'] if p['name'] == 'Zed New'} == {'bat'}
     assert get(team='nowhere')['team'] in d['teams']
+
+
+# ── The launcher ──
+def test_the_launcher_knows_the_scoreboard_from_another_program(client):
+    assert client.get('/api/hello').get_data() == f'CBL Broadcast Score {os.getpid()}'.encode()
+    from werkzeug.serving import make_server
+    for app, ours in ((sb.app, True), (lambda env, start: start('200 OK', []) and None or [b'AirPlay'], False)):
+        server = make_server('127.0.0.1', 0, app, threaded=True)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        assert network.in_use(server.port) and network.is_scoreboard(server.port) == (os.getpid() if ours else 0)
+        server.shutdown(), server.server_close()
+    assert not network.is_scoreboard(server.port)
+
+
+def test_the_icon_follows_the_scoreboard(monkeypatch):
+    class Program:
+        code = None
+        poll = lambda self: self.code
+    program, port = Program(), {'used': False, 'ours': True}
+    monkeypatch.setattr(launcher, 'run', lambda *a, **k: program)
+    monkeypatch.setattr(launcher, 'in_use', lambda p: port['used'])
+    monkeypatch.setattr(launcher, 'is_scoreboard', lambda p: port['ours'])
+    monkeypatch.setattr(launcher, 'pc_address', lambda: '192.168.1.20')
+    board = launcher.Scoreboard()
+    board.start(), board.look()
+    assert board.state == 'starting'
+    port['used'] = True
+    board.look()
+    assert (board.state, board.words()) == ('on', 'Scoreboard: http://192.168.1.20:5000')
+    program.code, port['used'] = 1, False
+    board.look()
+    assert board.state == 'stopped' and 'start it again' in board.words()
+    port['used'] = True                                 # someone else's: never treated as the scoreboard
+    port['ours'] = False
+    board.start(), board.look()
+    assert board.state == 'taken' and board.program is None
+    port['ours'] = True                                 # left on by an icon that was closed
+    board.start(), board.look()
+    assert board.state == 'on'
+    for state in ('on', 'starting', 'stopped', 'taken'):
+        for mac in (True, False):
+            monkeypatch.setattr(launcher, 'MAC', mac)
+            board.state = state
+            assert len(board.words()) < 128
+    assert launcher.picture(True).size == (128, 128) and launcher.picture(True).tobytes() != launcher.picture(False).tobytes()
+
+
+def test_the_start_files():
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(here, 'Start Scoreboard (Windows).bat'), 'rb') as f:
+        windows = f.read()
+    with open(os.path.join(here, 'Start Scoreboard (Mac).command'), 'rb') as f:
+        mac = f.read()
+    assert windows.count(b'\n') == windows.count(b'\r\n') and b'\r' not in mac
+    assert b'launcher.py' in windows and b'launcher.py' in mac and (os.name == 'nt' or os.access(f.name, os.X_OK))

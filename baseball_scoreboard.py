@@ -15,7 +15,6 @@ import json
 import logging
 import random
 import shutil
-import socket
 import subprocess
 import time
 from datetime import datetime, timedelta
@@ -46,6 +45,7 @@ import league
 import people
 import manual
 import other_leagues
+from network import PORT, in_use, pc_address
 import playoffs
 import rundown
 import schedule_sheet
@@ -8631,7 +8631,10 @@ def gameday_state():
     league.refresh(SUPABASE_SEASON)
     return jsonify({'checks': pre_game_checks()})
 
-PORT = 5000
+@app.route('/api/hello')
+def hello():
+    """How the launcher knows this from any other program."""
+    return f'CBL Broadcast Score {os.getpid()}'
 
 def steady_window():
     """The window this runs in can't be allowed to stop it. A click in a Windows console pauses the program until
@@ -8649,18 +8652,7 @@ def steady_window():
 
 def already_running():
     """Whether something is using the port. Windows lets two copies share it, and then the iPad scores on one while vMix shows the other."""
-    with socket.socket() as s:
-        s.settimeout(1)
-        return s.connect_ex(('127.0.0.1', PORT)) == 0
-
-def pc_address():
-    """This PC's address on the ballpark network. Nothing is sent."""
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        try:
-            s.connect(('192.0.2.1', 9))
-            return s.getsockname()[0]
-        except OSError:
-            return 'localhost'
+    return in_use(PORT)
 
 if __name__ == '__main__':
     try:
