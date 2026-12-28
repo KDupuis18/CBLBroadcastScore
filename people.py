@@ -92,6 +92,21 @@ def page(player_id):
     return _cached(('player page', player_id), lambda: cbl_feed.player_profile(player_id), None) if player_id else None
 
 
+def page_of(name, team=''):
+    line = row(name, team)
+    return page(line.get('csv_player_id') or line.get('id'))
+
+
+def warm(players):
+    """Read the pages of [(name, team)] ahead of time, one each time this is called."""
+    for name, team in players:
+        line = row(name, team)
+        player_id = line.get('csv_player_id') or line.get('id')
+        if player_id and time.time() >= _kept.get(('player page', player_id), (0,))[0]:
+            page(player_id)
+            return
+
+
 def manager(team, season):
     """The team's manager on this season's CBL roster, or '' when it lists none or more than one."""
     rows = _cached(('managers',), lambda: [p for p in cbl_feed.league('players', 'players') if p.get('position') == 'MG'], [])

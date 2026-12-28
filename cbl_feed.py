@@ -152,6 +152,14 @@ def player_profile(player_id):
     return reply
 
 
+def game_file(game_id):
+    """One game's whole record. It names the scorekeeper, so only sums made from it are ever kept."""
+    reply = _get('feed/public-gameday', timeout=30, publicGameId=game_id)
+    if not isinstance(reply, dict):
+        raise FeedError('The CBL has no record of that game')
+    return reply
+
+
 def _season_rows(kind, year, listed):
     if (kind, year) in _old_seasons:
         return _old_seasons[kind, year]

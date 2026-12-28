@@ -11,7 +11,7 @@ python baseball_scoreboard.py
 
 Open `http://<this PC's IP>:5000`. The first run asks for your team name. After that, every new game opens on **Game setup**.
 
-Settings, team files and saved games stay on this PC (`config.json`, `career_history.json`, `team_library/`, `saved_games/`, `headshots/`, `sponsors/`, `sponsor_report/`, `graphics.json`, `rundown.json`, `playoffs.json`, `ads/`, `ads.json`, `ad_report.json`, `pronunciations.json`, `reports/`, `backups/`) and are not committed to git.
+Settings, team files and saved games stay on this PC (`config.json`, `career_history.json`, `team_library/`, `saved_games/`, `headshots/`, `sponsors/`, `sponsor_report/`, `graphics.json`, `rundown.json`, `playoffs.json`, `ads/`, `ads.json`, `ad_report.json`, `pronunciations.json`, `situations.json`, `reports/`, `backups/`) and are not committed to git.
 
 ## Game day
 
@@ -114,6 +114,7 @@ These two replace the old `linescore.html` and `warming-up.html` pages, and the 
 | Player or team slab | Whoever is batting or pitching, or anyone you pick, with their stats |
 | Slab with your own words | The player or team; you type the lines |
 | Player stats lower third | Four stats for the batter, pitcher or anyone you pick |
+| Current batter | Picks its own four stats for each batter. See **Current batter** below |
 | Player info lower third | Height, weight and hometown from the CBL. It won't show for a player the CBL has none for |
 | Starting pitchers | Both starters from Game setup, with ERA, IP, K, BB, WHIP and GS |
 | Starting lineup | The batting order and each starter on the field at their position, from Game setup. One preset for each team |
@@ -134,6 +135,19 @@ These two replace the old `linescore.html` and `warming-up.html` pages, and the 
 | Players of the week | Nothing: choose the two players |
 | Event | The next home game and its theme from the schedule sheet, until you type a headline |
 | Commentary lower third | The names and roles in Game setup. Type an Instagram name starting with @ as the role to get the icon |
+
+**Current batter** picks the first of these that fits. A cold bat is shown like a hot one.
+
+1. First time up: this season. With fewer than 15 at-bats this year it is last season, then career.
+2. Bases loaded, for anyone with 5 at-bats there this season or last.
+3. Close to a career or season milestone: that total first, with how many to go.
+4. Runners in scoring position from the 7th on, within three runs, for anyone with 10 at-bats there.
+5. Hitting .400 or better, or .150 or worse, over the last 5 games: those games.
+6. Anything else: today, hits or no hits.
+
+Numbers 2 to 5 each come up once a game for each player. The Graphics page says what it picked and why before it goes on air, with buttons to show something else for that batter only. It doesn't change by itself while it is up. To always show the same stats, edit the preset and choose them in place of Automatic.
+
+Last 5, 10 and 20 games, bases loaded and runners in scoring position can also be picked for any batter on the slab, lower third or full screen, and the last 3 games for a pitcher. They count games before today. The CBL has base runners from 2026 on, except for its first few games.
 
 Anything typed replaces the automatic words. Showing a graphic takes out the one already on that screen.
 

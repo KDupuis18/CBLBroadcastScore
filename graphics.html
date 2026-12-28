@@ -118,10 +118,12 @@
 <main>
     <section>
         <div class="now" data-screen="1"><h2>Screen 1<span class="tag" hidden>On air</span></h2><p class="note name"></p><div class="slab" id="now1"><iframe src="/onair?preview" title="Loaded on screen 1"></iframe><p class="note"></p></div>
+            <div class="auto" hidden><p class="note" role="status"></p><div class="chips"></div></div>
             <div class="save"><button class="air go">Show</button><button class="clear">Clear</button></div>
             <label class="tick film" hidden><input type="checkbox"> Background video</label>
         </div>
         <div class="now" data-screen="2" hidden><h2>Screen 2<span class="tag" hidden>On air</span></h2><p class="note name"></p><div class="slab" id="now2"><iframe src="/onair?preview" title="Loaded on screen 2"></iframe><p class="note"></p></div>
+            <div class="auto" hidden><p class="note" role="status"></p><div class="chips"></div></div>
             <div class="save"><button class="air go">Show</button><button class="clear">Clear</button></div>
             <label class="tick film" hidden><input type="checkbox"> Background video</label>
         </div>
@@ -296,7 +298,7 @@
         lines: linesFor('slab')});
     let draft = blank();
     const role = () => draft.type === 'team' ? 'team' : draft.role;
-    const sourceName = s => ({season: `${options.years.season} season`, last_season: `${options.years.last_season} season`, career: 'Career', today: 'Today'}[s]);
+    const sourceName = s => ({season: `${options.years.season} season`, last_season: `${options.years.last_season} season`, career: 'Career', today: 'Today', last_3: 'Last 3 games', last_5: 'Last 5 games', last_10: 'Last 10 games', last_20: 'Last 20 games', full: 'Bases loaded', risp: 'Runners in scoring position', auto: 'Automatic'}[s]);
 
     /* Drop picks that the new player, team or season doesn't have */
     function fit() {
@@ -460,7 +462,7 @@
         byId('lines').innerHTML = draft.lines.map((l, i) => `<fieldset data-i="${i}"><legend>${single() ? 'Stats' : 'Line ' + (i + 1)}</legend><div>
             <select data-source aria-label="Line ${i + 1} shows">${Object.keys(cat).map(s => opt(s, sourceName(s), l.kind === 'stats' ? l.source : '')).join('')}${single() ? '' : opt('text', 'Your own words', l.kind === 'text' ? 'text' : '')}</select>
             ${l.kind === 'text' ? `<input data-text maxlength="80" style="margin-top:8px;" value="${esc(l.text)}" placeholder="Leave blank for no line" aria-label="Line ${i + 1} text">`
-            : `<div class="chips">${(cat[l.source] || []).map(s => `<button data-stat="${esc(s)}" aria-pressed="${l.stats.includes(s)}">${esc(s)}</button>`).join('')}</div>`}</div></fieldset>`).join('');
+            : `<div class="chips">${(cat[l.source] || []).map(s => `<button data-stat="${esc(s)}" aria-pressed="${l.stats.includes(s)}">${esc(s)}</button>`).join('')}</div>${l.source === 'auto' ? '<p class="note">Picks for each batter: this season the first time up, then today, the bases loaded, a milestone, or the last 5 games when they are hot or cold. The reason shows on the left before it goes on air.</p>' : ''}`}</div></fieldset>`).join('');
         if (draft.design === 'player') byId('lines').innerHTML += `<fieldset data-i="0"${draft.lines[0].stats.length ? '' : ' hidden'}><legend>Arrow</legend><div class="chips">${draft.lines[0].stats.map(s => `<button data-mark="${esc(s)}" aria-pressed="${draft.marked.includes(s)}">${esc(s)}</button>`).join('')}</div></fieldset>`;
     }
 
@@ -549,6 +551,14 @@
             pane.querySelector('.name').textContent = !live ? 'Tap a preset to load it.' : preset ? preset.name : 'Not saved as a preset: ' + subject(live.slab);
             pane.querySelector('.clear').disabled = !live;
             pane.querySelector('.film').hidden = !live || !options.full_screen.includes(live.slab.design);
+            const auto = pane.querySelector('.auto'), c = air.choice;
+            auto.hidden = !c;
+            if (c) {
+                auto.querySelector('p').textContent = c.mine ? 'Picked by you, for this batter only' : 'Why: ' + c.why;
+                const html = [['', 'Automatic'], ...['season', 'today', 'last_5', 'last_10', 'last_20', 'career'].map(s => [s, sourceName(s)])].map(([s, name]) =>
+                    `<button data-auto="${s}" aria-pressed="${s ? c.mine && c.source === s : !c.mine}">${esc(name)}</button>`).join('');
+                if (auto.dataset.html !== html) auto.lastElementChild.innerHTML = auto.dataset.html = html;
+            }
             pane.querySelector('.film input').checked = !!live && !!live.slab.video;
         });
         const html = state.presets.filter(p => p.every_game).map(p => `<div class="preset ${loaded[p.id] === 'on air' ? 'on air' : loaded[p.id] ? 'on' : ''}"><button class="recall" data-id="${p.id}"><b>${esc(p.name)}</b><small>${esc(subject(p.slab))}${p.slab.screen === 2 ? ', screen 2' : ''}${loaded[p.id] ? ', ' + loaded[p.id] : ''}</small></button><button class="edit" data-edit="${p.id}" aria-label="Edit ${esc(p.name)}">Edit</button></div>`).join('')
@@ -679,6 +689,11 @@
         pane.querySelector('.air').onclick = async () => {
             const d = await api(`/api/slab/${state.screens[screen - 1].air.on ? 'hide' : 'show'}?screen=${screen}`, {});
             say(d.success ? '' : d.error, true, 'list-msg'); refresh();
+        };
+        pane.querySelector('.auto').onclick = async e => {
+            const source = e.target.dataset.auto;
+            if (source === undefined) return;
+            const d = await api('/api/graphics/source', {screen, source}); say(d.success ? '' : d.error, true, 'list-msg'); refresh();
         };
         pane.querySelector('.film input').onchange = async e => { const d = await api('/api/slab/background?screen=' + screen, {on: e.target.checked}); say(d.success ? '' : d.error, true, 'list-msg'); refresh(); };
         pane.querySelector('.clear').onclick = async () => { const d = await api('/api/graphics/live', {screen}); if (!d.success) say(d.error, true, 'list-msg'); refresh(); };

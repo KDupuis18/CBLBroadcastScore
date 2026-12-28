@@ -78,20 +78,42 @@ def _outs(games):
     return sum(cbl_feed.outs_from_ip(float(g.get('inningsPitched') or 0)) for g in games)
 
 
+def log(page, kind, today=None):
+    """(year, that season's games with the latest first), not counting today. The CBL gives the latest season only."""
+    rows = (((page or {}).get('gameLogs') or {}).get(kind)) or []
+    today = (today or date.today()).isoformat()
+    rows = sorted((g for g in rows if (g.get('gameDate') or '9') < today), key=lambda g: g['gameDate'], reverse=True)
+    year = rows[0]['gameDate'][:4] if rows else ''
+    return year, [g for g in rows if g['gameDate'][:4] == year]
+
+
+def add_up(rows, kind):
+    """{pick: value} for some games together, with the same picks as a season."""
+    n = lambda key: _add(rows, key)
+    share = lambda top, under: f'{top / under:.3f}'.removeprefix('0') if under else '.000'
+    if kind == 'pitching':
+        outs = _outs(rows)
+        return {'G': len(rows), 'IP': cbl_feed.ip_from_outs(outs), 'ERA': f"{27 * n('earnedRuns') / outs:.2f}" if outs else None,
+                'WHIP': f"{3 * (n('hitsAllowed') + n('walks')) / outs:.2f}" if outs else None,
+                'K': n('strikeouts'), 'BB': n('walks'), 'H': n('hitsAllowed'), 'R': n('runsAllowed')}
+    ab, h, bb, hbp = n('atBats'), n('hits'), n('walks'), n('hitByPitch')
+    bases, up = h + n('doubles') + 2 * n('triples') + 3 * n('homeRuns'), ab + bb + hbp + n('sacrificeFlies')
+    on = (h + bb + hbp) / up if up else 0
+    return {'G': len(rows), 'AB': ab, 'H': h, 'H-AB': f'{h}-{ab}', 'AVG': share(h, ab), 'OBP': share(h + bb + hbp, up), 'SLG': share(bases, ab),
+            'OPS': share(on + (bases / ab if ab else 0), 1), 'HR': n('homeRuns'), 'RBI': n('rbi'), 'R': n('runs'), '2B': n('doubles'), '3B': n('triples'),
+            'SB': n('stolenBases'), 'BB': bb, 'K': n('strikeouts')}
+
+
 def games(page, kind, opponent, today=None):
     """{last: the latest five games, against: how they've done against this opponent, streak}, not counting today."""
-    log = (((page or {}).get('gameLogs') or {}).get(kind)) or []
-    today = (today or date.today()).isoformat()
-    log = sorted((g for g in log if (g.get('gameDate') or '9') < today), key=lambda g: g['gameDate'], reverse=True)
-    if not log:
+    year, rows = log(page, kind, today)
+    if not rows:
         return {'year': '', 'last': [], 'against': '', 'streak': ''}
-    year = log[0]['gameDate'][:4]
-    log = [g for g in log if g['gameDate'][:4] == year]
     keys = (('inningsPitched', 'hitsAllowed', 'runsAllowed', 'earnedRuns', 'walks', 'strikeouts') if kind == 'pitching' else
             ('atBats', 'runs', 'hits', 'homeRuns', 'rbi', 'walks', 'strikeouts'))
     last = [{'day': g['gameDate'], 'with': ('vs ' if g.get('isHomeTeam') else 'at ') + (g.get('opponentName') or ''), 'result': g.get('decision') or '',
-             'line': [g.get(k) or 0 for k in keys]} for g in log[:5]]
-    met = [g for g in log if g.get('competitionPhase') != 'playoffs' and opponent and plain(g.get('opponentName')) == plain(opponent)]
+             'line': [g.get(k) or 0 for k in keys]} for g in rows[:5]]
+    met = [g for g in rows if g.get('competitionPhase') != 'playoffs' and opponent and plain(g.get('opponentName')) == plain(opponent)]
     against, streak = '', ''
     if met and kind == 'pitching':
         outs = _outs(met)
@@ -103,7 +125,7 @@ def games(page, kind, opponent, today=None):
         against += f" in {len(met)} game{'' if len(met) == 1 else 's'}"
     if kind == 'batting':
         run = 0
-        for g in log:
+        for g in rows:
             if g.get('hits'):
                 run += 1
             elif g.get('atBats'):

@@ -6,6 +6,7 @@ import re
 import shutil
 import sys
 import tempfile
+import threading
 import time
 import types
 import xml.etree.ElementTree as ET
@@ -922,6 +923,102 @@ def test_player_pop_up(client, league, monkeypatch):
     assert sb.profiles.Names('/nowhere').said('Drew Howard', '') == ''
 
 
+def test_current_batter_picks_its_own_stats(client, monkeypatch):
+    setup_game(client)
+    game = sb.game_state
+    year, last = sb.season_year(sb.SUPABASE_SEASON), sb.season_year(sb.LAST_SEASON)
+    p = game['away']['lineup'][0]
+    p.update(season_ab=60, season_h=18)
+    recent, runners = {}, {}
+    monkeypatch.setattr(sb, 'lately', lambda name, team, source, kind='batting': ('Last 5 Games', recent) if recent else ('', {}))
+    monkeypatch.setattr(sb.on_base, 'line', lambda name, team, kind, y: runners.get((kind, y)))
+    monkeypatch.setattr(sb, 'close_to', lambda p, kind: [])
+    sb._auto_up.clear(); sb._auto_mine.clear(); sb._auto_used.clear()
+    slab = sb.graphics.clean({'design': 'stats', 'type': 'player', 'name': '@batter', 'lines': [{'kind': 'stats', 'source': 'auto', 'stats': []}]})
+    pick = lambda: sb.settle_auto(slab)[1]
+    assert (pick()['source'], pick()['why']) == ('season', 'First time up')
+    p['season_ab'] = 3
+    monkeypatch.setattr(sb, 'last_season_stats', lambda name: {'season_ab': 100})
+    assert pick()['source'] == 'last_season'
+    p.update(season_ab=60, plate_appearances=1, at_bats=1)
+    assert pick()['source'] == 'today'                                  # 0-for-1 is shown too
+    recent.update({'G': 5, 'H': 1, 'AB': 14, 'H-AB': '1-14'})
+    assert (pick()['source'], pick()['why']) == ('last_5', 'Cold: 1-14 in the last 5 games')
+    recent.update({'H': 7, 'H-AB': '7-14'})
+    assert pick()['why'].startswith('Hot')
+    game['bases'].update(first='A', second='B', third='C')
+    runners['full', last] = [4, 4, 1, 9]
+    assert pick()['source'] == 'last_5'                                 # four at-bats is too few
+    runners['full', last] = [6, 0, 0, 0]
+    assert (pick()['source'], pick()['why']) == ('full', 'Bases loaded: 0-6')
+    graphic = sb.build_graphic(slab)
+    assert graphic['tab'] == f'Bases Loaded, {last}' and [r['value'] for r in graphic['rows']] == ['0-6', '0', '0', '.000']
+    game['bases']['first'] = None
+    runners['risp', year] = [20, 5, 1, 8]
+    assert pick()['source'] == 'last_5'
+    game['inning'] = 7
+    assert pick()['source'] == 'risp'
+    game['home']['score']['R'] = 4
+    assert pick()['source'] == 'last_5'
+    monkeypatch.setattr(sb, 'close_to', lambda p, kind: [(.5, 'career', 'rbi', 48, 50)])
+    assert (pick()['label'], pick()['stats'][0]) == ('Career (2 RBI From 50)', 'RBI')
+    game['bases']['first'] = 'A'
+    assert pick()['source'] == 'full'                                   # the milestone can wait, the bases can't
+    game['bases']['first'] = None
+
+    # On air it stays put for this batter, and each kind is used once a game
+    client.post('/api/graphics/live', json={'slab': slab})
+    source = lambda: sb.on_air(1)['choice']['source']
+    assert source() == 'career'
+    client.post('/api/slab/show')
+    assert source() == 'career'
+    monkeypatch.setattr(sb, 'close_to', lambda p, kind: [])
+    assert source() == 'career'
+    mine = lambda s: client.post('/api/graphics/source', json={'screen': 1, 'source': s}).get_json()['success']
+    assert mine('last_10') and sb.on_air(1)['choice'] == {'source': 'last_10', 'why': 'Picked by you', 'mine': True}
+    assert not mine('nonsense') and mine('') and source() == 'last_5'
+    monkeypatch.setattr(sb, 'close_to', lambda p, kind: [(.5, 'career', 'rbi', 48, 50)])
+    client.post('/api/slab/hide')
+    p['plate_appearances'] = 2
+    assert source() == 'today'                                          # the milestone and the streak have both been up
+    client.post('/api/graphics/live', json={})
+    assert not mine('today')
+
+
+def test_situations_are_added_up(tmp_path, monkeypatch):
+    play = lambda result, on, rbi=0, who='a': {'data': {'type': 'at_bat_complete', 'batterId': who, 'outcome': result, 'rbiCount': rbi, 'baseRunnersBeforePlay': on}}
+    full, second, empty = ({'first': 'x', 'second': 'y', 'third': 'z'}, {'first': None, 'second': 'y', 'third': None}, {'first': None, 'second': None, 'third': None})
+    file = {'updated_by': 'someone@example.com', 'snapshot': {'awayTeam': {'roster': [{'id': 'a', 'name': 'Al Bat'}]}, 'homeTeam': {}, 'liveGame': {'events': [
+        play('home_run', full, 4), play('walk', full, 1), play('strikeout_swinging', second), play('single', empty), play('double', None), play('single', full, 1, 'nobody'), {'data': {'type': 'pitch'}}]}}}
+    ids = [{'publicGameId': f'x-at-y-2026-06-0{n}', 'status': s, 'eventType': t, 'homeTeam': 'Y', 'awayTeam': 'X'} for n, s, t in (
+        (1, 'completed', 'regular_game'), (2, 'completed', 'playoff_game'), (3, 'setup', 'regular_game'))]
+    monkeypatch.setattr(sb.cbl_feed, 'league', lambda *a, **k: ids)
+    go = threading.Event()
+    monkeypatch.setattr(sb.cbl_feed, 'game_file', lambda i: go.wait(5) and file)
+    path = str(tmp_path / 'situations.json')
+    s = sb.situations.Situations(path)
+    assert s.line('Al Bat', 'X', 'full', 2026) is None                  # nothing until every game is in
+    go.set()
+    end = time.time() + 5
+    while s.line('Al Bat', 'X', 'full', 2026) is None and time.time() < end:
+        time.sleep(.01)
+    assert s.line('Al Bat', 'X', 'full', 2026) == [1, 1, 1, 5] and s.line('Al Bat', 'X', 'risp', 2026) == [2, 1, 1, 5]
+    saved = open(path).read()
+    assert '@' not in saved and list(json.loads(saved)) == ['x-at-y-2026-06-01']
+
+
+def test_last_games_add_up():
+    game = lambda day, **kw: {'gameDate': day, **kw}
+    page = {'gameLogs': {'batting': [game(f'2026-06-0{d}', atBats=4, hits=2, doubles=1, homeRuns=1, rbi=3, walks=1, hitByPitch=0, sacrificeFlies=0) for d in range(1, 8)],
+                         'pitching': [game('2026-06-01', inningsPitched='6.1', earnedRuns=2, strikeouts=7, walks=1, hitsAllowed=4, starts=1)]}}
+    year, rows = sb.profiles.log(page, 'batting')
+    five = sb.profiles.add_up(rows[:5], 'batting')
+    assert year == '2026' and rows[0]['gameDate'] == '2026-06-07'
+    assert (five['H-AB'], five['AVG'], five['HR'], five['RBI'], five['OBP'], five['SLG'], five['OPS']) == ('10-20', '.500', 5, 15, '.600', '1.500', '2.100')
+    arm = sb.profiles.add_up(sb.profiles.log(page, 'pitching')[1], 'pitching')
+    assert (arm['IP'], arm['ERA'], arm['WHIP'], arm['K']) == ('6.1', '2.84', '0.79', 7)
+
+
 def test_career_name_matching(league):
     league['batting', '2024 Summer'] += [bat('Mike Johnson', hits=99), bat('Joshua Reed', hits=7)]
     assert sb.find_career('batting', 'Marcus Johnson') is None         # not the same person
@@ -1706,7 +1803,7 @@ def test_slab_never_comes_on_by_itself(slabs):
     assert on_air(slabs)['on']
     assert graphics.Presets(sb.slabs.path).on_air == set()              # not after a restart
     pitchers, sb.game_state['home']['pitchers'] = sb.game_state['home']['pitchers'], []
-    assert {k: v for k, v in on_air(slabs).items() if k != 'now'} == {'on': False, 'cut': 0, 'preset': 'pitcher', 'graphic': None, 'why': 'There is nobody to show yet'}
+    assert {k: v for k, v in on_air(slabs).items() if k != 'now'} == {'on': False, 'cut': 0, 'preset': 'pitcher', 'graphic': None, 'why': 'There is nobody to show yet', 'choice': None}
     assert slabs.get('/api/slab/show').get_json()['error'] == 'There is nobody to show yet'
     sb.game_state['home']['pitchers'] = pitchers
     assert on_air(slabs)['graphic'] and not on_air(slabs)['on']
