@@ -2,8 +2,12 @@
 
 Each folder in looks/ is one graphic look: look.json with its name and the team it was made for, that team's
 broadcast logo (logo.png), the full-screen background (cover.jpg and film.webm), and a picture for the setup
-page (preview.jpg). A look can also bring its own scorebug.html or onair.html. Anything it leaves out comes
-from the default one. Another team can use any look: it is recoloured for them, and never carries the first team's logo.
+page (preview.jpg). A look can also bring its own scorebug.html or onair.html, with the pictures and lettering for
+them in art/. Anything it leaves out comes from the default one. look.json can also have views, the part of the screen
+each graphic fills where that isn't the usual one; colour, for the posts and reports of the team it was made for;
+dark_logos, when the graphics sit on dark panels and need each team's logo for a dark background; bug, the shape of
+the scorebug's preview; and plays, the plays its scorebug has an animation for besides the usual ones: bb for a walk, dp
+for a double play. Another team can use any look: it is recoloured for them, and never carries the first team's logo.
 """
 import os
 import re
@@ -43,6 +47,12 @@ def file(look_id, name):
             if os.path.isfile(path):
                 return path
     return ''
+
+
+def art(look_id, name):
+    """Where one of the pictures or fonts for a look's own pages is."""
+    path = os.path.join(LOOKS, chosen(look_id), 'art', os.path.basename(name))
+    return path if os.path.isfile(path) else ''
 
 
 def made_for(club):

@@ -1362,6 +1362,7 @@ game_state = {
     'put_on_by': {},             # {runner: the pitcher who let them on}
     'walk_to': {},               # {'name': the pitcher a walk goes to, when it isn't the one on the mound}
     'last_foul': {},             # {'at', 'side'} of the last one the scorebug played
+    'last_extra': {},            # {'at', 'side', 'kind'} of the last walk or double play, for a look that has an animation for it
     'fouled': False,             # it has played for this batter
     'strikeout_to': {},          # {'sub': place in substituted_players of a batter who left with two strikes}
     'last_half': None,           # the half that ended last, and who leads off this one
@@ -2545,6 +2546,7 @@ def walk():
     pitcher = next((p for p in fielding_team()['pitchers'] if name and p.get('name') == name), None) or active_pitcher()
     if pitcher:
         pitcher['walks'] += 1
+    game_state['last_extra'] = {'at': time.time(), 'side': 'away' if game_state['top_inning'] else 'home', 'kind': 'bb'}
     record_at_bat('BB')
     force_runners()
     if pitcher:
@@ -2644,6 +2646,7 @@ def _field_out(result):
     count_pitch()
     record_at_bat(result, is_out=True)
     if result == 'GIDP':
+        game_state['last_extra'] = {'at': time.time(), 'side': 'home' if game_state['top_inning'] else 'away', 'kind': 'dp'}
         add_out()
         # The other out is the runner forced from first, or the only one there is to put out
         bases = game_state['bases']
@@ -2949,7 +2952,7 @@ def reset_game():
     game_state['game_final'] = False
     for key in ('last_homerun', 'last_milestone'):
         game_state[key] = {**NEW_GAME[key]}
-    game_state['last_strikeout'], game_state['last_foul'] = None, {}
+    game_state['last_strikeout'], game_state['last_foul'], game_state['last_extra'] = None, {}, {}
     
     for team in [game_state['away'], game_state['home']]:
         team['lineup'] = [before_today(p, init_player()) for p in team['lineup']]
@@ -5414,6 +5417,21 @@ def look_picture(look_id):
     path = os.path.join(brand.LOOKS, look_id, 'preview.jpg') if look_id in brand.looks() else ''
     return send_file(path) if os.path.isfile(path) else (jsonify({'error': 'Not found'}), 404)
 
+@app.route('/brand/club')
+def brand_club():
+    """The home team's colour and logo, and the colours to turn the look's artwork to when it was made for another team."""
+    b = broadcast()
+    return jsonify({'colour': on_air_colour(club_name()), 'tint': b['colour'], 'dark': brand.shades(b['colour'])[2] if b['colour'] else '', 'logo': broadcast_logo(b) or bug_logo(club_name())})
+
+@app.route('/brand/art/<name>')
+def look_art(name):
+    path = brand.art(broadcast()['look'], name)
+    return send_file(path, mimetype='font/woff2' if name.endswith('.woff2') else None, max_age=0) if path else (jsonify({'error': 'Not found'}), 404)
+
+def look_has(key, usual):
+    """Something a look says about itself in its look.json."""
+    return brand.looks().get(broadcast()['look'], {}).get(key, usual)
+
 def look_page(name):
     """An on-air page, from the look in use if it has its own."""
     path = brand.file(broadcast()['look'], name)
@@ -5424,7 +5442,7 @@ FONTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fonts')
 def build_graphic(slab):
     """What the on-air page draws. Raises NothingToShow with the reason when it would be empty."""
     try:
-        graphic = draw_graphic(slab)
+        graphic = for_dark(draw_graphic(slab))
     except NothingToShow:
         raise
     except Exception as e:
@@ -5433,6 +5451,20 @@ def build_graphic(slab):
     if slab.get('video'):
         graphic.update(video=f"/brand/film.webm?v={brand.chosen(load_config().get('look'))}", cover=False)
     return graphic
+
+def for_dark(graphic):
+    """The same graphic with each team's logo for dark backgrounds, for a look that has only dark panels."""
+    if not look_has('dark_logos', False):
+        return graphic
+    better = {}
+    for team, _ in CBL_TEAM_NAMES.values():
+        dark = bug_logo(team)
+        better.update({was: dark for was in (web_picture(vmix_logo(team)), circle_logo(team)) if was and dark})
+    def swap(value):
+        if isinstance(value, list):
+            return [swap(v) for v in value]
+        return {k: swap(v) if k != 'key' else v for k, v in value.items()} if isinstance(value, dict) else better.get(value, value) if isinstance(value, str) else value
+    return swap(graphic)
 
 def draw_graphic(slab):
     design = slab['design']
@@ -5894,7 +5926,7 @@ def standings_graphic(slab):
     rows = []
     for t in league.table(season, finished=last)[:graphics.STANDINGS_ROWS]:
         name, back = get_team_assets(t.get('teamName') or '')['teamName'], t.get('gamesBack')
-        rows.append({'rank': f"{t['rank']}." if t.get('rank') else '', 'icon': circle_logo(name), 'name': name, 'record': f"{t.get('wins') or 0}-{t.get('losses') or 0}",
+        rows.append({'rank': f"{t['rank']}." if t.get('rank') else '', 'colour': on_air_colour(name), 'icon': circle_logo(name), 'name': name, 'record': f"{t.get('wins') or 0}-{t.get('losses') or 0}",
                      'pct': strip_leading_zero(f"{t.get('pct') or 0:.3f}"), 'back': f'{back:g}' if back else '-', 'last10': t.get('last10') or '-', 'streak': t.get('streak') or '-',
                      **{side: _norm_team_id(name) == _norm_team_id(names[side]) for side in ('away', 'home')}})
     if not rows:
@@ -6869,6 +6901,18 @@ def scorebug_foul():
     foul = game_state.get('last_foul') or {}
     return {'kind': 'f', 'id': foul['at'], 'side': foul['side'], 'fresh': 0 <= time.time() - foul['at'] < 5} if foul.get('at') else None
 
+def scorebug_extra(bug):
+    """The latest walk or double play, when the look has an animation for it."""
+    play = game_state.get('last_extra') or {}
+    if not play.get('at') or not bug['extras'] or play['kind'] not in look_has('plays', ()):
+        return None
+    return {'kind': play['kind'], 'id': play['at'], 'side': play['side'], 'fresh': 0 <= time.time() - play['at'] < 5}
+
+def bug_banner():
+    """What it says along the top of a scorebug that has room for it: the playoff series, or the broadcast's name."""
+    now = playoff_now()
+    return f"{now['label']} | {now['words']}" if now and now['words'] else now['label'] if now else broadcast()['name']
+
 def scorebug_busy(bug):
     """Whether something bigger than a foul ball is still playing in the scorebug."""
     play, m = scorebug_play(bug), scorebug_milestone(bug)
@@ -6975,6 +7019,8 @@ def scorebug_state():
     out['play'] = safely('The scorebug animation', lambda: scorebug_play(bug))
     out['look'] = safely('The graphic look', broadcast_stamp)
     out['foul'] = safely('The foul ball animation', scorebug_foul)
+    out['extra'] = safely('The scorebug animation', lambda: scorebug_extra(bug))
+    out['banner'] = safely('The scorebug banner', bug_banner, '')
     out['milestone'] = safely('The scorebug milestone', lambda: scorebug_milestone(bug))
     out['scores'] = {k: out_of_town[k] for k in ('id', 'kind', 'seconds', 'games')} if time.time() < out_of_town['until'] else None
     _page_seen['scorebug'] = time.time()
@@ -6998,7 +7044,7 @@ def scorebug_button(action):
 @app.route('/api/scorebug/settings', methods=['POST'])
 def scorebug_settings():
     data = request.json or {}
-    return jsonify({'success': True, **slabs.bug(**{k: data[k] for k in ('sponsor', 'hr_sponsor', 'k_sponsor', 'f_sponsor', 'homeruns', 'strikeouts', 'milestones', 'breaks', 'every_foul') if k in data})})
+    return jsonify({'success': True, **slabs.bug(**{k: data[k] for k in ('sponsor', 'hr_sponsor', 'k_sponsor', 'f_sponsor', 'homeruns', 'strikeouts', 'milestones', 'breaks', 'every_foul', 'extras') if k in data})})
 
 # ── Going to break ────────────────────────────────────────────────────────────
 BREAK_DELAY = 6                # seconds the scorebug stays up after a half inning ends
@@ -7135,7 +7181,7 @@ def social_state():
     return jsonify({'matchup': look('matchup', text={'date': nice_date(game_state['game_date']), 'city': city_words(ballpark(names['home'])[1])}), 'playoff': now['label'] if now else '', 'final': look('summary'), 'lineups': {s: look('lineup', side=s) for s in names},
                     'pitchers': {s: starting_pitcher_row(s) for s in names}, 'ours': sides.get(_match_team(our_team(), sides), 'home'),
                     'time': time_words(setup_state()['first_pitch']), 'is_final': bool(game_state.get('game_final')), 'practice': is_practice(),
-                    'brand': {'name': b['name'], 'logo': broadcast_logo(b), 'cover': f"/brand/cover.jpg?v={b['look']}", 'tint': b['colour'], 'shades': brand.shades(b['colour']) if b['colour'] else None}})
+                    'brand': {'name': b['name'], 'logo': broadcast_logo(b), 'cover': f"/brand/cover.jpg?v={b['look']}", 'tint': b['colour'], 'shades': brand.shades(b['colour'] or look_has('colour', '')) if b['colour'] or look_has('colour', '') else None}})
 
 @app.route('/api/graphics/picture')
 def graphics_picture():
@@ -7168,7 +7214,7 @@ def graphics_options():
     return jsonify({'teams': playing + sorted(names - set(playing)), 'playing': playing,
                     'designs': {k: {'name': name, 'text': list(text), 'sponsor': slot, 'most': graphics.MOST_STATS.get(k, graphics.STATS_PER_LINE)}
                                 for k, (name, text, slot) in graphics.DESIGNS.items()},
-                    'full_screen': graphics.FULL_SCREEN, 'views': graphics.VIEWS, 'manual': {k: manual.form(k) for k in graphics.DESIGNS},
+                    'full_screen': graphics.FULL_SCREEN, 'views': graphic_views(), 'bug_shape': look_has('bug', [1070, 200]), 'bug_plays': look_has('plays', []), 'manual': {k: manual.form(k) for k in graphics.DESIGNS},
                     'catalog': {role: {src: list(picks) for src, picks in sources.items()} for role, sources in graphics.CATALOG.items()},
                     'leaders': {k: title for k, (title, _) in graphics.LEADERS.items()},
                     'years': {'season': season_year(SUPABASE_SEASON), 'last_season': season_year(LAST_SEASON)}})
@@ -7355,11 +7401,22 @@ def rundown_one(item_id):
     presets = {p['id']: p for p in slabs.all()['presets']}
     return _slab_reply(lambda: {'item': rundown_item(running_order.get(item_id), presets)})
 
+def graphic_views():
+    """The part of the screen each graphic fills in this look."""
+    return {**graphics.VIEWS, **look_has('views', {})}
+
 def graphic_example(design):
     """A graphic with stand-in names, for a template that can't fill itself in yet."""
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'graphic_examples.json'), encoding='utf-8') as f:
         example = json.load(f)[design]
-    logos = {'@home': 'Chatham-Kent Barnstormers', '@away': 'Barrie Baycats'}
+    ours, theirs = CBL_TEAM_NAMES['CHATHAMKENTBARNSTORMERS'][0], 'Barrie Baycats'       # who the examples are written about
+    club = get_team_assets(club_name())['teamName'] or ours
+    logos = {'@home': club, '@away': ours if club == theirs else theirs}
+    words = {}
+    for was, now in ((ours, logos['@home']), (theirs, logos['@away'])):
+        words.update({was: now, **{a: b for a, b in zip(split_team(was), split_team(now)) if b}, on_air_colour(was).lower(): on_air_colour(now)})
+    words.update({'#12123c': on_air_colour(logos['@away']), 'Chatham': usual_city(club) or 'Your city', 'Fergie Jenkins Field': broadcast()['ballpark'] or 'Your ballpark', 'ckbarnstormers.com/single-game-tickets': broadcast()['tickets'] or 'yourteam.com/tickets'})
+    swap = re.compile('|'.join(re.escape(w) for w in sorted(words, key=len, reverse=True)), re.I)
     def fill(value):
         if isinstance(value, list):
             return [fill(v) for v in value]
@@ -7369,8 +7426,10 @@ def graphic_example(design):
             return broadcast_logo(broadcast())
         if value == '@sunny':
             return web_picture(os.path.join(weather.ICON_FOLDERS[0], 'sunny.png'))
-        return web_picture(vmix_logo(logos[value])) if value in logos else value
-    return {**fill(example), 'design': design, 'sponsor': '', 'key': []}
+        if value in logos:
+            return web_picture(vmix_logo(logos[value]))
+        return swap.sub(lambda m: words.get(m[0]) or words.get(m[0].lower(), m[0]), value) if isinstance(value, str) and club != ours else value
+    return {**for_dark(fill(example)), 'design': design, 'sponsor': '', 'key': []}
 
 @app.route('/api/rundown/look')
 def rundown_look():
@@ -7383,8 +7442,8 @@ def rundown_look():
         with contextlib.suppress(ValueError):             # a player to choose first, or nothing to show yet
             graphic = build_graphic(preset['slab'] if preset else graphics.clean({'design': design}))
             if graphic:
-                return {'graphic': graphic, 'view': graphics.VIEWS[design], 'example': False}
-        return {'graphic': graphic_example(design), 'view': graphics.VIEWS[design], 'example': True}
+                return {'graphic': graphic, 'view': graphic_views()[design], 'example': False}
+        return {'graphic': graphic_example(design), 'view': graphic_views()[design], 'example': True}
     return _slab_reply(look)
 
 @app.route('/api/rundown/<any(take, next, last):action>', methods=['GET', 'POST'])
@@ -8277,7 +8336,7 @@ def sponsor_pdf_data():
     runs, b = {s: game_state[s]['score']['R'] for s in ('away', 'home')}, broadcast()
     day = datetime.strptime(game['day'], '%Y-%m-%d')
     return {'title': 'Sponsor report', 'game': f'{away} at {home}, {day:%B} {day.day}, {day.year}', 'score': f"{'Final' if game_state.get('game_final') else 'Not final'}: {away} {runs['away']}, {home} {runs['home']}",
-            'made': datetime.now().strftime('%Y-%m-%d %H:%M'), 'logo': b['logo'], 'colour': b['colour'] and brand.shades(b['colour'])[1],
+            'made': datetime.now().strftime('%Y-%m-%d %H:%M'), 'logo': b['logo'], 'colour': b['colour'] and brand.shades(b['colour'])[1] or look_has('colour', ''),
             'sponsors': sorted(totals.values(), key=lambda s: s['name'].lower()), 'breaks': breaks, 'total': airtime.clock(sum(p['seconds'] for p in plays)), 'ads': log, 'graphics': graphics_up}
 
 def pdf_path(game):

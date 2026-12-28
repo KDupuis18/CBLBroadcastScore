@@ -2354,7 +2354,7 @@ def test_scorebug(slabs, tmp_path):
     assert slabs.get('/api/scorebug/toggle').get_json()['on'] is False and look()['on'] is False
     slabs.post('/api/scorebug/settings', json={'sponsor': 'commentary', 'hr_sponsor': 'inning', 'homeruns': False})
     assert graphics.Presets(str(tmp_path / 'graphics.json')).bug() == {
-        'on': False, 'homeruns': False, 'strikeouts': True, 'milestones': True, 'breaks': True, 'sponsor': 'commentary', 'hr_sponsor': 'inning', 'k_sponsor': '', 'f_sponsor': 'foul-balls', 'every_foul': False}      # kept over a restart
+        'on': False, 'homeruns': False, 'strikeouts': True, 'milestones': True, 'breaks': True, 'sponsor': 'commentary', 'hr_sponsor': 'inning', 'k_sponsor': '', 'f_sponsor': 'foul-balls', 'every_foul': False, 'extras': True}      # kept over a restart
     assert slabs.get('/api/scorebug/show').get_json()['on'] is True and slabs.get('/api/graphics').get_json()['bug']['on']
     assert slabs.get('/api/scorebug/blink').status_code == 404
 
@@ -6099,7 +6099,8 @@ def test_first_launch_asks_whose_broadcast_it_is(owner):
     assert d['first'] and not d['team'] and [t['name'] for t in d['teams']] == [n for n, _ in sb.CBL_TEAM_NAMES.values()]
     assert d['looks'][0]['id'] == 'barnstormers' and d['look'] == 'barnstormers'
     london = next(t for t in d['teams'] if t['id'] == 'LONDONMAJORS')
-    assert (london['network'], london['city'], london['tickets'], london['has_logo']) == ('Majors TV', 'London', '', False)
+    assert (london['network'], london['city'], london['tickets'], london['has_logo']) == ('Majors TV', 'London', '', True)                                                # its logo comes with its look
+    assert not next(t for t in d['teams'] if t['id'] == 'HAMILTONCARDINALS')['has_logo']
     assert owner.save(team_name='London Majors', look='barnstormers', weather_city='')['success']
     assert owner.get('/').status_code == 200 and not owner.get('/api/setup').get_json()['first']
 
@@ -6118,12 +6119,12 @@ def test_another_team_never_carries_our_name(owner):
     setup_game(owner)
     assert sb.weather.fields()['location'] == 'London, ON'
     g = preview(owner, 'matchup')['graphic']
-    assert (g['title'], g['network_logo']) == ('Majors TV', '')
-    assert owner.get('/brand/logo').status_code == 404
+    assert g['title'] == 'Majors TV' and g['network_logo'].startswith('/brand/logo')
+    assert sb.broadcast()['logo'].endswith(os.path.join('majors', 'logo.png'))         # its own, whichever look it uses
     css = owner.get('/brand/style.css').get_data(as_text=True)
     assert '#000825' in css and 'hue' in css
     d = owner.get('/api/social').get_json()['brand']
-    assert (d['name'], d['logo'], d['tint']) == ('Majors TV', '', '#000825')
+    assert (d['name'], d['tint']) == ('Majors TV', '#000825')
     assert 'arnstormers' not in json.dumps({k: v for k, v in sb.broadcast().items() if k != 'look'})
 
 
@@ -6184,3 +6185,53 @@ def test_weather_for_a_new_city_is_never_the_old_one(monkeypatch):
         assert not w._fetch() and w._latest == {}
     finally:
         w.use(was)
+
+
+def test_the_majors_look(owner):
+    import graphics
+    owner.save(team_name='London Majors', look='majors')
+    for page in ('/scorebug', '/onair', '/onair2', '/brand/logo', '/brand/cover.jpg', '/brand/film.webm', '/brand/art/Archivo.woff2', '/brand/art/strip.webp'):
+        assert owner.get(page).status_code == 200, page
+    for name in ('look.json', '..%2Flook.json', 'nothing.webp', '..'):
+        assert owner.get('/brand/art/' + name).status_code == 404
+    page = owner.get('/onair').get_data(as_text=True)
+    same = dict(re.findall(r"(\w+): '(\w+)'", re.search(r'const SAME = \{(.*?)\}', page)[1]))
+    drawn = set(re.findall(r'^        (\w+)(?:\(g\) \{|: g => )', page.split('const DRAW = {')[1].split('const SAME')[0], re.M))
+    assert {same.get(d, d) for d in graphics.DESIGNS} <= drawn                      # nothing falls back to a plain bar
+    d = owner.get('/api/graphics/options').get_json()
+    assert set(d['views']) >= set(graphics.VIEWS) and d['views']['slab'] != graphics.VIEWS['slab'] and d['bug_plays'] == ['bb', 'dp']
+    assert owner.get('/brand/club').get_json()['tint'] == ''
+    assert owner.get('/api/social').get_json()['brand']['shades']                    # its posts are navy, not our red
+    owner.save(team_name='Hamilton Cardinals', look='majors')
+    assert owner.get('/brand/club').get_json()['tint'] and owner.get('/brand/logo').status_code == 404
+
+
+def test_examples_are_about_the_club_on_the_setup_page(owner):
+    owner.save(team_name='London Majors', look='majors')
+    for design in sb.graphics.DESIGNS:
+        said = json.dumps({k: v for k, v in sb.graphic_example(design).items()})
+        assert 'arnstormers' not in said and 'Chatham-Kent' not in said, design
+    owner.save(team_name='Barrie Baycats')
+    g = sb.graphic_example('matchup')
+    assert (g['home_last'], g['away_last']) == ('Baycats', 'Barnstormers')
+    owner.save(team_name='Chatham-Kent Barnstormers')
+    assert sb.graphic_example('matchup')['home_last'] == 'Barnstormers'
+
+
+def test_walks_and_double_plays_in_the_scorebug(owner):
+    owner.save(team_name='London Majors', look='majors')
+    setup_game(owner)
+    extra = lambda: owner.get('/api/scorebug').get_json()['extra']
+    assert extra() is None and owner.get('/api/scorebug').get_json()['banner'] == 'Majors TV'
+    owner.post('/api/walk', json={})
+    assert (extra()['kind'], extra()['side'], extra()['fresh']) == ('bb', 'away', True)
+    owner.post('/api/undo')
+    assert extra() is None
+    owner.post('/api/walk', json={})
+    play(owner, 'gidp')
+    assert (extra()['kind'], extra()['side']) == ('dp', 'home')                      # the team that turned it
+    owner.post('/api/scorebug/settings', json={'extras': False})
+    assert extra() is None
+    owner.post('/api/scorebug/settings', json={'extras': True})
+    owner.save(team_name='Chatham-Kent Barnstormers', look='barnstormers')
+    assert extra() is None                                                           # ours has no animation for it

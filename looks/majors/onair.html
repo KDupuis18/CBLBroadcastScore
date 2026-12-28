@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>On air</title>
+<!-- vMix: Add Input > Web Browser, 1920 x 1080, http://localhost:5000/onair
+     Colours, artwork, proportions and timing are measured from the Majors TV title templates.
+     Archivo (c) 2020 The Archivo Project Authors, SIL Open Font License 1.1, in place of the templates' own typeface. -->
+<style>
+    @font-face { font-family:Majors; src:url(/brand/art/Archivo.woff2); font-weight:100 900; font-stretch:62% 125%; }
+    @font-face { font-family:Majors; src:url(/brand/art/Archivo-Italic.woff2); font-weight:100 900; font-stretch:62% 125%; font-style:italic; }
+    * { margin:0; box-sizing:border-box; }
+    html, body { background:transparent; overflow:hidden; height:100%; }
+    #stage { position:absolute; left:0; top:0; width:1920px; height:1080px; transform-origin:0 0; --navy:#000825; --sky:#4b9cd3; color:#fff;
+        font:800 30px/1 Majors,Impact,sans-serif; font-stretch:62%; white-space:nowrap; }
+    #air, #air div, #air img, #air i { position:absolute; }
+    #air .flow { position:relative; }
+    .wide { font-weight:900; font-stretch:125%; letter-spacing:-.02em; }
+    .up { text-transform:uppercase; } .mid { text-align:center; } .end { text-align:right; } .sky { color:var(--pale, #7cc3f0); } .soft { opacity:.78; }
+    .lift, .panel { text-shadow:0 2px 4px rgba(0,0,0,.55); }
+    img { object-fit:contain; }
+
+    /* Panels: navy with the map of London, white edges. Another team's are in its own colours. */
+    .panel { border:4px solid #fff; background:var(--navy); overflow:hidden; filter:drop-shadow(0 4px 7px rgba(0,0,0,.45)); }
+    .strip { background:linear-gradient(90deg, var(--navy), rgba(0,8,37,.2) 60%, rgba(0,8,37,.3)), url(/brand/art/strip.webp) center/cover; }
+    .tall { background:linear-gradient(rgba(0,8,37,.25), rgba(0,8,37,.35)), url(/brand/art/tall.webp) center bottom/cover; }
+    .team { background:linear-gradient(rgba(255,255,255,.13), transparent 42%, rgba(0,0,0,.34)), var(--c); color:var(--on); }
+    .team.light { text-shadow:none; } .team .sky { color:inherit; opacity:.85; }
+    .cbl { background:#000; border-color:#e8212b; }
+    .tint { inset:0; mix-blend-mode:hue; }
+    .tab { height:50px; background:var(--sky); border:4px solid #fff; color:#fff; font-size:31px; line-height:43px; padding:0 22px; text-shadow:0 1px 2px rgba(0,0,0,.4); }
+    .bar { background:var(--sky); color:#fff; text-shadow:0 1px 2px rgba(0,0,0,.4); } .cbl .bar { background:#e8212b; }
+    .plate { background:#fff; } .plate img { inset:9px 14px; width:calc(100% - 28px); height:calc(100% - 18px); }
+    .chip { background:var(--navy); color:#fff; } .shadow { filter:drop-shadow(0 4px 6px rgba(0,0,0,.6)); }
+    .rule { height:2px; background:rgba(255,255,255,.28); }
+
+    /* Everything is uncovered from one side, one part after another, and covered back up together */
+    .g { inset:0; visibility:hidden; transition:visibility 0s .62s; } .g.on { visibility:visible; transition:none; }
+    .rv { transition:clip-path .42s cubic-bezier(.65,0,.35,1) .14s, transform .42s cubic-bezier(.65,0,.35,1) .14s; clip-path:inset(-14px calc(100% + 14px) -14px -14px); }
+    .rv.top { clip-path:inset(-14px -14px calc(100% + 14px) -14px); } .rv.bot { clip-path:inset(calc(100% + 14px) -14px -14px -14px); }
+    .rv.fly { clip-path:none; transform:translateY(calc(1100px - var(--y, 700px))); }
+    .rv .rv { transition-delay:0s; transition-duration:.25s; }
+    .on:not(.swap) .rv { clip-path:inset(-14px); transform:none; transition:clip-path .85s cubic-bezier(.65,0,.35,1) var(--d, 0ms), transform .6s cubic-bezier(.22,1,.36,1) var(--d, 0ms); }
+    .on:not(.swap) .rv.fly { clip-path:none; }
+    /* Defensive lineup: one group of fielders is covered and the next uncovered */
+    .page { inset:0; } .on .page:not(.now) .rv, .on:not(.swap) .page:not(.now) .rv { clip-path:inset(-14px -14px calc(100% + 14px) -14px); transition:clip-path .4s cubic-bezier(.65,0,.35,1); }
+
+    /* The background video comes down over the camera, with the broadcast's logo once, and goes back up */
+    #film { position:absolute; inset:0; overflow:hidden; visibility:hidden; } #film.in, #film.out { visibility:visible; }
+    #reel { position:absolute; inset:0; background:var(--navy); isolation:isolate; } #reel video { position:absolute; inset:0; width:1920px; height:1080px; object-fit:cover; }
+    #ident { position:absolute; left:510px; top:330px; width:900px; height:420px; opacity:0; transition:opacity .22s; }
+    #film.in:not(.busy) #ident { opacity:1; transition:none; } #film.in #ident { animation:ident 1.4s cubic-bezier(.16,1,.3,1) .2s both; }
+    #film b { position:absolute; left:0; top:-34px; width:1920px; height:34px; background:linear-gradient(#fff 5px, var(--sky) 5px 29px, #fff 29px); }
+    @keyframes ident { from { transform:scale(1.25); } to { transform:none; } }
+    @keyframes down { from { clip-path:inset(0 0 100% 0); } to { clip-path:inset(0); } } @keyframes up { from { clip-path:inset(0); } to { clip-path:inset(0 0 100% 0); } }
+    @keyframes edge { from { transform:none; } to { transform:translateY(1120px); } }
+    #film.in #reel { animation:down .9s cubic-bezier(.65,0,.35,1) both; } #film.in b { animation:edge .93s cubic-bezier(.65,0,.35,1) both; }
+    #film.out #reel { animation:up .8s cubic-bezier(.65,0,.35,1) both; } #film.out b { animation:edge .83s cubic-bezier(.65,0,.35,1) reverse both; }
+    .cover { opacity:0; transition:opacity .35s .25s; } .on .cover { opacity:1; transition:opacity .35s; }
+    .preview #film #ident, .preview #film b { display:none; }
+    .preview *, .cut * { transition:none !important; animation:none !important; }
+    [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<div id="stage">
+<div id="film"><div id="reel"><video muted loop playsinline preload="auto"></video><div class="tint" id="film-tint" style="position:absolute" hidden></div><img id="ident" src="/brand/logo" alt="" onerror="this.hidden = true"></div><b></b></div>
+<div class="g" id="air"></div>
+</div>
+<script>
+    const byId = id => document.getElementById(id), stage = byId('stage'), air = byId('air');
+    const preview = location.search.includes('preview');
+    const wait = ms => new Promise(done => setTimeout(done, ms));
+
+    /* The preview on the Graphics page is this same page, zoomed in on [x, y, width] */
+    let view = [0, 0, 1920];
+    function size() { stage.style.transform = `scale(${innerWidth / view[2]}) translate(${-view[0]}px,${-view[1]}px)`; }
+    addEventListener('resize', size); size();
+
+    let club = {};                     // the home team's colour, and the one to turn the artwork to when it isn't the Majors
+    const safe = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+    function light(hex) {
+        const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
+        if (!m) return false;
+        const [r, g, b] = m.slice(1).map(h => { const c = parseInt(h, 16) / 255; return c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; });
+        return .2126 * r + .7152 * g + .0722 * b > .4;
+    }
+
+    /* ── Parts ────────────────────────────────────────────────────────────────────────────── */
+    const at = (x, y, w, h) => `left:${x}px;top:${y}px;width:${w}px;height:${h}px;`;
+    /* A line of words. Too long for its box, it shrinks to fit. */
+    const say = (text, x, y, w, size, cls = '', css = '') => text === undefined || text === '' || text === null ? '' : `<div class="f ${cls}" style="left:${x}px;top:${y}px;width:${w}px;font-size:${size}px;${css}">${safe(text)}</div>`;
+    const img = (src, x, y, w, h, css = '', cls = '') => src ? `<img src="${safe(src)}" class="${cls}" style="${at(x, y, w, h)}${css}">` : '';
+    const box = (cls, x, y, w, h, inside = '', css = '') => `<div class="${cls}" style="${at(x, y, w, h)}${css}">${inside}</div>`;
+    /* A box that is uncovered: from the left, or .top, .bot, or .fly up from below. after: ms */
+    const reveal = (after, cls, x, y, w, h, inside, css = '') => box('rv ' + cls, x, y, w, h, inside, `--d:${after}ms;--y:${y}px;${css}`);
+    const plate = (src, x, y, w, h, after = 700, cls = '') => src ? reveal(after, 'plate ' + cls, x, y, w, h, `<img src="${safe(src)}">`) : '';
+    const own = colour => !colour || colour === club.colour;
+    const paint = colour => `--c:${safe(colour || '#35506b')};--on:${light(colour) ? '#000825' : '#fff'};`;
+    /* art: strip or tall. The club is on the map, anyone else on their own colour. */
+    const skin = (colour, art) => own(colour) ? [art, ''] : [`team ${light(colour) ? 'light' : ''}`, paint(colour)];
+    const tint = () => club.tint ? `<div class="tint" style="background:${safe(club.tint)}"></div>` : '';
+    function panel(after, dir, colour, art, x, y, w, h, inside, css = '') {
+        const [cls, style] = art === 'cbl' ? ['cbl', ''] : skin(colour, art);
+        return reveal(after, `panel ${dir} ${cls}`, x, y, w, h, (own(colour) && art !== 'cbl' ? tint() : '') + inside, style + css);
+    }
+    const ghost = (src, x, y, size, seen = .16) => img(src, x, y, size, size, `opacity:${seen};`);
+    const tab = (text, x, y, after = 1000, most = 520, right = false) => text ? `<div class="rv bot" style="--d:${after}ms;${right ? 'right:' + (1920 - x) : 'left:' + x}px;top:${y}px;height:50px;max-width:${most}px"><div class="tab flow f up">${safe(text)}</div></div>` : '';
+    const whole = g => [g.first_name, g.last_name].filter(Boolean).join(' ');
+
+    /* A lower third: the logo in a navy box, then the panel, then the sponsor */
+    const LT = {y: 862, h: 146, logo: 250, body: 960, sponsor: 236};
+    function lower(g, inside, more = {}) {
+        const y = (more.y || LT.y), h = more.h || LT.h, body = more.body || LT.body, all = LT.logo + body + (g.sponsor ? LT.sponsor : 0) - 4, x = Math.round((1920 - all) / 2), [cls, style] = skin(g.colour, 'x');
+        const shot = more.shot;
+        return reveal(0, `panel fly ${own(g.colour) ? '' : cls}`, x, y, LT.logo, h, shot ? ghost(g.logo, 60, -30, 210, .3) + img(shot, 14, 2, LT.logo - 36, h - 8, 'object-fit:contain;object-position:bottom;', 'shadow') : img(more.logo || g.logo, 18, 12, LT.logo - 44, h - 32, '', 'shadow'), style) +
+            panel(350, '', g.colour, 'strip', x + LT.logo - 4, y, body, h, inside(body - 8, h - 8)) +
+            (g.sponsor ? reveal(800, 'panel plate', x + LT.logo + body - 8, y, LT.sponsor, h, `<img src="${safe(g.sponsor)}">`, 'background:#fff;') : '') +
+            (more.tabs || []).map(([text, right], i) => tab(text, right ? x + LT.logo + body - 4 : x + LT.logo + 100, y - 46, 1000 + i * 150, right ? 380 : 440, right)).join('') + (more.after ? more.after(x + LT.logo - 4, y + h - 4, body) : '');
+    }
+    /* Number over position, the name, and what goes under it */
+    const badge = (g, h) => g.number || g.position ? say(g.number, 16, g.position ? 12 : (h - 60) / 2, 116, 58, 'wide') + say(g.position, 16, g.number ? 78 : (h - 60) / 2, 116, g.number ? 50 : 58, 'wide sky') : '';
+    /* Stats side by side: the number, then its name in a small light blue box. Too many for the line, they all shrink alike. */
+    const stats = (rows, x, y, w, size = 50) => `<div class="f" style="left:${x}px;top:${y}px;width:${w}px;font-size:${size}px;display:flex;gap:.55em">` + rows.map(r => `<div class="flow" style="flex:none;display:flex;align-items:center;gap:.2em;line-height:1.1;min-width:${rows.length > 1 && rows.length < 5 ? 3.9 : 0}em">` +
+        ('value' in r ? `<div class="flow">${safe(r.value)}</div><div class="flow bar" style="font-size:.52em;padding:.14em .28em .08em">${safe(r.label)}</div>` : `<div class="flow" style="font-size:.8em">${safe(r.text)}</div>`) + '</div>').join('') + '</div>';
+    const player = (g, under) => (w, h) => {
+        const left = g.number || g.position ? 142 : 28;
+        return badge(g, h) + say(whole(g), left, 14, w - left - 20, 56, 'up') + under(left, 78, w - left - 16);
+    };
+
+    /* A full screen: title, sponsor, a light blue bar, and the rest from 176 down */
+    function full(g, title, heading, inside, cbl = false) {
+        const w = 1600, room = w - 8 - (g.sponsor ? 300 : 40);
+        return panel(0, 'top', cbl || g.design === 'soon' ? '' : club.colour, cbl ? 'cbl' : 'tall', 160, 90, w, 900, (cbl ? img('/brand/art/cbl.webp', 34, 22, 230, 76) : '') +
+            reveal(500, '', cbl ? 288 : 40, 30, room - (cbl ? 288 : 40), 70, say(title, 0, 0, room - (cbl ? 288 : 40), 62, 'wide up')) +
+            (g.sponsor ? reveal(700, 'plate', w - 8 - 280, 14, 262, 92, `<img src="${safe(g.sponsor)}">`) : '') +
+            reveal(450, 'bar', 0, 120, w - 8, heading ? 46 : 14, say(heading, 40, 7, w - 90, 33, 'up')) + inside);
+    }
+    /* A team across the top of a column: its colour, logo and name */
+    const teamHead = (g, s, x, y, w, h, line, after = 600) => reveal(after, `team ${light(g[s + '_colour']) ? 'light' : ''}`, x, y, w, h, ghost(g[s + '_logo'], w - h * 1.5, -h * .25, h * 1.5) + img(g[s + '_logo'], 16, 10, h, h - 20, '', 'shadow') +
+        say(g[s + '_first'], h + 34, h * .16, w - h - 50, h * .24, 'up') + say(g[s + '_last'] || g[s + '_nick'], h + 34, line ? h * .4 : h * .44, w - h - 50, h * .34, 'wide up') + say(line, h + 34, h * .76, w - h - 50, h * .19, 'up'), paint(g[s + '_colour']) + 'overflow:hidden;');
+
+    /* The card down the left side, under the scorebug. It sits on the bottom, however tall it is. */
+    const CARD = {x: 103, w: 470, bottom: 1032};
+    function card(g, cbl, parts) {          // parts: [height, y => html]
+        const all = parts.filter(Boolean), tall = all.reduce((n, p) => n + p[0], 0) + 8;
+        let y = 0;
+        return panel(0, 'top', g.colour, cbl ? 'cbl' : 'tall', CARD.x, CARD.bottom - tall, CARD.w, tall, all.map(p => { const html = p[1](y); y += p[0]; return html; }).join(''));
+    }
+    const CW = 462;
+
+    /* ── Graphics ─────────────────────────────────────────────────────────────────────────── */
+    const DRAW = {
+        slab(g) {
+            const sky = g.design === 'weather', teamCard = g.type === 'team', rows = g.rows || [];
+            return card(g, false, [
+                sky ? [150, y => img(g.icon, 16, y + 10, 130, 130, '', 'shadow') + say(g.temp, 160, y + 24, 280, 70, 'wide') + say(g.condition, 162, y + 98, 285, 34, 'up')]
+                    : [206, y => ghost(g.logo, g.headshot ? 210 : 126, y + 3, g.headshot ? 250 : 210, g.headshot ? .5 : 1) + img(g.headshot, 0, y + 6, 264, 200, 'object-position:bottom;', 'shadow') + (teamCard ? '' : say(g.number, 286, y + 46, 160, 62, 'wide mid') + (g.position ? box('bar', 306, y + 120, 120, 42, say(g.position, 4, 7, 112, 28, 'wide mid')) : ''))],
+                !sky && [96, y => reveal(450, '', 0, y, CW, 96, box('', 0, 0, CW, 96, '', 'background:rgba(0,8,37,.55);') + (g.last_name && g.first_name ? say(g.first_name, 18, 12, CW - 36, 34, 'up') + say(g.last_name, 18, 46, CW - 36, 44, 'wide up') : say(g.last_name || g.first_name, 18, 26, CW - 36, 46, 'wide up')))],
+                [46, y => reveal(550, 'bar', 0, y, CW, 46, say(g.heading, 18, 7, CW - 36, 32, 'up mid'))],
+                ...rows.map((r, i) => [66, y => reveal(700 + i * 110, '', 0, y, CW, 66, ('value' in r ? say(r.label, 20, 18, r.icon ? 190 : 236, 36, 'soft up') + img(r.icon, 214, 9, 52, 48) + say(r.extra, 268, 22, 74, 26, 'sky') + say(r.value, r.icon ? 346 : 262, 13, CW - (r.icon ? 346 : 262) - 18, 42, 'wide end') : say(r.text, 20, 17, CW - 40, 36)) + (i ? box('rule', 0, 0, CW, 2) : ''))]),
+                g.tab && [40, y => box('', 0, y, CW, 40, say(g.tab, 18, 8, CW - 36, 25, 'mid up'), 'background:rgba(0,8,37,.7);')],
+                g.sponsor && [92, y => plate(g.sponsor, 0, y, CW, 92, 900)]
+            ]);
+        },
+        list(g) {
+            const cbl = !!g.league && g.design === 'leaders';
+            return card(g, cbl, [
+                [cbl ? 148 : 124, y => (cbl ? img('/brand/art/cbl.webp', 131, 8, 200, 58) : ghost(g.logo, 250, y - 30, 240, .25)) + say(`${g.head1 || ''} ${g.head2 || ''}`.trim(), 18, cbl ? 74 : 26, CW - 36, 44, 'wide up' + (cbl ? ' mid' : '')) + say(g.heading, 18, cbl ? 120 : 80, CW - 36, 27, 'up' + (cbl ? ' mid' : ' sky'))],
+                ...(g.rows || []).map((r, i) => [r.pill ? 78 : 62, y => reveal(500 + i * 110, '', 0, y, CW, r.pill ? 78 : 62, box('rule', 0, 0, CW, 2) + (r.pill ? say(r.pill, 18, 12, CW - 36, 24, 'sky up') + say(r.name, 18, 37, CW - 36, 36)
+                    : say(i + 1 + '.', 14, 17, 34, 30) + img(r.icon, 50, 8, 54, 46) + say(r.name, 114, 15, 236, 36) + say(r.value, 356, 13, 92, 38, 'wide end')))]),
+                g.tab && [40, y => box('', 0, y, CW, 40, say(g.tab, 18, 8, CW - 36, 25, 'mid up'), 'background:rgba(0,0,0,.45);')],
+                g.sponsor && [92, y => plate(g.sponsor, 0, y, CW, 92, 1000)]
+            ]);
+        },
+        stats: g => lower(g, player(g, (x, y, w) => stats(g.rows || [], x, y, w)), {shot: g.headshot, tabs: [[g.heading], [g.tab, true]]}),
+        info: g => lower(g, player(g, (x, y, w) => say(g.line1, x, y + 1, w * (g.line2 ? .32 : 1) - 16, 38) + say(g.line2, x + (g.line1 ? w * .34 : 0), y + 1, w * (g.line1 ? .66 : 1), 38)), {shot: g.headshot, tabs: [[g.team], [g.tab, true]],
+            after: (x, y, w) => (g.rows || []).length ? reveal(900, 'panel top', x, y, w, 72, stats(g.rows, 142, 8, w - 170, 44)) : '', y: (g.rows || []).length ? 816 : 0}),
+        warming: g => lower(g, player(g, (x, y, w) => stats(g.rows || [], x, y, w)), {shot: g.headshot, tabs: [[g.title], [g.tab, true]]}),
+        change: g => lower(g, player(g, (x, y, w) => stats(g.rows || [], x, y, w)), {shot: g.headshot, tabs: [[g.title], [g.tab, true]], y: g.replaces || g.stands ? 822 : 0,
+            after: (x, y, w) => g.replaces || g.stands ? reveal(1000, 'panel top', x, y, w, 60, say(g.replaces, 24, 11, w * .5 - 30, 32) + say(g.stands, w * .5, 11, w * .5 - 32, 32, 'end sky')) : ''}),
+        star(g) {
+            if (g.one || !g.two) return lower(g, player({...g, first_name: g.a_first, last_name: g.a_last}, (x, y, w) => stats(g.rows || [], x, y, w)), {shot: g.a_shot, tabs: [[g.title], [g.tab, true]]});
+            return lower(g, (w, h) => ['a', 'b'].map((k, i) => { const x = i * w / 2; return (i ? box('', x, 16, 3, h - 32, '', 'background:rgba(255,255,255,.5);') : '') + img(g[k + '_shot'], x + 8, 4, 130, h - 4, 'object-position:bottom;', 'shadow') + say(g[k + '_name'], x + (g[k + '_shot'] ? 148 : 26), 24, w / 2 - (g[k + '_shot'] ? 164 : 46), 48, 'up') + say(g[k + '_line'], x + (g[k + '_shot'] ? 148 : 26), 82, w / 2 - (g[k + '_shot'] ? 164 : 46), 36); }).join(''), {tabs: [[g.title], [g.tab, true]]});
+        },
+        coach: g => lower(g, w => say(whole(g), 34, g.line1 || g.line2 ? 14 : 38, w - 68, 60, 'up mid') + say([g.line1, g.line2].filter(Boolean).join('   |   '), 34, 84, w - 68, 38, 'mid up'), {logo: g.logo || club.logo}),
+        bar: g => lower(g, w => say(g.headline, 34, 40, w - 68, 60, 'up mid'), {logo: g.logo || (g.league ? '/brand/art/cbl.webp' : club.logo)}),
+        crew(g) {
+            const two = !!g.name2, who = (name, sub, x, w) => say(name, x, sub ? 18 : 38, w, 58, 'mid') + say(sub, x, 86, w, 36, 'mid');
+            return lower({...g, colour: ''}, (w, h) => two ? who(g.name1, g.sub1, 24, w / 2 - 44) + box('', w / 2 - 1, 18, 3, h - 36, '', 'background:rgba(255,255,255,.55);') + who(g.name2, g.sub2, w / 2 + 20, w / 2 - 44) : who(g.name1, g.sub1, 30, w - 60), {logo: club.logo, body: two ? 1060 : 720});
+        },
+        event: g => lower({...g, colour: ''}, w => say(g.headline, 34, 20, w - 68, 62, 'up mid') + say([g.date, g.details].filter(Boolean).join('   |   '), 34, 94, w - 68, 40, 'mid') + say(g.link, 34, 144, w - 68, 34, 'mid sky'), {logo: g.image || club.logo, h: g.link ? 194 : 156, y: g.link ? 816 : 850, body: g.sponsor ? 960 : 1040}),
+        /* Two rounded boxes with the logos, and the panel between them */
+        between(g, h, inside) {
+            const y = 1000 - h, w = 1560, x = 180, side = 350, one = (s, px, after) => reveal(after, 'fly', px, y - 16, side, h + 32, box('', 0, 0, side, h + 32, ghost(g[s + '_logo'], -60, -40, side + 120, .14) + img(g[s + '_logo'], 40, 34, side - 92, h - 48, '', 'shadow'), `background:linear-gradient(rgba(255,255,255,.12), transparent 45%, rgba(0,0,0,.35)), ${own(g[s + '_colour']) ? 'var(--navy)' : safe(g[s + '_colour'])};border:6px solid #c9ced8;border-radius:64px;overflow:hidden;box-shadow:inset 0 0 0 3px rgba(0,0,0,.55);`));
+            return panel(350, '', '', 'strip', x + side - 60, y, w - 2 * side + 120, h, `<div style="left:60px;top:0;width:${w - 2 * side - 8}px;height:${h}px">${inside(w - 2 * side - 8)}</div>`, 'background:linear-gradient(rgba(0,8,37,.45), rgba(0,8,37,.45)), url(/brand/art/strip.webp) center/cover;') + one('away', x, 0) + one('home', x + w - side, 0);
+        },
+        matchup(g) {
+            const h = g.sponsor ? 330 : 264, name = (s, x, w) => say(g[s + '_first'], x, 74, w, 32, 'up mid') + say(g[s + '_last'], x, 110, w, 44, 'wide up mid') + say(g[s + '_record'], x, 164, w, 34, 'mid sky');
+            return DRAW.between(g, h, w => reveal(700, 'bar', 0, 0, w, 52, say(g.round || g.title, 20, 9, w - 40, 35, 'up mid')) +
+                reveal(900, 'top', 0, 0, w, h - 8, name('away', 20, w / 2 - 130) + name('home', w / 2 + 110, w / 2 - 130) + (g.network_logo ? img(g.network_logo, w / 2 - 90, 82, 180, 100, '', 'shadow') : say('AT', w / 2 - 60, 112, 120, 50, 'wide mid')) +
+                    say(g.date, 40, 208, w / 2 - 60, 33, 'up') + say([g.venue, g.city].filter(Boolean).join(', '), w / 2 + 20, 208, w / 2 - 60, 33, 'end up')) + plate(g.sponsor, w / 2 - 170, 252, 340, 66, 1100));
+        },
+        series(g) {
+            const lines = [1, 2, 3, 4].map(n => g['line' + n]).filter(Boolean), h = 96 + Math.max(2, lines.length) * 46 + (g.sponsor ? 78 : 0);
+            return DRAW.between(g, h, w => reveal(700, 'bar', 0, 0, w, 52, say(g.title, 20, 9, w - 40, 35, 'up mid')) + lines.map((l, i) => reveal(850 + i * 130, '', 20, 72 + i * 46, w - 40, 44, say(l, 0, 0, w - 40, 38, 'mid'))).join('') + plate(g.sponsor, w / 2 - 180, h - 86, 360, 68, 1200));
+        },
+        bumper: g => reveal(0, 'panel strip', 102, 700, 640, 320, tint() + reveal(500, 'plate', 22, 22, 588, 268, `<img src="${safe(g.sponsor || club.logo)}" style="inset:20px 30px;width:528px;height:228px">`, g.sponsor ? '' : 'background:none;')),
+        count_corner: g => reveal(0, 'panel strip top', g.sponsor ? 1196 : 1418, 36, 402, 132, tint() + say(g.caption, 16, 14, 362, 30, 'up mid', 'visibility:var(--caption);') + `<div class="clock wide" style="${at(0, 46, 394, 74)}" data-middle="40"></div>`) + (g.sponsor ? reveal(500, 'panel plate top', 1594, 36, 226, 132, `<img src="${safe(g.sponsor)}">`, 'background:#fff;') : ''),
+        count_bar: g => reveal(0, 'panel strip', -6, 944, 1932, 150, tint() + say(g.caption, 60, 46, 390, 44, 'up end', 'visibility:var(--caption);') + `<div class="clock wide" style="${at(470, 28, 330, 80)}" data-middle="40"></div>` + say(g.line, 830, 44, g.sponsor ? 690 : 1040, 46, 'up') + (g.sponsor ? say(g.presented, 1560, 14, 330, 24, 'up mid') + plate(g.sponsor, 1560, 44, 330, 82, 700) : '')),
+        due(g) {
+            const team = [1, 2, 3].filter(n => g[`p${n}_last`]), bug = !!g.bug, wait1 = bug ? 1900 : 0, x = bug ? 640 : 230, w = bug ? 1180 : 1460, head = 60, h = 300, y = 720;
+            const cellW = (w - 8) / Math.max(1, team.length);
+            const line = bug ? panel(0, '', '', 'strip', 100, y, 520, h, reveal(300, 'bar', 0, 0, 512, head, say(g.bug_title, 18, 12, 476, 38, 'up mid')) +
+                ['R', 'H', 'E', 'LOB'].map((k, i) => say(k, 222 + i * 72, 74, 70, 25, 'wide mid')).join('') +
+                ['away', 'home'].map((s, r) => box(`team ${light(g[s + '_colour']) ? 'light' : ''}`, 0, 108 + r * 92, 212, 92, img(g[s + '_logo'], 10, 8, 78, 76, '', 'shadow') + say(g[s + '_nick'], 94, 30, 112, 34, 'up'), paint(g[s + '_colour'])) + ['R', 'H', 'E', 'LOB'].map((k, i) => say(g[`${s}_${k}`], 222 + i * 72, 126 + r * 92, 70, 58, 'mid' + (i ? '' : ' sky'))).join('')).join('')) : '';
+            return line + panel(wait1, '', g.colour, 'tall', x, y, w, h, ghost(g.logo, w - 330, -20, 330, .14) + reveal(wait1 + 350, 'bar', 0, 0, w - 8, head, say(g.title, 24, 11, 300, 40, 'wide up') + say(g.tab, 330, 14, w - 372, 34, 'end up')) +
+                team.map((n, i) => { const p = k => g[`p${n}_${k}`], shot = p('shot'), left = shot ? 190 : 24; return reveal(wait1 + 600 + i * 160, 'top', i * cellW, head, cellW, h - 8 - head, (i ? box('', 0, 20, 2, h - head - 48, '', 'background:rgba(255,255,255,.35);') : '') + img(shot, 4, 14, 170, h - head - 22, 'object-position:bottom;', 'shadow') +
+                    say([p('number'), p('position')].filter(Boolean).join('  '), left, 34, cellW - left - 14, 34, 'wide sky') + say(p('first'), left, 80, cellW - left - 14, 36, 'up') + say(p('last'), left, 116, cellW - left - 14, 50, 'up') + say(p('line'), left, 178, cellW - left - 14, 30)); }).join('')) +
+                (g.sponsor ? reveal(wait1 + 900, 'panel plate bot', x + w - 264, y - 96, 264, 100, `<img src="${safe(g.sponsor)}">`, 'background:#fff;') : '');
+        },
+        linescore(g) {
+            const extra = Math.max(9, (g.innings || []).length), w = 1560, name = 330, tot = 86, step = (w - 8 - name - tot * 4 - 20) / extra, y = 780, x = (1920 - w) / 2, tx = i => w - 8 - tot * (4 - i) - 6;
+            const now = i => i === g.now && g.batting;
+            return panel(0, '', '', 'strip', x, y, w, 230, ['away', 'home'].map((s, r) => box(`team ${light(g[s + '_colour']) ? 'light' : ''}`, 0, r * 131, name, 91, say(g[s + '_nick'], 18, 28, name - 132, 40, 'wide up') + img(g[s + '_logo'], name - 104, 6, 92, 79, '', 'shadow'), paint(g[s + '_colour'])) +
+                (g[s + '_runs'] || []).map((n, i) => (now(i) === s ? box('bar', name + 10 + i * step, r * 131 + 12, step - 6, 68) : '') + say(n, name + 10 + i * step, r * 131 + 17, step - 6, 60, 'mid')).join('') + ['R', 'H', 'E', 'LOB'].map((k, i) => say(g[`${s}_${k}`], tx(i), r * 131 + 17, tot - 6, 60, 'mid')).join('')).join('') +
+                box('', 0, 91, w, 40, '', 'background:rgba(0,8,37,.6);') + (g.innings || []).map((n, i) => say(n, name + 10 + i * step, 99, step - 6, 24, 'wide mid')).join('') + ['R', 'H', 'E', 'LOB'].map((k, i) => box('bar', tx(i) + 4, 95, tot - 14, 32, say(k, 2, 5, tot - 18, 22, 'wide mid'))).join('')) +
+                tab(g.title, x, y - 46, 900) + (g.sponsor ? reveal(1000, 'panel plate bot', x + w - 270, y - 98, 270, 102, `<img src="${safe(g.sponsor)}">`, 'background:#fff;') : '');
+        },
+        defense(g) {
+            const pages = [['lf', 'cf', 'rf'], ['3b', 'ss', '2b', '1b'], ['c', 'p', 'dh']], w = 1560, h = 300, y = 720, x = 180;
+            return pages.map((spots, n) => { const who = spots.filter(s => g[`f${s}_last`]), cw = (w - 8) / Math.max(1, who.length); return `<div class="page">${panel(300, 'top', g.colour, 'tall', x, y, w, h, ghost(g.logo, w - 360, -30, 360, .14) + box('bar', 0, 0, w - 8, 56, say(g['title' + (n + 1)], 24, 9, w - 60, 38, 'wide up')) +
+                who.map((s, i) => { const p = k => g[`f${s}_${k}`]; return box('', i * cw, 56, cw, h - 64, (i ? box('', 0, 20, 2, 190, '', 'background:rgba(255,255,255,.35);') : '') + (p('shot') ? img(p('shot'), 4, 12, 170, 224, 'object-position:bottom;', 'shadow') : img(g.logo, 22, 54, 136, 136)) + say([p('position'), p('number')].filter(Boolean).join('  '), 184, 44, cw - 196, 34, 'wide sky') + say(p('first'), 184, 92, cw - 196, 36, 'up') + say(p('last'), 184, 130, cw - 196, 48, 'up')); }).join(''))}</div>`; }).join('') +
+                (g.sponsor ? reveal(900, 'panel plate bot', x + w - 264, y - 96, 264, 100, `<img src="${safe(g.sponsor)}">`, 'background:#fff;') : '');
+        },
+        /* Two pitchers, or players of the week, across the whole screen */
+        duel(g, title, rows) {
+            const top = rows.length ? 494 : 760, tall = rows.length ? (1080 - top) / (rows.length + 1) : 320, side = (s, x) => { const on = own(g[s + '_colour']), shot = g[s + '_shot']; return reveal(0, `${on ? '' : 'team'} ${s === 'home' ? '' : 'top'}`, x, 0, 960, top, (on ? box('tall', 0, 0, 960, top) + tint() : '') + ghost(g[s + '_logo'], s === 'away' ? 330 : 30, top / 2 - 300, 600, shot ? .4 : .95) + img(shot, s === 'away' ? 40 : 300, 20, 620, top - 20, 'object-position:bottom;', 'shadow'), paint(g[s + '_colour']) + 'overflow:hidden;'); };
+            const cell = (text, x, w, y, h, cls, size) => box(cls, x, y, w, h, say(text, 16, (h - size) / 2, w - 32, size, 'wide mid up'), cls === 'mine' ? 'background:var(--navy);border:3px solid #8d94a6;' : 'background:#fff;color:var(--navy);border-bottom:3px solid var(--navy);');
+            const name = s => [g[s + '_first'], g[s + '_last']].filter(Boolean).join(' '), lines = [{label: 'Name', away: name('away'), home: name('home')}, ...rows];
+            return side('away', 0) + side('home', 960) +
+                (rows.length ? lines.map((r, i) => reveal(500 + i * 110, '', 0, top + i * tall, 1920, tall, cell(r.away, 0, 700, 0, tall, 'x', 48) + cell(r.home, 1220, 700, 0, tall, 'x', 48) + cell(r.label, 700, 520, 0, tall, 'mine', 40))).join('')
+                    : reveal(500, '', 0, top, 1920, tall, ['away', 'home'].map((s, i) => box(`team ${light(g[s + '_colour']) ? 'light' : ''}`, i * 960, 0, 960, tall, say(g[s + '_first'], 40, 60, 880, 64, 'up mid') + say(g[s + '_last'], 40, 136, 880, 110, 'wide up mid'), paint(g[s + '_colour']) + 'border-top:5px solid #fff;')).join(''))) +
+                reveal(300, 'top', 520, 0, 880, 132, box('', 0, 0, 880, 118, say(title, 40, 24, 800, 66, 'wide up mid'), 'background:#fff;color:var(--navy);border:4px solid var(--navy);border-top:0;border-radius:0 0 14px 14px;')) + (rows.length && g.note ? reveal(600, 'bar', 760, 118, 400, 42, say(g.note, 14, 6, 372, 29, 'up mid')) : '') +
+                (g.sponsor ? reveal(800, 'panel plate', 810, rows.length ? 366 : 640, 300, 124, `<img src="${safe(g.sponsor)}">`, 'background:#fff;') : '');
+        },
+        pitchers: g => DRAW.duel(g, g.title, g.rows || []),
+        week: g => DRAW.duel({...g, note: ''}, [g.title1, g.title2].filter(Boolean).join(' '), []),
+        lineup(g) {
+            const rows = g.rows || [], order = ['lf', 'cf', 'rf', '3b', 'ss', '2b', '1b', 'c', 'p', 'dh'], label = {'1b': '1B', '2b': '2B', '3b': '3B', dh: 'DH'}, who = order.filter(s => g[`f${s}_last`]), cw = 202, ch = 396;
+            return panel(0, 'top', g.colour, 'tall', 90, 50, 640, 980, ghost(g.logo, 90, 480, 460, .18) + say(g.head1, 20, 34, 592, 66, 'wide up mid') + say(g.head2, 20, 102, 592, 66, 'wide up mid') +
+                rows.map((r, i) => reveal(500 + i * 90, '', 24, 196 + i * 70, 584, 66, say(r.number, 8, 16, 78, 34, 'wide') + say(r.name, 96, 9, 380, 50, 'mid') + say(r.position, 484, 16, 92, 34, 'wide end'))).join('') +
+                (g.fp_last ? reveal(1400, '', 24, 856, 584, 76, box('rule', 0, 0, 584, 2) + say(g.fp_number, 8, 26, 78, 34, 'wide') + say([g.fp_first, g.fp_last].filter(Boolean).join(' '), 96, 19, 380, 50, 'mid') + say('P', 484, 26, 92, 34, 'wide end')) : '')) +
+                panel(250, 'top', g.colour, 'tall', 760, 50, 1070, 980, reveal(600, 'bar', 0, 0, 1062, 92, say(g.title, 28, 22, g.sponsor ? 730 : 1000, 50, 'wide up')) + (g.sponsor ? reveal(800, 'plate', 790, 0, 272, 92, `<img src="${safe(g.sponsor)}">`) : '') +
+                    who.map((s, i) => { const n = Math.ceil(who.length / 2), col = i % n, row = Math.floor(i / n), step = Math.min(1062 / n, 240), p = k => g[`f${s}_${k}`]; return reveal(700 + i * 80, 'bot', (1062 - step * n) / 2 + col * step + (step - cw) / 2, 124 + row * (ch + 28), cw, ch, box('', 0, 0, cw, ch, (p('shot') ? ghost(g.logo, 6, 26, 190, .4) + img(p('shot'), 0, 8, cw - 6, 264, 'object-position:bottom;', 'shadow') : img(g.logo, 22, 58, 152, 152)) + box('bar', 0, 272, cw - 6, 40, say(label[s] || s.toUpperCase(), 10, 6, 80, 28, 'wide') + say(p('number'), 100, 6, 86, 28, 'wide end')) + say(p('first'), 6, 322, cw - 18, 26, 'up mid') + say(p('last'), 6, 350, cw - 18, 36, 'up mid'), 'background:rgba(0,8,37,.6);border:3px solid rgba(255,255,255,.8);color:#fff;')); }).join(''));
+        },
+        standings(g) {
+            const rows = g.rows || [], tall = Math.min(74, 656 / Math.max(1, rows.length)), cols = [['record', 'W-L', 850, 150], ['pct', 'PCT', 1000, 140], ['back', 'GB', 1140, 120], ['last10', 'L10', 1260, 140], ['streak', 'STRK', 1400, 150]], size = Math.min(44, tall * .62);
+            return full(g, g.title, g.heading, cols.map(([, n, x, w]) => say(n, x, 176, w, 28, 'wide mid')).join('') +
+                rows.map((r, i) => reveal(500 + i * 90, `team ${light(r.colour) ? 'light' : ''}`, 14, 214 + i * tall, 1564, tall - 4, say(r.rank, 14, (tall - 4 - size) / 2, 60, size, 'mid') + img(r.icon, 84, 4, 92, tall - 12, '', 'shadow') + say(r.name, 196, (tall - 4 - size) / 2, 620, size, 'up') + cols.map(([k, , x, w]) => say(r[k], x - 14, (tall - 4 - size) / 2, w, size, 'mid')).join('') + (r.away || r.home ? box('', 0, 0, 12, tall - 4, '', 'background:#fff;') : ''), paint(r.colour) + (r.away || r.home ? 'outline:3px solid #fff;' : ''))).join(''), true);
+        },
+        bracket(g) {
+            const rounds = [];
+            (g.rows || []).forEach((r, i) => (rounds[Math.min(4, Math.max(1, Math.round(Number(r.round)) || 1)) - 1] ||= []).push([r, i]));
+            const cols = Array.from(rounds, x => x || []), wide = 1592 / (cols.length || 1), most = Math.max(1, ...cols.map(c => c.length)), cw = Math.min(470, wide - 70), rh = Math.min(84, 600 / most / 2 - 14), spot = [];
+            for (let c = cols.length - 1; c >= 0; c--) cols[c].forEach(([, i], n) => { const up = cols[c + 1]; spot[i] = up && cols[c].length < up.length ? spot[up[n][1]] : 246 + 620 * (n + .5) / cols[c].length; });
+            const lines = cols.slice(0, -1).flatMap((col, c) => col.map(([, i], n) => { const up = cols[c + 1], to = up[col.length > up.length ? Math.floor(n * up.length / col.length) : n]; if (!to) return ''; const x = wide * (c + .5) + cw / 2, x2 = wide * (c + 1.5) - cw / 2, m = (x + x2) / 2, a = spot[i], b = spot[to[1]]; return box('', x, a - 2, m - x, 4, '', 'background:#fff;') + box('', m - 2, Math.min(a, b) - 2, 4, Math.abs(a - b) + 4, '', 'background:#fff;') + box('', m, b - 2, x2 - m, 4, '', 'background:#fff;'); })).join('');
+            const half = (r, s, y) => r[s] ? box(`team ${light(r[s + '_colour']) ? 'light' : ''}`, 0, y, cw, rh, img(r[s + '_logo'], 10, 6, rh, rh - 12, '', 'shadow') + say(r[s], rh + 22, r[s + '_line'] ? rh * .14 : rh * .27, cw - rh - 100, rh * .46, 'up') + say(r[s + '_line'], rh + 22, rh * .64, cw - rh - 100, rh * .26) + say(r[s + '_wins'], cw - 74, rh * .2, 60, rh * .62, 'wide mid'), paint(r[s + '_colour']) + (r[(s === 'away' ? 'home' : 'away') + '_won'] ? 'filter:brightness(.45);' : '')) : box('', 0, y, cw, rh, say('TBD', 20, rh * .3, cw - 40, rh * .4, 'soft'), 'background:#262a35;');
+            return full(g, g.title, '', reveal(700, '', 0, 0, 1592, 890, lines) + cols.map((col, c) => reveal(500 + c * 200, 'top', wide * c, 126, wide, 40, say(g['head' + (c + 1)], 10, 4, wide - 20, 32, 'wide up mid')) + col.map(([r, i], n) => reveal(600 + c * 250 + n * 100, '', wide * (c + .5) - cw / 2, spot[i] - rh - 1, cw, rh * 2 + 2, half(r, 'away', 0) + half(r, 'home', rh + 2), 'outline:3px solid rgba(255,255,255,.75);')).join('')).join(''), true);
+        },
+        player(g) {
+            const rows = g.rows || [], tall = Math.min(150, 560 / Math.max(1, rows.length));
+            return full(g, g.title, g.tab, reveal(500, 'bot', 0, 166, 620, 726, ghost(g.logo, 20, 60, 580, g.headshot ? .35 : .9) + img(g.headshot, 10, 20, 600, 706, 'object-position:bottom;', 'shadow'), 'overflow:hidden;') + (g.number || g.position ? reveal(700, 'bar', 640, 200, 200, 104, say(g.number, 6, 12, 188, 50, 'wide mid') + say(g.position, 6, 66, 188, 30, 'wide mid')) : '') +
+                reveal(700, '', g.number || g.position ? 866 : 640, 196, g.number || g.position ? 690 : 916, 116, say(g.first_name, 0, 0, g.number || g.position ? 690 : 916, 46, 'up') + say(g.last_name, 0, 46, g.number || g.position ? 690 : 916, 66, 'wide up')) +
+                rows.map((r, i) => reveal(850 + i * 120, '', 640, 330 + i * tall, 920, tall, box('rule', 0, 0, 920, 2) + say(r.label || r.text, 10, tall / 2 - 26, r.text ? 890 : 560, 52, 'up') + say(r.value, 580, tall / 2 - 38, 330, 76, 'wide end' + (r.mark ? ' sky' : '')))).join('') + say(g.mark_note, 640, 846, 916, 28, 'sky end'));
+        },
+        summary(g) {
+            const head = ['R', 'H', 'E', 'LOB'];
+            const team = (s, r) => reveal(550 + r * 130, `team ${light(g[s + '_colour']) ? 'light' : ''}`, 24, 214 + r * 92, 1544, 88, img(g[s + '_logo'], 14, 6, 110, 76, '', 'shadow') + say(g[s + '_name'], 144, 20, 820, 50, 'wide up') + head.map((k, i) => say(g[`${s}_${k}`], 990 + i * 138, 14, 134, 62, 'wide mid')).join(''), paint(g[s + '_colour']) + (g[(s === 'away' ? 'home' : 'away') + '_won'] ? 'filter:brightness(.62);' : ''));
+            const half = (s, x) => { const bats = [0, 1, 2].filter(i => g[`${s}_bat${i}`]), shot = g[s + '_shot'], has = g[s + '_last'], left = shot ? 236 : 26; return !has && !bats.length ? '' : reveal(850 + (x > 100 ? 150 : 0), `team ${light(g[s + '_colour']) ? 'light' : ''}`, x, 416, 760, 396, ghost(g[s + '_logo'], 470, 60, 330, .14) +
+                (has ? img(shot, 10, 10, 220, 212, 'object-position:bottom;', 'shadow') + say(g[s + '_caption'], left, 20, 740 - left, 30, 'up') + say([g[s + '_first'], g[s + '_last']].filter(Boolean).join(' '), left, 56, 740 - left, 50, 'up') + say([g[s + '_line0'], g[s + '_line1']].filter(Boolean).join(', '), left, 118, 740 - left, 36) + (s === 'left' ? say(g.save, left, 168, 740 - left, 32) : '') : '') +
+                (bats.length ? box('', 0, 226, 760, 170, say('Top hitters', 26, 12, 700, 26, 'up') + bats.map((b, i) => say(g[`${s}_bat${b}`], 26, 46 + i * 40, 270, 36, 'up') + say(g[`${s}_did${b}`], 310, 46 + i * 40, 430, 36, 'end')).join(''), 'background:rgba(0,0,0,.34);') : ''), paint(g[s + '_colour']) + 'overflow:hidden;'); };
+            return full(g, [g.title, g.tag].filter(Boolean).join(': '), g.heading, head.map((k, i) => say(k, 1014 + i * 138, 178, 134, 28, 'wide mid')).join('') + team('away', 0) + team('home', 1) + half('left', 24) + half('right', 808) + say(g.note, 40, 830, 1512, 40, 'mid'));
+        },
+        schedule(g) {
+            return full(g, `${g.nick || ''} ${g.title || ''}`.trim(), g.heading, (g.rows || []).map((r, i) => { const w = 214, x = 20 + i * 223; return reveal(500 + i * 90, 'top', x, 196, w, 664, box('bar', 0, 0, w, 54, say(r.dow, 8, 13, w - 16, 28, 'wide up mid')) + say(r.day, 0, 80, w, 100, 'wide mid') +
+                (r.game ? img(r.icon, 22, 210, w - 44, 160, '', 'shadow') + say(r.name, 10, 400, w - 20, 42, 'up mid') + say(r.time, 10, 456, w - 20, 40, 'mid') + say(r.info, 10, 510, w - 20, 32, 'mid soft') + (r.tag ? box('chip', 20, 570, w - 40, 56, say(r.tag, 6, 11, w - 52, 36, 'wide mid'), 'border:2px solid #fff;') : '') : say('No game', 10, 300, w - 20, 34, 'mid soft')), `background:${r.home ? 'rgba(75,156,211,.42)' : r.game ? 'rgba(0,8,37,.72)' : 'rgba(0,8,37,.38)'};border:3px solid ${r.game ? '#fff' : 'rgba(255,255,255,.35)'};`); }).join(''));
+        },
+        soon(g) {
+            const side = (s, x) => reveal(500, `team ${light(g[s + '_colour']) ? 'light' : ''}`, x, 196, 480, 662, ghost(g[s + '_logo'], -70, -40, 620) + img(g[s + '_logo'], 70, 50, 340, 340, '', 'shadow') + say(g[s + '_first'], 16, 430, 448, 46, 'up mid') + say(g[s + '_last'], 16, 482, 448, 62, 'wide up mid') + say(g[s + '_record'], 16, 566, 448, 46, 'mid'), paint(g[s + '_colour']) + 'overflow:hidden;border:4px solid #fff;');
+            return (g.cover ? `<img class="cover" src="/brand/cover.jpg" style="inset:0;width:1920px;height:1080px;object-fit:cover">` : '') + full(g, g.title, '', side('away', 24) + side('home', 1088) + reveal(750, 'top', 520, 180, 552, 690, img(g.network_logo, 86, 24, 380, 160, '', 'shadow') + say(g.caption, 10, 222, 532, 54, 'up mid', 'visibility:var(--caption);') +
+                box('bar', 20, 296, 512, 200, `<div class="clock wide" style="${at(0, 30, 512, 140)}" data-middle="84"></div>`, 'border:4px solid #fff;') + say(g.note, 10, 540, 532, 42, 'mid') + say(g.place, 10, 594, 532, 36, 'mid')));
+        },
+        versus(g) {
+            const rows = g.rows || [], tall = 520 / Math.max(1, rows.length), size = Math.min(60, tall * .62);
+            return full(g, g.title, g.heading, teamHead(g, 'away', 24, 186, 760, 140) + teamHead(g, 'home', 808, 186, 760, 140) + rows.map((r, i) => reveal(750 + i * 100, '', 24, 344 + i * tall, 1544, tall - 6, box('', 0, 0, 1544, tall - 6, '', `background:rgba(0,8,37,${i % 2 ? .4 : .65});`) + say(r.away, 40, (tall - size) / 2, 440, size, 'wide mid' + (r.away_best ? ' sky' : '')) + say(r.label, 500, (tall - size * .8) / 2, 544, size * .8, 'up mid') + say(r.home, 1064, (tall - size) / 2, 440, size, 'wide mid' + (r.home_best ? ' sky' : '')))).join(''));
+        },
+        keys(g) {
+            const sides = ['away', 'home'].filter(s => [1, 2, 3].some(n => g[s + n])), w = 760;
+            return full(g, g.title, '', sides.map((s, i) => { const x = sides.length < 2 ? 416 : i ? 808 : 24; return teamHead(g, s, x, 186, w, 160) + [1, 2, 3].filter(n => g[s + n]).map((n, k) => reveal(800 + k * 200, '', x, 366 + k * 168, w, 152, box('', 0, 0, w, 152, box('bar', 0, 0, 110, 152, say(n, 0, 42, 110, 70, 'wide mid')) + twoLines(g[s + n], 134, 152, w - 156, 46), 'background:rgba(0,8,37,.68);'))).join(''); }).join(''));
+        },
+        around(g) {
+            const rows = g.rows || [], n = rows.length, across = n > 2 ? 2 : 1, down = Math.ceil(n / across), w = across > 1 ? 760 : 1100, h = Math.min(260, 690 / Math.max(1, down) - 18), top = 186 + (690 - down * (h + 18)) / 2;
+            return full(g, g.title, g.heading, rows.map((r, i) => { const alone = across === 1 || i === n - 1 && n % 2, x = alone ? (1592 - w) / 2 : i % 2 ? 808 : 24, half = (h - 44) / 2, one = (s, y) => box(`team ${light(r[s + '_colour']) ? 'light' : ''}`, 0, y, w, half, img(r[s + '_logo'], 14, 5, half * 1.2, half - 10, '', 'shadow') + say(r[s], half * 1.2 + 36, half * .22, w - half * 1.2 - 190, half * .56, 'up') + say(r[s + '_score'], w - 140, half * .17, 120, half * .66, 'wide mid'), paint(r[s + '_colour']) + (r[(s === 'away' ? 'home' : 'away') + '_won'] ? 'filter:brightness(.6);' : ''));
+                return reveal(500 + i * 120, '', x, top + Math.floor(i / across) * (h + 18), w, h, one('away', 0) + one('home', half) + box('', 0, h - 44, w, 44, say(r.status, 16, 9, w - 32, 28, 'wide mid up'), 'background:#e8212b;'), 'outline:3px solid rgba(255,255,255,.8);'); }).join(''), true);
+        },
+        scoring(g) {
+            const rows = g.rows || [], cols = rows.length > 8 ? 2 : 1, down = Math.ceil(rows.length / cols), tall = Math.min(94, 690 / Math.max(1, down)), w = cols > 1 ? 762 : 1544, size = Math.min(cols > 1 ? 34 : 48, tall * .52);
+            return full(g, g.title, g.heading, rows.map((r, i) => { const x = 24 + Math.floor(i / down) * 782, wide = w - size * 8.6; return reveal(500 + i * 70, '', x, 188 + (i % down) * tall, w, tall - 6, box('', 0, 0, w, tall - 6, box(`team ${light(r.colour) ? 'light' : ''}`, 0, 0, size * 3.7, tall - 6, say(r.half, 6, (tall - 6 - size) / 2, size * 3.7 - 12, size, 'up mid'), paint(r.colour)) +
+                `<div style="left:${size * 3.7 + 20}px;top:0;width:${wide - 10}px;height:${tall - 6}px;display:flex;align-items:center;gap:${size * .5}px"><div class="flow f" style="font-size:${size}px;min-width:0;max-width:${r.how ? 56 : 100}%">${safe(r.name)}</div><div class="flow f sky" style="font-size:${size * .82}px;min-width:0;flex:1">${safe(r.how)}</div></div>` + say(r.score, w - size * 4.7, (tall - 6 - size) / 2, size * 4.5, size, 'end'), 'background:rgba(0,8,37,.66);')); }).join(''));
+        },
+        tape(g) {
+            const rows = g.rows || [], tall = 540 / Math.max(1, rows.length), size = Math.min(56, tall * .58);
+            const side = (s, x) => reveal(500, `team ${light(g[s + '_colour']) ? 'light' : ''}`, x, 186, 460, 690, ghost(g[s + '_logo'], -40, -10, 540, g[s + '_shot'] ? .3 : .16) + (g[s + '_shot'] ? img(g[s + '_shot'], 10, 20, 440, 410, 'object-position:bottom;', 'shadow') : img(g[s + '_logo'], 80, 70, 300, 300, '', 'shadow')) + box('', 0, 430, 460, 260, say(g[s + '_tag'], 16, 18, 428, 34, 'wide mid') + say(g[s + '_first'], 16, 64, 428, 44, 'up mid') + say(g[s + '_last'], 16, 110, 428, 62, 'wide up mid') + say(g[s + '_line'], 16, 196, 428, 32, 'mid'), 'background:rgba(0,0,0,.42);color:#fff;'), paint(g[s + '_colour']) + 'overflow:hidden;');
+            const value = (v, l, x, y) => v ? say(v, x, y, 200, size, 'wide mid') + say(l, x, y + size, 200, 22, 'mid sky') : '';
+            return full(g, g.title, g.heading, side('away', 24) + side('home', 1108) + rows.map((r, i) => reveal(750 + i * 110, 'top', 500, 200 + (660 - rows.length * tall) / 2 + i * tall, 592, tall, (i ? box('rule', 0, 0, 592, 2) : '') + value(r.away, r.away_label, 0, (tall - size) / 2 - (r.away_label ? 10 : 0)) + say(r.label, 204, (tall - 34) / 2, 184, 34, 'up mid sky') + value(r.home, r.home_label, 392, (tall - size) / 2 - (r.home_label ? 10 : 0)))).join(''));
+        },
+        signoff(g) {
+            const line = (s, y) => reveal(600 + (y > 200 ? 130 : 0), `team ${light(g[s + '_colour']) ? 'light' : ''}`, 24, y, 760, 150, img(g[s + '_logo'], 18, 12, 160, 126, '', 'shadow') + say(g[s + '_nick'], 204, 46, 370, 58, 'wide up') + say(g[s + '_R'], 590, 30, 150, 96, 'wide mid'), paint(g[s + '_colour']) + (g[(s === 'away' ? 'home' : 'away') + '_won'] ? 'filter:brightness(.62);' : ''));
+            return full(g, g.title, '', say(g.tag, 24, 190, 760, 44, 'wide up mid sky') + line('away', 246) + line('home', 402) + reveal(900, '', 24, 580, 760, 290, img(g.network_logo, 180, 6, 400, 150, '', 'shadow') + say(g.link, 10, 176, 740, 42, 'mid') + say(g.handle, 10, 230, 740, 42, 'mid sky')) +
+                reveal(800, 'top', 808, 190, 760, 680, box('', 0, 0, 760, 680, g.next_name ? box('bar', 0, 0, 754, 64, say(g.next_title, 20, 12, 714, 38, 'wide up mid')) + img(g.next_logo, 217, 90, 320, 250, '', 'shadow') + say(g.next_name, 20, 366, 714, 70, 'wide up mid') + say(g.next_date, 20, 456, 714, 52, 'mid') + say(g.next_time, 20, 520, 714, 52, 'mid sky') + say(g.next_info, 20, 592, 714, 42, 'mid') : say(g.bye || 'See you next season', 20, 300, 714, 60, 'wide up mid'), 'background:rgba(0,8,37,.6);border:3px solid #fff;')));
+        }
+    };
+    /* A key that is too long for one line goes on two, as even as they can be */
+    const pen = document.createElement('canvas').getContext('2d');
+    function twoLines(text, x, h, w, size) {
+        pen.font = `800 ${size}px Majors`; if ('fontStretch' in pen) pen.fontStretch = 'ultra-condensed';
+        const wide = s => pen.measureText(s.toUpperCase()).width * ('fontStretch' in pen ? 1 : .62), words = text.split(' ');
+        if (wide(text) <= w || words.length < 2) return say(text, x, (h - size) / 2, w, size, 'up');
+        const [a, b] = words.slice(1).map((_, i) => [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')]).reduce((best, c) => Math.max(...c.map(wide)) < Math.max(...best.map(wide)) ? c : best);
+        return say(a, x, h / 2 - size - 3, w, size, 'up') + say(b, x, h / 2 + 5, w, size, 'up');
+    }
+    const SAME = {text_slab: 'slab', weather: 'slab', umpires: 'list', leaders: 'list', name: 'crew', guest: 'coach'};
+
+    /* What changed is changed in place, so a new number on air doesn't open the graphic again */
+    function morph(was, now) {
+        if (was.tagName !== now.tagName || was.children.length !== now.children.length) return was.replaceWith(now);
+        for (const name of ['class', 'style', 'src', 'data-size', 'data-middle']) {
+            if (name === 'class' && was.classList.contains('page')) continue;
+            const v = now.getAttribute(name);
+            if (v === null) was.removeAttribute(name); else if (was.getAttribute(name) !== v) was.setAttribute(name, v);
+        }
+        if (!was.children.length) { if (was.textContent !== now.textContent) was.textContent = now.textContent; return; }
+        const next = [...now.children];
+        [...was.children].forEach((x, i) => morph(x, next[i]));
+    }
+    function fit() {
+        const all = [...air.querySelectorAll('.f')];
+        all.forEach(t => { t.dataset.size ??= t.style.fontSize; t.style.fontSize = t.dataset.size; });
+        const wide = all.map(t => [t.clientWidth, t.scrollWidth, parseFloat(getComputedStyle(t).fontSize), t]);
+        for (const [room, need, now, t] of wide) if (need > room + 1 && room) {
+            t.style.fontSize = now * room / need + 'px';
+            if (t.style.top) t.style.lineHeight = now + 'px';          // still in the middle of its line
+        }
+    }
+    function fill(g) {
+        if (!club.logo) askClub();                     // its logo was still on its way when this page opened
+        const fresh = document.createElement('div');
+        fresh.innerHTML = (DRAW[SAME[g.design] || g.design] || DRAW.bar)(g);
+        if (air.children.length !== fresh.children.length) air.replaceChildren(...fresh.children);
+        else { const next = [...fresh.children]; [...air.children].forEach((x, i) => morph(x, next[i])); }
+        fit();
+        if (['soon', 'count_corner', 'count_bar'].includes(g.design)) clock(g); else clearInterval(ticking);
+        if (g.design === 'defense' && !air.querySelector('.page.now')) showGroup(fullGroups(g)[0] || 0);
+    }
+
+    /* The defensive lineup shows its groups of fielders in turn, then the scoreboard takes it off. A group with nobody in it is passed over. */
+    const EACH_GROUP = 8000;
+    let turning;
+    const fullGroups = g => [['lf', 'cf', 'rf'], ['3b', 'ss', '2b', '1b'], ['c', 'p', 'dh']].map((spots, i) => spots.some(s => g[`f${s}_last`]) ? i : -1).filter(i => i >= 0);
+    const showGroup = n => air.querySelectorAll('.page').forEach((x, i) => x.classList.toggle('now', i === n));
+    function groups(g, loop) {
+        clearInterval(turning);
+        if (g.design !== 'defense') return;
+        const all = fullGroups(g);
+        let i = 0;
+        showGroup(all[0]);
+        turning = setInterval(() => {
+            if (!air.classList.contains('on') || !loop && i === all.length - 1) return clearInterval(turning);
+            i = (i + 1) % all.length;
+            showGroup(all[i]);
+        }, EACH_GROUP);
+    }
+
+    /* Counting down to a moment. Each digit has its own place, so the clock doesn't shiver as they change */
+    let ticking, ahead = 0;            // ahead: the scoreboard's clock less this one, in seconds
+    function clock(g) {
+        clearInterval(ticking);
+        const t = air.querySelector('.clock');
+        let said;
+        const tick = () => {
+            const left = g.until ? Math.ceil(g.until - Date.now() / 1000 - ahead) : 0, two = n => String(n).padStart(2, '0');
+            const text = left > 0 ? (left >= 3600 ? Math.floor(left / 3600) + ':' + two(Math.floor(left / 60) % 60) : Math.floor(left / 60)) + ':' + two(left % 60) : g.big || '';
+            if (text === said) return;
+            said = text;
+            air.style.setProperty('--caption', left > 0 || !g.until ? 'visible' : 'hidden');
+            const digits = /^[\d:]+$/.test(text), units = [...text].reduce((n, c) => n + (c === ':' ? .36 : .82), 0), size = Math.min(t.clientHeight * 1.05, (t.clientWidth - 24) / (digits ? units : Math.max(1, text.length * .84)));
+            t.style.cssText += `;font-size:${size}px;line-height:${t.clientHeight}px;text-align:center;letter-spacing:0;`;
+            t.innerHTML = digits ? [...text].map(c => `<span style="display:inline-block;width:${c === ':' ? .36 : .82}em">${c}</span>`).join('') : safe(text.toUpperCase());
+            if (left <= 0) clearInterval(ticking);
+        };
+        tick();
+        if (g.until) ticking = setInterval(tick, 100);
+    }
+
+    /* Have the pictures in hand before it opens. One that won't load is left out. */
+    const loaded = {}, loading = {};
+    function load(src) {
+        if (!src || loaded[src]) return src;
+        loading[src] = loading[src] || new Promise(done => {
+            const image = new Image();
+            image.onload = () => { loaded[src] = image; done(); };
+            image.onerror = () => { done(); setTimeout(() => delete loading[src], 5000); };       // try again later
+            image.src = src;
+        });
+        return Promise.race([wait(1500), loading[src]]).then(() => loaded[src] ? src : '');
+    }
+    async function ready(g) {
+        await Promise.all((g.rows || []).flatMap(r => [load(r.icon), load(r.away_logo), load(r.home_logo)]));
+        const names = Object.keys(g).filter(k => /(^|_)(logo|headshot|sponsor|image|shot|icon)$/.test(k));
+        const found = await Promise.all(names.map(k => load(g[k])));
+        return {...g, ...Object.fromEntries(names.map((k, i) => [k, found[i]]))};
+    }
+
+    /* The background video goes up before the graphic and comes down after it. It stays up between two graphics that both have it. */
+    const film = byId('film'), reel = film.querySelector('video');
+    let resting;
+    function thread(g) { if (g && g.video && reel.getAttribute('src') !== g.video) reel.src = g.video; }
+    function roll(g) {
+        clearTimeout(resting);
+        if (!g || !g.video) {
+            if (!film.classList.contains('in')) return;
+            film.className = preview || stage.classList.contains('cut') ? '' : 'out busy';
+            resting = setTimeout(() => { film.className = ''; reel.pause(); }, 820);
+            return;
+        }
+        thread(g);
+        reel.play().catch(() => {});            // a page that isn't allowed to play it still has its first picture
+        film.classList.remove('out'); film.classList.add('in');
+    }
+
+    /* A different graphic, player, team or choice of stats goes out and comes back in. New numbers just change. */
+    const who = g => JSON.stringify([g.design, g.key]);
+    let want = null, shown = null, busy = false;
+    const sameBoard = (a, b) => a.design === 'lineup' && b.design === 'lineup' && a.sponsor === b.sponsor && !a.video === !b.video;
+    async function settle() {
+        if (busy) return;
+        busy = true;
+        try {
+            for (;;) {
+                const next = want;
+                if (shown && next && who(next) !== who(shown) && sameBoard(next, shown)) {
+                    const g = await ready(next), el = air;                // the old names stay until the new pictures are here
+                    if (!shown || !want || who(want) !== who(next)) continue;
+                    el.classList.add('swap');
+                    await wait(300);
+                    if (shown) {
+                        fill(g);
+                        shown = next;
+                        await wait(60);
+                    }
+                    el.classList.remove('swap');
+                    if (shown) await wait(900);
+                } else if (shown && (!next || who(next) !== who(shown))) {
+                    const up = film.classList.contains('in');
+                    air.classList.remove('on');
+                    shown = null;
+                    await wait(up ? 380 : 620);
+                    if (up && !(want && want.video)) { roll(null); await wait(840); } else if (up) await wait(240);
+                } else if (next && !shown) {
+                    const g = await ready(next);
+                    if (!want || who(want) !== who(next)) continue;         // changed its mind while loading
+                    if (next.video && !film.classList.contains('in')) {
+                        roll(next);
+                        await wait(1500);
+                        if (!want || who(want) !== who(next)) continue;
+                    } else roll(want);
+                    film.classList.add('busy');
+                    fill(g);
+                    groups(g);
+                    stage.getBoundingClientRect();
+                    air.classList.add('on');
+                    shown = next;
+                    await wait(1200);
+                } else if (next && JSON.stringify(next) !== JSON.stringify(shown)) {
+                    fill(await ready(next));
+                    if (next.video) film.classList.add('busy');
+                    roll(next);
+                    shown = next;
+                } else if (!next && film.classList.contains('in')) roll(null);           // taken off before the graphic was up
+                else break;
+            }
+        } finally { busy = false; }
+    }
+
+    /* Roll break: everything off at once, with no animation */
+    let lastCut;
+    function cut() {
+        stage.classList.add('cut');
+        document.querySelectorAll('.g.on').forEach(x => x.classList.remove('on'));
+        roll(null); film.className = '';
+        shown = null;
+        stage.getBoundingClientRect();
+        stage.classList.remove('cut');
+    }
+    async function follow() {
+        let heard = Date.now(), look;
+        for (;;) {
+            const stop = new AbortController(), limit = setTimeout(() => stop.abort(), 3000);
+            try {
+                const state = await (await fetch('/api/onair' + (location.pathname.endsWith('2') ? '?screen=2' : ''), {signal: stop.signal, cache: 'no-store'})).json();
+                heard = Date.now();
+                if (look !== undefined && state.brand !== look) return location.reload();         // another look or logo was chosen
+                look = state.brand;
+                want = state.on ? state.graphic : null;
+                ahead = state.now - Date.now() / 1000;
+                if (state.cut && lastCut !== undefined && state.cut !== lastCut) cut();
+                lastCut = state.cut;
+                thread(state.graphic);
+                if (state.graphic) ready(state.graphic);        // pictures are waiting before the button is pressed
+            } catch (e) {
+                /* Nothing can take it off once the scoreboard is gone, so take it off here */
+                if (Date.now() - heard > 8000) want = null;
+            }
+            clearTimeout(limit);
+            settle();
+            await wait(200);
+        }
+    }
+    const askClub = () => fetch('/brand/club', {cache: 'no-store'}).then(r => r.json()).then(c => { club = c; byId('film-tint').hidden = !c.tint; byId('film-tint').style.background = c.tint; if (c.tint) { stage.style.setProperty('--navy', c.dark); stage.style.setProperty('--pale', '#dcdfe5'); stage.style.setProperty('--sky', light(c.colour) ? '#4a5160' : c.colour); } }).catch(() => {});
+    const font = Promise.all([askClub(), document.fonts ? Promise.race([Promise.all(['800 30px Majors', '900 30px Majors', 'italic 900 30px Majors'].map(f => document.fonts.load(f))), wait(2000)]) : 0]);
+    if (preview) {
+        document.body.classList.add('preview');
+        let turn = 0;
+        addEventListener('message', async e => {
+            if (e.origin !== location.origin || !e.data || e.data.graphic === undefined) return;
+            const mine = ++turn;
+            await font;
+            const g = e.data.graphic && await ready(e.data.graphic);
+            if (mine !== turn) return;
+            const same = g && e.data.loop && air.classList.contains('on');       // still typing: stay on the group that is up
+            document.querySelectorAll('.g.on').forEach(x => x.classList.remove('on'));
+            roll(g);
+            if (!g) return;
+            if (e.data.view) { view = e.data.view; size(); }
+            fill(g);
+            air.classList.add('on');
+            if (!same || g.design !== 'defense') groups(g, e.data.loop);
+        });
+        parent.postMessage('slab ready', location.origin);
+    } else font.then(follow, follow);
+</script>
+</body>
+</html>
