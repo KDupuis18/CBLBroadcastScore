@@ -291,12 +291,15 @@ What only works with vMix: ad breaks (filling the List, counting ads and the bre
 
 ## Social posts
 
-**Social posts**, at the top of the Graphics page, makes pictures to post from the same game data, in the Barnstormers TV look:
+**Social posts**, at the top of the Graphics page, makes pictures to post from the same game data:
 
 - **YouTube thumbnail**, 1280 x 720
-- **Live tonight**, **Starting lineup** and **Final score**, 1080 x 1350
+- **Live tonight** and **Starting lineup**, 1080 x 1350
+- **Final score** and **Player of the game**, in the lettering of the graphic look you use and your team's colours. **Post** is 1080 x 1350, **Story** is 1080 x 1920 and **Wide** is 1600 x 900, for X and Facebook
 
-Press **Save image** and post it yourself; nothing is sent anywhere. You can change each headline, where to watch, and the bottom line, and that computer remembers them. Starting lineup has either team. Until the game is over, the final score post shows the inning in place of its headline.
+The Game tab links to them once the game is final. Make them before you start the next game or close the scoreboard. The final score shows your player of the game, or your best bat if you haven't chosen one; **Player in the photo** changes it. It uses an action photo if there is one, then a headshot, then the team's logo. The player of the game is the same choice as on the Graphics page, so changing it in one place changes it in both.
+
+Press **Save image**, or hold a picture on an iPad to save it to Photos, and post it yourself; nothing is sent anywhere. You can change each headline, where to watch, and the bottom line, and that computer remembers them. Starting lineup has either team. Until the game is over, the final score post shows the inning in place of its headline.
 
 ## Rundown
 
@@ -347,7 +350,7 @@ Press **Save image** and post it yourself; nothing is sent anywhere. You can cha
 - Batters' season numbers include today. Pitchers' season and career numbers are coming into today.
 - Sponsor logos are uploaded at the bottom of the page. Add a slot for each place a sponsor appears. New slots go on the end; deleting one moves the slots after it up a row in vMix.
 - **Inning sponsor** is one row whose logo follows the inning: one each for 1 to 9, and one for extra innings. It changes when the scoreboard moves to the next full inning, and is blank for an inning with no logo. Any graphic can use it: choose **Current inning sponsor** under *Sponsor logo from*. If an inning has a sponsor and its bumper hasn't been up by the third out in the top half, the Game tab says so until you show or skip it. Only the Sponsor bumper set to Current inning sponsor counts, and it has to be up for 4 seconds. As the break before an inning ends, a box also comes up with **Show it** and **Not now**. When vMix is running the ads, it counts down the last 10 seconds. Otherwise it comes up when the longest break under *Game day*, less the ad read, has gone by since the third out or **Roll break**. It goes away at the first pitch. The 1st inning has no break before it, so it only gets the reminder.
-- Presets are kept in `graphics.json` and event photos in `graphic_images/` on this PC. `graphics.html`, `social.html`, `gameday.html`, `onair.html`, `scorebug.html` and the `fonts`, `wordmarks` and `backgrounds` folders have to sit beside `index.html`.
+- Presets are kept in `graphics.json` and event photos in `graphic_images/` on this PC. `graphics.html`, `social.html`, `posts.js`, `gameday.html`, `onair.html`, `scorebug.html` and the `fonts`, `wordmarks` and `backgrounds` folders have to sit beside `index.html`.
 
 ## Schedule sheet
 

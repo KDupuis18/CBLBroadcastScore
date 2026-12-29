@@ -6604,8 +6604,11 @@ def warming_graphic(slab):
     return {**pitcher_card(team, p), 'title': 'Now Warming Up', 'key': [team['name'], p['name']]}
 
 def home_players():
-    """{plain name: (their record, 'bat' or 'pitch')} for everyone who has played for the home team today."""
-    team, found = game_state['home'], {}
+    return players_today('home')
+
+def players_today(side):
+    """{plain name: (their record, 'bat' or 'pitch')} for everyone who has played for that team today."""
+    team, found = game_state[side], {}
     for p in team['lineup'] + (team.get('substituted_players') or []):
         if p.get('name'):
             found.setdefault(plain(p['name']), (p, 'bat'))
@@ -6671,13 +6674,15 @@ def decisions(game=None):
 
 def top_hitters(side, most=4):
     """The best days at the plate, best first: (last name, what they did)."""
+    return [(split_name(p['name'])[1], today_line(p, 'bat', 3)[1]) for p in best_bats(side)[:most]]
+
+def best_bats(side):
     def worth(p):
         did = batter_stat_line(p, 'today')
         return did['H'] + did['2B'] + 2 * did['3B'] + 3 * did['HR'] + did['RBI'] + did['R'] + .5 * did['BB'] + .5 * did['SB']
     team = game_state[side]
     batters = [p for p in team['lineup'] + (team.get('substituted_players') or []) if p.get('name') and p.get('plate_appearances') and worth(p) > 0]
-    best = sorted(batters, key=lambda p: -worth(p))[:most]
-    return [(split_name(p['name'])[1], today_line(p, 'bat', 3)[1]) for p in best]
+    return sorted(batters, key=lambda p: -worth(p))
 
 def summary_graphic(slab):
     """The final score, the pitchers of record and the best bats. Works before the end too, with how it stands."""
@@ -6971,6 +6976,10 @@ def player_wipe(team_name, out):
 @app.route('/wipe.js')
 def wipe_script():
     return send_file(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'wipe.js'), mimetype='text/javascript', max_age=0)
+
+@app.route('/posts.js')
+def posts_script():
+    return send_file(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'posts.js'), mimetype='text/javascript', max_age=0)
 
 @app.route('/wipe-texture.webp')
 def wipe_texture():
@@ -7401,21 +7410,48 @@ def slab_output(fmt):
 def social_page():
     return html_page('social.html')
 
+def post_player(side, p, role):
+    """Someone for the posts after the game: who they are, what they did today, and their photos, the one in front first."""
+    team_name = game_state[side]['name']
+    first, last = split_name(p['name'])
+    rows, line = today_line(p, role)
+    shot = web_picture(cut_out(headshot_path({'name': team_name}, p['name'])))
+    wipe = player_wipe(team_name, {'first_name': first, 'last_name': last, 'headshot': shot, 'colour': on_air_colour(team_name), 'number': str(p.get('number') or ''),
+                                   'position': 'P' if role == 'pitch' else str(p.get('position') or '').upper()})
+    return {**wipe, 'name': p['name'], 'first': first, 'last': last, 'side': side, 'colour': on_air_colour(team_name), 'line': line, 'rows': [{'label': k, 'value': str(v)} for k, v in rows]}
+
+def after_posts(ours):
+    """What the posts for after the game need besides the final score. ?hero= is whose photo goes on the final score, or - for nobody."""
+    played = {side: players_today(side) for side in ('away', 'home')}
+    stars = [post_player('home', *played['home'][plain(n)]) for n in slabs.stars()['names'] if plain(n) in played['home']]
+    wanted, best = request.args.get('hero', ''), best_bats(ours)
+    side = next((s for s in (ours, 'home', 'away') if plain(wanted) in played[s]), ours) if wanted else ours
+    hero = played[side].get(plain(wanted)) if wanted else (played['home'].get(plain(stars[0]['name'])) if stars and ours == 'home' else None) or (best and (best[0], 'bat'))
+    return {'stars': stars, 'note': slabs.stars()['note'], 'hero': post_player(side, *hero) if hero else None,
+            'players': [{'name': p['name'], 'side': s, 'line': today_line(p, role)[1]} for s in dict.fromkeys((ours, 'home', 'away')) for p, role in played[s].values()],
+            'logos': {s: bug_logo(game_state[s]['name']) for s in played}, 'colours': {s: on_air_colour(game_state[s]['name']) for s in played},
+            'network': broadcast_logo(broadcast())}
+
 @app.route('/api/social')
 def social_state():
     """What the posts are drawn from: the same graphics that go on air, and why any of them can't be made yet."""
     def look(design, **choices):
         try:
-            return {'graphic': build_graphic(graphics.clean({'design': design, **choices}))}
+            graphic = build_graphic(graphics.clean({'design': design, **choices}))
         except NothingToShow as e:
             return {'why': str(e)}
+        # These sit on white, whatever the look's own panels are
+        graphic.update({f'{s}_logo': circle_logo(names[s]) for s in names if f'{s}_logo' in graphic})
+        if design == 'lineup':
+            graphic['logo'] = circle_logo(names[choices['side']])
+        return {'graphic': graphic}
     names = {s: game_state[s]['name'] for s in ('away', 'home')}
     sides = {_norm_team_id(name): s for s, name in reversed(names.items())}
-    now, b = playoff_now(), broadcast()
-    return jsonify({'matchup': look('matchup', text={'date': nice_date(game_state['game_date']), 'city': city_words(ballpark(names['home'])[1])}), 'playoff': now['label'] if now else '', 'final': look('summary'), 'lineups': {s: look('lineup', side=s) for s in names},
-                    'pitchers': {s: starting_pitcher_row(s) for s in names}, 'ours': sides.get(_match_team(our_team(), sides), 'home'),
+    now, b, ours = playoff_now(), broadcast(), sides.get(_match_team(our_team(), sides), 'home')
+    return jsonify({'after': safely('The posts after the game', lambda: after_posts(ours)), 'star': look('star'), 'matchup': look('matchup', text={'date': nice_date(game_state['game_date']), 'city': city_words(ballpark(names['home'])[1])}), 'playoff': now['label'] if now else '', 'final': look('summary'), 'lineups': {s: look('lineup', side=s) for s in names},
+                    'pitchers': {s: starting_pitcher_row(s) for s in names}, 'ours': ours,
                     'time': time_words(setup_state()['first_pitch']), 'is_final': bool(game_state.get('game_final')), 'practice': is_practice(),
-                    'brand': {'name': b['name'], 'logo': broadcast_logo(b, light=True), 'cover': f"/brand/cover.jpg?v={b['look']}", 'tint': b['colour'], 'shades': brand.shades(b['colour'] or look_has('colour', '')) if b['colour'] or look_has('colour', '') else None}})
+                    'brand': {'look': b['look'], 'name': b['name'], 'logo': broadcast_logo(b, light=True), 'cover': f"/brand/cover.jpg?v={b['look']}", 'tint': b['colour'], 'shades': brand.shades(b['colour'] or look_has('colour', '')) if b['colour'] or look_has('colour', '') else None}})
 
 @app.route('/api/graphics/picture')
 def graphics_picture():

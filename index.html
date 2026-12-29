@@ -288,6 +288,7 @@
 </header>
 <div class="offline" id="offline" role="alert" hidden>No connection to the scoreboard. What you see may be out of date, and taps are not being recorded.</div>
 <div class="practice" id="practice" role="status" hidden><span><b>Practice game.</b> Batters’ stats are made up and nothing is saved.</span><button class="btn" onclick="endPractice()">End practice</button></div>
+<div class="practice" id="posts-ready" role="status" hidden><span><b>That’s the final.</b> The posts for social media are ready.</span><span style="flex:none;display:flex;gap:6px;"><button class="btn" onclick="hidePosts()">Close</button><a class="btn" href="/social#after" style="text-decoration:none;">Open the posts</a></span></div>
 
 <div class="practice update" id="update" role="status" hidden><span></span><button class="btn" onclick="installUpdate()">Update now</button></div>
 
@@ -2024,6 +2025,14 @@
     }
 
     /* ── Header, live panel and batter lower third, refreshed every second ───── */
+    /* After the last out, until it is closed or the next game starts */
+    let postsSeen = '';
+    try { postsSeen = localStorage.getItem('posts-seen') || ''; } catch { /* asks again next time */ }
+    function hidePosts() {
+        postsSeen = gameState.game_id;
+        try { localStorage.setItem('posts-seen', postsSeen); } catch { /* only until this page is opened again */ }
+        byId('posts-ready').hidden = true;
+    }
     function renderChrome() {
         const g = gameState;
         ['away','home'].forEach(s => document.documentElement.style.setProperty('--' + s, onDark(g.colors[s].primary)));
@@ -2032,6 +2041,7 @@
         renderVmixLink();
         askToResume();
         byId('practice').hidden = !g.practice;
+        byId('posts-ready').hidden = !g.game_final || g.practice || postsSeen === g.game_id;
         byId('practice-ask').hidden = g.practice;
         renderUpdate();
         renderLive();
