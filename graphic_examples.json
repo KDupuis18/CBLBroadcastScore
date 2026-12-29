@@ -1328,15 +1328,15 @@
   "bye": "Stay with us",
   "p1_name": "First Last",
   "p1_number": "4",
-  "p1_line": "CF  .347, 9 HR, 32 RBI",
+  "p1_line": "#4 CF\u2003.347, 9 HR, 32 RBI",
   "p1_shot": "",
   "p2_name": "First Last",
   "p2_number": "7",
-  "p2_line": "SS  .373, 3 HR, 33 RBI",
+  "p2_line": "#7 SS\u2003.373, 3 HR, 33 RBI",
   "p2_shot": "",
   "p3_name": "First Last",
   "p3_number": "10",
-  "p3_line": "1B  .293, 8 HR, 36 RBI",
+  "p3_line": "#10 1B\u2003.293, 8 HR, 36 RBI",
   "p3_shot": ""
  }
 }

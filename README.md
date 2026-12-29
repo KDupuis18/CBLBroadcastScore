@@ -339,7 +339,7 @@ Press **Save image** and post it yourself; nothing is sent anywhere. You can cha
 - Changing pitcher while the slab is up takes it out and brings the new one in. It never comes on by itself: it starts hidden, and hides if there is nobody to show or the scoreboard stops for 8 seconds.
 - Each graphic has its own sponsor slot. With no logo the sponsor box is left off and the rest closes up.
 - On the matchup graphics a team logo fills its circle: the longest side spans it and the circle cuts off the corners.
-- A photo is used once its background has been removed. Until then the team logo fills in.
+- A photo is used once its background has been removed. Until then, or when there isn't one, a grey outline of a person fills in. A player wipe only ever uses real photos.
 - `slab.xml` still carries whatever is loaded on screen 1, for a vMix title. `slab.xml?screen=2` is the other one.
 - A preset keeps the choices, not the numbers, so it always shows the latest stats.
 - "Whoever is batting", "Whoever is pitching", "Home team" and "Away team" follow the game, and change on screen if the slab is up.

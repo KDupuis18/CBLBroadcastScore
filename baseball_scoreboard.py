@@ -5381,8 +5381,18 @@ def prepare_bullpens():
             headshot_path({'name': name}, entry['fullName'])
 
 def cut_out(path):
-    """A headshot only once its background is gone. A photo with sky behind it looks wrong on the slab, so the logo fills in."""
+    """A headshot only once its background is gone. A photo with sky behind it looks wrong on the slab, so the outline fills in."""
     return path if path and os.path.realpath(path).startswith(os.path.realpath(headshots.root) + os.sep) else ''
+
+NO_PHOTO = '/no-photo.svg'      # a grey outline of a person
+
+def player_photo(team_name, name):
+    """A player's headshot for a graphic, or the outline when there isn't one ready."""
+    return web_picture(cut_out(headshot_path({'name': team_name}, name))) or NO_PHOTO
+
+@app.route(NO_PHOTO)
+def no_photo():
+    return send_file(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'no-photo.svg'), mimetype='image/svg+xml', max_age=3600)
 
 def sponsor_file(slab):
     return next((s['logo'] for s in sponsors.all(game_state['inning']) if s['id'] == slab['sponsor']), '')
@@ -5609,7 +5619,7 @@ def slab_graphic(slab):
     out = {'type': slab['type'], 'team': fields['team'], 'first_name': fields['first_name'], 'last_name': fields['last_name'],
            'position': fields['position'], 'number': fields['number'], 'tab': tab, 'heading': slab['header'] or heading, 'rows': rows[:most],
            'colour': SLAB_COLOURS.get(fields['team_colour'].lower(), fields['team_colour']), 'logo': web_picture(fields['team_logo']),
-           'headshot': '' if team else web_picture(cut_out(fields['headshot']))}
+           'headshot': '' if team else web_picture(cut_out(fields['headshot'])) or NO_PHOTO}
     if slab['design'] == 'info':
         found = people.details(fields['name'], fields['team'])
         if not found:
@@ -5684,7 +5694,7 @@ def pitchers_graphic(slab):
             value = values.get(row['label'])
             row[side] = NO_STAT if value is None else str(value)
         out.update(side_card(side, team_name, *split_name(p['name'])))
-        out[f'{side}_shot'] = web_picture(cut_out(headshot_path({'name': team_name}, p['name'])))
+        out[f'{side}_shot'] = player_photo(team_name, p['name'])
         out['key'].append(p['name'])
     out['title'] = slab['text']['title'] or 'Starting Pitchers'
     out['note'] = f'{season_year(SUPABASE_SEASON if source == "season" else LAST_SEASON)} Regular Season'
@@ -5700,7 +5710,7 @@ def field_cards(team_name, batters, pitcher):
         if p:
             first, last = split_name(p['name'])
             out.update({f'f{spot.lower()}_{k}': v for k, v in (('first', first), ('last', last), ('number', p['number']), (
-                'shot', web_picture(cut_out(headshot_path({'name': team_name}, p['name'])))))})
+                'shot', player_photo(team_name, p['name'])))})
     return out
 
 def defense_graphic(slab):
@@ -5994,7 +6004,7 @@ def tape_graphic(slab):
             seasons[side] = source_titles()[source]
         bodies[side] = people.details(p['name'], team_name)
         position = str(p.get('position') or '').upper() if hits else 'P'
-        out.update({f'{side}_logo': circle_logo(team_name), f'{side}_shot': web_picture(cut_out(headshot_path({'name': team_name}, p['name']))),
+        out.update({f'{side}_logo': circle_logo(team_name), f'{side}_shot': player_photo(team_name, p['name']),
                     f'{side}_tag': ' '.join(x for x in (position, f"#{p['number']}" if p.get('number') else '') if x),
                     f'{side}_line': f"Today: {today_line(p, 'bat' if hits else 'pitch', 2)[1]}" if p.get('plate_appearances' if hits else 'outs_recorded') else ''})
     same = set(seasons.values())
@@ -6038,6 +6048,9 @@ def score_so_far():
                     f'{side}_colour': on_air_colour(names[side]), f'{side}_won': bool(final and runs[side] > runs[other])})
     return out
 
+def number_tag(p):
+    return ' '.join(x for x in (f"#{p['number']}" if p.get('number') else '', str(p.get('position') or '').upper()) if x)
+
 def brb_graphic(slab):
     """For a gap in the game: the score, and who bats next. The next pitch takes it off."""
     out = {'title': slab['text']['title'] or 'Be Right Back', **score_so_far(), 'line': slab['text']['line'] or broadcast()['tickets'], 'due_title': '', 'bye': 'Stay with us'}
@@ -6049,8 +6062,8 @@ def brb_graphic(slab):
     out.update(due_title='Due Up', due_logo=circle_logo(team['name']), due_colour=on_air_colour(team['name']))
     for i, p in enumerate(coming, 1):
         line = ('Today: ' if p.get('plate_appearances') else '') + batter_note(p) or 'First time up'
-        out.update({f'p{i}_name': p['name'], f'p{i}_number': str(p.get('number') or ''), f'p{i}_line': '\u2003'.join(x for x in (str(p.get('position') or '').upper(), line) if x),
-                    f'p{i}_shot': web_picture(cut_out(headshot_path({'name': team['name']}, p['name'])))})
+        out.update({f'p{i}_name': p['name'], f'p{i}_number': str(p.get('number') or ''), f'p{i}_line': '\u2003'.join(x for x in (number_tag(p), line) if x),
+                    f'p{i}_shot': player_photo(team['name'], p['name'])})
     return out
 
 def next_home_game():
@@ -6302,7 +6315,7 @@ def week_graphic(slab):
     text, out = slab['text'], {'key': [p['name'] for p in slab['people']]}
     for side, p in zip(('away', 'home'), slab['people']):
         out.update(side_card(side, p['team'], *split_name(p['name'])))
-        out[f'{side}_shot'] = web_picture(cut_out(headshot_path({'name': p['team']}, p['name'])))
+        out[f'{side}_shot'] = player_photo(p['team'], p['name'])
     typed = text['title1'] or text['title2']
     out.update(title1=text['title1'] if typed else 'Player & Pitcher', title2=text['title2'] if typed else 'of the Week')
     return out
@@ -6596,7 +6609,7 @@ def due_graphic(slab):
         line = ('Today: ' if p.get('plate_appearances') else '') + batter_note(p) or 'First time up'
         out.update({f'p{i}_first': first_name, f'p{i}_last': last, f'p{i}_number': str(p.get('number') or ''), f'p{i}_line': line,
                     f'p{i}_position': str(p.get('position') or '').upper(),
-                    f'p{i}_shot': web_picture(cut_out(headshot_path({'name': team['name']}, p['name'])))})
+                    f'p{i}_shot': player_photo(team['name'], p['name'])})
     return out
 
 def how_it_stands(side):
@@ -6630,7 +6643,7 @@ def pitcher_card(team, p):
     first, last = split_name(p['name'])
     games = values.get('G') if source != 'other' else 0
     return {'team': team['name'], 'colour': on_air_colour(team['name']), 'logo': web_picture(vmix_logo(team['name'])),
-            'headshot': web_picture(cut_out(headshot_path({'name': team['name']}, p['name']))), 'first_name': first, 'last_name': last,
+            'headshot': player_photo(team['name'], p['name']), 'first_name': first, 'last_name': last,
             'position': 'P', 'number': str(p.get('number') or ''), 'rows': [{'label': k, 'value': str(values.get(k, NO_STAT))} for k in picks],
             'tab': titles_for(p['name'], team['name'], [source], 'pitch')[source] + (f" ({games} Game{'' if games == 1 else 's'})" if games else '')}
 
@@ -6765,7 +6778,7 @@ def summary_graphic(slab):
             did = pitcher_stat_line(p, 'today')
             first, last = split_name(p['name'])
             out.update({f'{spot}_first': first, f'{spot}_last': last, f'{spot}_number': str(p.get('number') or ''), f'{spot}_caption': caption,
-                        f'{spot}_shot': web_picture(cut_out(headshot_path({'name': names[side]}, p['name']))),
+                        f'{spot}_shot': player_photo(names[side], p['name']),
                         f'{spot}_line0': f"{did['IP']} IP, {did['K']} K", f'{spot}_line1': f"{did['H']} H, {did['R']} R, {did['BB']} BB"})
     saver = next((p for p in game_state[left]['pitchers'] if record['save'] and plain(p.get('name')) == plain(record['save'])), None)
     if saver and final and not tied:
@@ -6822,7 +6835,7 @@ def star_graphic(slab):
         rows, words = today_line(p, role)
         out[f'{spot}_first'], out[f'{spot}_last'] = split_name(p['name'])
         out[f'{spot}_name'], out[f'{spot}_line'] = p['name'], words
-        out[f'{spot}_shot'] = web_picture(cut_out(headshot_path({'name': team_name}, p['name'])))
+        out[f'{spot}_shot'] = player_photo(team_name, p['name'])
         if not two:
             out['rows'] = [{'label': k, 'value': str(v)} for k, v in rows]
             out.update(number=str(p.get('number') or ''), position='P' if role == 'pitch' else str(p.get('position') or '').upper())
@@ -7021,6 +7034,7 @@ def player_wipe(team_name, out):
     """A wipe made from a player: up to two photos, the one in front first, and what is written on it."""
     name = f"{out.get('first_name') or ''} {out.get('last_name') or ''}".strip()
     action, shot = [web_picture(path) for path in action_photos(team_name, name)[:2]], out.get('headshot')
+    shot = '' if shot == NO_PHOTO else shot
     number, position = number_and_position(team_name, name)
     return {'photos': (action + [shot] * bool(shot))[:2], 'action': bool(action), 'number': out.get('number') or number,
             'position': out.get('position') or position, 'trim': wipe_trim(team_name, out.get('colour') or '#8a0f16')}

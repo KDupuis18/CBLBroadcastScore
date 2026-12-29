@@ -22,7 +22,8 @@ _work = tempfile.mkdtemp()
 for f in os.listdir(ROOT):
     if f.endswith(('.py', '.js', '.html')) or f == 'graphic_examples.json':
         shutil.copy(os.path.join(ROOT, f), _work)
-shutil.copy(os.path.join(ROOT, 'manual.pdf'), _work)
+for f in ('manual.pdf', 'no-photo.svg'):
+    shutil.copy(os.path.join(ROOT, f), _work)
 for f in ('weather_icons', 'wordmarks', 'looks', 'fonts', 'wipes'):
     shutil.copytree(os.path.join(ROOT, f), os.path.join(_work, f))
 sys.path.insert(0, _work)
@@ -2022,7 +2023,10 @@ def test_slab_only_uses_cut_out_photos(slabs, monkeypatch):
     done = os.path.join(sb.headshots.root, 'x-1000.png')
     slabs.post('/api/graphics/live', json={'preset': 'pitcher'})
     monkeypatch.setattr(sb, 'headshot_path', lambda team, name: 'https://example.com/raw.jpg')
-    assert on_air(slabs)['graphic']['headshot'] == ''
+    assert on_air(slabs)['graphic']['headshot'] == sb.NO_PHOTO             # an outline of a person until then
+    reply = slabs.get(sb.NO_PHOTO)
+    assert reply.status_code == 200 and b'<svg' in reply.data
+    assert sb.player_wipe('Barnstormers', {'headshot': sb.NO_PHOTO})['photos'] == []        # a wipe waits for a real one
     monkeypatch.setattr(sb, 'headshot_path', lambda team, name: done)
     assert on_air(slabs)['graphic']['headshot'].startswith('/api/graphics/picture?path=')
 
