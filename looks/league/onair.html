@@ -546,7 +546,7 @@
     /* A different graphic, player, team or choice of stats goes out and comes back in. New numbers just change. */
     const who = g => JSON.stringify([g.design, g.key]);
     let want = null, shown = null, busy = false;
-    const wipe = makeWipe(stage);
+    const wipe = makeWipe(stage, '800 100px/1 League,sans-serif');
     /* Under a wipe: what was up is gone, and g is up if there is one */
     function change(g) {
         document.querySelectorAll('.g.on').forEach(x => x.classList.remove('on'));
@@ -564,6 +564,7 @@
         try {
             for (;;) {
                 const next = want;
+                wipe.from(shown, next);
                 if (shown && next && who(next) !== who(shown) && sameBoard(next, shown)) {
                     const g = await ready(next), el = air;                // the old names stay until the new pictures are here
                     if (!shown || !want || who(want) !== who(next)) continue;
@@ -577,9 +578,9 @@
                     el.classList.remove('swap');
                     if (shown) await wait(900);
                 } else if (shown && (!next || who(next) !== who(shown))) {
-                    const both = wipe.can('in', next) && wipe.can('in', shown), g = both && await ready(next);     // from one full screen to another, one wipe does
+                    const both = wipe.can('in', next) && wipe.full(shown), g = both && await ready(next);     // from one full screen to another, one wipe does
                     if (both && (!shown || !want || who(want) !== who(next))) continue;
-                    if (wipe.can(both ? 'in' : 'out', shown) && await wipe.over(both ? 'in' : 'out')) {
+                    if ((both || wipe.can('out', shown)) && await wipe.over(both ? 'in' : 'out', next)) {
                         const still = both && want && who(want) === who(next);
                         wipe.under(() => change(still ? g : null));
                         shown = still ? next : null;
@@ -595,7 +596,7 @@
                 } else if (next && !shown) {
                     const g = await ready(next);
                     if (!want || who(want) !== who(next)) continue;         // changed its mind while loading
-                    if (wipe.can('in', next) && await wipe.over('in')) {
+                    if (wipe.can('in', next) && await wipe.over('in', next)) {
                         if (want && who(want) === who(next)) { wipe.under(() => change(g)); shown = next; }
                         await wipe.done();
                         continue;
@@ -650,6 +651,7 @@
                 lastCut = state.cut;
                 thread(state.graphic);
                 wipe.set(state.wipes);
+                wipe.meet(state.graphic);
                 if (state.graphic) ready(state.graphic);        // pictures are waiting before the button is pressed
             } catch (e) {
                 /* Nothing can take it off once the scoreboard is gone, so take it off here */
@@ -666,6 +668,17 @@
         document.body.classList.add('preview');
         let turn = 0;
         addEventListener('message', async e => {
+            if (e.origin === location.origin && e.data && e.data.wipe) {                     // try a player's wipe
+                wipe.stop(); wipe.meet(e.data.wipe);
+                for (let i = 0; i < 50 && !wipe.can('in', e.data.wipe); i++) await wait(100);
+                if (!wipe.can('in', e.data.wipe)) return;
+                const was = view;
+                view = [0, 0, 1920]; size();
+                wipe.over('in', e.data.wipe);
+                await wipe.done();
+                if (view[2] === 1920) { view = was; size(); }
+                return;
+            }
             if (e.origin !== location.origin || !e.data || e.data.graphic === undefined) return;
             const mine = ++turn;
             await font;

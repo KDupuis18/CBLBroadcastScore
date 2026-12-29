@@ -1732,6 +1732,8 @@ def save_config_endpoint():
         for way in ('wipe_in', 'wipe_out'):
             if data.get(way):
                 one_of(data[way], [w['id'] for w in wipes.all()], 'wipe')
+        if 'wipe_player' in data:
+            one_of(data['wipe_player'], ('', 'on'), 'wipe')
         now = load_config()             # what is already there isn't checked again: Google Drive may be closed
         changed = {k: v for k, v in data.items() if k.startswith('report_') and v != now.get(k, '')}
         data = {**{k: v for k, v in data.items() if not k.startswith('report_')}, **delivery.clean(changed)}
@@ -3835,6 +3837,12 @@ def headshot_path(team, name):
          if e and e.get('headshotUrl')), '')
     return headshots.ready(source, name)
 
+def action_photos(team_name, name):
+    """A player's action photos that have had their background removed, newest first."""
+    saved = team_library.find(team_name) if name else None
+    ready = [cut_out(headshots.ready(a['path'], name, whole=True)) for a in team_library.action_photos(saved['id'], name)] if saved else []
+    return [path for path in ready if path]
+
 def vmix_logo(team_name):
     """The team's logo as something vMix can load: the uploaded file on disk, or the CBL's web address."""
     asset = first_asset(team_library.find(team_name), 'logo')
@@ -4307,9 +4315,13 @@ def upload_team_asset(team_id):
     upload = request.files.get('file')
     if not upload or not upload.filename:
         return jsonify({'success': False, 'error': 'Choose a file first'}), 400
+    kind, label = request.form.get('kind', 'other'), request.form.get('label', '')
+    if kind == 'action' and not label.strip():
+        return jsonify({'success': False, 'error': "Type the player's name as the label first"}), 400
     try:
-        asset = team_library.add_asset(team_id, upload, request.form.get('kind', 'other'),
-                                       request.form.get('label', ''), request.form.get('look', ''))
+        asset = team_library.add_asset(team_id, upload, kind, label, request.form.get('look', ''))
+        if kind == 'action':
+            headshots.ready(asset['path'], label, whole=True)       # its background is gone by the time it is wanted
         return jsonify({'success': True, 'asset': asset})
     except ValueError as e:
         return jsonify({'success': False, 'error': str(e)}), 400
@@ -5572,6 +5584,15 @@ FULL_NAMES = {'AVG': 'Batting Average', 'HR': 'Home Runs', 'RBI': 'Runs Batted I
               '3B': 'Triples', 'R': 'Runs', 'SB': 'Stolen Bases', 'BB': 'Walks', 'AB': 'At-Bats', 'G': 'Games', 'W-L': 'Win-Loss', 'K': 'Strikeouts',
               'IP': 'Innings Pitched', 'GS': 'Games Started', 'SV': 'Saves', 'H-AB': 'Hits - At-Bats'}
 
+def wipe_trim(team_name, colour):
+    """The team's other colour for the edges of a player's wipe, or white if it wouldn't show up."""
+    other = get_team_assets(team_name)['secondary']
+    bright = lambda c: sum(w * int(c[i:i + 2], 16) for i, w in ((1, .3), (3, .59), (5, .11)))
+    try:
+        return other if bright(other) > 110 and abs(bright(other) - bright(colour)) > 50 else '#ffffff'
+    except ValueError:
+        return '#ffffff'
+
 def player_graphic(slab):
     """One player over the whole screen, with up to four numbers. An arrow can mark any of them, for career highs and the like."""
     slab, choice = settle_auto(slab)
@@ -5584,6 +5605,12 @@ def player_graphic(slab):
         row.update(label=FULL_NAMES.get(pick, pick), mark=pick in slab['marked'])
     older = source == 'last_season' and out['tab'].split(' ')[0] != season_year(LAST_SEASON)
     title = slab['header'] or (out['tab'] if older else '') or {'season': 'Season Stats', 'last_season': 'Last Season', 'career': 'Career Stats', 'today': "Tonight's Game"}.get(source) or out['tab']
+    if out['type'] == 'player' and setting(load_config(), 'wipe_player') == 'on':
+        name = f"{out['first_name']} {out['last_name']}".strip()
+        action = [web_picture(path) for path in action_photos(out['team'], name)[:2]]
+        listed = next((p for p in roster_players(out['team']) if plain(p['name']) == plain(name)), {})
+        out['wipe'] = {'photos': (action + [out['headshot']] * bool(out['headshot']))[:2], 'action': bool(action),     # the second is the faded close-up
+                       'number': out['number'] or str(listed.get('number') or ''), 'position': out['position'] or listed.get('position') or '', 'trim': wipe_trim(out['team'], out['colour'])}
     return {**out, 'title': title, 'mark_note': (slab['mark_note'] or 'Career Highs') if slab['marked'] else '', 'key': [*out['key'], title]}
 
 WHICH_RECORD = {'season': 'Single season franchise record', 'last_season': 'Single season franchise record', 'career': 'Franchise career record', 'today': 'Single game franchise record'}
@@ -6880,11 +6907,15 @@ def full_screen_wipes():
     """The wipes full screen graphics come on and go off with. None when they only use the look's own animation."""
     cfg = load_config()
     ways = {way: next((w for w in wipes.all() if w['id'] == setting(cfg, f'wipe_{way}')), None) for way in ('in', 'out')}
-    return {**{way: w and {k: w[k] for k in ('id', 'cut', 'length')} for way, w in ways.items()}, 'designs': graphics.FULL_SCREEN} if any(ways.values()) else None
+    return {**{way: w and {k: w[k] for k in ('id', 'cut', 'length')} for way, w in ways.items()}, 'designs': graphics.FULL_SCREEN} if any(ways.values()) or setting(cfg, 'wipe_player') == 'on' else None
 
 @app.route('/wipe.js')
 def wipe_script():
     return send_file(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'wipe.js'), mimetype='text/javascript', max_age=0)
+
+@app.route('/wipe-texture.webp')
+def wipe_texture():
+    return send_file(os.path.join(wipes.ROOT, 'texture.webp'), max_age=86400)
 
 def asked_screen():
     return 2 if request.args.get('screen') == '2' else 1
@@ -7359,7 +7390,7 @@ def graphics_options():
                     'designs': {k: {'name': name, 'text': list(text), 'sponsor': slot, 'most': graphics.MOST_STATS.get(k, graphics.STATS_PER_LINE)}
                                 for k, (name, text, slot) in graphics.DESIGNS.items()},
                     'full_screen': graphics.FULL_SCREEN, 'views': graphic_views(), 'bug_shape': look_has('bug', [1070, 200]), 'bug_plays': look_has('plays', []), 'bug_corner': look_has('corner', False), 'bug_place': bug_place(), 'wipes': [{'id': w['id'], 'name': w['name']} for w in own_wipe_first()],
-                    **{way: setting(load_config(), way) for way in ('wipe_in', 'wipe_out')}, 'manual': {k: manual.form(k) for k in graphics.DESIGNS},
+                    **{way: setting(load_config(), way) for way in ('wipe_in', 'wipe_out', 'wipe_player')}, 'manual': {k: manual.form(k) for k in graphics.DESIGNS},
                     'catalog': {role: {src: list(picks) for src, picks in sources.items()} for role, sources in graphics.CATALOG.items()},
                     'leaders': {k: title for k, (title, _) in graphics.LEADERS.items()},
                     'years': {'season': season_year(SUPABASE_SEASON), 'last_season': season_year(LAST_SEASON)}})

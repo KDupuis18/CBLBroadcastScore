@@ -13,7 +13,7 @@ import uuid
 
 import disk
 
-ASSET_KINDS = ('logo', 'logo_alt', 'wordmark', 'background', 'headshot', 'video', 'other')
+ASSET_KINDS = ('logo', 'logo_alt', 'wordmark', 'background', 'headshot', 'action', 'video', 'other')
 # No SVG/HTML: these files are served from the scoreboard's own address.
 ALLOWED_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp4', '.mov', '.webm'}
 VIDEO_EXTENSIONS = {'.mp4', '.mov', '.webm'}
@@ -219,6 +219,13 @@ class TeamLibrary:
             if a['kind'] == 'headshot' and name_key(a['label']) == key:
                 return a
         return None
+
+    def action_photos(self, team_id, player_name):
+        """The action photos whose label is this player's name, newest first."""
+        key = name_key(player_name)
+        team = self.get(team_id) if key else None
+        team = self._dressed(team) if team else None
+        return [a for a in (team or {}).get('assets', []) if a['kind'] == 'action' and name_key(a['label']) == key]
 
     def _public_asset(self, team_id, asset):
         return {**asset,

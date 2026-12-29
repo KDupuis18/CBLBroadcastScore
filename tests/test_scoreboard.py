@@ -6509,3 +6509,63 @@ def test_full_screens_can_use_a_wipe(client):
     for page in ('onair.html', 'looks/league/onair.html', 'looks/majors/onair.html'):
         with open(os.path.join(ROOT, page), encoding='utf-8') as f:
             assert '<script src="/wipe.js">' in f.read()
+
+
+def test_action_photo_leaves_out_what_is_not_the_player(tmp_path, monkeypatch):
+    import numpy as np
+    from headshots import Headshots
+    from PIL import Image
+    shots, looks = Headshots(str(tmp_path / 'out')), []
+
+    def look(photo):
+        """Both models find whatever is red."""
+        looks.append(photo.size)
+        a = np.asarray(photo.resize((320, 320)), np.float32)
+        return [(a[..., 0] > a[..., 1] + 60).astype(np.float32)] * 2
+    monkeypatch.setattr(shots, '_look', look)
+    im = Image.new('RGB', (1000, 600), (0, 90, 0))
+    im.paste((220, 20, 20), (300, 100, 450, 500))                    # the player, a fielder far off and the ball
+    im.paste((220, 20, 20), (800, 200, 840, 300))
+    im.paste((220, 20, 20), (600, 40, 620, 60))
+    source = str(tmp_path / 'a.png')
+    im.save(source)
+    wait_for(lambda: shots.ready(source, 'Al Arm', whole=True) != source)
+    done = shots.ready(source, 'Al Arm', whole=True)
+    assert done.endswith('-action.png') and shots.status()['finished'] == 1
+    wide, high = Image.open(done).size
+    assert abs(wide - 150) < 12 and abs(high - 400) < 12             # all of the player and nothing else
+    assert looks[0] == (1000, 600) and looks[1][0] < 300             # the second look is up close
+    field = np.zeros((320, 320), np.float32); person = field.copy()
+    field[100:, :] = 1; person[80:200, 100:140] = 1
+    near = Headshots._near(field, person)
+    assert near[150, 120] == 1 and near[150, 142] > .5 and near[300, 10] == 0
+
+
+def test_player_wipe_uses_action_photos_then_the_headshot(slabs, tmp_path, monkeypatch):
+    team = slabs.post('/api/teams', json={'name': 'Barnstormers', 'primary': '#112233', 'secondary': '#eeeeee'}).get_json()['team']
+    monkeypatch.setattr(sb.headshots, 'ready', lambda source, name='', whole=False: source)
+    monkeypatch.setattr(sb, 'cut_out', lambda shot: shot)
+    monkeypatch.setitem(sb._batting_cache_full, 'home hitter1', {'headshotUrl': 'https://x.test/h1.jpg'})
+
+    def up(label, colour):
+        from PIL import Image
+        buf = io.BytesIO(); Image.new('RGBA', (20, 20), colour).save(buf, 'PNG'); buf.seek(0)
+        return slabs.post(f"/api/teams/{team['id']}/assets", data={'file': (buf, 'x.png'), 'kind': 'action', 'label': label})
+    wipe = lambda: slabs.post('/api/graphics/preview', json={'slab': slab(design='player')}).get_json()['graphic'].get('wipe')
+    save = lambda value: slabs.post('/api/config/save', json={'wipe_player': value}).get_json().get('success')
+    try:
+        assert wipe() is None and slabs.get('/api/onair').get_json()['wipes'] is None
+        assert not save('maybe') and save('on') and slabs.get('/api/onair').get_json()['wipes']['in'] is None
+        shot = wipe()['photos']
+        assert len(shot) == 1 and not wipe()['action']
+        assert up(' ', 'red').status_code == 400                      # nobody would ever find it
+        assert up('home  HITTER1', 'red').status_code == 200 and up('Somebody Else', 'blue').status_code == 200
+        one = wipe()
+        assert one['action'] and len(one['photos']) == 2 and one['photos'][1] == shot[0]
+        assert up('Home Hitter1', 'green').status_code == 200
+        two = wipe()['photos']
+        assert len(two) == 2 and two[1] == one['photos'][0] and two[0] not in shot + one['photos']
+    finally:
+        save('')
+        slabs.delete(f"/api/teams/{team['id']}")
+    assert slabs.get('/wipe-texture.webp').status_code == 200

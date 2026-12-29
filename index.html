@@ -2528,7 +2528,7 @@
     });
 
     /* ── Teams ───────────────────────────────────────────────────────────── */
-    const KINDS = {logo: 'Logo', logo_alt: 'Alternate logo', wordmark: 'Script or wordmark', background: 'Background', headshot: 'Headshot', video: 'Video', other: 'Other'};
+    const KINDS = {logo: 'Logo', logo_alt: 'Alternate logo', wordmark: 'Script or wordmark', background: 'Background', headshot: 'Headshot', action: 'Action photo', video: 'Video', other: 'Other'};
     let editing = null, look = null;       // the team, and the special jersey being edited or null for the regular look
     async function openTeams(name, lookId) {
         await loadTeams();
@@ -2547,9 +2547,9 @@
             : `<div style="display:grid;grid-template-columns:minmax(0,1fr) 80px 90px 90px;gap:8px;">
                 <label class="note">Name<input class="f" id="te-name" value="${esc(v.name)}"></label><label class="note">Abbr<input class="f" id="te-abbr" maxlength="4" value="${esc(v.abbr)}"></label>${colours}</div>
             <div style="display:flex;gap:8px;margin-top:10px;"><button class="btn go" onclick="saveTeam()">Save team</button>${v.saved ? '<button class="btn risk" onclick="deleteTeam()">Delete team</button>' : ''}</div>`}
-            <h2 style="margin:20px 0 4px;">Files${look ? ' for this jersey' : ''}</h2><p class="note" style="margin-bottom:8px;">${look ? 'Choose this jersey in Game setup and every graphic uses these. Anything not uploaded here comes from the regular look. The next new game goes back to regular.' : "These come back whenever you pick this team. The newest logo, background and video are sent to vMix. Label a headshot with the player's name to use it on the batter graphic."}</p>
+            <h2 style="margin:20px 0 4px;">Files${look ? ' for this jersey' : ''}</h2><p class="note" style="margin-bottom:8px;">${look ? 'Choose this jersey in Game setup and every graphic uses these. Anything not uploaded here comes from the regular look. The next new game goes back to regular.' : "These come back whenever you pick this team. The newest logo, background and video are sent to vMix. Label a headshot with the player's name to use it on the batter graphic. Label action photos the same way for the player's wipe: the newest is in front and the one before it is behind."}</p>
             <div style="display:flex;flex-wrap:wrap;gap:8px;"><select class="f" style="width:160px;" id="as-kind" aria-label="File type">${Object.entries(KINDS).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select>
-                <input class="f" style="flex:1;min-width:160px;" id="as-label" placeholder="Label (player name for a headshot)" aria-label="Label"><input type="file" id="as-file" multiple hidden accept=".png,.jpg,.jpeg,.webp,.gif,.mp4,.mov,.webm"><button class="btn" id="as-btn">Upload files</button></div>
+                <input class="f" style="flex:1;min-width:160px;" id="as-label" placeholder="Label (player's name for a headshot or action photo)" aria-label="Label"><input type="file" id="as-file" multiple hidden accept=".png,.jpg,.jpeg,.webp,.gif,.mp4,.mov,.webm"><button class="btn" id="as-btn">Upload files</button></div>
             <div class="note bad" id="te-msg" style="margin-top:8px;"></div>
             <div class="assets">${files.map(a => `<div class="asset">${/\.(mp4|mov|webm)$/.test(a.file) ? `<video src="${a.url}" muted preload="metadata"></video>` : `<img src="${a.url}" alt="${esc(a.label)}" loading="lazy">`}<div>${esc(a.label)}<br><span class="note">${KINDS[a.kind]}</span></div><button class="btn risk" style="padding:6px 10px;" onclick="deleteAsset('${a.id}')">Delete</button></div>`).join('')}</div>`;
         byId('as-btn').onclick = () => byId('as-file').click();
@@ -2583,7 +2583,7 @@
         if (!team) return;
         for (const f of files) {
             const form = new FormData();
-            form.append('file', f); form.append('kind', kind); form.append('label', files.length === 1 ? label : ''); form.append('look', jersey ? jersey.id : '');
+            form.append('file', f); form.append('kind', kind); form.append('label', files.length === 1 || kind === 'action' ? label : ''); form.append('look', jersey ? jersey.id : '');
             try { const d = await (await fetch(`/api/teams/${team.id}/assets`, {method: 'POST', body: form})).json(); if (!d.success) bad.push(`${f.name}: ${d.error}`); }
             catch (e) { bad.push(`${f.name}: upload failed (200 MB is the limit)`); }
         }

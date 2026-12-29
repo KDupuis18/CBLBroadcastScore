@@ -274,6 +274,11 @@ Anything typed replaces the automatic words. Showing a graphic takes out the one
 
 Full screen graphics can use them too. **Graphics > Full screen wipes**, under the scorebug, sets what they come on with and what they go off with. The on-air page plays the wipe itself (`wipe.js`, shared by every look), so nothing is set up in vMix or OBS. Going from one full screen to another uses one wipe. If a wipe can't play, the graphic uses its own animation. In vMix, put the on-air pages on a higher overlay than the scorebug, or the scorebug shows on top of the wipe.
 
+**A wipe of the player.** Set **Player full screens come on with** to "A wipe of the player" and the Player full screen comes on with a wipe made from that player: their photo cut out in front, a faded close-up behind, their name, number, position, logo and team colours. It is drawn as it plays, so there is nothing to make for each player. **Preview the player's wipe**, under Clear, plays it before it goes on air. Changing only the numbers of a player who is already up doesn't play it again.
+
+- Upload action photos on the **Teams** tab as **Action photo**, with the player's name as the label. The background comes off on this PC, and other people and a ball in the air are left out. Use the biggest file you have, with all of the player in the picture. PNGs that are already cut out are left alone.
+- The newest photo goes in front and the one before it is the close-up. With one, the close-up is the headshot. With none, the headshot is used for both. With no photo at all, the graphic comes on like the others.
+
 ## OBS instead of vMix
 
 Scoring, the scorebug, every graphic, the Stream Deck addresses, the rundown, social posts and the reports work the same. They come from the scoreboard, not from vMix.
