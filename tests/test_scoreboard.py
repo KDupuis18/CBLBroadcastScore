@@ -5339,6 +5339,13 @@ def test_a_pc_without_flask_offers_to_install_it(tmp_path, failed, says):
     assert '(flask)' in done.stdout and 'requirements.txt' in done.stdout and says in done.stdout and not done.stderr
 
 
+def test_the_launcher_opens_on_a_new_computer_and_installs_the_parts(tmp_path):
+    done = run_apart(tmp_path, "import importlib.util, runpy, subprocess, sys\n"
+                               "for name in {d.split('.')[0] for d in ('flask', 'flask_cors', 'requests', 'pystray', 'PIL', 'numpy', 'onnxruntime', 'anthropic', 'reportlab')}: sys.modules[name] = None\n"
+                               "subprocess.call = lambda line: print('pip', line[-1])\nrunpy.run_path('launcher.py', run_name='__main__')")
+    assert not done.stderr and 'requests' in done.stdout and 'requirements.txt' in done.stdout and 'That did not work' in done.stdout
+
+
 def test_the_check_says_why_the_photos_are_not_done(client, tmp_path, monkeypatch):
     setup_game(client)
     monkeypatch.setattr(sb, 'headshot_path', lambda team, name: 'photo.jpg')
@@ -6009,7 +6016,7 @@ def test_updates_for_a_copy_from_a_zip(tmp_path, monkeypatch):
     def get(url, **k):
         asked.append(url)
         return types.SimpleNamespace(ok=len(asked) == 1, json=lambda: {'commits': [{'commit': {'message': 'Old\n\nmore'}}, {'commit': {'message': 'New'}}]})
-    monkeypatch.setattr(updates.requests, 'get', get)
+    monkeypatch.setattr('requests.get', get)
     assert updates.check()['news'] == ['New', 'Old'] and 'compare/abc123...' in asked[0] and not updates.state()['one_click']
     assert updates.check()['error'] and updates.state()['count'] == 2                # couldn't look: still knows what it saw
 

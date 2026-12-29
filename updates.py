@@ -6,8 +6,6 @@ import sys
 import threading
 import time
 
-import requests
-
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = 'kdupuis18/cblbroadcastscore'
 READY, EARLY = 'ready-for-air', 'claude/dreamy-cerf-4k551v'        # the version for game days, and the one still being worked on
@@ -82,6 +80,7 @@ def _look():
     here = _downloaded()
     if not here:
         raise Failed('This copy was not installed from GitHub')
+    import requests                 # not at the top: the launcher opens this file before it has installed anything
     try:
         answer = requests.get(f'https://api.github.com/repos/{PROJECT}/compare/{here}...{READY}', timeout=15)
         if not answer.ok:
