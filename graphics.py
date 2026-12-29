@@ -11,6 +11,7 @@ import uuid
 import disk
 from sponsors import FOUL_ID
 import manual
+import wipes
 
 LINES = 3
 STATS_PER_LINE = 3
@@ -182,7 +183,16 @@ def _text(value, limit=80):
 def clean(spec):
     """A slab with only the parts we know. Raises ValueError with a message for the operator."""
     out = _clean_words(spec)
-    return {**out, 'video': True} if spec.get('video') and out['design'] in FULL_SCREEN else out
+    if out['design'] in FULL_SCREEN:
+        out.update({way: spec[way] for way in ('wipe_in', 'wipe_out') if wipe_fits(out['design'], way, spec.get(way))})
+        if spec.get('video'):
+            out['video'] = True
+    return out
+
+
+def wipe_fits(design, way, pick):
+    """Whether a graphic can have this wipe of its own. Without one it uses what is set for every full screen."""
+    return isinstance(pick, str) and (pick in ('none', 'match') or (pick == 'player' and (design, way) == ('player', 'wipe_in')) or bool(wipes.get(pick)))
 
 
 def _clean_words(spec):

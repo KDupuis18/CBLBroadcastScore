@@ -1915,6 +1915,7 @@
             for (;;) {
                 const next = want;
                 wipe.from(shown, next);
+                if (next && (!shown || who(next) !== who(shown)) && !wipe.near(next)) { await wait(40); continue; }
                 if (shown && next && who(next) !== who(shown) && sameBoard(next, shown)) {
                     const g = await ready(next), el = box(g);               // the old names stay until the new pictures are here
                     if (!shown || !want || who(want) !== who(next)) continue;
@@ -1931,7 +1932,7 @@
                 } else if (shown && (!next || who(next) !== who(shown))) {
                     const both = wipe.can('in', next) && wipe.full(shown), g = both && await ready(next);     // from one full screen to another, one wipe does
                     if (both && (!shown || !want || who(want) !== who(next))) continue;
-                    if ((both || wipe.can('out', shown)) && await wipe.over(both ? 'in' : 'out', next)) {
+                    if ((both || wipe.can('out', shown)) && await wipe.over(both ? 'in' : 'out', both ? next : shown)) {
                         const still = both && want && who(want) === who(next);
                         wipe.under(() => change(still ? g : null));
                         shown = still ? next : null;
@@ -2002,7 +2003,6 @@
                 if (state.cut && lastCut !== undefined && state.cut !== lastCut) cut();
                 lastCut = state.cut;
                 thread(state.graphic);
-                wipe.set(state.wipes);
                 wipe.meet(state.graphic);
                 if (state.graphic) ready(state.graphic);        // pictures are waiting before the button is pressed
             } catch (e) {
@@ -2019,7 +2019,7 @@
         document.body.classList.add('preview');
         let turn = 0;
         addEventListener('message', async e => {
-            if (e.origin === location.origin && e.data && e.data.wipe) {                     // try a player's wipe
+            if (e.origin === location.origin && e.data && e.data.wipe) {                     // try its wipe
                 wipe.stop(); wipe.meet(e.data.wipe);
                 for (let i = 0; i < 50 && !wipe.can('in', e.data.wipe); i++) await wait(100);
                 if (!wipe.can('in', e.data.wipe)) return;

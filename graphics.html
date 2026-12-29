@@ -120,13 +120,13 @@
             <div class="auto" hidden><p class="note" role="status"></p><div class="chips"></div></div>
             <div class="save"><button class="air go">Show</button><button class="clear">Clear</button></div>
             <label class="tick film" hidden><input type="checkbox"> Background video</label>
-            <button class="try-wipe" hidden>Preview the player's wipe</button>
+            <button class="try-wipe" hidden>Preview the wipe</button>
         </div>
         <div class="now" data-screen="2" hidden><h2>Screen 2<span class="tag" hidden>On air</span></h2><p class="note name"></p><div class="slab" id="now2"><iframe src="/onair?preview" title="Loaded on screen 2"></iframe><p class="note"></p></div>
             <div class="auto" hidden><p class="note" role="status"></p><div class="chips"></div></div>
             <div class="save"><button class="air go">Show</button><button class="clear">Clear</button></div>
             <label class="tick film" hidden><input type="checkbox"> Background video</label>
-            <button class="try-wipe" hidden>Preview the player's wipe</button>
+            <button class="try-wipe" hidden>Preview the wipe</button>
         </div>
         <div class="save"><button id="roll">Roll break: everything off</button></div>
         <h2 class="gap">Every game</h2>
@@ -175,7 +175,7 @@
             <label><span class="lab">Full screens go off with</span><select id="wipe_out"></select></label>
             <label><span class="lab">Player full screens come on with</span><select id="wipe_player"><option value="">The same as the others</option><option value="on">A wipe of the player</option></select></label>
             <p class="note">A player's wipe uses their action photos, or their headshot if they have none. Add action photos on the scoreboard's Teams tab.</p>
-            <p class="note">On both screens. See the wipes on <a href="/assets">League assets</a>.</p>
+            <p class="note">For every full screen that has no wipe of its own. To give one its own, edit it and use <b>Comes on with</b> and <b>Goes off with</b>. See the wipes on <a href="/assets">League assets</a>.</p>
         </div>
     </section>
     <section id="builder">
@@ -186,7 +186,9 @@
                 <div class="fields"><label><span class="lab">Graphic</span><select id="design"></select></label>
                     <label><span class="lab">Sponsor logo from</span><select id="sponsor"></select></label>
                     <label><span class="lab">Screen</span><select id="screen"><option value="1">1, the usual one</option><option value="2">2, to go up alongside another</option></select></label>
-                    <label id="video-row" hidden><span class="lab">Background video</span><select id="video"><option value="">Off, the camera shows</option><option value="on">On</option></select></label></div>
+                    <label id="video-row" hidden><span class="lab">Background video</span><select id="video"><option value="">Off, the camera shows</option><option value="on">On</option></select></label>
+                    <label class="own-wipe"><span class="lab">Comes on with</span><select id="own_in"></select></label>
+                    <label class="own-wipe"><span class="lab">Goes off with</span><select id="own_out"></select></label></div>
                 <div id="one">
                 <div class="row" id="type-row"><span>Show</span><div class="seg" id="type"><button data-v="player">Player</button><button data-v="team">Team</button></div></div>
                 <label class="row" style="display:block;"><span class="lab">Team</span><select id="team"></select></label>
@@ -331,6 +333,14 @@
         }
     }
     const opt = (v, label, now) => `<option value="${esc(v)}"${v === now ? ' selected' : ''}>${esc(label)}</option>`;
+    /* What a full screen can come on or go off with. Left alone, it follows Full screen wipes */
+    const MATCH = 'Match the graphic (team or CBL)';
+    const everyWipe = now => options.wipes.map(w => opt(w.id, w.name + ' wipe', now)).join('');
+    function ownWipes(way) {
+        const now = draft['wipe_' + way] || '', usual = options['wipe_' + way], player = way === 'in' && draft.design === 'player';
+        const name = player && options.wipe_player ? 'a wipe of the player' : usual === 'match' ? 'match the graphic' : (options.wipes.find(w => w.id === usual) || {name: ''}).name || 'its own animation';
+        return opt('', `The usual (${name})`, now) + (player ? opt('player', 'A wipe of the player', now) : '') + opt('match', MATCH, now) + opt('none', 'Its own animation', now) + everyWipe(now);
+    }
     function paint() {
         const d = options.designs[draft.design] || {text: []}, team = draft.type === 'team';
         byId('design').innerHTML = [['Every game', true], ['Extras', false]].map(([title, main]) =>
@@ -338,6 +348,8 @@
         byId('sponsor').innerHTML = opt('', 'No sponsor', draft.sponsor) + slotChoices(draft.sponsor);
         byId('screen').value = draft.screen;
         byId('video-row').hidden = !options.full_screen.includes(draft.design); byId('video').value = draft.video ? 'on' : '';
+        for (const way of ['in', 'out']) byId('own_' + way).innerHTML = ownWipes(way);
+        document.querySelectorAll('.own-wipe').forEach(x => x.hidden = byId('video-row').hidden);
         byId('video').options[0].text = draft.design === 'soon' ? 'Off' : 'Off, the camera shows';
         byId('two').classList.toggle('wide', !['slab', 'text_slab', 'umpires', 'leaders'].includes(draft.design));
         byId('one').hidden = !one();
@@ -439,12 +451,13 @@
         if (missing.length && draft.design === 'week') paint();
     }
     byId('design').onchange = e => {
-        draft.design = e.target.value; delete draft.manual;
+        draft.design = e.target.value; delete draft.manual; delete draft.wipe_in; delete draft.wipe_out;
         draft.sponsor = options.designs[draft.design].sponsor; draft.text = {}; draft.source = {weather: 'now', soon: 'soon', around: 'tonight', ticker: 'scores'}[draft.design] || 'season'; draft.lines = linesFor(draft.design);
         if (['stats', 'info', 'player', 'record'].includes(draft.design)) { draft.type = 'player'; if (draft.team[0] === '@') draft.team = options.playing[0] || options.teams[0]; }
         say(''); fit(); paint(); loadPlayers(); loadRosters();
     };
     byId('screen').onchange = e => { draft.screen = +e.target.value; preview(); };
+    for (const way of ['in', 'out']) byId('own_' + way).onchange = e => { draft['wipe_' + way] = e.target.value; preview(); };
     byId('video').onchange = e => { draft.video = !!e.target.value; preview(); };
     byId('sponsor').onchange = e => { draft.sponsor = e.target.value; preview(); };
     byId('fields').oninput = e => { if (e.target.id === 'mark-note') { draft.mark_note = e.target.value; preview(); } const k = e.target.dataset.word; if (k) { draft.text[k] = e.target.value; preview(); } };
@@ -575,7 +588,7 @@
             pane.querySelector('.name').textContent = !live ? 'Tap a preset to load it.' : preset ? preset.name : 'Not saved as a preset: ' + subject(live.slab);
             pane.querySelector('.clear').disabled = !live;
             pane.querySelector('.film').hidden = !live || !options.full_screen.includes(live.slab.design);
-            pane.querySelector('.try-wipe').hidden = !(air.graphic && air.graphic.wipe && air.graphic.wipe.photos.length);
+            pane.querySelector('.try-wipe').hidden = !(air.graphic && (air.graphic.wipes && air.graphic.wipes.in || air.graphic.wipe && air.graphic.wipe.photos.length));
             const auto = pane.querySelector('.auto'), c = air.choice;
             auto.hidden = !c;
             if (c) {
@@ -853,7 +866,7 @@
     };
     for (const way of ['wipe_in', 'wipe_out', 'wipe_player']) byId(way).onchange = async e => {
         const r = await api('/api/config/save', {[way]: e.target.value});
-        if (r.success) options[way] = e.target.value; else e.target.value = options[way];
+        if (r.success) { options[way] = e.target.value; paint(); refresh(); } else e.target.value = options[way];
         say(r.success ? '' : r.error, true, 'list-msg');
     };
     byId('bug-place').onchange = async e => {
@@ -872,7 +885,7 @@
     (async () => {
         let d;
         while (!(d = await api('/api/graphics/options')).designs) await new Promise(go => setTimeout(go, 2000));       // the scoreboard may still be starting
-        options = {...options, ...d}; byId('bug').querySelector('.slab').style.aspectRatio = options.bug_shape.join('/'); byId('extras-tick').hidden = byId('extras-try').hidden = !options.bug_plays.length; byId('corner-row').hidden = !options.bug_corner; byId('place-row').hidden = !options.bug_place; if (options.bug_place) byId('bug-place').value = options.bug_place; for (const way of ['wipe_in', 'wipe_out']) byId(way).innerHTML = opt('', 'Their own animation', options[way]) + options.wipes.map(w => opt(w.id, w.name + ' wipe', options[way])).join(''); byId('wipe_player').value = options.wipe_player; await refresh(); edit(null); if (inRundown) { byId('builder').hidden = true; parent.postMessage('editor ready', location.origin); }
+        options = {...options, ...d}; byId('bug').querySelector('.slab').style.aspectRatio = options.bug_shape.join('/'); byId('extras-tick').hidden = byId('extras-try').hidden = !options.bug_plays.length; byId('corner-row').hidden = !options.bug_corner; byId('place-row').hidden = !options.bug_place; if (options.bug_place) byId('bug-place').value = options.bug_place; for (const way of ['wipe_in', 'wipe_out']) byId(way).innerHTML = opt('', 'Their own animation', options[way]) + opt('match', MATCH, options[way]) + everyWipe(options[way]); byId('wipe_player').value = options.wipe_player; await refresh(); edit(null); if (inRundown) { byId('builder').hidden = true; parent.postMessage('editor ready', location.origin); }
         setInterval(refresh, 1500);
     })();
 </script>

@@ -1731,7 +1731,7 @@ def save_config_endpoint():
         data.update(brand.clean(data, weather.CITIES))
         for way in ('wipe_in', 'wipe_out'):
             if data.get(way):
-                one_of(data[way], [w['id'] for w in wipes.all()], 'wipe')
+                one_of(data[way], ['match', *(w['id'] for w in wipes.all())], 'wipe')
         if 'wipe_player' in data:
             one_of(data['wipe_player'], ('', 'on'), 'wipe')
         now = load_config()             # what is already there isn't checked again: Google Drive may be closed
@@ -5488,6 +5488,8 @@ def build_graphic(slab):
         raise CouldNotDraw('Something is wrong with that graphic. The scoreboard window has the details') from e
     if slab.get('video'):
         graphic.update(video=f"/brand/film.webm?v={brand.chosen(load_config().get('look'))}", cover=False)
+    if slab['design'] in graphics.FULL_SCREEN:
+        add_wipes(slab, graphic)
     return graphic
 
 def for_dark(graphic):
@@ -5605,12 +5607,6 @@ def player_graphic(slab):
         row.update(label=FULL_NAMES.get(pick, pick), mark=pick in slab['marked'])
     older = source == 'last_season' and out['tab'].split(' ')[0] != season_year(LAST_SEASON)
     title = slab['header'] or (out['tab'] if older else '') or {'season': 'Season Stats', 'last_season': 'Last Season', 'career': 'Career Stats', 'today': "Tonight's Game"}.get(source) or out['tab']
-    if out['type'] == 'player' and setting(load_config(), 'wipe_player') == 'on':
-        name = f"{out['first_name']} {out['last_name']}".strip()
-        action = [web_picture(path) for path in action_photos(out['team'], name)[:2]]
-        listed = next((p for p in roster_players(out['team']) if plain(p['name']) == plain(name)), {})
-        out['wipe'] = {'photos': (action + [out['headshot']] * bool(out['headshot']))[:2], 'action': bool(action),     # the second is the faded close-up
-                       'number': out['number'] or str(listed.get('number') or ''), 'position': out['position'] or listed.get('position') or '', 'trim': wipe_trim(out['team'], out['colour'])}
     return {**out, 'title': title, 'mark_note': (slab['mark_note'] or 'Career Highs') if slab['marked'] else '', 'key': [*out['key'], title]}
 
 WHICH_RECORD = {'season': 'Single season franchise record', 'last_season': 'Single season franchise record', 'career': 'Franchise career record', 'today': 'Single game franchise record'}
@@ -6901,13 +6897,45 @@ def on_air_state():
     _page_seen[f'screen {screen}'] = time.time()
     up = state['on'] and live
     safely('Sponsor time', lambda: sponsor_time.seen(f'screen {screen}', sponsor_file(live['slab']) if up else '', graphics.DESIGNS[live['slab']['design']][0] if up else '', report_game()))
-    return jsonify({**state, 'brand': broadcast_stamp(), 'wipes': full_screen_wipes()})
+    return jsonify({**state, 'brand': broadcast_stamp()})
 
-def full_screen_wipes():
-    """The wipes full screen graphics come on and go off with. None when they only use the look's own animation."""
-    cfg = load_config()
-    ways = {way: next((w for w in wipes.all() if w['id'] == setting(cfg, f'wipe_{way}')), None) for way in ('in', 'out')}
-    return {**{way: w and {k: w[k] for k in ('id', 'cut', 'length')} for way, w in ways.items()}, 'designs': graphics.FULL_SCREEN} if any(ways.values()) or setting(cfg, 'wipe_player') == 'on' else None
+def add_wipes(slab, graphic):
+    """What a full screen comes on and goes off with: its own choice, or what is set for all of them. None is its look's own animation."""
+    cfg, design = load_config(), slab['design']
+    graphic['wipes'] = {}
+    for way in ('in', 'out'):
+        usual, pick = setting(cfg, f'wipe_{way}'), slab.get(f'wipe_{way}')
+        if pick == 'player' or (not pick and way == 'in' and design == 'player' and setting(cfg, 'wipe_player') == 'on'):
+            graphic['wipe'] = player_wipe(wipe_team(slab, graphic), graphic)
+            pick = ''                                   # with no photo of them it comes on like the others
+        pick = pick or usual
+        wipe = matching_wipe(wipe_team(slab, graphic)) if pick == 'match' else wipes.get(pick)
+        graphic['wipes'][way] = wipe and {k: wipe[k] for k in ('id', 'cut', 'length')}
+
+def wipe_team(slab, graphic):
+    """The team a full screen is about, or '' when it is about both or the whole league."""
+    design = slab['design']
+    if design == 'schedule':
+        return slab.get('club') or club_name()
+    if design == 'lineup':
+        return game_state[slab.get('side') or 'home']['name']
+    if design in ('soon', 'signoff'):
+        return club_name()
+    team = graphic.get('team') or slab.get('team') or ''
+    return '' if team.startswith('@') else team
+
+def matching_wipe(team_name):
+    """That team's wipe, or the league's."""
+    team_id, every = team_name and _match_team(team_name, CBL_TEAM_NAMES), wipes.all()
+    return next((w for w in every if team_id and w['team'] == team_id), None) or next((w for w in every if not w['team']), None)
+
+def player_wipe(team_name, out):
+    """A wipe made from a player: up to two photos, the one in front first, and what is written on it."""
+    name = f"{out.get('first_name') or ''} {out.get('last_name') or ''}".strip()
+    action, shot = [web_picture(path) for path in action_photos(team_name, name)[:2]], out.get('headshot')
+    listed = next((p for p in roster_players(team_name) if plain(p['name']) == plain(name)), {}) if team_name else {}
+    return {'photos': (action + [shot] * bool(shot))[:2], 'action': bool(action), 'number': out.get('number') or str(listed.get('number') or ''),
+            'position': out.get('position') or listed.get('position') or '', 'trim': wipe_trim(team_name, out.get('colour') or '#8a0f16')}
 
 @app.route('/wipe.js')
 def wipe_script():

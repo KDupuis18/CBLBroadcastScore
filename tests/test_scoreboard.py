@@ -6488,23 +6488,37 @@ def test_wipe_pictures_for_vmix(owner):
         assert f"{w['cut']} ms" in z.read(next(n for n in z.namelist() if n.endswith('.txt'))).decode()
 
 
-def test_full_screens_can_use_a_wipe(client):
-    said = lambda: client.get('/api/onair').get_json()['wipes']
-    save = lambda **k: client.post('/api/config/save', json=k).get_json()
+def test_full_screens_can_use_a_wipe(slabs):
+    setup_game(slabs, home={'name': 'Barnstormers', 'lineup': [{'name': 'Home Hitter1'}]}, away={'name': 'London Majors', 'lineup': [{'name': 'Al Away'}]})
+    keys, person = {'design': 'keys', 'text': {'home1': 'Win'}}, slab(design='player')
+
+    def said(spec):
+        w = slabs.post('/api/graphics/preview', json={'slab': spec}).get_json()['graphic'].get('wipes')
+        return w and tuple(w[way] and w[way]['id'] for way in ('in', 'out'))
+    save = lambda **k: slabs.post('/api/config/save', json=k).get_json()
     before = sb.broadcast_stamp()
     try:
-        assert said() is None
+        assert said(keys) == (None, None) and said(slab()) is None                     # only full screens have them
         assert save(wipe_in='LONDONMAJORS')['success']
-        wipe = sb.wipes.get('LONDONMAJORS')
-        assert said() == {'in': {k: wipe[k] for k in ('id', 'cut', 'length')}, 'out': None, 'designs': list(sb.graphics.FULL_SCREEN)}
-        options = client.get('/api/graphics/options').get_json()
+        assert said(keys) == said(person) == ('LONDONMAJORS', None)
+        options = slabs.get('/api/graphics/options').get_json()
         assert (options['wipe_in'], options['wipe_out']) == ('LONDONMAJORS', '') and len(options['wipes']) == len(sb.wipes.all())
-        assert not save(wipe_out='nobody').get('success') and said()['out'] is None
+        assert not save(wipe_out='nobody').get('success') and said(keys)[1] is None
         assert sb.broadcast_stamp() == before                        # the page on air isn't opened again for it
-        assert save(wipe_in='')['success'] and said() is None
+        # one graphic's own choice comes first, and is saved with it
+        assert said({**keys, 'wipe_in': 'cbl-slant', 'wipe_out': 'BARRIEBAYCATS'}) == ('cbl-slant', 'BARRIEBAYCATS')
+        assert said({**keys, 'wipe_in': 'none'}) == (None, None)
+        kept = slabs.post('/api/graphics/presets', json={'name': 'Keys', 'slab': {**keys, 'wipe_in': 'cbl-slant', 'wipe_out': 'nobody'}}).get_json()['preset']['slab']
+        assert kept['wipe_in'] == 'cbl-slant' and 'wipe_out' not in kept
+        assert 'wipe_in' not in sb.graphics.clean({**slab(), 'wipe_in': 'cbl-slant'}) and 'wipe_in' not in sb.graphics.clean({**keys, 'wipe_in': 'player'})
+        # to match: the team a graphic is about, or the league's
+        assert save(wipe_in='match')['success']
+        assert said(keys) == ('cbl-circle', None) and said(person) == ('CHATHAMKENTBARNSTORMERS', None)
+        assert said({'design': 'lineup', 'side': 'away'}) == ('LONDONMAJORS', None)
+        assert said({**slab(design='player'), 'team': 'Nobody Special'})[0] == 'cbl-circle'
     finally:
         save(wipe_in='', wipe_out='')
-    script = client.get('/wipe.js')
+    script = slabs.get('/wipe.js')
     assert script.status_code == 200 and script.mimetype == 'text/javascript'
     for page in ('onair.html', 'looks/league/onair.html', 'looks/majors/onair.html'):
         with open(os.path.join(ROOT, page), encoding='utf-8') as f:
@@ -6551,11 +6565,11 @@ def test_player_wipe_uses_action_photos_then_the_headshot(slabs, tmp_path, monke
         from PIL import Image
         buf = io.BytesIO(); Image.new('RGBA', (20, 20), colour).save(buf, 'PNG'); buf.seek(0)
         return slabs.post(f"/api/teams/{team['id']}/assets", data={'file': (buf, 'x.png'), 'kind': 'action', 'label': label})
-    wipe = lambda: slabs.post('/api/graphics/preview', json={'slab': slab(design='player')}).get_json()['graphic'].get('wipe')
+    wipe = lambda **own: slabs.post('/api/graphics/preview', json={'slab': slab(design='player', **own)}).get_json()['graphic'].get('wipe')
     save = lambda value: slabs.post('/api/config/save', json={'wipe_player': value}).get_json().get('success')
     try:
-        assert wipe() is None and slabs.get('/api/onair').get_json()['wipes'] is None
-        assert not save('maybe') and save('on') and slabs.get('/api/onair').get_json()['wipes']['in'] is None
+        assert wipe() is None
+        assert not save('maybe') and save('on')
         shot = wipe()['photos']
         assert len(shot) == 1 and not wipe()['action']
         assert up(' ', 'red').status_code == 400                      # nobody would ever find it
@@ -6564,6 +6578,7 @@ def test_player_wipe_uses_action_photos_then_the_headshot(slabs, tmp_path, monke
         assert one['action'] and len(one['photos']) == 2 and one['photos'][1] == shot[0]
         assert up('Home Hitter1', 'green').status_code == 200
         two = wipe()['photos']
+        assert not wipe(wipe_in='none') and wipe(wipe_in='player') and save('') and wipe(wipe_in='player') and not wipe()        # for one graphic
         assert len(two) == 2 and two[1] == one['photos'][0] and two[0] not in shot + one['photos']
     finally:
         save('')

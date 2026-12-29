@@ -1,27 +1,35 @@
 /* The league's wipes, for full screen graphics to come on and go off with. All three looks' on-air pages use this.
-   over(way) plays the wipe chosen for 'in' or 'out' and says true once it covers the screen: that is when to change what is under it.
+   Each full screen says which it uses: g.wipes has 'in' and 'out', and g.wipe the photos when it comes on with a wipe of its player.
+   over(way, g) plays that wipe and says true once it covers the screen: that is when to change what is under it.
    It says false if the wipe can't play, and the graphic then moves the way it usually does. */
 function makeWipe(stage, font) {
-    let chosen = null, stopped = () => {}, finished = Promise.resolve();
-    const films = {};                       // wipe id -> its video, loaded before it is wanted
+    let stopped = () => {}, finished = Promise.resolve();
+    const films = new Map();                // wipe id -> its video, loaded before it is wanted. The last ones used are kept
     const hide = v => { v.pause(); v.style.visibility = 'hidden'; v.currentTime = 0; };
-    function set(choice) {
-        chosen = choice;
-        const used = ['in', 'out'].map(way => chosen && chosen[way]).filter(Boolean);
-        for (const w of used) if (!films[w.id]) {
-            const v = films[w.id] = document.createElement('video');
-            Object.assign(v, {muted: true, playsInline: true, preload: 'auto', src: `/assets/wipe/${w.id}.webm`});
+    function load(id) {
+        const v = films.get(id) || document.createElement('video');
+        if (!v.src) {
+            Object.assign(v, {muted: true, playsInline: true, preload: 'auto', src: `/assets/wipe/${id}.webm`});
             v.style.cssText = 'position:absolute;inset:0;width:1920px;height:1080px;z-index:99;visibility:hidden;';
-            v.onerror = () => { v.remove(); setTimeout(() => { if (films[w.id] === v) delete films[w.id]; }, 5000); };         // try again later
+            v.onerror = () => { v.remove(); setTimeout(() => { if (films.get(id) === v) films.delete(id); }, 5000); };         // try again later
             stage.append(v);
         }
-        for (const id of Object.keys(films)) if (!used.some(w => w.id === id) && films[id].paused) { films[id].remove(); delete films[id]; }
+        films.delete(id); films.set(id, v);
     }
-    const full = g => !!(chosen && g && chosen.designs.includes(g.design));
-    const can = (way, g) => way === 'in' && !!photos(g).length || !!(full(g) && chosen[way] && films[chosen[way].id] && films[chosen[way].id].readyState >= 3);
+    const film = (way, g) => g && g.wipes && g.wipes[way] ? films.get(g.wipes[way].id) : null;
+    const loaded = v => !!v && v.readyState >= 3;
+    const full = g => !!(g && g.wipes);
+    const can = (way, g) => way === 'in' && !!photos(g).length || loaded(film(way, g));
+    /* Whether what g comes on with has loaded. A graphic can go up the moment it is chosen, so it is waited for, but never for long */
+    let asked = '', since = 0;
+    function near(g) {
+        if (key(g) !== asked) { asked = key(g); since = Date.now(); }
+        const pics = g.wipe && skip !== key(g) ? g.wipe.photos : [];
+        return Date.now() - since > 1500 || (pics.length ? pics.every(src => pictures[src] && pictures[src].here) : !(g.wipes && g.wipes.in) || loaded(film('in', g)));
+    }
     function over(way, g) {
         if (way === 'in' && photos(g).length) return player(g);
-        const w = chosen[way], v = films[w.id];
+        const w = g.wipes[way], v = film(way, g);
         let ended;
         finished = new Promise(done => ended = done);
         return new Promise(done => {
@@ -40,6 +48,8 @@ function makeWipe(stage, font) {
     /* A player's own wipe, made from their photos, name, number and colours. The first photo is the one in front. */
     const pictures = {};                    // address -> the photo, once it has loaded
     function meet(g) {
+        for (const w of g && g.wipes ? [g.wipes.out, g.wipes.in] : []) if (w) load(w.id);
+        for (const [id, v] of films) if (films.size > 5 && v.paused) { v.remove(); films.delete(id); }
         for (const src of g && g.wipe ? g.wipe.photos : []) if (!pictures[src]) {
             const image = pictures[src] = new Image();
             image.onload = () => image.decode().then(() => image.here = true, () => image.here = true);
@@ -142,5 +152,5 @@ function makeWipe(stage, font) {
         stage.classList.remove('cut');
         for (const a of stage.getAnimations({subtree: true})) if (!a.effect.target?.closest('[data-wipe]') && a.effect.getComputedTiming().endTime !== Infinity) a.finish();
     }
-    return {set, meet, from, can, full, over, under, done: () => finished, stop: () => { skip = ''; stopped(); }};
+    return {meet, from, near, can, full, over, under, done: () => finished, stop: () => { skip = ''; stopped(); }};
 }
