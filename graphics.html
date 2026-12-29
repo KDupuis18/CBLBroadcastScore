@@ -270,7 +270,7 @@
     });
 
     /* ── What is being built ─────────────────────────────────────────────── */
-    const MAIN = ['soon', 'ticker', 'count_corner', 'count_bar', 'replay', 'name', 'guest', 'matchup', 'lineup', 'defense', 'pitchers', 'slab', 'crew', 'stats', 'due', 'linescore', 'warming', 'change', 'umpires', 'star', 'summary', 'scoring', 'schedule', 'signoff'];
+    const MAIN = ['soon', 'ticker', 'count_corner', 'count_bar', 'replay', 'name', 'guest', 'matchup', 'lineup', 'defense', 'pitchers', 'slab', 'crew', 'stats', 'due', 'linescore', 'warming', 'change', 'umpires', 'star', 'summary', 'scoring', 'schedule', 'signoff', 'tickets', 'photo'];
     const ABOUT = {
         pitchers: 'Both starters, with their photos and season numbers.', matchup: 'Teams, logos, records, stadium and date fill in from tonight\'s game.',
         series: 'Teams and records fill in from tonight\'s game. Lines left blank fill in from CBL results.', week: 'Choose the two players. The CBL does not publish these awards.',
@@ -294,6 +294,8 @@
         around: 'Scores and logos come from the CBL and keep up while it is on. Up to six games.',
         bracket: 'Series and wins come from the CBL. Name the rounds and set best of 5 or 7 on the Game day page, under Playoffs. Choose last season to see how it looks.',
         tape: 'Whoever is batting against whoever is pitching: height, weight, season numbers and what they have done today. A new batter or pitcher brings in a new one.',
+        tickets: 'Viewers scan the code with a phone. The next home game fills in by itself, and the address is the ticket link in Settings unless you type one. Leave it up for at least 15 seconds.',
+        photo: 'Any picture, such as a community event, a special guest or an old team photo. Save each one as its own preset.',
         signoff: 'The score and your next home game fill in by themselves. Type your social handle once and save it with the preset.',
         keys: 'Up to three points for each team. Leave one team blank to show only the other. Change them for each game.',
         due: 'The next three batters, from the lineup. Between innings it opens with both teams\' runs, hits, errors and left on base, then rolls out.',
@@ -311,7 +313,7 @@
     const FIELD = {title: 'Title', title1: 'Title, first line', title2: 'Title, second line', venue: 'Stadium', city: 'City', date: 'Date', headline: 'Headline', role: 'Job title, if not Head Coach', details: 'Details', link: 'Web address',
         line1: 'Line 1', line2: 'Line 2', line3: 'Line 3', line4: 'Line 4', heading: 'Small heading', note: 'Line under the score', sub1: 'Under the first name', sub2: 'Under the second name'};
     /* Words that mean something else on one graphic */
-    const FIELD_ON = {replay: {word: 'Word, if not Replay'}, ticker: {title: 'Words in the box, if not Rain delay', line1: 'Message 1', line2: 'Message 2', line3: 'Message 3', line4: 'Message 4'}, signoff: {handle: 'Social handle, such as @yourteam'}, soon: {time: 'Time, such as 7:05 PM', line: 'Line under the clock'}, name: {name: 'Name', line: 'Under the name'}, count_corner: {title: 'Words beside the clock, if not First Pitch', time: 'Time, if not first pitch'}, count_bar: {title: 'Words beside the clock, if not First Pitch', time: 'Time, if not first pitch', line: 'Middle, if not the two teams'}, guest: {name: 'Name', line1: 'Who they are', line2: 'Second line, if any'},
+    const FIELD_ON = {replay: {word: 'Word, if not Replay'}, ticker: {title: 'Words in the box, if not Rain delay', line1: 'Message 1', line2: 'Message 2', line3: 'Message 3', line4: 'Message 4'}, signoff: {handle: 'Social handle, such as @yourteam'}, tickets: {title: 'Title, if not Get Your Tickets', call: 'Under the code, if not Scan to Buy', offer: 'Price or offer', link: 'Web address, if not your ticket link'}, photo: {title: 'Title, if not your team', caption: 'Caption'}, soon: {time: 'Time, such as 7:05 PM', line: 'Line under the clock'}, name: {name: 'Name', line: 'Under the name'}, count_corner: {title: 'Words beside the clock, if not First Pitch', time: 'Time, if not first pitch'}, count_bar: {title: 'Words beside the clock, if not First Pitch', time: 'Time, if not first pitch', line: 'Middle, if not the two teams'}, guest: {name: 'Name', line1: 'Who they are', line2: 'Second line, if any'},
         keys: Object.fromEntries(['away', 'home'].flatMap(s => [1, 2, 3].map(n => [s + n, `${s === 'away' ? 'Away' : 'Home'} team key ${n}`])))};
     const one = () => ['slab', 'text_slab', 'stats', 'info', 'player', 'record'].includes(draft.design);
     const single = () => ['stats', 'player', 'record'].includes(draft.design);         // one row of stats, not three lines
@@ -441,7 +443,8 @@
                 <select data-person="${i}" style="margin-top:8px;" aria-label="${side} side player">${opt('', 'Choose a player', p.name)}${p.name && !list.some(x => x.name === p.name) ? opt(p.name, p.name, p.name) : ''}${list.map(x => opt(x.name, x.name, p.name)).join('')}</select></div>`;
         }).join('');
         html += d.text.map(k => `<label><span class="lab">${(FIELD_ON[draft.design] || {})[k] || FIELD[k]}</span><input data-word="${k}" maxlength="80" autocomplete="off" value="${esc(draft.text[k])}"></label>`).join('');
-        if (draft.design === 'event') html += `<div><span class="lab">Photo</span><button data-photo="add">${draft.image ? 'Replace photo' : 'Upload photo'}</button>${draft.image ? ' <button data-photo="remove">Remove photo</button>' : ''}</div>`;
+        if (draft.design === 'photo') html += `<label><span class="lab">Fit</span><select data-pick="source">${opt('whole', 'Show the whole photo', draft.source)}${opt('fill', 'Fill the frame and trim the edges', draft.source)}</select></label>`;
+        if (['event', 'photo'].includes(draft.design)) html += `<div><span class="lab">Photo</span><button data-photo="add">${draft.image ? 'Replace photo' : 'Upload photo'}</button>${draft.image ? ' <button data-photo="remove">Remove photo</button>' : ''}</div>`;
         byId('fields').innerHTML = html;
     }
     async function loadRosters() {
@@ -452,7 +455,7 @@
     }
     byId('design').onchange = e => {
         draft.design = e.target.value; delete draft.manual; delete draft.wipe_in; delete draft.wipe_out;
-        draft.sponsor = options.designs[draft.design].sponsor; draft.text = {}; draft.source = {weather: 'now', soon: 'soon', around: 'tonight', ticker: 'scores'}[draft.design] || 'season'; draft.lines = linesFor(draft.design);
+        draft.sponsor = options.designs[draft.design].sponsor; draft.text = {}; draft.source = {weather: 'now', soon: 'soon', around: 'tonight', ticker: 'scores', photo: 'whole'}[draft.design] || 'season'; draft.lines = linesFor(draft.design);
         if (['stats', 'info', 'player', 'record'].includes(draft.design)) { draft.type = 'player'; if (draft.team[0] === '@') draft.team = options.playing[0] || options.teams[0]; }
         say(''); fit(); paint(); loadPlayers(); loadRosters();
     };

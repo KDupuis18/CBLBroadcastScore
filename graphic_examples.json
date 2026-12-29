@@ -1190,6 +1190,28 @@
   "next_time": "7:05 PM",
   "next_info": "Fan Appreciation Night"
  },
+ "tickets": {
+  "colour": "#890000",
+  "title": "Get Your Tickets",
+  "call": "Scan to Buy",
+  "offer": "Kids 12 and under free",
+  "network_logo": "@network",
+  "link": "ckbarnstormers.com/single-game-tickets",
+  "next_title": "Next Home Game",
+  "next_name": "vs Red Sox",
+  "next_logo": "@away",
+  "next_date": "Friday, May 21",
+  "next_time": "7:05 PM",
+  "next_info": "Fan Appreciation Night"
+ },
+ "photo": {
+  "colour": "#890000",
+  "title": "Chatham-Kent Barnstormers",
+  "caption": "Your caption",
+  "image": "",
+  "back_image": "",
+  "crop": false
+ },
  "bracket": {
   "title": "CBL Playoffs",
   "colour": "#890000",

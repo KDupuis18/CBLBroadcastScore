@@ -49,6 +49,7 @@ import manual
 import other_leagues
 from network import PORT, in_use, pc_address
 import playoffs
+import qr
 import rundown
 import schedule_sheet
 import situations
@@ -5547,6 +5548,8 @@ def draw_graphic(slab):
             graphic.update(countdown(graphic['time']))
         if design in ('count_corner', 'count_bar') and graphic['time']:
             graphic.update(count_to(graphic['time'], graphic['caption']))
+        if design == 'tickets' and graphic['link']:
+            graphic.update(ticket_code(graphic['link']))
         if design == 'bumper':
             bumper_graphic(slab)
         return {**graphic, 'design': design, 'sponsor': sponsor_picture(slab)}
@@ -5558,7 +5561,7 @@ def draw_graphic(slab):
                'matchup': matchup_graphic, 'lineup': lineup_graphic, 'defense': defense_graphic, 'coach': coach_graphic, 'bar': bar_graphic, 'bumper': bumper_graphic, 'standings': standings_graphic,
                'soon': soon_graphic, 'guest': guest_graphic, 'name': name_graphic, 'count_corner': count_graphic, 'count_bar': count_graphic, 'versus': versus_graphic, 'keys': keys_graphic, 'series': series_graphic, 'week': week_graphic, 'schedule': schedule_graphic, 'event': event_graphic, 'crew': crew_graphic,
                'due': due_graphic, 'change': change_graphic, 'star': star_graphic, 'linescore': linescore_graphic, 'warming': warming_graphic, 'weather': weather_graphic,
-               'umpires': umpires_graphic, 'leaders': leaders_graphic, 'summary': summary_graphic, 'scoring': scoring_graphic, 'around': around_graphic, 'tape': tape_graphic, 'signoff': signoff_graphic, 'bracket': bracket_graphic}[design](slab)
+               'umpires': umpires_graphic, 'leaders': leaders_graphic, 'summary': summary_graphic, 'scoring': scoring_graphic, 'around': around_graphic, 'tape': tape_graphic, 'signoff': signoff_graphic, 'tickets': tickets_graphic, 'photo': photo_graphic, 'bracket': bracket_graphic}[design](slab)
     graphic.update(design=design, sponsor=sponsor_picture(slab))
     return graphic
 
@@ -6022,14 +6025,43 @@ def signoff_graphic(slab):
     for side, other in (('away', 'home'), ('home', 'away')):
         out.update({f'{side}_nick': split_team(names[side])[1], f'{side}_R': str(runs[side]), f'{side}_logo': circle_logo(names[side]),
                     f'{side}_colour': on_air_colour(names[side]), f'{side}_won': bool(final and runs[side] > runs[other])})
-    game = next(iter(coming_games(home=True)), None)
-    if game:
-        opponent = get_team_assets(game['opponent'])['teamName'] or game['opponent']
-        out.update(next_title='Next Home Game', next_name=f'vs {split_team(opponent)[1]}', next_logo=circle_logo(opponent), next_date=f"{game['day']:%A, %B} {game['day'].day}",
-                   next_time=game['time'] or 'Time TBA', next_info=game['theme'])
-    else:
-        out.update(next_title='', next_name='', bye='See you next time')
+    out.update(next_home_game() or {'next_title': '', 'next_name': '', 'bye': 'See you next time'})
     return out
+
+def next_home_game():
+    """Our next game at home, for a panel of its own. None when there isn't one."""
+    game = next(iter(coming_games(home=True)), None)
+    if not game:
+        return None
+    opponent = get_team_assets(game['opponent'])['teamName'] or game['opponent']
+    return {'next_title': 'Next Home Game', 'next_name': f'vs {split_team(opponent)[1]}', 'next_logo': circle_logo(opponent), 'next_date': f"{game['day']:%A, %B} {game['day'].day}",
+            'next_time': game['time'] or 'Time TBA', 'next_info': game['theme']}
+
+def ticket_code(link):
+    """The address as it reads on screen, and as a code to scan."""
+    address = link if link.lower().startswith(('https://', 'http://')) else 'https://' + link
+    if not re.fullmatch(r'(?i)https?://[^\s/.]+(\.[^\s/.]+)+([/?#]\S*)?', address):
+        raise NothingToShow('The web address should look like yourteam.com/tickets')
+    return {'link': re.sub(r'(?i)^https?://(www\.)?', '', link).split('?')[0].rstrip('/'), 'code_image': qr.picture(address)}
+
+def tickets_graphic(slab):
+    """A code that opens the ticket page, beside our next home game."""
+    text = slab['text']
+    link = text['link'] or broadcast()['tickets']
+    if not link:
+        raise NothingToShow('Type a web address, or add your ticket link in Settings')
+    out = {'title': text['title'] or 'Get Your Tickets', 'call': text['call'] or 'Scan to Buy', 'offer': text['offer'], 'network_logo': network_logo(), 'colour': on_air_colour(club_name()), **ticket_code(link),
+           **(next_home_game() or {'next_title': '', 'next_name': '', 'bye': 'See you at the ballpark'})}
+    return {**out, 'key': [out['title'], out['link'], out['next_name']]}
+
+def photo_graphic(slab):
+    """Any picture, in a frame. One that is a different shape has a soft copy of itself behind it."""
+    image = os.path.join(GRAPHIC_IMAGES, slab['image']) if slab['image'] else ''
+    if not os.path.isfile(image):
+        raise NothingToShow('Upload a photo')
+    back, us = image[:-len('.jpg')] + '-back.jpg', get_team_assets(club_name())['teamName'] or club_name()
+    return {'title': slab['text']['title'] or us, 'caption': slab['text']['caption'], 'image': web_picture(image), 'back_image': web_picture(back) if os.path.isfile(back) else '',
+            'crop': slab['source'] == 'fill', 'colour': on_air_colour(us), 'key': [slab['image']]}
 
 def standings_graphic(slab):
     names, last = both_teams(), slab['source'] == 'last_season'
@@ -6950,7 +6982,7 @@ def wipe_team(slab, graphic):
         return slab.get('club') or club_name()
     if design == 'lineup':
         return game_state[slab.get('side') or 'home']['name']
-    if design in ('soon', 'signoff'):
+    if design in ('soon', 'signoff', 'tickets', 'photo'):
         return club_name()
     team = graphic.get('team') or slab.get('team') or ''
     return '' if team.startswith('@') else team
@@ -7509,12 +7541,12 @@ def graphics_manual():
 
 @app.route('/api/graphics/image', methods=['POST'])
 def graphics_image():
-    """A photo for an event graphic, kept on this PC."""
+    """A photo for an event or photo graphic, kept on this PC."""
     upload = request.files.get('file')
     if not upload:
         return jsonify({'success': False, 'error': 'Choose a picture first'}), 400
     try:
-        from PIL import Image, ImageOps
+        from PIL import Image, ImageFilter, ImageOps
         picture = ImageOps.exif_transpose(Image.open(upload.stream))
         picture.thumbnail((1600, 1600))
         name = f'event-{uuid.uuid4().hex[:8]}.jpg'
@@ -7527,6 +7559,8 @@ def graphics_image():
         picture = picture.convert('RGBA')
         flat.paste(picture, mask=picture)
         flat.save(os.path.join(GRAPHIC_IMAGES, name), quality=90)
+        flat.thumbnail((240, 240))
+        flat.filter(ImageFilter.GaussianBlur(7)).point(lambda v: v * .6).save(os.path.join(GRAPHIC_IMAGES, name.replace('.jpg', '-back.jpg')), quality=90)
     except ImportError:
         return jsonify({'success': False, 'error': 'Pictures need Pillow installed on this PC'}), 400
     except Exception:
@@ -7669,7 +7703,10 @@ def graphic_example(design):
         if value in logos:
             return web_picture(vmix_logo(logos[value]))
         return swap.sub(lambda m: words.get(m[0]) or words.get(m[0].lower(), m[0]), value) if isinstance(value, str) and club != ours else value
-    return {**for_dark(fill(example)), 'design': design, 'sponsor': '', 'key': []}
+    example = for_dark(fill(example))
+    if design == 'tickets':
+        example.update(ticket_code(example['link']))
+    return {**example, 'design': design, 'sponsor': '', 'key': []}
 
 @app.route('/api/rundown/look')
 def rundown_look():

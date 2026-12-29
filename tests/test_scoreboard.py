@@ -1,4 +1,5 @@
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -3216,7 +3217,7 @@ def test_every_design_can_be_typed_by_hand(slabs, monkeypatch):
     import graphics
     import manual
     options = slabs.get('/api/graphics/options').get_json()['manual']
-    unused = {('stats', 'heading'), ('info', 'heading'), ('info', 'tab'), ('player', 'heading'), ('summary', 'away_nick'), ('summary', 'home_nick')}      # sent, but not drawn
+    unused = {('tickets', 'code_image'), ('stats', 'heading'), ('info', 'heading'), ('info', 'tab'), ('player', 'heading'), ('summary', 'away_nick'), ('summary', 'home_nick')}      # sent, but not drawn, or made from another field
     for design in graphics.DESIGNS:
         example = {**sb.graphic_example(design), 'sponsor': ''}
         typed = manual.take(design, example)
@@ -6632,3 +6633,44 @@ def test_posts_on_white_never_use_a_white_logo(slabs, monkeypatch):
     monkeypatch.setattr(sb, 'circle_logo', lambda team, source='': f'/dark/{team}')
     d = slabs.get('/api/social').get_json()
     assert d['matchup']['graphic']['away_logo'] == d['lineups']['away']['graphic']['logo'] == '/dark/London Majors'
+
+
+def test_qr_codes_are_right():
+    """These were matched against another QR tool, and read back by a scanner, at every size."""
+    import qr
+    sums = {n: hashlib.sha1(str(qr.grid('https://' + ('abc1-.x?' * 40)[:n - 8])).encode()).hexdigest()[:10] for n in (14, 20, 42, 60, 84, 100, 122, 150, 180, 213)}
+    assert sums == {14: 'b8cc0bcb0c', 20: '710acf433a', 42: 'c56c570f89', 60: 'c68e590908', 84: '5d35db4698', 100: '9acd687b1b', 122: '015cb119e8', 150: '113f2c5f65', 180: 'f1af3fc5e2', 213: '6861514d1b'}
+    assert [len(qr.grid('x' * n)) for n in (14, 15, 213)] == [21, 25, 57]
+    with pytest.raises(ValueError):
+        qr.grid('x' * 214)
+    assert qr.picture('https://a.ca').startswith('data:image/svg+xml,')
+
+
+def test_tickets_graphic(slabs, monkeypatch):
+    monkeypatch.setattr(sb, 'broadcast', lambda real=sb.broadcast: {**real(), 'tickets': ''})
+    assert 'Type a web address' in shown(slabs, design='tickets')['why']
+    for bad in ('tickets', 'two words.com', 'javascript:alert(1)', 'http://'):
+        assert 'should look like' in shown(slabs, design='tickets', text={'link': bad})['why']
+    monkeypatch.setattr(sb, 'next_home_game', lambda: None)
+    g = shown(slabs, design='tickets', text={'link': 'https://www.yourteam.com/tickets/?utm=tv', 'offer': 'Kids free'})['graphic']
+    assert g['link'] == 'yourteam.com/tickets' and g['code_image'] == sb.qr.picture('https://www.yourteam.com/tickets/?utm=tv')     # short to read, whole in the code
+    assert (g['title'], g['call'], g['offer'], g['bye']) == ('Get Your Tickets', 'Scan to Buy', 'Kids free', 'See you at the ballpark')
+    assert shown(slabs, design='tickets', text={'link': 'yourteam.com'})['graphic']['code_image'] == sb.qr.picture('https://yourteam.com')
+    # Filled in by hand, the code still follows the address
+    hand = shown(slabs, design='tickets', manual={'title': 'Tickets', 'link': 'other.ca/buy'})['graphic']
+    assert hand['code_image'] == sb.qr.picture('https://other.ca/buy')
+
+
+def test_photo_graphic(slabs, tmp_path, monkeypatch):
+    from PIL import Image
+    monkeypatch.setattr(sb, 'GRAPHIC_IMAGES', str(tmp_path / 'pictures'))
+    assert shown(slabs, design='photo')['why'] == 'Upload a photo'
+    raw = io.BytesIO()
+    Image.new('RGB', (900, 1300), 'navy').save(raw, 'PNG')
+    name = slabs.post('/api/graphics/image', data={'file': (io.BytesIO(raw.getvalue()), 'fan.png')}).get_json()['image']
+    g = shown(slabs, design='photo', image=name, text={'caption': 'Section 104'})['graphic']
+    assert g['caption'] == 'Section 104' and g['title'] and not g['crop']
+    for picture in (g['image'], g['back_image']):
+        assert slabs.get(picture).status_code == 200
+    assert shown(slabs, design='photo', image=name, source='fill')['graphic']['crop'] is True
+    assert shown(slabs, design='photo', image='../../config.json')['why'] == 'Upload a photo'

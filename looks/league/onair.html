@@ -196,6 +196,9 @@
     const badge = (src, x, y, h, w = h) => img(src, x, y, w, h, '', 'shadow');
     const other = s => s === 'away' ? 'home' : 'away';
 
+    /* Our next home game, down the right side */
+    const nextGame = g => reveal(250, 'bot', 970, 200, 770, 760, box('cloth leaf', 0, 0, 770, 760, g.next_name ? box('cloth red out-b', 0, 0, 770, 110, say(g.next_title, 30, 24, 710, 56, 'mid')) + badge(g.next_logo, 215, 134, 270, 340) + say(g.next_name, 30, 428, 710, 92, 'name mid') + say(g.next_date, 30, 536, 710, 54, 'mid') + say(g.next_time, 30, 600, 710, 54, 'mid thin') + say(g.next_info, 30, 668, 710, 42, 'mid thin') : say(g.bye || 'See you next season', 30, 340, 710, 76, 'name mid'), 'border-radius:28px;'));
+
     const DRAW = {
         /* ── Lower thirds ── */
         stats: g => lower(g, w => stats(g.rows || [], w), {title: g.heading, tab: g.tab}),
@@ -389,10 +392,18 @@
             const half = (r, s, y) => r[s] ? box('cloth row' + (r[other(s) + '_won'] ? ' lost' : ''), 0, y, cw, rh, ghost(r[s + '_logo'], cw - 260, -rh * .7, rh * 2.4) + say(r[s], rh + 34, r[s + '_line'] ? rh * .14 : rh * .25, cw - rh - 116, rh * .5, 'name') + say(r[s + '_line'], rh + 36, rh * .66, cw - rh - 116, rh * .26, 'thin') + say(r[s + '_wins'], cw - 78, rh * .16, 60, rh * .7, 'big mid'), paint(r[s + '_colour'])) + badge(r[s + '_logo'], 12, y + 3, rh - 6, rh + 8) : box('cloth row', 0, y, cw, rh, say('To be decided', 28, rh * .32, cw - 56, rh * .38, 'soft thin'), '--c:#3a3c42;--e:#2a2b30;');
             return wide(g, g.title, '', () => reveal(600, '', 0, 0, W, H, lines) + cols.map((col, c) => reveal(400 + c * 180, 'top', across * c, 24, across, 60, `<div class="cloth red pill flow f" style="margin:0 auto;width:fit-content;max-width:${across - 30}px;height:50px;line-height:50px;border-radius:12px;font-size:34px">${safe(g['head' + (c + 1)])}</div>`) + col.map(([r, i], n) => reveal(500 + c * 220 + n * 90, '', across * (c + .5) - cw / 2, spot[i] - rh - 2, cw, rh * 2 + 4, half(r, 'away', 0) + half(r, 'home', rh + 4))).join('')).join(''), {logo: '/brand/art/cbl.webp'});
         },
+        tickets(g) {
+            return sheet(g, reveal(300, '', 60, 36, 1680, 130, say(g.title, 0, 6, g.sponsor ? 1260 : 1660, 116, 'name')) + sponsor(g.sponsor, 1400, 44, 340, 120, 800, 38) +
+                reveal(400, 'bot', 60, 200, 860, 640, box('cloth leaf', 0, 0, 860, 640, box('', 190, 26, 480, 480, img(g.code_image, 0, 0, 480, 480), 'background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 6px 16px rgba(0,0,0,.35);') + say(g.call, 30, 530, 800, 76, 'name mid'), 'border-radius:28px;')) +
+                reveal(700, '', 60, 860, 860, 110, say(g.link, 10, g.offer ? 4 : 28, 840, 46, 'mid') + say(g.offer, 10, 58, 840, 42, 'mid thin')) + nextGame(g));
+        },
+        photo(g) {
+            return wide(g, g.title, '', (w, h) => { const tall = h - (g.caption ? 104 : 24), of = `width:${w - 48}px;height:${tall}px;`; return reveal(350, '', 24, 24, w - 48, tall, img(g.back_image, 0, 0, w - 48, tall, 'object-fit:cover;') + img(g.image, 0, 0, w - 48, tall, `object-fit:${g.crop ? 'cover' : 'contain'};`), of + 'border-radius:18px;overflow:hidden;' + (g.back_image ? '' : 'background:rgba(0,0,0,.25);')) + reveal(700, '', 40, h - 70, w - 80, 60, say(g.caption, 0, 0, w - 80, 50, 'mid')); });
+        },
         signoff(g) {
             const line = (s, i) => reveal(500 + i * 120, '', 60, 270 + i * 176, 860, 164, box('cloth row' + (g[other(s) + '_won'] ? ' lost' : ''), 0, 0, 860, 164, ghost(g[s + '_logo'], 420, -90, 380) + say(g[s + '_nick'], 216, 46, 430, 82, 'name') + say(g[s + '_R'], 670, 20, 160, 128, 'big mid'), 'border-radius:23px;' + paint(g[s + '_colour'])) + img(g[s + '_logo'], 22, 4, 176, 156, '', 'shadow'));
             return sheet(g, reveal(300, '', 60, 36, 1680, 130, say(g.title, 0, 6, g.sponsor ? 1260 : 1660, 116, 'name')) + sponsor(g.sponsor, 1400, 44, 340, 120, 800, 38) + pill(g.tag, 60, 204, 800, 600) + line('away', 0) + line('home', 1) + reveal(700, '', 60, 640, 860, 320, img(g.network_logo, 210, 10, 440, 180, '', 'shadow') + say(g.link, 10, 210, 840, 44, 'mid') + say(g.handle, 10, 262, 840, 44, 'mid thin')) +
-                reveal(250, 'bot', 970, 200, 770, 760, box('cloth leaf', 0, 0, 770, 760, g.next_name ? box('cloth red out-b', 0, 0, 770, 110, say(g.next_title, 30, 24, 710, 56, 'mid')) + badge(g.next_logo, 215, 134, 270, 340) + say(g.next_name, 30, 428, 710, 92, 'name mid') + say(g.next_date, 30, 536, 710, 54, 'mid') + say(g.next_time, 30, 600, 710, 54, 'mid thin') + say(g.next_info, 30, 668, 710, 42, 'mid thin') : say(g.bye || 'See you next season', 30, 340, 710, 76, 'name mid'), 'border-radius:28px;')));
+                nextGame(g));
         }
     };
     /* Words that are too long for one line go on two, as even as they can be */

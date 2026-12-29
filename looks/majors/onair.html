@@ -155,6 +155,9 @@
     const CW = 462;
 
     /* ── Graphics ─────────────────────────────────────────────────────────────────────────── */
+    /* Our next home game, down the right side */
+    const nextGame = g => reveal(800, 'top', 808, 190, 760, 680, box('', 0, 0, 760, 680, g.next_name ? box('bar', 0, 0, 754, 64, say(g.next_title, 20, 12, 714, 38, 'wide up mid')) + img(g.next_logo, 217, 90, 320, 250, '', 'shadow') + say(g.next_name, 20, 366, 714, 70, 'wide up mid') + say(g.next_date, 20, 456, 714, 52, 'mid') + say(g.next_time, 20, 520, 714, 52, 'mid sky') + say(g.next_info, 20, 592, 714, 42, 'mid') : say(g.bye || 'See you next season', 20, 300, 714, 60, 'wide up mid'), 'background:rgba(0,8,37,.6);border:3px solid #fff;'));
+
     const DRAW = {
         slab(g) {
             const sky = g.design === 'weather', teamCard = g.type === 'team', rows = g.rows || [];
@@ -329,10 +332,18 @@
             const value = (v, l, x, y) => v ? say(v, x, y, 200, size, 'wide mid') + say(l, x, y + size, 200, 22, 'mid sky') : '';
             return full(g, g.title, g.heading, side('away', 24) + side('home', 1108) + rows.map((r, i) => reveal(750 + i * 110, 'top', 500, 200 + (660 - rows.length * tall) / 2 + i * tall, 592, tall, (i ? box('rule', 0, 0, 592, 2) : '') + value(r.away, r.away_label, 0, (tall - size) / 2 - (r.away_label ? 10 : 0)) + say(r.label, 204, (tall - 34) / 2, 184, 34, 'up mid sky') + value(r.home, r.home_label, 392, (tall - size) / 2 - (r.home_label ? 10 : 0)))).join(''));
         },
+        tickets(g) {
+            return full(g, g.title, '', reveal(500, 'top', 24, 190, 760, 560, box('', 160, 0, 440, 440, img(g.code_image, 0, 0, 440, 440), 'background:#fff;box-shadow:0 8px 18px rgba(0,0,0,.45);') + say(g.call, 10, 468, 740, 66, 'wide up mid')) +
+                reveal(900, '', 24, 762, 760, 110, say(g.link, 10, g.offer ? 0 : 26, 740, 46, 'mid') + say(g.offer, 10, 56, 740, 44, 'mid sky')) + nextGame(g));
+        },
+        photo(g) {
+            const tall = g.caption ? 640 : 716;
+            return full(g, g.title, '', reveal(600, 'top', 24, 158, 1544, tall, img(g.back_image, 0, 0, 1544, tall, 'object-fit:cover;') + img(g.image, 0, 0, 1544, tall, `object-fit:${g.crop ? 'cover' : 'contain'};`), 'overflow:hidden;' + (g.back_image ? '' : 'background:rgba(0,8,37,.6);')) + reveal(900, '', 24, 812, 1544, 70, say(g.caption, 0, 0, 1544, 52, 'mid')));
+        },
         signoff(g) {
             const line = (s, y) => reveal(600 + (y > 200 ? 130 : 0), `team ${light(g[s + '_colour']) ? 'light' : ''}`, 24, y, 760, 150, img(g[s + '_logo'], 18, 12, 160, 126, '', 'shadow') + say(g[s + '_nick'], 204, 46, 370, 58, 'wide up') + say(g[s + '_R'], 590, 30, 150, 96, 'wide mid'), paint(g[s + '_colour']) + (g[(s === 'away' ? 'home' : 'away') + '_won'] ? 'filter:brightness(.62);' : ''));
             return full(g, g.title, '', say(g.tag, 24, 190, 760, 44, 'wide up mid sky') + line('away', 246) + line('home', 402) + reveal(900, '', 24, 580, 760, 290, img(g.network_logo, 180, 0, 400, 166, '', 'shadow') + say(g.link, 10, 176, 740, 42, 'mid') + say(g.handle, 10, 230, 740, 42, 'mid sky')) +
-                reveal(800, 'top', 808, 190, 760, 680, box('', 0, 0, 760, 680, g.next_name ? box('bar', 0, 0, 754, 64, say(g.next_title, 20, 12, 714, 38, 'wide up mid')) + img(g.next_logo, 217, 90, 320, 250, '', 'shadow') + say(g.next_name, 20, 366, 714, 70, 'wide up mid') + say(g.next_date, 20, 456, 714, 52, 'mid') + say(g.next_time, 20, 520, 714, 52, 'mid sky') + say(g.next_info, 20, 592, 714, 42, 'mid') : say(g.bye || 'See you next season', 20, 300, 714, 60, 'wide up mid'), 'background:rgba(0,8,37,.6);border:3px solid #fff;')));
+                nextGame(g));
         }
     };
     /* A key that is too long for one line goes on two, as even as they can be */
