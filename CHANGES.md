@@ -1,8 +1,8 @@
 # What's new
 
-The newest version comes first, and its number is the one the scoreboard shows. New things add one to the second number (1.1), and a release with only fixes adds a third (1.0.1).
+The newest version comes first, and its number is the one the scoreboard shows. New things add one to the second number (1.2), and a release with only fixes adds a third (1.1.1).
 
-## 1.0 (December 29, 2026)
+## 1.1 (December 29, 2026)
 
 - Versions have numbers. Settings shows which one you have and what is new in it
 - Headshots: the newest one the CBL has, then an older one, then a grey outline of a person
