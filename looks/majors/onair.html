@@ -155,6 +155,8 @@
     const CW = 462;
 
     /* ── Graphics ─────────────────────────────────────────────────────────────────────────── */
+    /* The inning and both teams' runs, down the left side */
+    const scoreLines = g => { const line = (s, y) => reveal(600 + (y > 200 ? 130 : 0), `team ${light(g[s + '_colour']) ? 'light' : ''}`, 24, y, 760, 150, img(g[s + '_logo'], 18, 12, 160, 126, '', 'shadow') + say(g[s + '_nick'], 204, 46, 370, 58, 'wide up') + say(g[s + '_R'], 590, 30, 150, 96, 'wide mid'), paint(g[s + '_colour']) + (g[(s === 'away' ? 'home' : 'away') + '_won'] ? 'filter:brightness(.62);' : '')); return say(g.tag, 24, 190, 760, 44, 'wide up mid sky') + line('away', 246) + line('home', 402); };
     /* Our next home game, down the right side */
     const nextGame = g => reveal(800, 'top', 808, 190, 760, 680, box('', 0, 0, 760, 680, g.next_name ? box('bar', 0, 0, 754, 64, say(g.next_title, 20, 12, 714, 38, 'wide up mid')) + img(g.next_logo, 217, 90, 320, 250, '', 'shadow') + say(g.next_name, 20, 366, 714, 70, 'wide up mid') + say(g.next_date, 20, 456, 714, 52, 'mid') + say(g.next_time, 20, 520, 714, 52, 'mid sky') + say(g.next_info, 20, 592, 714, 42, 'mid') : say(g.bye || 'See you next season', 20, 300, 714, 60, 'wide up mid'), 'background:rgba(0,8,37,.6);border:3px solid #fff;'));
 
@@ -340,9 +342,13 @@
             const tall = g.caption ? 640 : 716;
             return full(g, g.title, '', reveal(600, 'top', 24, 158, 1544, tall, img(g.back_image, 0, 0, 1544, tall, 'object-fit:cover;') + img(g.image, 0, 0, 1544, tall, `object-fit:${g.crop ? 'cover' : 'contain'};`), 'overflow:hidden;' + (g.back_image ? '' : 'background:rgba(0,8,37,.6);')) + reveal(900, '', 24, 812, 1544, 70, say(g.caption, 0, 0, 1544, 52, 'mid')));
         },
+        brb(g) {
+            return full(g, g.title, '', scoreLines(g) + reveal(900, '', 24, 580, 760, 290, img(g.network_logo, 160, 0, 440, 186, '', 'shadow') + say(g.line, 10, 216, 740, 44, 'mid')) +
+                reveal(800, 'top', 808, 190, 760, 680, box('', 0, 0, 760, 680, g.due_title ? box('bar', 0, 0, 754, 64, say(g.due_title, 20, 12, 714, 38, 'wide up mid')) + `<div style="${at(0, 64, 754, 610)}overflow:hidden">${ghost(g.due_logo, 250, 40, 620, .1)}</div>` +
+                    [1, 2, 3].filter(n => g[`p${n}_name`]).map((n, i) => { const p = k => g[`p${n}_${k}`], y = 64 + i * 203; return (i ? box('', 24, y, 706, 3, '', 'background:rgba(255,255,255,.35);') : '') + (p('shot') ? img(p('shot'), 16, y + 16, 180, 187, 'object-fit:contain;object-position:bottom;', 'shadow') : say(p('number'), 16, y + 62, 180, 80, 'wide mid sky')) + say(p('name'), 212, y + 46, 526, 60, 'up') + say([p('shot') && p('number') && '#' + p('number'), p('line')].filter(Boolean).join(' '), 212, y + 118, 526, 38, 'sky'); }).join('') : say(g.bye, 20, 300, 714, 60, 'wide up mid'), 'background:rgba(0,8,37,.6);border:3px solid #fff;')));
+        },
         signoff(g) {
-            const line = (s, y) => reveal(600 + (y > 200 ? 130 : 0), `team ${light(g[s + '_colour']) ? 'light' : ''}`, 24, y, 760, 150, img(g[s + '_logo'], 18, 12, 160, 126, '', 'shadow') + say(g[s + '_nick'], 204, 46, 370, 58, 'wide up') + say(g[s + '_R'], 590, 30, 150, 96, 'wide mid'), paint(g[s + '_colour']) + (g[(s === 'away' ? 'home' : 'away') + '_won'] ? 'filter:brightness(.62);' : ''));
-            return full(g, g.title, '', say(g.tag, 24, 190, 760, 44, 'wide up mid sky') + line('away', 246) + line('home', 402) + reveal(900, '', 24, 580, 760, 290, img(g.network_logo, 180, 0, 400, 166, '', 'shadow') + say(g.link, 10, 176, 740, 42, 'mid') + say(g.handle, 10, 230, 740, 42, 'mid sky')) +
+            return full(g, g.title, '', scoreLines(g) + reveal(900, '', 24, 580, 760, 290, img(g.network_logo, 180, 0, 400, 166, '', 'shadow') + say(g.link, 10, 176, 740, 42, 'mid') + say(g.handle, 10, 230, 740, 42, 'mid sky')) +
                 nextGame(g));
         }
     };

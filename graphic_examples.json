@@ -1307,5 +1307,36 @@
    "Baycats 2, Barnstormers 4 (Bottom of the 5th)"
   ],
   "title": "Rain delay"
+ },
+ "brb": {
+  "away_colour": "#12123c",
+  "home_colour": "#890000",
+  "away_logo": "@away",
+  "home_logo": "@home",
+  "title": "Be Right Back",
+  "network_logo": "@network",
+  "tag": "Mid 6th",
+  "colour": "#890000",
+  "away_nick": "Baycats",
+  "home_nick": "Barnstormers",
+  "away_R": "4",
+  "home_R": "6",
+  "line": "ckbarnstormers.com/single-game-tickets",
+  "due_title": "Due Up",
+  "due_logo": "@home",
+  "due_colour": "#890000",
+  "bye": "Stay with us",
+  "p1_name": "First Last",
+  "p1_number": "4",
+  "p1_line": "CF  .347, 9 HR, 32 RBI",
+  "p1_shot": "",
+  "p2_name": "First Last",
+  "p2_number": "7",
+  "p2_line": "SS  .373, 3 HR, 33 RBI",
+  "p2_shot": "",
+  "p3_name": "First Last",
+  "p3_number": "10",
+  "p3_line": "1B  .293, 8 HR, 36 RBI",
+  "p3_shot": ""
  }
 }

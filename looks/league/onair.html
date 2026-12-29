@@ -196,6 +196,8 @@
     const badge = (src, x, y, h, w = h) => img(src, x, y, w, h, '', 'shadow');
     const other = s => s === 'away' ? 'home' : 'away';
 
+    /* The inning and both teams' runs, down the left side */
+    const scoreLines = g => { const line = (s, i) => reveal(500 + i * 120, '', 60, 270 + i * 176, 860, 164, box('cloth row' + (g[other(s) + '_won'] ? ' lost' : ''), 0, 0, 860, 164, ghost(g[s + '_logo'], 420, -90, 380) + say(g[s + '_nick'], 216, 46, 430, 82, 'name') + say(g[s + '_R'], 670, 20, 160, 128, 'big mid'), 'border-radius:23px;' + paint(g[s + '_colour'])) + img(g[s + '_logo'], 22, 4, 176, 156, '', 'shadow')); return pill(g.tag, 60, 204, 800, 600) + line('away', 0) + line('home', 1); };
     /* Our next home game, down the right side */
     const nextGame = g => reveal(250, 'bot', 970, 200, 770, 760, box('cloth leaf', 0, 0, 770, 760, g.next_name ? box('cloth red out-b', 0, 0, 770, 110, say(g.next_title, 30, 24, 710, 56, 'mid')) + badge(g.next_logo, 215, 134, 270, 340) + say(g.next_name, 30, 428, 710, 92, 'name mid') + say(g.next_date, 30, 536, 710, 54, 'mid') + say(g.next_time, 30, 600, 710, 54, 'mid thin') + say(g.next_info, 30, 668, 710, 42, 'mid thin') : say(g.bye || 'See you next season', 30, 340, 710, 76, 'name mid'), 'border-radius:28px;'));
 
@@ -400,9 +402,13 @@
         photo(g) {
             return wide(g, g.title, '', (w, h) => { const tall = h - (g.caption ? 104 : 24), of = `width:${w - 48}px;height:${tall}px;`; return reveal(350, '', 24, 24, w - 48, tall, img(g.back_image, 0, 0, w - 48, tall, 'object-fit:cover;') + img(g.image, 0, 0, w - 48, tall, `object-fit:${g.crop ? 'cover' : 'contain'};`), of + 'border-radius:18px;overflow:hidden;' + (g.back_image ? '' : 'background:rgba(0,0,0,.25);')) + reveal(700, '', 40, h - 70, w - 80, 60, say(g.caption, 0, 0, w - 80, 50, 'mid')); });
         },
+        brb(g) {
+            return sheet(g, reveal(300, '', 60, 36, 1680, 130, say(g.title, 0, 6, g.sponsor ? 1260 : 1660, 116, 'name')) + sponsor(g.sponsor, 1400, 44, 340, 120, 800, 38) + scoreLines(g) + reveal(700, '', 60, 640, 860, 320, img(g.network_logo, 190, 14, 480, 200, '', 'shadow') + say(g.line, 10, 244, 840, 46, 'mid')) +
+                reveal(250, 'bot', 970, 200, 770, 760, box('cloth leaf', 0, 0, 770, 760, g.due_title ? box('cloth row out-b', 0, 0, 770, 130, ghost(g.due_logo, 440, -110, 360) + say(g.due_title, 150, 32, 590, 72, 'name'), paint(g.due_colour)) + img(g.due_logo, 24, 10, 110, 110, '', 'shadow') : say(g.bye, 30, 340, 710, 76, 'name mid'), 'border-radius:28px;')) +
+                (g.due_title ? [1, 2, 3].filter(n => g[`p${n}_name`]).map((n, i) => { const p = k => g[`p${n}_${k}`], y = 340 + i * 204; return reveal(600 + i * 140, '', 970, y, 770, 204, (i ? box('rule', 30, 0, 710, 2) : '') + (p('shot') ? img(p('shot'), 20, 14, 190, 190, 'object-position:bottom;', 'shadow') : say(p('number'), 30, 56, 160, 92, 'big mid soft')) + say(p('name'), 224, 46, 520, 64, 'name') + say([p('shot') && p('number') && '#' + p('number'), p('line')].filter(Boolean).join(' '), 226, 122, 516, 40, 'thin')); }).join('') : ''));
+        },
         signoff(g) {
-            const line = (s, i) => reveal(500 + i * 120, '', 60, 270 + i * 176, 860, 164, box('cloth row' + (g[other(s) + '_won'] ? ' lost' : ''), 0, 0, 860, 164, ghost(g[s + '_logo'], 420, -90, 380) + say(g[s + '_nick'], 216, 46, 430, 82, 'name') + say(g[s + '_R'], 670, 20, 160, 128, 'big mid'), 'border-radius:23px;' + paint(g[s + '_colour'])) + img(g[s + '_logo'], 22, 4, 176, 156, '', 'shadow'));
-            return sheet(g, reveal(300, '', 60, 36, 1680, 130, say(g.title, 0, 6, g.sponsor ? 1260 : 1660, 116, 'name')) + sponsor(g.sponsor, 1400, 44, 340, 120, 800, 38) + pill(g.tag, 60, 204, 800, 600) + line('away', 0) + line('home', 1) + reveal(700, '', 60, 640, 860, 320, img(g.network_logo, 210, 10, 440, 180, '', 'shadow') + say(g.link, 10, 210, 840, 44, 'mid') + say(g.handle, 10, 262, 840, 44, 'mid thin')) +
+            return sheet(g, reveal(300, '', 60, 36, 1680, 130, say(g.title, 0, 6, g.sponsor ? 1260 : 1660, 116, 'name')) + sponsor(g.sponsor, 1400, 44, 340, 120, 800, 38) + scoreLines(g) + reveal(700, '', 60, 640, 860, 320, img(g.network_logo, 210, 10, 440, 180, '', 'shadow') + say(g.link, 10, 210, 840, 44, 'mid') + say(g.handle, 10, 262, 840, 44, 'mid thin')) +
                 nextGame(g));
         }
     };

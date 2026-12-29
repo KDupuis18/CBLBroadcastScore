@@ -2291,7 +2291,7 @@ def test_player_of_the_game(slabs):
 def test_every_game_graphics_and_extras(slabs):
     import graphics
     main = lambda: [p['id'] for p in slabs.get('/api/graphics').get_json()['presets'] if p['every_game']]
-    ready = ['starting-soon', 'matchup', 'lineup-away', 'lineup-home', 'defense-away', 'defense-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'pitching-change',
+    ready = ['starting-soon', 'matchup', 'lineup-away', 'lineup-home', 'defense-away', 'defense-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'be-right-back', 'pitching-change',
              'warming-up', 'linescore', 'player-of-the-game', 'umpires', 'game-summary', 'scoring-summary', 'schedule', 'sponsor-bumper', 'interview', 'anthem', 'countdown-corner', 'countdown-bar', 'replay', 'sign-off']
     assert main() == ready
     save = lambda **over: slabs.post('/api/graphics/presets', json={'id': 'series', 'name': 'Series', 'slab': {'design': 'series'}, **over})
@@ -6653,6 +6653,54 @@ def test_qr_codes_are_right():
     with pytest.raises(ValueError):
         qr.grid('x' * 214)
     assert qr.picture('https://a.ca').startswith('data:image/svg+xml,')
+
+
+def test_be_right_back(slabs, monkeypatch):
+    monkeypatch.setattr(sb, 'DOUBLE_TAP', 0)
+    monkeypatch.setattr(sb, 'broadcast', lambda real=sb.broadcast: {**real(), 'tickets': 'us.com/tickets'})
+    ask = lambda **over: shown(slabs, design='brb', **over)
+    setup_game(slabs)
+    assert 'not started' in ask()['why']
+    state = sb.game_state
+    slabs.post('/api/ball')
+    g = ask()['graphic']
+    up = [p['name'] for p in state['away']['lineup']]
+    assert (g['title'], g['tag'], g['away_R'], g['line'], g['due_title']) == ('Be Right Back', 'Top 1st', '0', 'us.com/tickets', 'Due Up')
+    assert [g[f'p{n}_name'] for n in (1, 2, 3)] == up[:3] and g['p1_line'].endswith('First time up')
+    g = ask(text={'title': 'Injury delay', 'line': 'Back in a moment'})['graphic']
+    assert (g['title'], g['line']) == ('Injury delay', 'Back in a moment')
+    # On the air, the next pitch takes it off and leaves anything else up
+    on = lambda: sorted(sb.slabs.on_air)
+    for screen, design in ((1, 'brb'), (2, 'standings')):
+        sb.slabs.show('', {'design': design, 'screen': screen})
+        sb.slabs.on_air.add(screen)
+    slabs.post('/api/graphics/stars', json={'names': [], 'note': ''})
+    assert on() == [1, 2]
+    slabs.post('/api/strike')
+    assert on() == [2]
+    # The game is over: nobody is due up
+    state['game_final'] = True
+    g = ask()['graphic']
+    assert g['tag'].startswith('Final') and not g['due_title'] and g['bye'] == 'Stay with us'
+
+
+def test_due_up_leaves_be_right_back_alone(slabs, monkeypatch):
+    monkeypatch.setattr(sb, 'DOUBLE_TAP', 0)
+    for name in ('BREAK_DELAY', 'BUG_LEAVES'):
+        monkeypatch.setattr(sb, name, 0)
+    setup_game(slabs)
+    slabs.post('/api/ball')
+    sb.slabs.bug(on=True)
+    for screen in (1, 2):
+        sb.slabs.on_air.clear()
+        sb.slabs.show('', {'design': 'brb', 'screen': screen})
+        sb.slabs.on_air.add(screen)
+        sb._break.update(due=0, bug=False)
+        sb.start_break()
+        time.sleep(.3)
+        assert sb.designs_up() == {'brb'} and not sb.slabs.bug()['on']
+        sb.end_break()
+        assert not sb.slabs.on_air and sb.slabs.bug()['on']
 
 
 def test_tickets_graphic(slabs, monkeypatch):

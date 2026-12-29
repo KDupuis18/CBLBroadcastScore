@@ -5567,7 +5567,7 @@ def draw_graphic(slab):
                'matchup': matchup_graphic, 'lineup': lineup_graphic, 'defense': defense_graphic, 'coach': coach_graphic, 'bar': bar_graphic, 'bumper': bumper_graphic, 'standings': standings_graphic,
                'soon': soon_graphic, 'guest': guest_graphic, 'name': name_graphic, 'count_corner': count_graphic, 'count_bar': count_graphic, 'versus': versus_graphic, 'keys': keys_graphic, 'series': series_graphic, 'week': week_graphic, 'schedule': schedule_graphic, 'event': event_graphic, 'crew': crew_graphic,
                'due': due_graphic, 'change': change_graphic, 'star': star_graphic, 'linescore': linescore_graphic, 'warming': warming_graphic, 'weather': weather_graphic,
-               'umpires': umpires_graphic, 'leaders': leaders_graphic, 'summary': summary_graphic, 'scoring': scoring_graphic, 'around': around_graphic, 'tape': tape_graphic, 'signoff': signoff_graphic, 'tickets': tickets_graphic, 'photo': photo_graphic, 'bracket': bracket_graphic}[design](slab)
+               'umpires': umpires_graphic, 'leaders': leaders_graphic, 'summary': summary_graphic, 'scoring': scoring_graphic, 'around': around_graphic, 'tape': tape_graphic, 'signoff': signoff_graphic, 'brb': brb_graphic, 'tickets': tickets_graphic, 'photo': photo_graphic, 'bracket': bracket_graphic}[design](slab)
     graphic.update(design=design, sponsor=sponsor_picture(slab))
     return graphic
 
@@ -6018,20 +6018,39 @@ def coming_games(home=False):
 
 def signoff_graphic(slab):
     """Good night: the score, our next home game, and where to find us."""
-    names, text = both_teams(), slab['text']
+    text, b = slab['text'], broadcast()
+    out = {'title': text['title'] or 'Thanks for Watching', **score_so_far(), 'link': text['link'] or b['tickets'], 'handle': text['handle'] or b['handle']}
+    out.update(next_home_game() or {'next_title': '', 'next_name': '', 'bye': 'See you next time'})
+    return out
+
+def score_so_far():
+    """The score and the inning, down the left of a full screen."""
+    names = both_teams()
     if not _game_started():
         raise NothingToShow('The game has not started yet')
     final, inning = game_state.get('game_final'), game_state['inning']
     half = half_over()
     runs = {s: game_state[s]['score']['R'] for s in names}
-    b = broadcast()
-    out = {'title': text['title'] or 'Thanks for Watching', 'network_logo': network_logo(), 'link': text['link'] or b['tickets'], 'handle': text['handle'] or b['handle'],
-           'colour': on_air_colour(names['home']), 'key': [*names.values()],
+    out = {'network_logo': network_logo(), 'colour': on_air_colour(names['home']), 'key': [*names.values()],
            'tag': final_words() if final else f"{('Mid' if half[1] else 'End') if half else 'Top' if game_state['top_inning'] else 'Bot'} {ordinal(half[0] if half else inning)}"}
     for side, other in (('away', 'home'), ('home', 'away')):
         out.update({f'{side}_nick': split_team(names[side])[1], f'{side}_R': str(runs[side]), f'{side}_logo': circle_logo(names[side]),
                     f'{side}_colour': on_air_colour(names[side]), f'{side}_won': bool(final and runs[side] > runs[other])})
-    out.update(next_home_game() or {'next_title': '', 'next_name': '', 'bye': 'See you next time'})
+    return out
+
+def brb_graphic(slab):
+    """For a gap in the game: the score, and who bats next. The next pitch takes it off."""
+    out = {'title': slab['text']['title'] or 'Be Right Back', **score_so_far(), 'line': slab['text']['line'] or broadcast()['tickets'], 'due_title': '', 'bye': 'Stay with us'}
+    try:
+        side, coming = coming_up()
+    except NothingToShow:                        # the game is over, or there is no lineup
+        return out
+    team = game_state[side]
+    out.update(due_title='Due Up', due_logo=circle_logo(team['name']), due_colour=on_air_colour(team['name']))
+    for i, p in enumerate(coming, 1):
+        line = ('Today: ' if p.get('plate_appearances') else '') + batter_note(p) or 'First time up'
+        out.update({f'p{i}_name': p['name'], f'p{i}_number': str(p.get('number') or ''), f'p{i}_line': '\u2003'.join(x for x in (str(p.get('position') or '').upper(), line) if x),
+                    f'p{i}_shot': web_picture(cut_out(headshot_path({'name': team['name']}, p['name'])))})
     return out
 
 def next_home_game():
@@ -6988,7 +7007,7 @@ def wipe_team(slab, graphic):
         return slab.get('club') or club_name()
     if design == 'lineup':
         return game_state[slab.get('side') or 'home']['name']
-    if design in ('soon', 'signoff', 'tickets', 'photo'):
+    if design in ('soon', 'signoff', 'tickets', 'photo', 'brb'):
         return club_name()
     team = graphic.get('team') or slab.get('team') or ''
     return '' if team.startswith('@') else team
@@ -7319,6 +7338,8 @@ def start_break():
         hide_bug()
         later(BUG_LEAVES, due_in)
     def due_in():
+        if 'brb' in designs_up():
+            return                                      # it has who is due up on it
         preset = next((p['id'] for p in slabs.all()['presets'] if p['slab']['design'] == 'due'), '')
         _break['due'] = slabs.show(preset, None if preset else {'design': 'due'})
         slabs.on_air.add(_break['due'])
@@ -7326,9 +7347,12 @@ def start_break():
         later(max(BREAK_DELAY, STRIKEOUT_TIME if playing else 0), bug_out)
 
 def end_break():
-    """Play is under way again, or the third out was undone: due up goes and the scorebug is back."""
+    """Play is under way again, or the third out was undone: due up and Be right back go, and the scorebug is back."""
     with _break_lock:
         cancel_break()
+        for screen in list(slabs.on_air):
+            if ((slabs.live(screen) or {}).get('slab') or {}).get('design') == 'brb':
+                slabs.on_air.discard(screen)
         if _break['due'] and ((slabs.live(_break['due']) or {}).get('slab') or {}).get('design') == 'due':
             slabs.on_air.discard(_break['due'])
         if _break['bug']:

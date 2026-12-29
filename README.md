@@ -184,6 +184,7 @@ These two replace the old `linescore.html` and `warming-up.html` pages, and the 
 | Specialty bar lower third | The team's logo, or the CBL's; you type the line |
 | Around the CBL full screen | The other CBL games today, with scores and innings that keep up, or every result from the last day games were played. Up to six games. One preset for each |
 | Tale of the tape full screen | Whoever is batting against whoever is pitching: photos, height and weight if the CBL has both, season numbers, and what each has done today. Last season's numbers stand in until this season has some |
+| Be right back full screen | The score, the inning, the next three batters with what they have done today, and the inning sponsor. For a break with no ads, an injury or a camera problem. Due up stays off while it is on, and the next pitch takes it off by itself |
 | Tickets full screen | A QR code that opens your ticket link from Settings, with your next home game beside it. Type another web address and the code changes with it. You can add a price or an offer. Leave it up for at least 15 seconds so people have time to scan it, and scan it yourself once before a game |
 | Photo full screen | Nothing: upload any picture and type a caption. **Show the whole photo** puts a soft copy behind one that is a different shape, and **Fill the frame** trims the edges. Save each photo as its own preset |
 | Sign-off full screen | Thanks for Watching, the score, your next home game with its theme night, and the ticket address. Type your social handle once and save it with the preset |

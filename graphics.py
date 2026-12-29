@@ -68,6 +68,7 @@ DESIGNS = {
     'tape': ('Tale of the tape full screen', ('title',), 'player-lower-third'),
     'bracket': ('Playoff bracket full screen', ('title',), 'player-lower-third'),
     'signoff': ('Sign-off full screen', ('title', 'link', 'handle'), 'player-lower-third'),
+    'brb': ('Be right back full screen', ('title', 'line'), 'inning'),
     'tickets': ('Tickets full screen', ('title', 'call', 'offer', 'link'), 'player-lower-third'),
     'photo': ('Photo full screen', ('title', 'caption'), 'player-lower-third'),
     'bumper': ('Sponsor bumper', (), 'player-lower-third'),
@@ -98,10 +99,10 @@ VIEWS = {
     'warming': (200, 800, 1540, 270), 'player': (160, 90, 1600, 940), 'summary': (160, 90, 1600, 900), 'scoring': (160, 90, 1600, 900), 'schedule': (90, 100, 1740, 880),
     'defense': (110, 665, 1700, 380), 'coach': (160, 850, 1600, 200), 'bar': (195, 850, 1530, 200), 'standings': (160, 90, 1600, 900),
     'record': (200, 670, 1540, 390), 'replay': (1190, 16, 710, 160), 'ticker': (0, 900, 1920, 180),
-    'name': (540, 865, 840, 182), 'count_corner': (1190, 16, 710, 160), 'count_bar': (0, 900, 1920, 180), 'bumper': (0, 580, 900, 500), 'soon': (0, 0, 1920, 1080), 'guest': (160, 850, 1600, 200), 'versus': (160, 90, 1600, 900), 'keys': (160, 90, 1600, 900), 'around': (160, 90, 1600, 900), 'tape': (160, 90, 1600, 900), 'signoff': (160, 90, 1600, 900), 'tickets': (160, 90, 1600, 900), 'photo': (160, 90, 1600, 900), 'bracket': (160, 90, 1600, 900), 'umpires': (83, 508, 510, 528), 'leaders': (83, 508, 510, 528),
+    'name': (540, 865, 840, 182), 'count_corner': (1190, 16, 710, 160), 'count_bar': (0, 900, 1920, 180), 'bumper': (0, 580, 900, 500), 'soon': (0, 0, 1920, 1080), 'guest': (160, 850, 1600, 200), 'versus': (160, 90, 1600, 900), 'keys': (160, 90, 1600, 900), 'around': (160, 90, 1600, 900), 'tape': (160, 90, 1600, 900), 'signoff': (160, 90, 1600, 900), 'brb': (160, 90, 1600, 900), 'tickets': (160, 90, 1600, 900), 'photo': (160, 90, 1600, 900), 'bracket': (160, 90, 1600, 900), 'umpires': (83, 508, 510, 528), 'leaders': (83, 508, 510, 528),
 }
 # These can have the looping background video behind them, in place of the camera
-FULL_SCREEN = ('soon', 'standings', 'versus', 'keys', 'player', 'schedule', 'summary', 'scoring', 'lineup', 'pitchers', 'week', 'around', 'tape', 'signoff', 'bracket', 'tickets', 'photo')
+FULL_SCREEN = ('soon', 'standings', 'versus', 'keys', 'player', 'schedule', 'summary', 'scoring', 'lineup', 'pitchers', 'week', 'around', 'tape', 'signoff', 'bracket', 'tickets', 'photo', 'brb')
 # New Game leaves these up. Anything else is about the game that just ended, and would turn into 0-0 on air
 NOT_THE_GAME = ('soon', 'schedule', 'standings', 'around', 'bracket', 'week', 'event', 'weather', 'leaders', 'guest', 'name', 'bar', 'tickets', 'photo')
 AROUND_GAMES = 6            # the most that fit
@@ -133,6 +134,7 @@ READY_MADE = [
         'lines': [{'kind': 'stats', 'source': 'auto', 'stats': []}]}},
     {'id': 'batter-info', 'name': 'Batter info', 'slab': {'design': 'info', 'type': 'player', 'name': '@batter'}},
     {'id': 'due-up', 'name': 'Due up', 'slab': {'design': 'due'}},
+    {'id': 'be-right-back', 'name': 'Be right back', 'slab': {'design': 'brb'}},
     {'id': 'pitching-change', 'name': 'Pitching change', 'slab': {'design': 'change'}},
     {'id': 'warming-up', 'name': 'Warming up', 'slab': {'design': 'warming'}},
     {'id': 'linescore', 'name': 'Linescore', 'slab': {'design': 'linescore'}},
@@ -177,7 +179,7 @@ READY_MADE = [
     {'id': 'event', 'name': 'Next home game', 'slab': {'design': 'event'}},
 ]
 # Used every game, so these are buttons on the Graphics page. The rest are in its Extra graphics list.
-EVERY_GAME = ('starting-soon', 'countdown-corner', 'countdown-bar', 'anthem', 'interview', 'sponsor-bumper', 'matchup', 'lineup-away', 'lineup-home', 'defense-away', 'defense-home', 'pitchers', 'pitcher', 'crew', 'batter', 'replay', 'due-up', 'linescore', 'warming-up', 'pitching-change', 'umpires', 'player-of-the-game', 'game-summary', 'scoring-summary', 'schedule', 'sign-off')
+EVERY_GAME = ('starting-soon', 'countdown-corner', 'countdown-bar', 'anthem', 'interview', 'sponsor-bumper', 'matchup', 'lineup-away', 'lineup-home', 'defense-away', 'defense-home', 'pitchers', 'pitcher', 'crew', 'batter', 'replay', 'due-up', 'be-right-back', 'linescore', 'warming-up', 'pitching-change', 'umpires', 'player-of-the-game', 'game-summary', 'scoring-summary', 'schedule', 'sign-off')
 
 
 def _text(value, limit=80):

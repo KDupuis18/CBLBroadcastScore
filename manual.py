@@ -114,6 +114,12 @@ FIELDS = {
                 *_rows(7, 'Series', ('round', 'Round, 1 to 4'), ('away', 'Top team'), ('away_line', 'Place and record'), ('away_wins', 'Wins'), ('home', 'Bottom team'), ('home_line', 'Place and record'), ('home_wins', 'Wins'),
                        ('away_won', 'Top team won', TICK), ('home_won', 'Bottom team won', TICK), ('away_logo', 'Top logo', PICTURE), ('home_logo', 'Bottom logo', PICTURE),
                        ('away_colour', 'Top colour', COLOUR), ('home_colour', 'Bottom colour', COLOUR))],
+    'brb': [_group('Words', ('title', 'Title'), ('network_logo', 'Network logo', PICTURE), ('tag', 'Inning'), ('line', 'Line at the bottom')),
+            *(_group('Away team' if s == 'away' else 'Home team', (f'{s}_nick', 'Team'), (f'{s}_R', 'Runs'), (f'{s}_won', 'Won', TICK), (f'{s}_logo', 'Logo', PICTURE), (f'{s}_colour', 'Colour', COLOUR))
+              for s in ('away', 'home')),
+            _group('Due up', ('due_title', 'Heading'), ('due_logo', 'Logo', PICTURE), ('due_colour', 'Colour', COLOUR), ('bye', 'Words with no heading')),
+            *(_group(f'Batter {n}', (f'p{n}_name', 'Name'), (f'p{n}_number', 'Number'), (f'p{n}_line', 'Line'), (f'p{n}_shot', 'Photo', PICTURE)) for n in (1, 2, 3)),
+            _group('Behind it', ('colour', 'Colour', COLOUR))],
     'signoff': [_group('Words', ('title', 'Title'), ('network_logo', 'Network logo', PICTURE), ('tag', 'Final or inning'), ('link', 'Web address'), ('handle', 'Social handle')),
                 *(_group('Away team' if s == 'away' else 'Home team', (f'{s}_nick', 'Team'), (f'{s}_R', 'Runs'), (f'{s}_won', 'Won', TICK), (f'{s}_logo', 'Logo', PICTURE), (f'{s}_colour', 'Colour', COLOUR))
                   for s in ('away', 'home')),
