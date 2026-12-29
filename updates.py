@@ -15,6 +15,7 @@ EVERY = 6 * 3600
 RESTART = 75            # how the scoreboard ends when the launcher should start it again
 _state = {'count': 0, 'news': [], 'error': '', 'checked': 0}
 _one = threading.Lock()
+DOWNLOAD = 540    # seconds a new version may take to come down. The page gives up after 600
 
 
 class Failed(Exception):
@@ -76,7 +77,7 @@ def _downloaded():
 def _look():
     """The title of each newer version, newest first."""
     if from_git():
-        _git('fetch', '--quiet', 'origin')
+        _git('fetch', '--quiet', 'origin', wait=DOWNLOAD)
         return _git('log', '--format=%s', f'HEAD..{_newest()}').splitlines()
     here = _downloaded()
     if not here:
@@ -119,7 +120,7 @@ def install():
     if not state()['one_click']:
         raise Failed('Stop the scoreboard and paste the install line again')
     with _one:
-        _git('fetch', '--quiet', 'origin')
+        _git('fetch', '--quiet', 'origin', wait=DOWNLOAD)
         newest = _newest()
         parts = _git('diff', '--name-only', 'HEAD', newest, '--', 'requirements.txt')
         _git('merge', '--ff-only', newest)
