@@ -1998,7 +1998,7 @@ def get_state():
                     'runner_labels': [runner_label(batting_team(), p) for p in batting_team()['lineup']],
                     'vmix': {**vmix_link, 'enabled': vmix_config['enabled'],
                              'address': f"{vmix_config['host']}:{vmix_config['port']}"},
-                    'practice': is_practice(), 'update': None if game_under_way() else {k: updates.state()[k] for k in ('count', 'one_click')}, 'milestone_waiting': safely('Milestones', milestone_waiting), 'inning_sponsor_due': safely('The inning sponsor', inning_sponsor_due),
+                    'practice': is_practice(), 'update': None if game_under_way() else {k: updates.state()[k] for k in ('count', 'one_click')}, 'milestone_waiting': safely('Milestones', milestone_waiting), 'inning_sponsor_due': safely('The inning sponsor', inning_sponsor_due), 'player_wipe': safely('The player wipe', homer_waiting),
                     'inning_sponsor_now': safely('The inning sponsor', inning_sponsor_now),
                     'autosave_error': autosave_error, 'unfinished_game': safely('The unfinished game', unfinished_summary)})
 
@@ -4326,6 +4326,28 @@ def upload_team_asset(team_id):
     except ValueError as e:
         return jsonify({'success': False, 'error': str(e)}), 400
 
+@app.route('/api/teams/photos')
+def team_photos():
+    """Everyone on a team and which photos there are of them, for the checklist on the Teams tab."""
+    team_name = request.args.get('team', '').strip()
+    if not team_name:
+        return jsonify({'players': [], 'strays': []})
+    players = {plain(p['name']): {k: str(p.get(k) or '') for k in ('name', 'number', 'position')} for p in roster_players(team_name)}
+    for side in ('away', 'home'):               # someone new can be in tonight's lineup before the CBL lists them
+        if _norm_team_id(game_state[side]['name']) == _norm_team_id(team_name):
+            for p in game_state[side]['lineup'] + game_state[side]['pitchers']:
+                if p.get('name'):
+                    players.setdefault(plain(p['name']), {'name': p['name'], 'number': str(p.get('number') or ''), 'position': str(p.get('position') or '')})
+    saved = team_library.find(team_name)
+    labels = {kind: Counter(name_key(a['label']) for a in (saved or {}).get('assets', []) if a['kind'] == kind) for kind in ('action', 'headshot')}
+    for p in players.values():
+        key = name_key(p['name'])
+        from_cbl = any((season_row(table, p['name']) or {}).get('headshotUrl') for table in (_batting_cache_full, _pitching_season_cache_full))
+        p.update(action=labels['action'][key], headshot='yours' if labels['headshot'][key] else 'cbl' if from_cbl else '')
+    known = {name_key(p['name']) for p in players.values()}
+    strays = sorted({a['label'] for a in (saved or {}).get('assets', []) if a['kind'] in labels and name_key(a['label']) not in known})
+    return jsonify({'players': sorted(players.values(), key=lambda p: split_name(p['name'])[::-1]), 'strays': strays})
+
 @app.route('/api/teams/<team_id>/assets/<asset_id>', methods=['DELETE'])
 def delete_team_asset(team_id, asset_id):
     return jsonify({'success': team_library.delete_asset(team_id, asset_id)})
@@ -4612,7 +4634,7 @@ def _team_roster(team_name):
 
 _jersey_cache = {}      # (team, season) -> (time, {name: number})
 
-def jersey_numbers(team_name):
+def jersey_numbers(team_name, wait=5):
     """From the team's latest game, looked up again every ten minutes. Names still work without them, so this never waits long."""
     key = (team_name, SUPABASE_SEASON)
     if time.time() - _jersey_cache.get(key, (0, {}))[0] > 600:
@@ -4622,8 +4644,8 @@ def jersey_numbers(team_name):
             except cbl_feed.FeedError as e:
                 print(f'[Roster] {e}')
         loading = _in_background(('numbers', *key), load)
-        if loading:
-            loading.join(5)
+        if loading and wait:
+            loading.join(wait)
     return _jersey_cache.get(key, (0, {}))[1]
 
 @app.route('/api/roster')
@@ -4636,6 +4658,15 @@ def roster_players(team_name):
     roster, numbers = _team_roster(team_name), jersey_numbers(team_name)
     return [{'name': n, 'number': numbers.get(n, ''), 'position': roster.get(n, '')}
             for n in sorted(set(roster) | set(numbers))]
+
+def number_and_position(team_name, name):
+    """What is known already, from tonight's lineups and then the CBL. The on-air pages ask for this, so it never waits."""
+    p = next(filter(None, (player_in_game(team_name, name, role)[1] for role in ('bat', 'pitch'))), {})
+    listed = [e for rosters in (_batting_rosters, _pitching_rosters) for e in rosters.get(_match_team(team_name, rosters), [])] if team_name else []
+    found = next((e for e in listed if plain(e['fullName']) == plain(name)), None)
+    numbers = jersey_numbers(team_name, wait=0) if team_name else {}
+    return (str(p.get('number') or '') or next((str(n) for who, n in numbers.items() if plain(who) == plain(name)), ''),
+            p.get('position') or (found.get('position') or 'P' if found else ''))
 
 def _game_started():
     return (game_state['inning'] > 1 or not game_state['top_inning']
@@ -6785,6 +6816,8 @@ _last_drawn = {}               # screen -> (what was loaded, the graphic) the la
 def on_air(screen=1):
     """What the on-air page should be showing. Goes off by itself once there is nobody to show, so it can't pop back up later."""
     safely('Getting graphics ready', get_ready)
+    if screen == 1:
+        safely('The player wipe', homer_done)
     live = slabs.live(screen)
     if screen not in slabs.on_air:
         _auto_up.pop(screen, None)
@@ -6882,6 +6915,73 @@ def put_up(screen):
         raise ValueError(now['why'])
     slabs.on_air.add(screen)
 
+# ── The hitter's wipe after a home run ────────────────────────────────────────
+HOMER_ASKS = 180               # seconds the button stays after a home run
+HOMER_UP = 12                  # how long the wipe and the stats are up before they go off by themselves
+_homers_answered = set()       # when each home run was hit, so one is only offered once. Kept out of the game, so Undo leaves it alone
+_homer_up = {}                 # while one is up: 'at', 'name', 'until', and 'before', which was loaded on screen 1
+_homer_lock = threading.RLock()
+
+def homer_waiting():
+    """The home run whose hitter can be shown, or who is up now, for the button on the Game tab."""
+    homer_done()
+    with _homer_lock:
+        if _homer_up:
+            return {'at': _homer_up['at'], 'name': _homer_up['name'], 'up': True}
+    hr = game_state.get('last_homerun') or {}
+    if not hr.get('batter_name') or not hr.get('at') or hr['at'] in _homers_answered or time.time() - hr['at'] > HOMER_ASKS:
+        return None
+    return {'at': hr['at'], 'name': hr['batter_name'], 'type': hr['type'].capitalize(), 'up': False}
+
+def homer_slab(hr):
+    """The hitter's full screen. It follows the Player preset for its sponsor and background, if there is one."""
+    team_name = game_state[hr['team']]['name']
+    usual = next((p['slab'] for p in slabs.all()['presets'] if p['slab']['design'] == 'player'), {})
+    _, p = player_in_game(team_name, hr['batter_name'], 'bat')
+    counted = ((p or {}).get('game_stats') or {}).get('HR')           # the CBL's line can be behind
+    line = {'kind': 'stats', 'source': 'today', 'stats': ['H-AB', 'HR', 'RBI', 'R']} if counted else {'kind': 'stats', 'source': 'season', 'stats': ['AVG', 'HR', 'RBI', 'OPS']}
+    return graphics.clean({**{k: usual[k] for k in ('sponsor', 'video', 'wipe_out') if k in usual}, 'design': 'player', 'type': 'player', 'role': 'bat', 'screen': 1,
+                           'team': team_name, 'name': hr['batter_name'], 'wipe_in': 'player', 'lines': [line]})
+
+def homer_done(now=False):
+    """Take the hitter off once their time is up, and load what was there before. If someone changed the screen, it is left alone."""
+    with _homer_lock:
+        if not _homer_up:
+            return
+        slab = (slabs.live(1) or {}).get('slab') or {}
+        ours = slab.get('design') == 'player' and slab.get('name') == _homer_up['name'] and slab.get('wipe_in') == 'player'
+        if ours and 1 in slabs.on_air and not now and time.monotonic() < _homer_up['until']:
+            return
+        if ours:
+            slabs.on_air.discard(1)
+            slabs.loaded([_homer_up['before'], slabs.live(2)])
+        _homer_up.clear()
+
+@app.route('/api/player-wipe', methods=['POST'])
+def player_wipe_button():
+    """Show the hitter of the last home run, skip them, or take them off. {'at', 'show'}"""
+    data = request.json or {}
+    def press():
+        with _homer_lock:
+            waiting = homer_waiting()
+            if not waiting or waiting['at'] != data.get('at'):
+                raise ValueError('That home run is no longer waiting')
+            if waiting['up']:
+                return None if data.get('show') else homer_done(now=True)
+            if data.get('show'):
+                before, up = slabs.live(1), 1 in slabs.on_air
+                slabs.show('', homer_slab(game_state['last_homerun']))
+                try:
+                    put_up(1)
+                except ValueError:
+                    slabs.loaded([before, slabs.live(2)])
+                    if up:
+                        slabs.on_air.add(1)
+                    raise
+                _homer_up.update(at=waiting['at'], name=waiting['name'], until=time.monotonic() + HOMER_UP, before=before)
+            _homers_answered.add(waiting['at'])
+    return _slab_reply(press)
+
 @app.route('/onair')
 @app.route('/onair1')
 @app.route('/onair2')
@@ -6933,9 +7033,9 @@ def player_wipe(team_name, out):
     """A wipe made from a player: up to two photos, the one in front first, and what is written on it."""
     name = f"{out.get('first_name') or ''} {out.get('last_name') or ''}".strip()
     action, shot = [web_picture(path) for path in action_photos(team_name, name)[:2]], out.get('headshot')
-    listed = next((p for p in roster_players(team_name) if plain(p['name']) == plain(name)), {}) if team_name else {}
-    return {'photos': (action + [shot] * bool(shot))[:2], 'action': bool(action), 'number': out.get('number') or str(listed.get('number') or ''),
-            'position': out.get('position') or listed.get('position') or '', 'trim': wipe_trim(team_name, out.get('colour') or '#8a0f16')}
+    number, position = number_and_position(team_name, name)
+    return {'photos': (action + [shot] * bool(shot))[:2], 'action': bool(action), 'number': out.get('number') or number,
+            'position': out.get('position') or position, 'trim': wipe_trim(team_name, out.get('colour') or '#8a0f16')}
 
 @app.route('/wipe.js')
 def wipe_script():

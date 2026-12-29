@@ -6584,3 +6584,80 @@ def test_player_wipe_uses_action_photos_then_the_headshot(slabs, tmp_path, monke
         save('')
         slabs.delete(f"/api/teams/{team['id']}")
     assert slabs.get('/wipe-texture.webp').status_code == 200
+
+
+def test_hitter_is_offered_after_a_home_run(slabs, monkeypatch):
+    setup_game(slabs, home={'name': 'Barnstormers', 'lineup': [{'name': 'Home Hitter1'}]}, away={'name': 'London Majors', 'lineup': [{'name': f'{n} Away'} for n in ('Al', 'Bo', 'Cy', 'Di', 'Ed', 'Flo', 'Gus', 'Hal', 'Ike')]})
+    keys = {'design': 'keys', 'text': {'home1': 'Win'}}
+    slabs.post('/api/graphics/live', json={'slab': keys})
+    waiting = lambda: slabs.get('/api/state').get_json()['player_wipe']
+    press = lambda show, at=None: slabs.post('/api/player-wipe', json={'at': at or waiting()['at'], 'show': show}).get_json()
+    air = lambda: slabs.get('/api/onair').get_json()
+    assert waiting() is None and not press(True, at=1)['success']
+    slabs.post('/api/hit', json={'type': 'hr'})
+    first = waiting()
+    assert (first['name'], first['type'], first['up']) == ('Al Away', 'Solo home run', False) and not air()['on']      # only when it is pressed
+    assert press(True)['success'] and waiting()['up']
+    up = air()
+    assert up['on'] and up['graphic']['last_name'] == 'Away' and up['graphic']['design'] == 'player' and 'wipe' in up['graphic']
+    assert [r['value'] for r in up['graphic']['rows']] == ['1-1', '1', '1', '1']
+    sb._homer_up['until'] = 0
+    assert not air()['on'] and sb.slabs.live(1)['slab']['design'] == 'keys' and waiting() is None       # off by itself, and what was there is back
+    slabs.post('/api/hit', json={'type': 'hr'})
+    assert waiting()['name'] == 'Bo Away' and press(True)['success'] and press(False)['success']
+    assert not air()['on'] and sb.slabs.live(1)['slab']['design'] == 'keys' and waiting() is None       # taken off
+    slabs.post('/api/hit', json={'type': 'hr'})
+    assert press(True)['success']
+    slabs.post('/api/graphics/live', json={'slab': {**keys, 'text': {'home1': 'New'}}})
+    assert waiting() is None and sb.slabs.live(1)['slab']['text']['home1'] == 'New'                      # someone else changed it: left alone
+    slabs.post('/api/hit', json={'type': 'hr'})
+    assert press(True)['success']
+    slabs.post('/api/roll-break')
+    assert waiting() is None and not air()['on'] and sb.slabs.live(1)['slab']['design'] == 'keys'
+    slabs.post('/api/hit', json={'type': 'hr'})
+    assert waiting() and press(False)['success'] and waiting() is None and not air()['on']               # skipped
+    slabs.post('/api/hit', json={'type': 'hr'})
+    assert waiting()
+    slabs.post('/api/undo')
+    assert waiting() is None
+    slabs.post('/api/hit', json={'type': 'hr'})
+    sb.game_state['last_homerun']['at'] -= sb.HOMER_ASKS + 1
+    assert waiting() is None
+
+
+def test_player_wipe_never_waits_for_the_cbl(slabs, monkeypatch):
+    def slow(*a, **k):
+        raise AssertionError('the on-air page would wait for this')
+    monkeypatch.setattr(sb, '_team_roster', slow)
+    monkeypatch.setattr(sb, 'roster_players', slow)
+    monkeypatch.setitem(sb._batting_rosters, 'BARRIEBAYCATS', [{'fullName': 'Cy Cat', 'position': 'CF'}])
+    monkeypatch.setitem(sb._jersey_cache, ('Barrie Baycats', sb.SUPABASE_SEASON), (time.time(), {'Cy Cat': '7'}))
+    assert sb.number_and_position('Barrie Baycats', 'Cy Cat') == ('7', 'CF')
+    assert sb.number_and_position('Barrie Baycats', 'Nobody') == sb.number_and_position('', 'Cy Cat') == ('', '')
+
+    class Loading:
+        def join(self, *a):
+            raise AssertionError('it waited')
+    monkeypatch.setattr(sb, '_in_background', lambda what, load: Loading())
+    assert sb.jersey_numbers('Guelph Royals', wait=0) == {}
+
+
+def test_photo_checklist(slabs, monkeypatch):
+    team = slabs.post('/api/teams', json={'name': 'Barrie Baycats', 'primary': '#112233', 'secondary': '#eeeeee'}).get_json()['team']
+    monkeypatch.setattr(sb.headshots, 'ready', lambda source, name='', whole=False: source)
+    monkeypatch.setattr(sb, 'roster_players', lambda name: [{'name': n, 'number': '', 'position': ''} for n in ('Al Zed', 'Bo Able', 'Cy Mid')])
+    monkeypatch.setitem(sb._batting_cache_full, 'bo able', {'headshotUrl': 'https://x.test/b.jpg'})
+
+    def up(kind, label):
+        from PIL import Image
+        buf = io.BytesIO(); Image.new('RGBA', (20, 20), 'red').save(buf, 'PNG'); buf.seek(0)
+        assert slabs.post(f"/api/teams/{team['id']}/assets", data={'file': (buf, 'x.png'), 'kind': kind, 'label': label}).status_code == 200
+    try:
+        for kind, label in (('action', 'al zed'), ('action', 'Al Zed'), ('headshot', 'Cy Mid'), ('action', 'Someone Gone'), ('logo', 'Logo')):
+            up(kind, label)
+        d = slabs.get('/api/teams/photos?team=Barrie Baycats').get_json()
+        assert [(p['name'], p['action'], p['headshot']) for p in d['players']] == [('Bo Able', 0, 'cbl'), ('Cy Mid', 0, 'yours'), ('Al Zed', 2, '')]
+        assert d['strays'] == ['Someone Gone']
+        assert slabs.get('/api/teams/photos').get_json()['players'] == []
+    finally:
+        slabs.delete(f"/api/teams/{team['id']}")
