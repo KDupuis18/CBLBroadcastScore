@@ -6586,45 +6586,6 @@ def test_player_wipe_uses_action_photos_then_the_headshot(slabs, tmp_path, monke
     assert slabs.get('/wipe-texture.webp').status_code == 200
 
 
-def test_hitter_is_offered_after_a_home_run(slabs, monkeypatch):
-    setup_game(slabs, home={'name': 'Barnstormers', 'lineup': [{'name': 'Home Hitter1'}]}, away={'name': 'London Majors', 'lineup': [{'name': f'{n} Away'} for n in ('Al', 'Bo', 'Cy', 'Di', 'Ed', 'Flo', 'Gus', 'Hal', 'Ike')]})
-    keys = {'design': 'keys', 'text': {'home1': 'Win'}}
-    slabs.post('/api/graphics/live', json={'slab': keys})
-    waiting = lambda: slabs.get('/api/state').get_json()['player_wipe']
-    press = lambda show, at=None: slabs.post('/api/player-wipe', json={'at': at or waiting()['at'], 'show': show}).get_json()
-    air = lambda: slabs.get('/api/onair').get_json()
-    assert waiting() is None and not press(True, at=1)['success']
-    slabs.post('/api/hit', json={'type': 'hr'})
-    first = waiting()
-    assert (first['name'], first['type'], first['up']) == ('Al Away', 'Solo home run', False) and not air()['on']      # only when it is pressed
-    assert press(True)['success'] and waiting()['up']
-    up = air()
-    assert up['on'] and up['graphic']['last_name'] == 'Away' and up['graphic']['design'] == 'player' and 'wipe' in up['graphic']
-    assert [r['value'] for r in up['graphic']['rows']] == ['1-1', '1', '1', '1']
-    sb._homer_up['until'] = 0
-    assert not air()['on'] and sb.slabs.live(1)['slab']['design'] == 'keys' and waiting() is None       # off by itself, and what was there is back
-    slabs.post('/api/hit', json={'type': 'hr'})
-    assert waiting()['name'] == 'Bo Away' and press(True)['success'] and press(False)['success']
-    assert not air()['on'] and sb.slabs.live(1)['slab']['design'] == 'keys' and waiting() is None       # taken off
-    slabs.post('/api/hit', json={'type': 'hr'})
-    assert press(True)['success']
-    slabs.post('/api/graphics/live', json={'slab': {**keys, 'text': {'home1': 'New'}}})
-    assert waiting() is None and sb.slabs.live(1)['slab']['text']['home1'] == 'New'                      # someone else changed it: left alone
-    slabs.post('/api/hit', json={'type': 'hr'})
-    assert press(True)['success']
-    slabs.post('/api/roll-break')
-    assert waiting() is None and not air()['on'] and sb.slabs.live(1)['slab']['design'] == 'keys'
-    slabs.post('/api/hit', json={'type': 'hr'})
-    assert waiting() and press(False)['success'] and waiting() is None and not air()['on']               # skipped
-    slabs.post('/api/hit', json={'type': 'hr'})
-    assert waiting()
-    slabs.post('/api/undo')
-    assert waiting() is None
-    slabs.post('/api/hit', json={'type': 'hr'})
-    sb.game_state['last_homerun']['at'] -= sb.HOMER_ASKS + 1
-    assert waiting() is None
-
-
 def test_player_wipe_never_waits_for_the_cbl(slabs, monkeypatch):
     def slow(*a, **k):
         raise AssertionError('the on-air page would wait for this')

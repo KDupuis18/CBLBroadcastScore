@@ -516,8 +516,7 @@
                             <button onclick="advanceAllRunners()">WP / PB / Balk</button>
                             <button class="dim" onclick="clearBases()">Clear bases</button>
                         </div>
-                        <div id="sponsor-due" role="status" hidden><b id="sponsor-due-text"></b><span><button onclick="answerSponsor(false)">Skip</button><button class="go" id="sponsor-show" onclick="answerSponsor(true)">Show it now</button></span></div>
-                        <div id="homer-due" role="status" hidden><b id="homer-text"></b><span><button id="homer-skip" onclick="answerHomer(false)">Skip</button><button class="go" id="homer-show" onclick="answerHomer(true)">Player wipe</button></span></div>
+                        <div id="sponsor-due" role="status" hidden><b id="sponsor-due-text"></b><span><button onclick="answerSponsor(false)">Skip</button><button id="sponsor-show" onclick="answerSponsor(true)">Show it now</button></span></div>
                     </div>
                 </div>
             </div>
@@ -985,12 +984,12 @@
     #milestone-overlay button { display:none; min-width:92px; padding:15px 14px; border:0; border-radius:9px; font-size:16px; font-weight:700; cursor:pointer; background:var(--raised); color:var(--text); }
     #milestone-overlay.asking button { display:block; } #milestone-overlay #milestone-play { background:var(--accent); color:var(--on-accent); } #milestone-overlay button:disabled { opacity:.4; cursor:default; }
     /* In the empty space under the bases, or along the bottom when the iPad is upright. It can be there a while, so it covers nothing */
-    :is(#sponsor-due, #homer-due) { margin-top:8px; padding:5px 8px 6px; border:2px solid var(--accent); border-radius:10px; background:#2c2409; }
-    :is(#sponsor-due, #homer-due)[hidden] { display:none; }
-    :is(#sponsor-due, #homer-due) b { display:block; font-size:14px; line-height:1.2; color:var(--accent); }
-    :is(#sponsor-due, #homer-due) span { display:grid; grid-template-columns:1fr 1.6fr; gap:8px; margin-top:4px; }
-    :is(#sponsor-due, #homer-due) button { min-height:38px; border:0; border-radius:8px; font-size:15px; font-weight:700; cursor:pointer; background:var(--raised); color:var(--text); }
-    :is(#sponsor-due, #homer-due) .go { background:var(--accent); color:var(--on-accent); }
+    #sponsor-due { margin-top:8px; padding:5px 8px 6px; border:2px solid var(--accent); border-radius:10px; background:#2c2409; }
+    #sponsor-due[hidden] { display:none; }
+    #sponsor-due b { display:block; font-size:14px; line-height:1.2; color:var(--accent); }
+    #sponsor-due span { display:grid; grid-template-columns:1fr 1.6fr; gap:8px; margin-top:4px; }
+    #sponsor-due button { min-height:38px; border:0; border-radius:8px; font-size:15px; font-weight:700; cursor:pointer; background:var(--raised); color:var(--text); }
+    #sponsor-due #sponsor-show { background:var(--accent); color:var(--on-accent); }
     @media (min-width:901px) { body.sponsor-due #milestone-overlay { left:calc(50% - 134px); } }
     /* As the break ends, over the bottom of whichever tab is open. Nobody is scoring then */
     #sponsor-now { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); z-index:10000; width:min(680px, calc(100vw - 32px)); box-sizing:border-box;
@@ -1002,13 +1001,13 @@
     #sponsor-now #sponsor-now-show { min-width:124px; background:var(--accent); color:var(--on-accent); } #sponsor-now button:disabled { opacity:.45; cursor:default; }
     /* With the In play buttons showing there is no room under the bases, so it goes below the batter lower third */
     @media (min-width:901px) {
-        body.live :is(#sponsor-due, #homer-due):not([hidden]) { position:fixed; left:296px; right:280px; bottom:0; z-index:9998; margin:0; padding:4px 6px 4px 14px; border-radius:10px 10px 0 0; border-bottom:0; display:flex; align-items:center; }
-        body.live :is(#sponsor-due, #homer-due) b { flex:1; } body.live :is(#sponsor-due, #homer-due) span { width:220px; margin:0; }
+        body.live #sponsor-due:not([hidden]) { position:fixed; left:296px; right:280px; bottom:0; z-index:9998; margin:0; padding:4px 6px 4px 14px; border-radius:10px 10px 0 0; border-bottom:0; display:flex; align-items:center; }
+        body.live #sponsor-due b { flex:1; } body.live #sponsor-due span { width:220px; margin:0; }
         body.live.sponsor-due #milestone-overlay { left:50%; bottom:60px; } body.live.sponsor-due #game-tab { padding-bottom:56px; }
     }
     @media (max-width:900px) {
-        :is(#sponsor-due, #homer-due) { position:fixed; left:12px; right:12px; bottom:0; z-index:9998; margin:0; padding:4px 6px 4px 14px; border-radius:10px 10px 0 0; border-bottom:0; display:flex; align-items:center; }
-        :is(#sponsor-due, #homer-due) b { flex:1; font-size:16px; } :is(#sponsor-due, #homer-due) span { width:240px; margin:0; }
+        #sponsor-due { position:fixed; left:12px; right:12px; bottom:0; z-index:9998; margin:0; padding:4px 6px 4px 14px; border-radius:10px 10px 0 0; border-bottom:0; display:flex; align-items:center; }
+        #sponsor-due b { flex:1; font-size:16px; } #sponsor-due span { width:240px; margin:0; }
         body.sponsor-due #milestone-overlay { bottom:60px; } body.sponsor-due #game-tab { padding-bottom:56px; }
     }
 </style>
@@ -1181,7 +1180,6 @@
 
             renderChrome();
 
-            offerHomer(gameState.player_wipe);
             remindSponsor(gameState.inning_sponsor_due);
             askSponsor(gameState.inning_sponsor_now);
 
@@ -1251,29 +1249,9 @@
     /* The inning's sponsor still needs its bumper */
     function remindSponsor(due) {
         const box = document.getElementById('sponsor-due');
-        const homer = byId('homer-due');
-        box.hidden = !due || !homer.hidden;                     // one at a time: the hitter is only offered for a few minutes
-        document.body.classList.toggle('sponsor-due', box.getClientRects().length + homer.getClientRects().length > 0);         // not on the other tabs
+        box.hidden = !due;
+        document.body.classList.toggle('sponsor-due', box.getClientRects().length > 0);         // not on the other tabs
         if (due) document.getElementById('sponsor-due-text').textContent = `${due.name} inning sponsor hasn’t run`;
-    }
-
-    /* After a home run: put the hitter's wipe and stats up. They go off by themselves, or sooner from here */
-    function offerHomer(homer) {
-        byId('homer-due').hidden = !homer;
-        if (!homer) return;
-        byId('homer-text').textContent = homer.up ? `${homer.name} is on air` : `${homer.type}: ${homer.name}`;
-        byId('homer-skip').hidden = homer.up;
-        byId('homer-show').textContent = homer.up ? 'Take off' : 'Player wipe';
-        byId('homer-show').style.gridColumn = homer.up ? '1 / -1' : '';
-    }
-
-    async function answerHomer(show) {
-        const homer = gameState.player_wipe;
-        if (!homer) return;
-        const d = await api('/api/player-wipe', {at: homer.at, show: show && !homer.up});
-        if (!d.success) return showToast(d.error, 'var(--bad-bg)');
-        gameState.player_wipe = show && !homer.up ? {...homer, up: true} : null;
-        offerHomer(gameState.player_wipe); remindSponsor(gameState.inning_sponsor_due);
     }
 
     /* The break is ending, so it is time for the next inning's bumper. The button waits for the last ad */
