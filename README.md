@@ -265,6 +265,23 @@ Anything typed replaces the automatic words. Showing a graphic takes out the one
 
 **Going to break:** 6 seconds after a half inning ends the scorebug goes off and Due up comes on (a strikeout that ends the half finishes playing first). Point the Stream Deck button that rolls the break at `/api/roll-break` as well: every graphic and the scorebug disappear at once, with no animation. The scorebug comes back with the first pitch or play after that, or sooner with `/api/scorebug/show`. Undoing the third out puts everything back. Nothing happens when the game is over, and it can be turned off under Scorebug on the Graphics page.
 
+## League assets
+
+**Graphics > League assets** (`/assets`) has the replay wipes: two for the CBL and one for each team, with its own logo and a move of its own. Tap one to see it. Choose **vMix** or **OBS** at the top and the page gives the right file, the cut point and the steps to add it. Below are the CBL logo, wordmarks and city drawings as see-through PNG files.
+
+- vMix gets a folder of numbered pictures for its **Image Sequence / Stinger** input. OBS gets a WebM for a **Stinger** transition.
+- The files are in `wipes/`: `<id>.webp` (every frame, which the vMix pictures are made from), `<id>.webm`, `<id>.jpg` and `wipes.json`, the list. To change a wipe, replace its files and its `cut` and `length` in milliseconds.
+
+## OBS instead of vMix
+
+Scoring, the scorebug, every graphic, the Stream Deck addresses, the rundown, social posts and the reports work the same. They come from the scoreboard, not from vMix.
+
+1. Add three **Browser** sources, 1920 x 1080, above the cameras: `http://localhost:5000/scorebug`, `/onair1` and `/onair2`. Leave "Shutdown source when not visible" and "Refresh browser when scene becomes active" unticked. To use them in several scenes, put them in one scene and add that scene to the others.
+2. On the Graphics page, tick the boxes that play home runs and strikeouts in the scorebug, because the scoreboard can't start a video in OBS.
+3. On the Controls tab, turn vMix triggers off. The vMix light and the vMix line in the pre-game check then stay quiet.
+
+What only works with vMix: ad breaks (filling the List, counting ads and the break countdown), titles made in vMix that read the data sources, and noticing by itself when the stream starts.
+
 ## Social posts
 
 **Social posts**, at the top of the Graphics page, makes pictures to post from the same game data, in the Barnstormers TV look:

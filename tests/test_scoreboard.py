@@ -21,7 +21,7 @@ _work = tempfile.mkdtemp()
 for f in os.listdir(ROOT):
     if f.endswith(('.py', '.html')) or f == 'graphic_examples.json':
         shutil.copy(os.path.join(ROOT, f), _work)
-for f in ('weather_icons', 'wordmarks', 'looks', 'fonts'):
+for f in ('weather_icons', 'wordmarks', 'looks', 'fonts', 'wipes'):
     shutil.copytree(os.path.join(ROOT, f), os.path.join(_work, f))
 sys.path.insert(0, _work)
 os.chdir(_work)
@@ -6450,3 +6450,39 @@ def test_walks_and_double_plays_in_the_scorebug(owner):
     owner.post('/api/scorebug/settings', json={'extras': True})
     owner.save(team_name='Chatham-Kent Barnstormers', look='barnstormers')
     assert extra() is None                                                           # ours has no animation for it
+
+
+def test_league_assets_page(owner):
+    from PIL import Image
+    owner.save(team_name='London Majors', look='majors')
+    assert b'/api/assets' in owner.get('/assets').data and b'href="/assets"' in owner.get('/graphics').data
+    d = owner.get('/api/assets').get_json()
+    assert d['wipes'][0]['team'] == 'LONDONMAJORS'                                   # the team using it comes first
+    assert {w['team'] for w in d['wipes']} == {''} | set(sb.CBL_TEAM_NAMES)
+    for w in d['wipes']:
+        assert w['about'] and 0 < w['cut'] < w['length'], w['id']
+        for kind in ('webm', 'jpg'):
+            assert owner.get(f"/assets/wipe/{w['id']}.{kind}").status_code == 200
+        with Image.open(io.BytesIO(owner.get(f"/assets/wipe/{w['id']}.webp").data)) as film:
+            assert film.size == (1920, 1080) and round(film.n_frames * 1000 / 30) == w['length'], w['id']
+            clear = {}
+            for n in (0, w['cut'] * 30 // 1000, film.n_frames - 1):
+                film.seek(n)
+                clear[n] = film.convert('RGBA').getchannel('A').getextrema()
+            first, cut, last = clear.values()
+            assert first == last == (0, 0) and cut[0] >= 250, w['id']                # see-through at both ends, solid at the cut
+    for a in d['art']:
+        assert owner.get(a['url']).status_code == 200
+        assert owner.get(a['url'] + '?save').data.startswith(b'\x89PNG')
+    for gone in ('/assets/wipe/nobody.zip', '/assets/art/city-NOBODY', '/assets/art/wordmark-..', '/assets/art/config.json'):
+        assert owner.get(gone).status_code == 404
+
+
+def test_wipe_pictures_for_vmix(owner):
+    from zipfile import ZipFile
+    w = owner.get('/api/assets').get_json()['wipes'][0]
+    with ZipFile(io.BytesIO(owner.get(f"/assets/wipe/{w['id']}.zip").data)) as z:
+        names = [n for n in z.namelist() if n.endswith('.png')]
+        assert names[0].endswith('wipe_001.png') and round(len(names) * 1000 / 30) == w['length']
+        assert z.read(names[5]).startswith(b'\x89PNG')
+        assert f"{w['cut']} ms" in z.read(next(n for n in z.namelist() if n.endswith('.txt'))).decode()

@@ -58,6 +58,7 @@ from sponsors import Sponsors
 import practice
 import profiles
 import updates
+import wipes
 from live_stats import AB_RESULTS, NON_AB_RESULTS, bare, merge_batter, merge_pitcher, own_lines, plain, rebuild_log, split_name
 import cbl_feed
 import disk
@@ -7227,6 +7228,61 @@ def after_play(reply):
 def graphics_page():
     return html_page('graphics.html')
 
+# ── League assets ─────────────────────────────────────────────────────────────
+@app.route('/assets')
+def assets_page():
+    return html_page('assets.html')
+
+@app.route('/api/assets')
+def assets_list():
+    """Every wipe, this team's first, and the league's artwork that comes with the scoreboard."""
+    ours = club_id()
+    teams = {team_id: name for team_id, (name, _) in CBL_TEAM_NAMES.items()}
+    art = [{'name': 'CBL logo, for dark backgrounds', 'url': '/assets/art/cbl', 'paper': 'dark'}, {'name': 'CBL logo, for light backgrounds', 'url': '/assets/art/cbl-light', 'paper': 'light'}]
+    for team_id, name in sorted(teams.items(), key=lambda t: (t[0] != ours, t[1])):
+        art += [{'name': f'{name} {what}', 'url': f'/assets/art/{kind}-{team_id}', 'paper': 'light' if kind == 'city' else 'dark'} for kind, what in (('wordmark', 'wordmark'), ('city', 'city drawing')) if league_art(f'{kind}-{team_id}')]
+    return jsonify({'wipes': sorted(wipes.all(), key=lambda w: w['team'] != ours), 'art': art, 'port': PORT})
+
+def league_art(name):
+    """The path of a piece of artwork on the League assets page, or ''."""
+    kind, _, team_id = name.partition('-')
+    here = os.path.dirname(os.path.abspath(__file__))
+    path = (brand.league_logo(light=bool(team_id)) if name in ('cbl', 'cbl-light') else '' if team_id not in CBL_TEAM_NAMES else
+            os.path.join(here, 'wordmarks', f'{team_id}.png') if kind == 'wordmark' else os.path.join(brand.LOOKS, 'league', 'art', f'city-{team_id}.webp') if kind == 'city' else '')
+    return path if path and os.path.isfile(path) else ''
+
+@app.route('/assets/art/<name>')
+def assets_art(name):
+    """?save gives it as a PNG to keep, because not every program opens a WebP."""
+    path = league_art(name)
+    if not path:
+        return jsonify({'error': 'Not found'}), 404
+    if 'save' not in request.args:
+        return send_file(path)
+    if path.endswith('.png'):
+        return send_file(path, as_attachment=True, download_name=f'{name}.png')
+    from PIL import Image
+    png = io.BytesIO()
+    with Image.open(path) as picture:
+        picture.save(png, 'PNG')
+    png.seek(0)
+    return send_file(png, mimetype='image/png', as_attachment=True, download_name=f'{name}.png')
+
+@app.route('/assets/wipe/field.jpg')
+def wipe_field():
+    return send_file(os.path.join(wipes.ROOT, 'field.jpg'))
+
+@app.route('/assets/wipe/<wipe_id>.<any(webp, webm, jpg, zip):kind>')
+def wipe_file(wipe_id, kind):
+    """zip is the pictures for vMix, webm is for OBS, and the other two are for the page."""
+    wipe = wipes.get(wipe_id)
+    if not wipe or not wipes.file(wipe_id, 'webp' if kind == 'zip' else kind):
+        return jsonify({'error': 'Not found'}), 404
+    name = f"{wipe['name']} wipe.{kind}"
+    if kind == 'zip':
+        return send_file(wipes.pictures(wipe), mimetype='application/zip', as_attachment=True, download_name=name)
+    return send_file(wipes.file(wipe_id, kind), as_attachment=kind == 'webm', download_name=name)
+
 @app.route('/api/slab.<fmt>')
 def slab_output(fmt):
     fields = slab_fields((slabs.live(asked_screen()) or {}).get('slab'))
@@ -8784,7 +8840,7 @@ def run_checks(out):
         check('vMix', 'vMix', 'good' if vmix_link['ok'] else 'bad', '' if vmix_link['ok'] else vmix_link['error'] or 'Checking')
     for page, name in (('scorebug', 'Scorebug page'), ('screen 1', 'Graphics screen 1'), ('screen 2', 'Graphics screen 2')):
         is_open = time.time() - _page_seen.get(page, 0) < 5
-        check('vMix', name, 'good' if is_open else 'bad' if page != 'screen 2' else 'look', '' if is_open else 'Not open in vMix')
+        check('vMix', name, 'good' if is_open else 'bad' if page != 'screen 2' else 'look', '' if is_open else 'Not open in vMix' if vmix_config['enabled'] else 'Not open in OBS, or the program you use')
     slots = sponsors.all()
     empty = [s['name'] for s in slots if s['id'] not in ('inning', 'foul-balls') and not s['logo']]         # nothing plays without a foul ball sponsor, so that isn't missing
     check('Sponsors', 'Sponsor slots', 'look' if empty else 'good', f'No logo in {some(empty)}' if empty else '')

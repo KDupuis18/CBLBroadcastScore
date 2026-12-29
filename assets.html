@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>League assets</title>
+<link href="/fonts/fonts.css" rel="stylesheet">
+<style>
+    :root { --bg:#070a0c; --plate:#1c272d; --plate-2:#131b20; --line:#2a373e; --field:#0c1216; --edge:#60727b; --text:#f2f5f6; --muted:#9fb0b8; --up:#2e8b3d; --gold:#f7c948; color-scheme:dark; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { background:var(--bg); color:var(--text); padding:12px; font:500 18px/1.35 'Barlow Condensed','Arial Narrow',Arial,sans-serif; font-variant-numeric:tabular-nums; }
+    [hidden] { display:none !important; }
+    header, .bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 18px; margin-bottom:12px; }
+    header span { display:flex; gap:18px; } header a { color:var(--text); display:inline-flex; align-items:center; min-height:44px; }
+    h1 { font-size:26px; line-height:1.1; } h2 { font-size:21px; } h3 { font-size:21px; line-height:1.15; }
+    button { font:inherit; color:inherit; cursor:pointer; }
+    :focus-visible { outline:3px solid var(--gold); outline-offset:2px; }
+    .note { color:var(--muted); font-size:17px; }
+    .seg { display:flex; } .seg button { min-width:90px; min-height:44px; background:var(--plate); border:1px solid var(--edge); font-weight:600; }
+    .seg button:first-child { border-radius:4px 0 0 4px; } .seg button:last-child { border-radius:0 4px 4px 0; border-left:0; }
+    .seg [aria-pressed=true] { background:var(--text); border-color:var(--text); color:var(--bg); font-weight:700; }
+    section { margin-bottom:26px; }
+    .wipes { display:grid; grid-template-columns:repeat(auto-fill,minmax(290px,1fr)); gap:12px; }
+    .wipe, .art > div { display:flex; flex-direction:column; background:var(--plate-2); border:1px solid var(--line); }
+    .screen { position:relative; display:block; width:100%; aspect-ratio:16/9; padding:0; border:0; overflow:hidden; background:#0c1216; }
+    .screen img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; }
+    .screen .field { transition:none; } .screen.after .field { transform:scale(2.2) translate(3%,-14%); }
+    .screen b { position:absolute; left:8px; bottom:8px; padding:3px 12px; background:rgba(7,10,12,.85); border-radius:3px; font-weight:700; }
+    .words { flex:1; display:flex; flex-direction:column; gap:6px; padding:10px 12px 12px; } .words p { flex:1; }
+    dl { display:flex; gap:22px; } dt { color:var(--muted); font-size:16px; } dd { font-size:22px; font-weight:700; line-height:1.1; }
+    .get { display:flex; align-items:center; justify-content:center; min-height:44px; padding:0 14px; background:var(--up); border-radius:4px; color:#fff; font-weight:700; text-decoration:none; text-align:center; }
+    .steps { max-width:960px; padding:14px 16px; background:var(--plate-2); border:1px solid var(--line); margin-bottom:12px; } .steps h2 { margin-bottom:6px; } .steps ol, .steps ul { padding-left:24px; } .steps li { margin:5px 0; } .steps h2:not(:first-child) { margin-top:16px; }
+    code { padding:1px 7px; background:var(--field); border:1px solid var(--line); font:16px Consolas,Menlo,monospace; overflow-wrap:anywhere; }
+    .art { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:12px; margin-top:10px; }
+    .paper { display:grid; place-items:center; height:120px; padding:12px; background:#28343a; } .paper.light { background:#eceff0; } .paper img { max-width:100%; max-height:96px; min-width:0; }
+    .art .words { justify-content:space-between; }
+</style>
+</head>
+<body>
+<header><h1>League assets</h1><span><a href="/graphics">Graphics</a><a href="/">Scoreboard</a></span></header>
+<section>
+    <div class="bar"><div><h2>Replay wipes</h2><p class="note">Tap a picture to play it. The same wipe goes into a replay and back out.</p></div>
+        <div class="seg" role="group" aria-label="Program you use"><button data-use="vmix">vMix</button><button data-use="obs">OBS</button></div></div>
+    <div class="steps" data-for="vmix"><h2>Adding a wipe to vMix</h2><ol>
+        <li>Download it and unzip the folder somewhere it can stay, on the PC that runs vMix.</li>
+        <li>Add Input, choose <b>Image Sequence / Stinger</b>, and pick <b>wipe_001.png</b>. vMix finds the rest.</li>
+        <li>In the overlay settings choose <b>Stinger 1</b>, pick the new input, and type the length and cut point shown under the wipe.</li>
+        <li>Set one of the four transition buttons to <b>Stinger 1</b>.</li></ol></div>
+    <div class="steps" data-for="obs" hidden><h2>Adding a wipe to OBS</h2><ol>
+        <li>Download it to a folder it can stay in, on the PC that runs OBS.</li>
+        <li>Under Scene Transitions, press <b>+</b> and choose <b>Stinger</b>. Browse to the file.</li>
+        <li>Set Transition Point Type to <b>Time (milliseconds)</b> and type the cut point shown under the wipe.</li></ol>
+        <h2>The scoreboard in OBS</h2><ul>
+        <li>Add three <b>Browser</b> sources, each 1920 x 1080, above the cameras in every scene that needs them: <code data-page="scorebug"></code> <code data-page="onair1"></code> <code data-page="onair2"></code></li>
+        <li>Leave “Shutdown source when not visible” and “Refresh browser when scene becomes active” unticked.</li>
+        <li>On the Graphics page, tick the boxes that play home runs and strikeouts in the scorebug. On the scoreboard’s Controls tab, turn vMix triggers off.</li>
+        <li>These only work with vMix: ad breaks (filling the List, counting ads and the break countdown) and titles made in vMix.</li></ul></div>
+    <div class="wipes" id="wipes"></div>
+</section>
+<section><h2>Logos and artwork</h2><p class="note">See-through PNG files.</p><div class="art" id="art"></div></section>
+<p class="note" id="msg" role="status"></p>
+<script>
+    const byId = id => document.getElementById(id), all = q => [...document.querySelectorAll(q)];
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    let use = 'vmix'; try { use = localStorage.getItem('wipes-for') || use; } catch (e) { /* private window */ }
+    const files = {};
+
+    function choose(program) {
+        use = program === 'obs' ? 'obs' : 'vmix'; try { localStorage.setItem('wipes-for', use); } catch (e) { /* private window */ }
+        all('[data-use]').forEach(b => b.setAttribute('aria-pressed', b.dataset.use === use));
+        all('[data-for]').forEach(d => d.hidden = d.dataset.for !== use);
+        all('.wipe .get').forEach(a => { a.href = `/assets/wipe/${a.dataset.id}.${use === 'obs' ? 'webm' : 'zip'}`; a.textContent = use === 'obs' ? 'Download for OBS' : 'Download for vMix'; });
+    }
+    all('[data-use]').forEach(b => b.onclick = () => choose(b.dataset.use));
+
+    /* The field zooms in at the cut, so the preview shows what the switch looks like */
+    async function play(screen, w) {
+        if (screen.busy) return;
+        screen.busy = true;
+        const film = screen.querySelector('.film'), tag = screen.querySelector('b');
+        try {
+            tag.textContent = 'Loading';
+            const answer = files[w.id] ? null : await fetch(`/assets/wipe/${w.id}.webp`);
+            if (answer && !answer.ok) throw 0;
+            const url = URL.createObjectURL(files[w.id] = files[w.id] || await answer.blob());         // a new address starts it from the first frame
+            tag.hidden = true; film.src = url; await film.decode().catch(() => {});
+            await new Promise(go => setTimeout(go, w.cut)); screen.classList.add('after');
+            await new Promise(go => setTimeout(go, w.length - w.cut + 700));
+            URL.revokeObjectURL(url); film.src = `/assets/wipe/${w.id}.jpg`; screen.classList.remove('after');
+        } catch (e) { byId('msg').textContent = 'The wipe didn’t load. Check that the scoreboard is running.'; }
+        tag.textContent = 'Play'; tag.hidden = false; screen.busy = false;
+    }
+    (async () => {
+        let d;
+        try { d = await (await fetch('/api/assets')).json(); } catch (e) { byId('msg').textContent = 'No answer from the scoreboard. Open this page again once it is running.'; return; }
+        all('[data-page]').forEach(c => c.textContent = `http://localhost:${d.port}/${c.dataset.page}`);
+        byId('wipes').innerHTML = d.wipes.map(w => `<div class="wipe"><button class="screen" aria-label="Play the ${esc(w.name)} wipe"><img class="field" src="/assets/wipe/field.jpg" alt=""><img class="film" src="/assets/wipe/${w.id}.jpg" alt=""><b>Play</b></button>
+            <div class="words"><h3>${esc(w.name)}</h3><p class="note">${esc(w.about)}</p><dl><div><dt>Cut point</dt><dd>${w.cut} ms</dd></div><div><dt>Length</dt><dd>${w.length} ms</dd></div></dl><a class="get" data-id="${w.id}" download></a></div></div>`).join('');
+        all('.screen').forEach((s, i) => s.onclick = () => play(s, d.wipes[i]));
+        byId('art').innerHTML = d.art.map(a => `<div><div class="paper ${a.paper}"><img src="${a.url}" alt="" loading="lazy"></div><div class="words"><h3>${esc(a.name)}</h3><a class="get" href="${a.url}?save" download>Download</a></div></div>`).join('');
+        choose(use);
+    })();
+</script>
+</body>
+</html>
