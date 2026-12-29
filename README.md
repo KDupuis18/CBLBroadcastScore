@@ -2,6 +2,8 @@
 
 Baseball scorekeeping and vMix graphics data for CBL broadcasts. Runs on the broadcast PC; score from an iPad or any browser on the same network.
 
+**[Instruction manual](manual.pdf)** (PDF, 25 pages): setup, scoring, graphics, commentators and sponsors, with cards to print. It also opens from **Help** on the scoreboard.
+
 ## Install on Windows with one line
 
 Open **PowerShell** from the Start menu, paste this and press Enter. It installs Git and Python if they are missing, downloads the scoreboard to `Scoreboard` in your user folder, puts a shortcut on the desktop and starts it.

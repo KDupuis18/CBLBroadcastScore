@@ -1654,6 +1654,12 @@ def html_page(name):
         <p>Please place {name} in the same directory as baseball_scoreboard.py</p>
 """
 
+@app.route('/help')
+def help_page():
+    """The instruction manual. It comes with the scoreboard, so it opens without internet."""
+    return send_file(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'manual.pdf'), mimetype='application/pdf',
+                     download_name='CBL Scoreboard Manual.pdf')
+
 @app.route('/setup')
 def setup_page():
     """Whose broadcast this is and how it looks. It opens by itself the first time, and from Settings after that."""

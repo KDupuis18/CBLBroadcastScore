@@ -22,6 +22,7 @@ _work = tempfile.mkdtemp()
 for f in os.listdir(ROOT):
     if f.endswith(('.py', '.js', '.html')) or f == 'graphic_examples.json':
         shutil.copy(os.path.join(ROOT, f), _work)
+shutil.copy(os.path.join(ROOT, 'manual.pdf'), _work)
 for f in ('weather_icons', 'wordmarks', 'looks', 'fonts', 'wipes'):
     shutil.copytree(os.path.join(ROOT, f), os.path.join(_work, f))
 sys.path.insert(0, _work)
@@ -6451,6 +6452,14 @@ def test_walks_and_double_plays_in_the_scorebug(owner):
     owner.post('/api/scorebug/settings', json={'extras': True})
     owner.save(team_name='Chatham-Kent Barnstormers', look='barnstormers')
     assert extra() is None                                                           # ours has no animation for it
+
+
+def test_the_manual_opens_from_every_main_page(owner):
+    owner.save(team_name='London Majors')
+    r = owner.get('/help')
+    assert r.status_code == 200 and r.mimetype == 'application/pdf' and r.data.startswith(b'%PDF')
+    for page in ('/', '/graphics', '/gameday'):
+        assert b'href="/help"' in owner.get(page).data, page
 
 
 def test_league_assets_page(owner):
