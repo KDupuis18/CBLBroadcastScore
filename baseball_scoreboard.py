@@ -4296,8 +4296,8 @@ def list_teams():
     """Saved teams first, then CBL teams that have not been saved yet."""
     teams = team_library.list()
     have = {name_key(t['name']) for t in teams}
-    known = ({t['teamId']: (t['teamName'], CBL_TEAM_NAMES.get(t['teamId'], ('', ''))[1]) for t in _team_assets.values()}
-             or CBL_TEAM_NAMES)
+    # The CBL's list still has teams that no longer play, so only the ones named here are offered
+    known = {tid: ((_team_assets.get(tid) or {}).get('teamName') or name, abbr) for tid, (name, abbr) in CBL_TEAM_NAMES.items()}
     for tid, (name, abbr) in sorted(known.items(), key=lambda kv: kv[1][0]):
         if name and name_key(name) not in have:
             colors = CBL_TEAM_COLORS.get(tid, DEFAULT_TEAM_COLORS)

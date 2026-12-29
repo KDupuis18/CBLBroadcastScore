@@ -5346,6 +5346,15 @@ def test_the_launcher_opens_on_a_new_computer_and_installs_the_parts(tmp_path):
     assert not done.stderr and 'requests' in done.stdout and 'requirements.txt' in done.stdout and 'That did not work' in done.stdout
 
 
+def test_only_teams_that_still_play_are_offered(client, monkeypatch):
+    monkeypatch.setattr(sb, '_team_assets', {t: {'teamId': t, 'teamName': n, 'logo': 'https://x.test/l.png'} for t, n in (('OTTAWAFATCATS', 'Ottawa Fat Cats'), ('GUELPHROYALS', 'Guelph Royals'))})
+    offered = lambda: {t['name']: t for t in client.get('/api/teams').get_json()['teams']}
+    assert set(offered()) >= {name for name, _ in sb.CBL_TEAM_NAMES.values()} and 'Ottawa Fat Cats' not in offered()
+    assert offered()['Guelph Royals']['feed_logo'] == 'https://x.test/l.png' and offered()['Barrie Baycats']['abbr'] == 'BAR'
+    client.post('/api/teams', json={'name': 'Ottawa Fat Cats', 'primary': '#112233', 'secondary': '#333333'})
+    assert 'Ottawa Fat Cats' in offered()                       # still there for anyone who adds it
+
+
 def test_the_check_says_why_the_photos_are_not_done(client, tmp_path, monkeypatch):
     setup_game(client)
     monkeypatch.setattr(sb, 'headshot_path', lambda team, name: 'photo.jpg')
