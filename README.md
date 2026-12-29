@@ -4,15 +4,9 @@ Baseball scorekeeping and vMix graphics data for CBL broadcasts. Runs on the bro
 
 ## Install on Windows with one line
 
-Open **PowerShell** from the Start menu, paste this and press Enter. It installs Git and Python if they are missing, downloads the scoreboard to `Scoreboard` in your user folder, puts a shortcut on the desktop and starts it. A browser opens to sign in to GitHub, because this repository is private.
+Open **PowerShell** from the Start menu, paste this and press Enter. It installs Git and Python if they are missing, downloads the scoreboard to `Scoreboard` in your user folder, puts a shortcut on the desktop and starts it.
 
-```
-winget install --exact --id Git.Git --source winget --accept-package-agreements --accept-source-agreements; & "$env:ProgramFiles\Git\cmd\git.exe" clone -b ready-for-air https://github.com/kdupuis18/cblbroadcastscore "$HOME\Scoreboard"; powershell -ExecutionPolicy Bypass -File "$HOME\Scoreboard\install.ps1"
-```
-
-Once the repository is public, this shorter one does the same with no sign-in:
-
-```
+```powershell
 irm https://raw.githubusercontent.com/kdupuis18/cblbroadcastscore/ready-for-air/install.ps1 | iex
 ```
 
