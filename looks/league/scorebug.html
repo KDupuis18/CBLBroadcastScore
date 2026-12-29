@@ -57,6 +57,31 @@
     @keyframes rise { from { transform:translateY(40px) scale(.85); opacity:0; } to { transform:none; opacity:1; } } @keyframes pop { from { transform:scale(.4); opacity:0; } to { transform:none; opacity:1; } }
     @keyframes across { from { transform:translateX(-50px); opacity:0; } to { transform:none; opacity:1; } } @keyframes leave { to { opacity:0; transform:scale(.94); } } @keyframes drift { from { transform:scale(1); } to { transform:scale(1.18); } }
     #corner { position:absolute; right:60px; top:44px; width:210px; height:104px; object-position:right top; opacity:0; transition:opacity .4s; } #corner.faded { opacity:.45; } #corner.solid { opacity:.95; }
+
+    /* Going on: three bands crash in from the edge of the screen and lock together, the CBL mark lands on them, and
+       they draw back into the strip at the bottom of the panel with the score behind them. Going off is the same backwards. */
+    #door { inset:0; display:none; } .enter #door, .exit #door { display:block; } #stage { --edge:700px; } #stage.at-top { --edge:-700px; }
+    .band { inset:0; border-radius:18px; --a:inset(0 0 117px 0); } .band + .band { --a:inset(58px 0 58px 0); } .band + .band + .band { --a:inset(117px 0 0 0); } .band { clip-path:var(--a); }
+    #door .glare { inset:0; border-radius:18px; overflow:hidden; } .glare i { position:absolute; top:-40px; left:-200px; width:120px; height:260px; background:linear-gradient(90deg, transparent, rgba(255,255,255,.3), transparent); transform:rotate(18deg); }
+    #door .lit { inset:0; border-radius:18px; background:#fff; opacity:0; } #door img { left:124px; top:30px; width:360px; height:115px; }
+    #bug.still { transition:none; }
+    #bug.enter { animation:jolt .32s .44s both; } .enter .band { animation:crash .36s cubic-bezier(.5,0,.6,1) both; } .enter .band:nth-child(2) { animation-delay:.07s; } .enter .band:nth-child(3) { animation-delay:.14s; }
+    .enter #door { animation:draw-back .72s 1.2s both; } .enter #door img { animation:slam .26s .46s cubic-bezier(.5,0,.8,.5) both, tuck .72s 1.2s forwards; } .enter #door .lit { animation:lit .4s .71s ease-out; } .enter .glare i { animation:glare .6s .72s ease-out both; }
+    .enter .team, .enter #panel { animation:there .01s .52s both; } .enter .team .logo, .enter .team .runs, .enter .team .abbr, .enter .team .who, .enter #live > *, .enter #final { animation-duration:.45s; animation-timing-function:cubic-bezier(.16,1,.3,1); animation-fill-mode:both; }
+    .enter .team .logo { animation-name:land; animation-delay:1.3s; } .enter .team .abbr { animation-name:across; animation-delay:1.36s; } .enter .team .who { animation-name:seen; animation-delay:1.5s; } .enter .team .runs { animation-name:land; animation-delay:1.46s; }
+    .enter #home .logo { animation-delay:1.4s; } .enter #home .abbr { animation-delay:1.46s; } .enter #home .who { animation-delay:1.6s; } .enter #home .runs { animation-delay:1.56s; } .enter #live > *, .enter #final { animation-name:seen; animation-delay:1.72s; }
+    .enter #plate:not(.shut), .enter #banner:not(.shut) { animation:slide .45s 1.85s cubic-bezier(.65,0,.35,1) both; }
+    #bug.exit { animation:brace .3s .72s both; } .exit #plate:not(.shut), .exit #banner:not(.shut) { animation:unslide .25s cubic-bezier(.65,0,.35,1) both; } .exit #door { animation:draw-over .5s .1s both; } .exit #door img { animation:untuck .5s .1s both; }
+    .exit .band { animation:launch .3s .84s cubic-bezier(.5,0,.9,.5) forwards; } .exit .band:nth-child(2) { animation-delay:.9s; } .exit .band:nth-child(3) { animation-delay:.96s; } .exit .team, .exit #panel, .exit #drop { animation:gone .01s .64s both; } .exit .glare { display:none; }
+    @keyframes crash { from { transform:translateX(var(--edge)); } to { transform:none; } } @keyframes launch { to { transform:translateX(var(--edge)); } }
+    @keyframes jolt { 0% { transform:none; } 25% { transform:translateX(calc(var(--edge) / -44)); } 60% { transform:translateX(calc(var(--edge) / 175)); } 100% { transform:none; } } @keyframes brace { 40%, 100% { transform:translateX(calc(var(--edge) / -44)); } }
+    @keyframes slam { from { transform:scale(1.62); opacity:0; } 40% { opacity:1; } 80% { transform:scale(.94); } to { transform:none; opacity:1; } }
+    @keyframes land { from { transform:scale(1.7); opacity:0; } to { transform:none; opacity:1; } } @keyframes seen { from { opacity:0; } to { opacity:1; } } @keyframes there { from { visibility:hidden; } to { visibility:visible; } } @keyframes gone { from { visibility:visible; } to { visibility:hidden; } }
+    @keyframes lit { from { opacity:.5; } to { opacity:0; } } @keyframes glare { to { transform:translateX(960px) rotate(18deg); } }
+    @keyframes draw-back { 0% { clip-path:inset(0 -900px 0 -900px); } 1% { clip-path:inset(0 0 0 0 round 18px); animation-timing-function:cubic-bezier(.7,0,.2,1); } 55% { clip-path:inset(0 0 0 392px round 18px); animation-timing-function:cubic-bezier(.7,0,.2,1); } 100% { clip-path:inset(138px 0 0 392px round 0 0 18px 13px); } }
+    @keyframes tuck { 0%, 1% { transform:none; animation-timing-function:cubic-bezier(.7,0,.2,1); } 55% { transform:translate(196px,0) scale(.5); animation-timing-function:cubic-bezier(.7,0,.2,1); } 100% { transform:translate(196px,69.5px) scale(.278); } }
+    @keyframes draw-over { 0% { clip-path:inset(138px 0 0 392px round 0 0 18px 13px); animation-timing-function:cubic-bezier(.7,0,.2,1); } 45% { clip-path:inset(0 0 0 392px round 18px); animation-timing-function:cubic-bezier(.7,0,.2,1); } 99% { clip-path:inset(0 0 0 0 round 18px); } 100% { clip-path:inset(0 -900px 0 -900px); } }
+    @keyframes untuck { 0% { transform:translate(196px,69.5px) scale(.278); animation-timing-function:cubic-bezier(.7,0,.2,1); } 45% { transform:translate(196px,0) scale(.5); animation-timing-function:cubic-bezier(.7,0,.2,1); } 99%, 100% { transform:none; } }
     .cut * { transition:none !important; }
     [hidden] { display:none !important; }
 </style>
@@ -73,6 +98,7 @@
             <div id="final" hidden><span class="name">Final</span></div>
             <div id="strip" class="cloth red"><img src="/brand/art/cbl.webp" alt=""></div>
         </div>
+        <div id="door"><div class="band cloth red"><img src="/brand/art/cbl.webp" alt=""></div><div class="band cloth red"><img src="/brand/art/cbl.webp" alt=""></div><div class="band cloth red"><img src="/brand/art/cbl.webp" alt=""></div><div class="glare"><i></i></div><div class="lit"></div></div>
         <div id="plays"></div>
     </div>
 </div>
@@ -265,6 +291,19 @@
     }
 
     const zoomIn = el => el.animate([{transform: 'scale(1.8)'}, {transform: 'none'}], {duration: 600, easing: 'cubic-bezier(.16,1,.3,1)'});
+    /* On and off. It only slides out of the way of the wide graphics, and is back once they are off. */
+    let shown = false, moving;
+    function show(on, aside) {
+        if (on === shown) return;
+        const bug = byId('bug'), settle = () => { bug.classList.add('still'); bug.classList.remove('enter', 'exit'); bug.classList.toggle('on', on); bug.getBoundingClientRect(); bug.classList.remove('still'); };
+        shown = on;
+        clearTimeout(moving);
+        bug.classList.remove('enter', 'exit');
+        bug.style.setProperty('--after', on && aside ? '.65s' : '0s');
+        if (aside) return void bug.classList.toggle('on', on);
+        if (on) bug.classList.add('still', 'on', 'enter'); else bug.classList.add('exit');
+        moving = setTimeout(settle, on ? 2350 : 1300);
+    }
     function fill(g) {
         const prev = now;
         now = g;
@@ -292,9 +331,7 @@
         byId('live').hidden = g.final; byId('final').hidden = !g.final;
         if (g.sponsor) picture(byId('sponsor'), g.sponsor);
         byId('plate').classList.toggle('shut', !g.sponsor || !byId('sponsor').getAttribute('src'));
-        /* It makes way for the wide graphics, and is back once they are off */
-        if (prev && prev.aside && !g.aside) byId('bug').style.setProperty('--after', '.65s'); else if (!g.on) byId('bug').style.removeProperty('--after');
-        byId('bug').classList.toggle('on', g.on || preview);
+        show(g.on || preview, g.aside || (prev && prev.aside));
         byId('corner').className = g.on || preview ? g.corner || '' : '';
     }
 
@@ -303,7 +340,8 @@
     function cut(g) {
         if (!preview && g.cut && lastCut !== undefined && g.cut !== lastCut) {
             stage.classList.add('cut');
-            byId('bug').classList.remove('on');
+            clearTimeout(moving); shown = false;
+            byId('bug').classList.remove('on', 'enter', 'exit');
             next = null; board = null;
             halt(); byId('drop').replaceChildren();
             byId('bug').getBoundingClientRect();
