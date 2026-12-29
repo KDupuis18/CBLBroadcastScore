@@ -6624,33 +6624,6 @@ def test_photo_checklist(slabs, monkeypatch):
         slabs.delete(f"/api/teams/{team['id']}")
 
 
-def test_posts_after_the_game(slabs, monkeypatch):
-    look = lambda who='': slabs.get('/api/social', query_string={'hero': who}).get_json()
-    sb.game_state['home']['name'] = 'Home'
-    assert look()['matchup']['why'] and look()['star']['why']                       # before the game is set up
-    setup_game(slabs)
-    state = sb.game_state
-    state['away']['name'], state['home']['name'] = 'London Majors', US
-    monkeypatch.setattr(sb, 'load_config', lambda: {'team_name': 'Barnstormers', 'look': 'league'})
-    d = look()
-    assert d['ours'] == 'home' and d['after']['hero'] is None and d['after']['stars'] == [] and 'Choose' in d['star']['why'] and d['brand']['look'] == 'league'
-    ours, theirs = state['home']['lineup'], state['away']['lineup']
-    for p, hits in ((ours[2], 3), (theirs[0], 4)):
-        p.update(plate_appearances=4, hits=hits, at_bats=4)
-        p['game_stats'].update({'1B': hits})
-    d = look()['after']
-    assert d['hero']['name'] == ours[2]['name'] and d['hero']['side'] == 'home' and d['hero']['photos'] == []                     # our best bat, not theirs
-    assert d['players'][0]['side'] == 'home' and {p['side'] for p in d['players']} == {'home', 'away'}
-    assert look('-')['after']['hero'] is None and look('Nobody Here')['after']['hero'] is None
-    assert look(theirs[0]['name'])['after']['hero']['side'] == 'away'
-    slabs.post('/api/graphics/stars', json={'names': [ours[0]['name'], ours[1]['name']], 'note': 'Walk-off'})
-    monkeypatch.setattr(sb, 'action_photos', lambda team, name: ['/x/front.png', '/x/back.png'])
-    d = look()
-    assert [p['name'] for p in d['after']['stars']] == [ours[0]['name'], ours[1]['name']] and d['after']['note'] == 'Walk-off' and 'graphic' in d['star']
-    assert d['after']['hero']['name'] == ours[0]['name'] and len(d['after']['hero']['photos']) == 2 and d['after']['hero']['action']
-    assert b'const AFTER' in slabs.get('/posts.js').data
-
-
 def test_posts_on_white_never_use_a_white_logo(slabs, monkeypatch):
     setup_game(slabs)
     sb.game_state['away']['name'], sb.game_state['home']['name'] = 'London Majors', US
@@ -6659,4 +6632,3 @@ def test_posts_on_white_never_use_a_white_logo(slabs, monkeypatch):
     monkeypatch.setattr(sb, 'circle_logo', lambda team, source='': f'/dark/{team}')
     d = slabs.get('/api/social').get_json()
     assert d['matchup']['graphic']['away_logo'] == d['lineups']['away']['graphic']['logo'] == '/dark/London Majors'
-    assert d['after']['logos']['away'] == '/white/London Majors'

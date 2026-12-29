@@ -23,17 +23,13 @@
     .bar { padding:8px 12px; margin-bottom:12px; background:#6b1f16; font-weight:700; }
     .shared { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px; }
     .lab { display:block; color:var(--muted); font-size:16px; }
-    main { display:flex; flex-direction:column; gap:20px; } main.over .after { order:-1; }
-    .set { display:grid; grid-template-columns:1.8fr 1fr 1fr; gap:12px; } .after .set { grid-template-columns:1fr 1fr; }
-    .head { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin-bottom:8px; } .head p { color:var(--muted); font-size:16px; }
-    .shape { display:flex; gap:6px; margin-left:auto; } .shape button { width:auto; padding:0 14px; background:var(--plate); } .shape [aria-pressed=true] { background:var(--text); color:#10181c; }
+    main { display:grid; grid-template-columns:1.6fr 1fr 1fr 1fr; gap:12px; }
     section { display:flex; flex-direction:column; gap:10px; min-width:0; background:var(--plate-2); border:1px solid var(--line); padding:12px; }
     .look { flex:1; display:grid; place-items:center; min-height:0; }
-    .look img { display:block; max-width:100%; max-height:max(300px, calc(100vh - 430px)); min-height:0; } .after .look img { max-height:max(360px, calc(100vh - 330px)); }
+    canvas { display:block; max-width:100%; max-height:calc(100vh - 385px); min-height:0; }
     .why { color:var(--muted); font-size:16px; min-height:21px; }
-    .pick { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .pick label:only-child { grid-column:1 / -1; }
-    @media (max-width:900px) { .set { grid-template-columns:1fr 1fr; } #thumbnail { grid-column:1 / -1; } .look img { max-height:none !important; } }
-    @media (max-width:560px) { .set, .after .set, .shared { grid-template-columns:1fr; } .shape { margin-left:0; } }
+    .pick { display:grid; grid-template-columns:1fr auto; gap:8px; } .pick select { width:auto; }
+    @media (max-width:900px) { main { grid-template-columns:1fr 1fr; } canvas { max-height:none; } }
 </style>
 </head>
 <body>
@@ -44,12 +40,7 @@
     <label><span class="lab">Where to watch</span><input data-word="watch" maxlength="60" autocomplete="off"></label>
     <label><span class="lab">Bottom line, such as your handle or web address</span><input data-word="foot" maxlength="60" autocomplete="off"></label>
 </div>
-<main id="posts">
-    <div class="before"><div class="head"><h2>Before the game</h2></div><div class="set"></div></div>
-    <div class="after" id="after"><div class="head"><h2>After the game</h2><p>On an iPad, hold a picture to save it to Photos.</p>
-        <div class="shape" role="group" aria-label="Shape"><button data-shape="post">Post</button><button data-shape="story">Story</button><button data-shape="wide">Wide</button></div></div><div class="set"></div></div>
-</main>
-<script src="/posts.js"></script>
+<main id="posts"></main>
 <script>
     'use strict';
     const byId = id => document.getElementById(id);
@@ -57,15 +48,14 @@
         thumbnail: {name: 'YouTube thumbnail', w: 1280, h: 720, title: 'Live', type: 'image/jpeg'},
         live: {name: 'Live tonight', w: 1080, h: 1350, title: 'Live Tonight', type: 'image/png'},
         lineup: {name: 'Starting lineup', w: 1080, h: 1350, title: 'Starting Lineup', type: 'image/png'},
-        final: {name: 'Final score', title: 'Final', type: 'image/png', after: true},
-        star: {name: 'Player of the game', title: 'Player of the Game', type: 'image/png', after: true},
+        final: {name: 'Final score', w: 1080, h: 1350, title: 'Final', type: 'image/png'},
     };
     let RED = '#890000', SHADES = ['#b30a0a', RED, '#4d0000'];
     const INK = '#242432', GOLD = '#ecd3a0', GREY = '#3a3a3d';
     const DEFAULTS = {watch: 'Live on YouTube', foot: '', ...Object.fromEntries(Object.entries(POSTS).map(([k, p]) => [k, p.title]))};
     /* What is typed stays on this computer */
-    let words = {...DEFAULTS}, data = null, side = '', hero = '', shape = 'post';
-    try { words = {...words, ...JSON.parse(localStorage.getItem('social') || '{}')}; if (SHAPES[words.shape]) shape = words.shape; } catch { /* starts from the usual words */ }
+    let words = {...DEFAULTS}, data = null, side = '';
+    try { words = {...words, ...JSON.parse(localStorage.getItem('social') || '{}')}; } catch { /* starts from the usual words */ }
 
     /* ── Drawing ─────────────────────────────────────────────────────────── */
     const pictures = {};
@@ -170,14 +160,35 @@
                 foot(p, words.watch, words.foot);
             };
         },
-    };
-    /* The two for after the game are drawn in posts.js, in whichever shape is chosen */
-    for (const k of ['final', 'star']) DRAW[k] = async (p, d, canvas) => {
-        const load = async list => (await Promise.all(list.map(picture))).filter(Boolean), a = d.after, [texture, away, home, net] = await Promise.all(['/wipe-texture.webp', a.logos.away, a.logos.home, a.network].map(picture));
-        const who = await Promise.all((k === 'star' ? a.stars : a.hero ? [a.hero] : []).map(async h => ({...h, pictures: await load(h.photos)})));
-        const art = {look: d.brand.look, texture, logos: {away, home}, net, name: d.brand.name, foot: words.foot, date: d.matchup.graphic.date.replace(/^\w+, /, ''), who, title: words[k], ours: d.ours, colours: a.colours,
-                     nicks: {away: d.matchup.graphic.away_last, home: d.matchup.graphic.home_last}, note: a.note};
-        return () => AFTER[k](canvas, SHAPES[shape], art, d.final.graphic || {}, d.is_final);
+        async final(p, d) {
+            const g = d.final.graphic, m = d.matchup.graphic, [back, net, away, home] = await Promise.all([d.brand.cover, d.brand.logo, m.away_logo, m.home_logo].map(picture));
+            /* The winner is on the left of the summary, whichever side they are */
+            const ours = d.ours, leftIs = Number(g.away_R) >= Number(g.home_R) ? 'away' : 'home';
+            const spot = ours === leftIs ? 'left' : 'right', bats = [0, 1, 2].filter(i => g[`${spot}_bat${i}`]);
+            return () => {
+                p.panel(back, 50);
+                p.white(94, 80, 986, 280); p.net(net, d.brand.name, 114, 98, 966, 262);
+                /* Before the last out it says the inning, so an unfinished score can't pass for a final one */
+                p.text(up(d.is_final ? words.final === 'Final' ? g.tag : words.final : g.tag), 540, 360, 116, 870, '#fff');
+                for (const [s, img, y] of [['away', away, 436], ['home', home, 614]]) {
+                    const colour = g[s + '_colour'];
+                    p.white(94, y, 264, y + 164); p.fit(img, 106, y + 10, 252, y + 154);
+                    p.box(264, y, 986, y + 164, colour); p.text(up(m[s + '_last']), 296, y + 82, 88, 470, on(colour), 'left'); p.text(g[s + '_R'], 890, y + 82, 124, 150, on(colour));
+                }
+                p.white(94, 792, 986, 1160);
+                const arms = ['left', 'right'].filter(x => g[x + '_last']);
+                arms.forEach((x, i) => {
+                    const at = arms.length > 1 ? 317 + i * 446 : 540;
+                    p.text(up(g[x + '_caption']), at, 830, 34, 400, RED); p.text(up(`${g[x + '_first']} ${g[x + '_last']}`), at, 884, 46, 410, INK);
+                });
+                bats.forEach((i, n) => {
+                    const y = (arms.length ? 962 : 890) + n * 72;
+                    p.text(up(g[`${spot}_bat${i}`]), 126, y, 46, 330, INK, 'left'); p.text(g[`${spot}_did${i}`], 954, y, 46, 480, INK, 'right');
+                });
+                if (arms.length && bats.length) p.box(126, 920, 954, 923, '#b9b9c2');
+                foot(p, words.foot, '');
+            };
+        },
     };
     function foot(p, first, second) {
         if (first && second) { p.text(first, 118, 1230, 50, 415, '#fff', 'left'); p.text(second, 962, 1230, 50, 415, GOLD, 'right'); }
@@ -185,62 +196,35 @@
     }
 
     /* ── The page ────────────────────────────────────────────────────────── */
-    const names = {lineup: '<label><span class="lab">Team</span><select id="side"><option value="away">Away</option><option value="home">Home</option></select></label>',
-        final: '<label><span class="lab">Player in the photo</span><select id="hero"></select></label>', star: '<label><span class="lab">Player</span><select id="star-1"></select></label><label><span class="lab">Second player</span><select id="star-2"></select></label><label><span class="lab">Note, such as walk-off winner</span><input id="note" maxlength="60" autocomplete="off"></label>'};
-    for (const after of [false, true]) document.querySelector(after ? '.after .set' : '.before .set').innerHTML = Object.entries(POSTS).filter(([, p]) => !!p.after === after).map(([k, p]) => `<section id="${k}"><h2>${p.name}</h2>
-        <div class="look"><img alt="${p.name}" hidden></div><p class="why"></p>
-        <div class="pick"><label><span class="lab">Headline</span><input data-word="${k}" maxlength="30" autocomplete="off"></label>${names[k] || ''}</div>
-        <button data-save disabled>Save image</button></section>`).join('');
+    byId('posts').innerHTML = Object.entries(POSTS).map(([k, p]) => `<section id="${k}"><h2>${p.name}</h2>
+        <div class="look"><canvas width="${p.w}" height="${p.h}" role="img" aria-label="${p.name}"></canvas></div><p class="why"></p>
+        <div class="pick"><label><span class="lab">Headline</span><input data-word="${k}" maxlength="30" autocomplete="off"></label>${k === 'lineup' ? '<label><span class="lab">Team</span><select id="side"><option value="away">Away</option><option value="home">Home</option></select></label>' : ''}</div>
+        <button disabled>Save image</button></section>`).join('');
     document.querySelectorAll('[data-word]').forEach(x => { x.value = words[x.dataset.word]; });
-    const showShape = () => document.querySelectorAll('[data-shape]').forEach(b => b.setAttribute('aria-pressed', b.dataset.shape === shape));
-    showShape();
 
-    /* Who can be picked. A list someone has open is left alone */
-    const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-    function lists() {
-        const a = data.after;
-        if (!a) return;
-        const fill = (id, first, players, value) => {
-            const el = byId(id), html = first + players.map(p => `<option value="${esc(p.name)}">${esc(p.name)}${p.line && p.line !== '0-0' ? ', ' + esc(p.line) : ''}</option>`).join('');
-            if (el === document.activeElement) return;
-            if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
-            el.value = value;
-        };
-        const home = a.players.filter(p => p.side === 'home');
-        fill('hero', `<option value="">Best of the day</option><option value="-">Nobody</option>`, a.players, hero);
-        fill('star-1', '<option value="">Choose a player</option>', home, a.stars[0] ? a.stars[0].name : '');
-        fill('star-2', '<option value="">Nobody</option>', home, a.stars[1] ? a.stars[1].name : '');
-        if (byId('note') !== document.activeElement) byId('note').value = a.note;
-    }
-
-    const needs = {thumbnail: d => d.matchup, live: d => d.matchup, lineup: d => d.lineups[side], final: d => d.after && d.matchup.graphic ? d.final : {why: d.matchup.why || 'Something is wrong with this one. The scoreboard window has the details'}, star: d => !d.after || d.star.why ? d.star : d.matchup};
+    const needs = {thumbnail: d => d.matchup, live: d => d.matchup, lineup: d => d.lineups[side], final: d => d.final};
     let turn = 0;
-    const made = {};                    // each post's picture, as it is saved
     async function draw() {
         if (!data) return;
         const mine = ++turn;
         missing = false;
-        await postFonts(data.brand.look);
+        await document.fonts.load('40px Post');
         for (const [k, post] of Object.entries(POSTS)) {
-            const box = byId(k), canvas = document.createElement('canvas'), img = box.querySelector('img'), {graphic, why} = needs[k](data), size = post.after ? SHAPES[shape] : post;
-            canvas.width = size.w; canvas.height = size.h;
+            const box = byId(k), canvas = box.querySelector('canvas'), {graphic, why} = needs[k](data);
             let paint = null;
-            if (graphic) paint = await DRAW[k](pen(canvas), data, canvas).catch(e => { console.error(e); return null; });
+            if (graphic) paint = await DRAW[k](pen(canvas), data).catch(() => null);
             if (mine !== turn) return;                  // something newer is being drawn
-            if (paint) try { paint(); } catch (e) { console.error(e); paint = null; }
-            const blob = paint && await new Promise(done => canvas.toBlob(done, post.type, .92));
-            if (mine !== turn) return;
-            if (img.src) URL.revokeObjectURL(img.src);
-            made[k] = {blob, shape: post.after ? '-' + shape : ''}; img.hidden = !blob;
-            if (blob) img.src = URL.createObjectURL(blob); else img.removeAttribute('src');
-            box.querySelector('[data-save]').disabled = !paint;
+            canvas.getContext('2d').clearRect(0, 0, post.w, post.h);
+            if (paint) try { paint(); } catch { paint = null; }
+            canvas.hidden = !paint;
+            box.querySelector('button').disabled = !paint;
             box.querySelector('.why').textContent = graphic ? !paint ? 'A picture could not be loaded. Trying again.' : k === 'final' && !data.is_final ? 'The game isn\'t over yet, so this shows the inning.' : '' : why;
         }
     }
-    let last = '', again;
+    let last = '';
     async function look() {
         try {
-            const r = await fetch('/api/social?hero=' + encodeURIComponent(hero));
+            const r = await fetch('/api/social');
             if (!r.ok) throw new Error(r.status);
             const now = await r.text();
             byId('offline').hidden = true;
@@ -249,12 +233,10 @@
                 [SHADES, RED] = data.brand.shades ? [data.brand.shades, data.brand.shades[1]] : [['#b30a0a', '#890000', '#4d0000'], '#890000'];
                 side ||= data.ours; byId('side').value = side;
                 byId('practice').hidden = !data.practice;
-                byId('posts').classList.toggle('over', data.is_final || location.hash === '#after');
-                lists();
                 await draw();
             }
         } catch { byId('offline').hidden = false; }
-        clearTimeout(again); again = setTimeout(look, 5000);
+        setTimeout(look, 5000);
     }
     document.addEventListener('input', e => {
         const k = e.target.dataset.word;
@@ -264,26 +246,16 @@
         draw();
     });
     byId('side').onchange = e => { side = e.target.value; draw(); };
-    byId('hero').onchange = e => { hero = e.target.value; e.target.blur(); look(); };
-    /* The same choice as on the Graphics page, so the lower third and the post always agree */
-    for (const id of ['star-1', 'star-2', 'note']) byId(id).onchange = async e => {
-        e.target.blur();
-        try { await fetch('/api/graphics/stars', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({names: [byId('star-1').value, byId('star-2').value], note: byId('note').value})}); } catch { /* look says it is offline */ }
-        look();
-    };
     byId('posts').onclick = e => {
-        if (e.target.dataset.shape) {
-            shape = words.shape = e.target.dataset.shape;
-            try { localStorage.setItem('social', JSON.stringify(words)); } catch { /* still used until the page closes */ }
-            showShape(); draw();
-        }
-        if (!('save' in e.target.dataset)) return;
+        if (e.target.tagName !== 'BUTTON') return;
         const k = e.target.closest('section').id, {type} = POSTS[k], day = new Date();
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(made[k].blob);
-        a.download = `${k}${made[k].shape}-${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}.${type === 'image/png' ? 'png' : 'jpg'}`;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+        byId(k).querySelector('canvas').toBlob(blob => {
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `${k}-${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}.${type === 'image/png' ? 'png' : 'jpg'}`;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+        }, type, .92);
     };
     look();
 </script>
