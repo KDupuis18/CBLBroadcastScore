@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scorebug</title>
+<!-- vMix: Add Input > Web Browser, 1920 x 1080, http://localhost:5000/scorebug
+     The CBL look. It sits in the bottom right corner, or the top left when that is chosen on the setup page, and
+     whatever slides out of it opens towards the middle of the screen. -->
+<style>
+    @font-face { font-family:League; src:url(/brand/art/Barlow-600-normal.woff2) format('woff2'); font-weight:600; font-style:normal; }
+    @font-face { font-family:League; src:url(/brand/art/Barlow-ext-600-normal.woff2) format('woff2'); font-weight:600; font-style:normal; unicode-range:U+100-151,U+154-17E,U+18F,U+192,U+1A0-1A1,U+1AF-1B0,U+1CD-1DC,U+1E2-1FF,U+218-21B,U+21F,U+237,U+259,U+2C7,U+2D8-2DD,U+1E00-1EFF,U+20A0-20CF; }
+    @font-face { font-family:League; src:url(/brand/art/Barlow-700-normal.woff2) format('woff2'); font-weight:700; font-style:normal; }
+    @font-face { font-family:League; src:url(/brand/art/Barlow-ext-700-normal.woff2) format('woff2'); font-weight:700; font-style:normal; unicode-range:U+100-151,U+154-17E,U+18F,U+192,U+1A0-1A1,U+1AF-1B0,U+1CD-1DC,U+1E2-1FF,U+218-21B,U+21F,U+237,U+259,U+2C7,U+2D8-2DD,U+1E00-1EFF,U+20A0-20CF; }
+    @font-face { font-family:League; src:url(/brand/art/Barlow-800-normal.woff2) format('woff2'); font-weight:800; font-style:normal; }
+    @font-face { font-family:League; src:url(/brand/art/Barlow-ext-800-normal.woff2) format('woff2'); font-weight:800; font-style:normal; unicode-range:U+100-151,U+154-17E,U+18F,U+192,U+1A0-1A1,U+1AF-1B0,U+1CD-1DC,U+1E2-1FF,U+218-21B,U+21F,U+237,U+259,U+2C7,U+2D8-2DD,U+1E00-1EFF,U+20A0-20CF; }
+    @font-face { font-family:League; src:url(/brand/art/Barlow-800-italic.woff2) format('woff2'); font-weight:800; font-style:italic; }
+    @font-face { font-family:League; src:url(/brand/art/Barlow-ext-800-italic.woff2) format('woff2'); font-weight:800; font-style:italic; unicode-range:U+100-151,U+154-17E,U+18F,U+192,U+1A0-1A1,U+1AF-1B0,U+1CD-1DC,U+1E2-1FF,U+218-21B,U+21F,U+237,U+259,U+2C7,U+2D8-2DD,U+1E00-1EFF,U+20A0-20CF; }
+    * { margin:0; box-sizing:border-box; }
+    html, body { background:transparent; overflow:hidden; height:100%; }
+    #stage { position:absolute; left:0; top:0; width:1920px; height:1080px; transform-origin:0 0; color:#f8f4ea; font:700 30px/1 League,'Arial Narrow',sans-serif; white-space:nowrap; }
+    .cloth { --c:#1e1e21; --e:#111113; background:url(/brand/art/wear.webp) var(--worn, 0 0), url(/brand/art/mesh.png) 0 0/9px, linear-gradient(120deg, var(--c), var(--e)); }
+    .print, .team .ghost { -webkit-mask:url(/brand/art/print.webp); mask:url(/brand/art/print.webp); } #home, .chalk { --worn:-420px -260px; } #panel { --worn:-900px -90px; } .red { --worn:-700px -520px; }
+    .red { --c:#d42a36; --e:#b91e2a; color:#f8f4ea; } .chalk { background:linear-gradient(#f5f2e98c, #f5f2e98c), url(/brand/art/wear.webp) var(--worn, 0 0), url(/brand/art/mesh.png) 0 0/9px, linear-gradient(120deg, #faf8f2, #efebe1); color:#1b1d24; } .plated { height:auto !important; aspect-ratio:1; padding:7px; border-radius:50%; background:#faf8f2; }
+    .name { font-weight:800; font-style:italic; text-shadow:0 3px 5px rgba(0,0,0,.4); } .big { font-weight:800; } .thin { font-weight:600; } .mid { text-align:center; } .end { text-align:right; }
+    img { object-fit:contain; } .shadow { filter:drop-shadow(0 4px 5px rgba(0,0,0,.5)); }
+
+    #bug { position:absolute; left:1252px; top:842px; width:608px; height:176px; transform:translateX(760px); opacity:0; transition:transform .5s cubic-bezier(.6,0,.4,1), opacity .15s .35s; }
+    .at-top #bug { left:60px; top:50px; transform:translateX(-760px); }
+    #bug.on { transform:none; opacity:1; transition:transform .75s cubic-bezier(.16,1,.3,1) var(--after, 0s), opacity .1s var(--after, 0s); }
+    #bug div, #bug img, #bug span, #bug svg { position:absolute; }
+    .team { left:0; width:430px; height:86px; box-shadow:0 6px 14px rgba(0,0,0,.42); }
+    #away { top:0; border-radius:40px 0 0 12px; } #home { top:90px; border-radius:12px 0 0 40px; }
+    .team .in { inset:0; overflow:hidden; border-radius:inherit; } .team .ghost { left:200px; top:-60px; width:210px; height:210px; opacity:.21; }
+    .team .flash { inset:0; background:#fff; opacity:0; } .team .logo { left:22px; top:7px; width:88px; height:72px; } .team .plated { left:30px; width:72px; } .team .logo { transition:opacity .25s; } .covered .logo { opacity:0; }
+    .team .abbr { left:118px; top:7px; width:170px; font-size:54px; }
+    .team .who { left:119px; top:58px; width:174px; height:24px; display:flex; gap:9px; font-size:22px; font-weight:600; } #bug .who span { position:static; } .who .bat { min-width:0; overflow:hidden; text-overflow:ellipsis; } .who .stat { opacity:.8; }
+    .team .runs { left:290px; top:6px; width:98px; font-size:78px; font-weight:800; text-align:center; text-shadow:0 3px 5px rgba(0,0,0,.4); }
+    #panel { left:392px; top:0; width:216px; height:176px; border-radius:28px 40px 40px 28px; overflow:hidden; box-shadow:0 0 16px rgba(0,0,0,.5), 0 6px 14px rgba(0,0,0,.4); }
+    #strip { left:0; top:138px; width:216px; height:38px; } #strip img { left:58px; top:3px; width:100px; height:32px; }
+    .base { width:29px; height:29px; border-radius:5px; border:3px solid #f8f4ea; transform:rotate(45deg); transition:background .25s, border-color .25s; } .base.on { background:#e02f3a; border-color:#e02f3a; box-shadow:0 0 0 2px rgba(255,255,255,.85); }
+    #b1 { left:122px; top:42px; } #b2 { left:97px; top:17px; } #b3 { left:72px; top:42px; }
+    .out { width:17px; height:17px; border-radius:50%; border:3px solid #f8f4ea; top:103px; transition:background .25s; } .out.on { background:#e02f3a; border-color:#e02f3a; box-shadow:0 0 0 2px rgba(255,255,255,.85); } #o1 { left:150px; } #o2 { left:175px; }
+    #half { left:18px; top:30px; width:20px; height:15px; background:#e02f3a; clip-path:polygon(50% 0, 100% 100%, 0 100%); transition:transform .3s; } .is-bottom #half { transform:rotate(180deg); }
+    #inning { left:8px; top:50px; width:40px; font-size:42px; text-align:center; } #count { left:16px; top:92px; width:124px; font-size:42px; letter-spacing:.02em; } 
+    #final { inset:0 0 38px; } #final span { left:10px; right:10px; top:38px; font-size:66px; text-align:center; }
+
+    /* These come out of the side of it that faces the middle of the screen: up at the bottom, down at the top */
+    .out-of { overflow:hidden; box-shadow:0 5px 14px rgba(0,0,0,.45); } #stage { --shut:inset(calc(100% + 20px) -20px -20px -20px); } #stage.at-top { --shut:inset(-20px -20px calc(100% + 20px) -20px); }
+    #plate, #banner { transition:clip-path .45s cubic-bezier(.65,0,.35,1); clip-path:inset(-20px); } #plate.shut, #banner.shut { clip-path:var(--shut); }
+    #plate { left:402px; bottom:184px; width:196px; height:66px; border-radius:26px; } #plate img { left:16px; top:8px; width:164px; height:50px; }
+    #banner { left:14px; bottom:184px; width:370px; height:42px; border-radius:21px; font-size:27px; line-height:42px; text-align:center; } #banner span { left:18px; width:334px; }
+    #drop { left:8px; bottom:184px; width:382px; } #drop > div { position:relative; border-radius:34px; overflow:hidden; box-shadow:0 5px 14px rgba(0,0,0,.45); }
+    .at-top #plate, .at-top #banner, .at-top #drop { bottom:auto; top:184px; }
+
+    #plays { inset:0; } #play { inset:0; } #play .floor { inset:0; border-radius:40px; overflow:hidden; box-shadow:0 7px 18px rgba(0,0,0,.5); }
+    #foul { left:8px; bottom:184px; width:382px; height:92px; border-radius:34px; overflow:hidden; box-shadow:0 5px 14px rgba(0,0,0,.45); } .at-top #foul { bottom:auto; top:184px; }
+    @keyframes open { from { clip-path:inset(-90px 100% -90px -40px); } to { clip-path:inset(-90px -40px -90px -40px); } } @keyframes shut { from { clip-path:inset(-90px -40px -90px -40px); } to { clip-path:inset(-90px -40px -90px 100%); } }
+    @keyframes slide { from { clip-path:var(--shut); } to { clip-path:inset(-20px); } } @keyframes unslide { from { clip-path:inset(-20px); } to { clip-path:var(--shut); } }
+    @keyframes rise { from { transform:translateY(40px) scale(.85); opacity:0; } to { transform:none; opacity:1; } } @keyframes pop { from { transform:scale(.4); opacity:0; } to { transform:none; opacity:1; } }
+    @keyframes across { from { transform:translateX(-50px); opacity:0; } to { transform:none; opacity:1; } } @keyframes leave { to { opacity:0; transform:scale(.94); } } @keyframes drift { from { transform:scale(1); } to { transform:scale(1.18); } }
+    #corner { position:absolute; right:60px; top:44px; width:210px; height:104px; object-position:right top; opacity:0; transition:opacity .4s; } #corner.faded { opacity:.45; } #corner.solid { opacity:.95; }
+    .cut * { transition:none !important; }
+    [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<div id="stage">
+    <img id="corner" src="/brand/logo" alt="" onerror="this.hidden = true">
+    <div id="bug">
+        <div id="banner" class="cloth red shut"><span class="f" id="says"></span></div><div id="plate" class="cloth chalk shut"><img id="sponsor" alt=""></div><div id="drop"></div>
+        <div id="away" class="team cloth"><div class="in"><img class="ghost" alt=""><div class="flash"></div></div><img class="logo shadow" alt=""><div class="abbr name f"></div><div class="who"><span class="bat"></span><span class="stat"></span></div><div class="runs"></div></div>
+        <div id="home" class="team cloth"><div class="in"><img class="ghost" alt=""><div class="flash"></div></div><img class="logo shadow" alt=""><div class="abbr name f"></div><div class="who"><span class="bat"></span><span class="stat"></span></div><div class="runs"></div></div>
+        <div id="panel" class="cloth">
+            <div id="live"><div id="half"></div><div id="inning" class="big"></div><div class="base" id="b1"></div><div class="base" id="b2"></div><div class="base" id="b3"></div><div id="count" class="big"></div><div class="out" id="o1"></div><div class="out" id="o2"></div></div>
+            <div id="final" hidden><span class="name">Final</span></div>
+            <div id="strip" class="cloth red"><img src="/brand/art/cbl.webp" alt=""></div>
+        </div>
+        <div id="plays"></div>
+    </div>
+</div>
+<script>
+    const byId = id => document.getElementById(id), stage = byId('stage');
+    const preview = location.search.includes('preview');
+    const wait = ms => new Promise(done => setTimeout(done, ms));
+
+    /* The preview on the Graphics page is this same page, zoomed in on the scorebug */
+    let club = {};
+    const upTop = () => club.place === 'top';
+    function size() { if (preview) stage.style.transform = `scale(${Math.min(innerWidth / 860, innerHeight / 430)}) translate(${upTop() ? -20 : -1040}px,${upTop() ? -20 : -630}px)`; }
+    addEventListener('resize', size); size();
+
+    const safe = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+    /* A team's colour as cloth: dark enough for white words, and never so dark that it is lost beside the black */
+    const shades = {};
+    function shade(hex) {
+        const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
+        if (!m) return ['#4a4d55', '#2c2e33'];
+        if (shades[hex]) return shades[hex];
+        let c = m.slice(1).map(h => parseInt(h, 16));
+        const seen = c => { const [r, g, b] = c.map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+        const grey = Math.max(...c) - Math.min(...c) < 14;
+        for (let i = 0; i < 60 && seen(c) > .19; i++) c = c.map(v => v * .97);
+        for (let i = 0; i < 60 && seen(c) < (grey ? .045 : .034); i++) c = c.map(v => v + (grey ? 3 : 1.2 + v * .035));
+        const hexed = c => '#' + c.map(v => Math.round(Math.min(255, v)).toString(16).padStart(2, '0')).join('');
+        return shades[hex] = [hexed(c), hexed(c.map(v => v * .62))];
+    }
+    const paint = colour => { const [c, e] = shade(colour); return `--c:${c};--e:${e};`; };
+    /* Long text shrinks to fit its box */
+    function fit(root) {
+        root.querySelectorAll('.f').forEach(t => {
+            t.style.fontSize = t.dataset.size = t.dataset.size ?? t.style.fontSize;
+            if (t.scrollWidth > t.clientWidth + 1) t.style.fontSize = parseFloat(getComputedStyle(t).fontSize) * t.clientWidth / t.scrollWidth + 'px';
+        });
+    }
+    /* Returns true when it changed from something else */
+    function put(t, text) {
+        text = String(text);
+        if (t.said === text) return false;
+        const first = t.said === undefined;
+        t.said = t.textContent = text;
+        if (t.classList.contains('f')) fit(t.parentNode);
+        return !first;
+    }
+    const broken = new Set();
+    function picture(el, src) {
+        const ok = src && !broken.has(src);
+        if (ok && el.getAttribute('src') !== src) { el.onerror = () => { broken.add(src); setTimeout(() => broken.delete(src), 30000); }; el.src = src; }
+        if (!ok) el.removeAttribute('src');
+        return ok;
+    }
+
+    /* A logo that is all dark, such as Toronto's, stands on a white disc */
+    const dark = {};
+    function plated(el) {
+        const src = el.getAttribute('src');
+        if (!el.complete || !el.naturalWidth) { el.addEventListener('load', () => plated(el), {once: true}); return; }
+        if (!(src in dark)) {
+            const c = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
+            c.canvas.width = c.canvas.height = 40;
+            let all = 0, light = 0;
+            try { c.drawImage(el, 0, 0, 40, 40); const d = c.getImageData(0, 0, 40, 40).data; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128) { all++; if (d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11 > 95) light++; } } catch { /* from another site */ }
+            dark[src] = all > 0 && light / all < .22;
+        }
+        el.classList.toggle('plated', dark[src]);
+    }
+
+    /* ── Plays ────────────────────────────────────────────────────────────────────────────── */
+    /* In ms: when the second half comes, when it starts to go, and when it has gone. The scoreboard keeps the scorebug up for as long as these take. */
+    const TIMES = {hr: {next: 7000, close: 13300, trot: 14050, step: 330, end: 15370}, k: {tick: 3000, close: 6500, end: 7250},
+                   m: {tick: 2000, close: 6000, end: 6850}, f: {close: 2850, end: 3400}};
+    let now = null, playing = null, timers = [];
+    const anim = (name, at, length, ease = 'cubic-bezier(.16,1,.3,1)') => `animation:${name} ${length}ms ${ease} ${at}ms both;`;
+    const at = (x, y, w, h) => `left:${x}px;top:${y}px;width:${w}px;${h ? `height:${h}px;` : ''}`;
+    const words = (text, x, y, w, size, cls = '', css = '') => `<div class="f ${cls}" style="${at(x, y, w)}font-size:${size}px;${css}">${safe(text)}</div>`;
+    const logo = (src, x, y, w, h, css = '', cls = '') => src ? `<img class="shadow ${cls}" src="${safe(src)}" style="${at(x, y, w, h)}${css}">` : '';
+    /* The team's cloth over the whole scorebug, and nothing past its edges */
+    function panel(team, inside, close, brand, brandAt = 0) {
+        const sponsor = brand ? `<div class="cloth chalk" style="${at(424, 0, 184, 176)}border-radius:34px 0 0 34px/50% 0 0 50%;box-shadow:0 0 14px rgba(0,0,0,.42);${anim('across', brandAt, 500)}"><img src="${safe(brand)}" style="${at(26, 34, 138, 108)}"></div>` : '';
+        return `<div id="play" style="animation:open 600ms cubic-bezier(.65,0,.35,1) both, shut 600ms cubic-bezier(.65,0,.35,1) ${close}ms forwards"><div class="floor cloth" style="${paint(team.colour)}">${team.logo ? `<img class="print" src="${safe(team.logo)}" style="${at(230, -150, 470, 470)}opacity:.2;${anim('drift', 0, 16000, 'linear')}">` : ''}${sponsor}</div><div style="inset:0;border-radius:40px;overflow:hidden">${inside}</div></div>`;
+    }
+    const DRAW = {
+        hr(h, g, team, t) {
+            const kind = (h.type || '').replace(/\s*home ?run\s*$/i, ''), slam = /slam/i.test(kind), [one, two] = slam ? ['Grand', 'Slam'] : [kind, 'Home Run'], mark = team.wordmark && !team.special, brand = g.hr_sponsor, room = (brand ? 424 : 608) - 176;
+            return panel(team, `<div style="inset:0;${anim('leave', t.next - 300, 300, 'ease-in')}">${mark ? `<div style="inset:0;${anim('leave', 2700, 300, 'ease-in')}">${logo(team.wordmark, 54, 14, 500, 148, anim('pop', 450, 700), 'mark')}</div>` : ''}
+                <div style="inset:0">${logo(team.logo, 26, 14, 190, 148, anim('pop', mark ? 3000 : 450, 600))}${words(one, 236, 18, 350, 52, 'thin', anim('across', mark ? 3150 : 700, 500))}${words(two, 232, 66, 356, 102, 'name', anim('across', mark ? 3300 : 850, 500))}</div></div>
+                ${logo(team.logo, 20, 16, 144, 144, anim('pop', t.next, 500))}${words(h.name, 172, 40, room - 12, 60, 'name', anim('across', t.next + 120, 500))}${words(h.label, 174, 106, room - 14, 30, 'thin', anim('across', t.next + 260, 500))}`, t.close, brand, t.next + 400);
+        },
+        k(h, g, team, t) {
+            const brand = g.k_sponsor, room = (brand ? 424 : 608) - 188;
+            return panel(team, `${logo(team.logo, 20, 16, 144, 144, anim('pop', 450, 600))}${words('Strikeout', 174, 28, room - 76, 42, 'thin', anim('across', 650, 500))}${words(h.name, 172, 88, room, 64, 'name', anim('across', 800, 500))}
+                <div class="cloth red" style="${at(brand ? 344 : 516, 14, 68, 68)}border-radius:50%;box-shadow:0 5px 12px rgba(0,0,0,.45);${anim('pop', 1100, 450)}"><div id="tally" style="inset:0">${words(h.count - 1 || '', 4, 11, 60, 46, 'big mid')}</div></div>`, t.close, brand, 1300);
+        },
+        m(h, g, team, t) {
+            return panel(team, `${logo(team.logo, 20, 16, 144, 144, anim('pop', 400, 600))}${words(h.name, 174, 36, 216, 50, 'name', anim('across', 600, 500))}${words(h.label, 176, 94, 214, 34, 'thin', anim('across', 750, 500))}
+                <div id="tally" style="${at(396, 0, 200, 176)}${anim('pop', 900, 500)}">${words(h.count - 1, 0, 20, 200, 136, 'name mid')}</div>`, t.close);
+        },
+        f(h, g, team, t) {          /* only the sponsor, beside the score */
+            return `<div id="foul" class="cloth chalk" style="animation:slide 450ms cubic-bezier(.65,0,.35,1) both, unslide 450ms cubic-bezier(.65,0,.35,1) ${t.close}ms forwards"><div class="cloth red" style="${at(0, 0, 134, 92)}border-radius:0 22px 22px 0/0 50% 50% 0;box-shadow:0 0 12px rgba(0,0,0,.4)">${words('Foul', 12, 20, 108, 54, 'name mid')}</div><img src="${safe(g.f_sponsor || team.logo)}" style="${at(150, 10, 212, 72)}${anim('pop', 350, 450)}"></div>`;
+        }
+    };
+    function play(h, g, prev) {
+        halt();
+        const t = TIMES[h.kind], team = g[h.side], later = (ms, what) => timers.push(setTimeout(what, ms));
+        playing = {kind: h.kind, id: h.id, side: h.side};
+        byId('plays').innerHTML = DRAW[h.kind](h, g, team, t);
+        byId('plays').querySelectorAll('.shadow:not(.mark)').forEach(plated);
+        byId('bug').classList.toggle('covered', h.kind !== 'f');
+        fit(byId('plays'));
+        if (t.tick) later(t.tick, () => {               // the total goes up by one
+            const n = byId('tally') && byId('tally').firstElementChild;
+            if (n) { n.textContent = h.count; fit(byId('tally')); n.animate([{transform: 'scale(1.7)'}, {transform: 'none'}], {duration: 450, easing: 'cubic-bezier(.16,1,.3,1)'}); }
+        });
+        if (h.kind === 'hr') {
+            /* Everyone comes around once it opens up again, and the runs go up as they cross the plate */
+            const runners = [0, ...[1, 2, 3].filter(n => prev.bases[n - 1])], before = prev[h.side].runs;
+            const at = steps => { const spots = runners.map(b => b + steps); Object.assign(playing, {bases: [1, 2, 3].map(b => steps > 0 && spots.includes(b)), runs: before + spots.filter(b => b > 3).length}); if (!steps) playing.bases = prev.bases; };
+            at(0);
+            [1, 2, 3, 4].forEach(n => later(t.trot + (n - 1) * t.step, () => { at(n); fill(now); }));
+        }
+        later(t.end, () => { halt(); milestone(); });
+    }
+    function halt() {
+        timers.forEach(clearTimeout); timers = [];
+        byId('plays').replaceChildren();
+        byId('bug').classList.remove('covered');
+        const was = playing;
+        playing = null;
+        if (was && now) fill(now);
+    }
+    let next = null;                   // a milestone waiting for the home run or strikeout that brought it
+    function milestone() { const m = next; next = null; if (m && now.on) play(m, now, now); }
+    const seen = {}, loaded = {};
+    function newPlay(g, prev) {
+        for (const src of [g.hr_sponsor, g.k_sponsor, g.f_sponsor, g.away.wordmark, g.home.wordmark]) if (src && !loaded[src]) (loaded[src] = new Image()).src = src;
+        const ids = {play: g.play ? g.play.id : 0, milestone: g.milestone ? g.milestone.id : 0, foul: g.foul ? g.foul.id : 0};
+        const from = {hr: 'play', k: 'play', m: 'milestone', f: 'foul'};
+        if (playing && playing.id && playing.id !== ids[from[playing.kind]]) halt();             // undone
+        const fresh = what => seen[what] !== undefined && ids[what] !== seen[what] && g[what] && g[what].fresh && g.on;
+        if (fresh('play')) play(g.play, g, prev);
+        if (next && next.id !== ids.milestone) next = null;
+        if (fresh('milestone')) next = g.milestone;
+        const foul = fresh('foul');
+        Object.assign(seen, ids);
+        if (!playing) milestone();
+        if (foul && !playing) play(g.foul, g, prev);         // a foul ball never cuts off anything else
+    }
+    if (preview) addEventListener('message', e => {
+        if (e.origin !== location.origin || !e.data || !now) return;
+        const bat = now.top ? 'away' : 'home', field = now.top ? 'home' : 'away', name = 'Player Name';
+        const h = {hr: {side: bat, type: '3-run home run', name, label: '12th home run of the season'}, k: {side: field, name, count: 7}, m: {side: bat, name, count: 100, label: 'Career Hits'},
+                   f: {side: bat}}[e.data.play];
+        if (h) play({...h, kind: e.data.play, id: 0}, now, {...now, bases: [true, true, false]});
+    });
+
+    /* ── What slides out of it ────────────────────────────────────────────────────────────── */
+    const tile = (t, y, h, inside) => `<div class="cloth" style="${at(10, y, 172, h)}border-radius:20px;overflow:hidden;${paint(t.colour)}">${words(t.abbr, 72, (h - 38) / 2, 92, 38, 'name')}</div>${logo(t.logo, 17, y + 5, 54, h - 10)}${inside}`;
+    const DROPS = {
+        games: g => `<div class="cloth" style="height:138px">${['away', 'home'].map((s, i) => tile(g[s], 10 + i * 61, 56, words(g[s].runs, 188, 14 + i * 61, 66, 50, 'big mid'))).join('')}<div style="${at(262, 20, 2, 98)}background:rgba(255,255,255,.2)"></div>${words(g.status, 272, 52, 100, 34, 'mid thin')}</div>`,
+        due: g => `<div class="cloth" style="height:176px;${paint(g.colour)}">${g.logo ? `<img src="${safe(g.logo)}" style="${at(190, -20, 220, 220)}opacity:.16">` : ''}<div class="cloth red" style="${at(0, 0, 382, 44)}">${words('Due Up', 22, 7, 300, 31, 'name')}</div>` +
+            g.batters.map((b, i) => words(b.order, 14, 55 + i * 39, 34, 30, 'big mid') + words(b.name, 58, 55 + i * 39, 176, 31) + words(b.line, 240, 58 + i * 39, 124, 25, 'thin end')).join('') + '</div>',
+        line: g => `<div class="cloth" style="height:166px">${[['H', 186], ['E', 250], ['LOB', 314]].map(([k, x]) => words(k, x, 10, 60, 25, 'mid thin', 'opacity:.7')).join('')}${['away', 'home'].map((s, i) => tile(g[s], 38 + i * 61, 56, [['H', 186], ['E', 250], ['LOB', 314]].map(([k, x]) => words(g[s][k], x, 44 + i * 61, 60, 46, 'big mid')).join(''))).join('')}</div>`
+    };
+    let board = null, lastBoard = 0;
+    async function drops(s) {
+        const box = byId('drop');
+        if (!s) { if (board) { board = null; await cover(box); } return; }
+        if (s.id === lastBoard) return;
+        lastBoard = s.id;
+        const mine = board = {};
+        await cover(box);
+        for (const g of s.games) {
+            if (board !== mine) return;
+            box.innerHTML = DROPS[s.kind === 'series' ? 'games' : s.kind](g);
+            box.querySelectorAll('.shadow').forEach(plated);
+            fit(box);
+            box.firstElementChild.style.animation = 'slide .6s cubic-bezier(.65,0,.35,1) both';
+            await wait(s.seconds * 1000 - 450);
+            if (board !== mine) return;
+            await cover(box);
+        }
+        if (board === mine) board = null;
+    }
+    async function cover(box) {
+        const it = box.firstElementChild;
+        if (!it) return;
+        it.style.animation = 'unslide .45s cubic-bezier(.65,0,.35,1) forwards';
+        await wait(450);
+        it.remove();
+    }
+
+    const zoomIn = el => el.animate([{transform: 'scale(1.8)'}, {transform: 'none'}], {duration: 600, easing: 'cubic-bezier(.16,1,.3,1)'});
+    function fill(g) {
+        const prev = now;
+        now = g;
+        if (prev !== g && prev) newPlay(g, prev); else if (!prev) newPlay(g, g);
+        const homer = playing && playing.kind === 'hr' ? playing : null, bases = homer ? homer.bases : g.bases;
+        drops((g.on || preview) && g.scores);
+        const series = g.banner && club.name && g.banner !== club.name;           // it only has something to say in the playoffs
+        if (series) put(byId('says'), g.banner);
+        byId('banner').classList.toggle('shut', !series);
+        for (const side of ['away', 'home']) {
+            const t = g[side], row = byId(side), at = c => row.querySelector('.' + c), before = +at('runs').said, runs = homer && homer.side === side ? homer.runs : t.runs;
+            row.style.cssText = paint(t.colour);
+            picture(at('ghost'), t.logo); if (picture(at('logo'), t.logo)) plated(at('logo'));
+            put(at('abbr'), t.abbr);
+            /* A run zooms the number and lights the team's row. A correction downwards just changes it. */
+            if (put(at('runs'), runs) && runs > before) { zoomIn(at('runs')); at('flash').animate([{opacity: .55}, {opacity: 0}], {duration: 700, easing: 'ease-out'}); }
+            if (put(at('bat'), t.name)) at('who').animate([{opacity: 0}, {opacity: 1}], 350);
+            put(at('stat'), t.stat);
+        }
+        [1, 2, 3].forEach(n => byId('b' + n).classList.toggle('on', !!bases[n - 1]));
+        [1, 2].forEach(n => byId('o' + n).classList.toggle('on', g.outs >= n));
+        byId('panel').classList.toggle('is-bottom', !g.top);
+        if (put(byId('inning'), g.inning)) zoomIn(byId('inning'));
+        put(byId('count'), `${g.balls}-${g.strikes}`);
+        byId('live').hidden = g.final; byId('final').hidden = !g.final;
+        if (g.sponsor) picture(byId('sponsor'), g.sponsor);
+        byId('plate').classList.toggle('shut', !g.sponsor || !byId('sponsor').getAttribute('src'));
+        /* It makes way for the wide graphics, and is back once they are off */
+        if (prev && prev.aside && !g.aside) byId('bug').style.setProperty('--after', '.65s'); else if (!g.on) byId('bug').style.removeProperty('--after');
+        byId('bug').classList.toggle('on', g.on || preview);
+        byId('corner').className = g.on || preview ? g.corner || '' : '';
+    }
+
+    /* Roll break: off at once, with no animation */
+    let lastCut;
+    function cut(g) {
+        if (!preview && g.cut && lastCut !== undefined && g.cut !== lastCut) {
+            stage.classList.add('cut');
+            byId('bug').classList.remove('on');
+            next = null; board = null;
+            halt(); byId('drop').replaceChildren();
+            byId('bug').getBoundingClientRect();
+            stage.classList.remove('cut');
+        }
+        lastCut = g.cut;
+    }
+    /* If the scoreboard stops answering, the last score stays up until it is back */
+    (async () => {
+        await Promise.all(['600 20px League', '700 20px League', '800 20px League', 'italic 800 20px League'].map(f => document.fonts.load(f))).catch(() => {});
+        let look;
+        for (;;) {
+            const quit = new AbortController(), limit = setTimeout(() => quit.abort(), 3000);
+            try {
+                if (!club.colour) { club = await (await fetch('/brand/club', {signal: quit.signal, cache: 'no-store'})).json(); stage.classList.toggle('at-top', upTop()); size(); }
+                const g = await (await fetch('/api/scorebug', {signal: quit.signal, cache: 'no-store'})).json();
+                if (look !== undefined && g.look !== look) return location.reload();
+                look = g.look; cut(g); fill(g);
+            } catch (e) { if (!(e instanceof TypeError) && e.name !== 'AbortError' && e.name !== 'SyntaxError') console.error(e); /* asked again below */ }
+            clearTimeout(limit);
+            await wait(preview ? 1000 : 150);
+        }
+    })();
+</script>
+</body>
+</html>

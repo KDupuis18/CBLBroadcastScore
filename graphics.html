@@ -155,6 +155,7 @@
             <label><span class="lab">Strikeout sponsor from</span><select id="bug-k_sponsor"></select></label>
             <label><span class="lab">Foul ball sponsor from (plays once the slot has a logo)</span><select id="bug-f_sponsor"></select></label>
             <label id="corner-row" hidden><span class="lab">Logo in the top right corner</span><select id="bug-corner"><option value="faded">See-through</option><option value="solid">Solid</option><option value="off">Off</option></select></label>
+            <label id="place-row" hidden><span class="lab">Where the scorebug sits</span><select id="bug-place"><option value="bottom">Bottom right</option><option value="top">Top left</option></select></label>
             <label class="tick"><input type="checkbox" id="bug-every_foul">Play it on every foul, not only the first of each at-bat</label>
             <label class="tick"><input type="checkbox" id="bug-homeruns">Play home runs in the scorebug instead of the vMix input</label>
             <label class="tick"><input type="checkbox" id="bug-strikeouts">Play strikeouts in the scorebug instead of the vMix input</label>
@@ -839,6 +840,10 @@
         if (!r.success) say(r.error, true, 'list-msg');
         e.target.blur(); refresh();
     };
+    byId('bug-place').onchange = async e => {
+        const r = await api('/api/config/save', {bug_place: e.target.value});
+        if (r.success) location.reload(); else say(r.error, true, 'list-msg');         // every preview is drawn around it
+    };
     for (const [id, play] of [['bug-try', 'hr'], ['bug-try-k', 'k'], ['bug-try-m', 'm'], ['bug-try-f', 'f'], ['bug-try-bb', 'bb'], ['bug-try-dp', 'dp']]) byId(id).onclick = () => byId('bug').querySelector('iframe').contentWindow.postMessage({play}, location.origin);
     for (const what of ['scores', 'due', 'line', 'series']) byId('bug-' + what).onclick = async () => { const r = await api('/api/scorebug/' + what, {}); if (!r.success) say(r.error, true, 'list-msg'); };
 
@@ -851,7 +856,7 @@
     (async () => {
         let d;
         while (!(d = await api('/api/graphics/options')).designs) await new Promise(go => setTimeout(go, 2000));       // the scoreboard may still be starting
-        options = {...options, ...d}; byId('bug').querySelector('.slab').style.aspectRatio = options.bug_shape.join('/'); byId('extras-tick').hidden = byId('extras-try').hidden = !options.bug_plays.length; byId('corner-row').hidden = !options.bug_corner; await refresh(); edit(null); if (inRundown) { byId('builder').hidden = true; parent.postMessage('editor ready', location.origin); }
+        options = {...options, ...d}; byId('bug').querySelector('.slab').style.aspectRatio = options.bug_shape.join('/'); byId('extras-tick').hidden = byId('extras-try').hidden = !options.bug_plays.length; byId('corner-row').hidden = !options.bug_corner; byId('place-row').hidden = !options.bug_place; if (options.bug_place) byId('bug-place').value = options.bug_place; await refresh(); edit(null); if (inRundown) { byId('builder').hidden = true; parent.postMessage('editor ready', location.origin); }
         setInterval(refresh, 1500);
     })();
 </script>

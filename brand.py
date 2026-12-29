@@ -7,7 +7,9 @@ them in art/. Anything it leaves out comes from the default one. look.json can a
 each graphic fills where that isn't the usual one; colour, for the posts and reports of the team it was made for;
 dark_logos, when the graphics sit on dark panels and need each team's logo for a dark background; bug, the shape of
 the scorebug's preview; and plays, the plays its scorebug has an animation for besides the usual ones: bb for a walk, dp
-for a double play. Another team can use any look: it is recoloured for them, and never carries the first team's logo.
+for a double play. place says the scorebug can sit in either corner, bottom or top, and which one is usual; clears are the
+graphics it makes way for at the bottom, and views_top the views that are different with it at the top. league marks the
+look for teams that have none of their own. Another team can use any look: it is recoloured for them, and never carries the first team's logo.
 """
 import os
 import re
@@ -58,6 +60,11 @@ def art(look_id, name):
 def made_for(club):
     """(folder, look.json) of the look made for a team, which knows its broadcast. ('', {}) if there is none."""
     return next(((name, look) for name, look in looks().items() if club and look.get('team') == club), ('', {}))
+
+
+def suits(club):
+    """The look to start a team on: the one made for it, or the league's."""
+    return made_for(club)[0] or next((name for name, look in looks().items() if look.get('league')), USUAL)
 
 
 def usual_logo(club, light=False):
@@ -123,6 +130,10 @@ def clean(data, cities):
         if data['look'] not in looks():
             raise ValueError('That graphic look is not on this PC')
         out['look'] = data['look']
+    if 'bug_place' in data:
+        if data['bug_place'] not in ('', 'top', 'bottom'):
+            raise ValueError('Choose the top or the bottom for the scorebug')
+        out['bug_place'] = data['bug_place']
     if 'weather_city' in data:
         if data['weather_city'] and data['weather_city'] not in cities:
             raise ValueError('Choose a city from the list for the weather')

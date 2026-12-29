@@ -1668,16 +1668,16 @@ def setup_state_now():
     def team(name, abbr, tid):
         own = brand.made_for(tid)[1]
         return {'id': tid, 'name': name, 'abbr': abbr, 'colour': on_air_colour(name), 'logo': get_team_assets(name)['logo'], 'network': own.get('network') or f'{split_team(name)[1]} TV',
-                'has_logo': bool(brand.usual_logo(tid)), 'tickets': own.get('tickets', ''), 'ballpark': people.stadium(name)[0] or own.get('ballpark', ''), 'city': usual_city(name)}
+                'has_logo': bool(brand.usual_logo(tid)), 'tickets': own.get('tickets', ''), 'ballpark': people.stadium(name)[0] or own.get('ballpark', ''), 'city': usual_city(name), 'look': brand.suits(tid)}
     return jsonify({
         'teams': [team(name, abbr, tid) for tid, (name, abbr) in CBL_TEAM_NAMES.items()], 'cities': list(weather.CITIES),
-        'looks': [{'id': k, 'name': v.get('name') or k, 'about': v.get('about', '')} for k, v in brand.looks(again=True).items()],
-        'team': club_id() if setting(cfg, 'team_name') else '', 'look': brand.chosen(cfg.get('look')), 'logo': broadcast_logo({'logo_light': _uploaded_logo(cfg)}, light=True), 'own_logo': broadcast_logo({'logo_light': brand.usual_logo(club_id(), light=True)}, light=True), 'league_logo': '/brand/league',
+        'looks': [{'id': k, 'name': v.get('name') or k, 'about': v.get('about', ''), 'place': v.get('place', '')} for k, v in brand.looks(again=True).items()],
+        'team': club_id() if setting(cfg, 'team_name') else '', 'look': brand.chosen(cfg.get('look')), 'logo': broadcast_logo({'logo_light': _uploaded_logo(cfg)}, light=True), 'own_logo': broadcast_logo({'logo_light': brand.usual_logo(club_id(), light=True)}, light=True), 'league_logo': '/brand/league', 'league_look': brand.suits(''),
         'first': not setting(cfg, 'team_name'), 'lost': os.path.exists(CONFIG_PATH + '.unreadable') and not setting(cfg, 'team_name'),
         'reader': photo_reader_ready(), 'password': bool(cfg.get('report_email_password')),
         'values': {k: setting(cfg, k, usual) for k, usual in SETUP_FIELDS.items()}})
 
-SETUP_FIELDS = {'team_name': '', 'home_team_abbrev': '', 'network_name': '', 'ticket_link': '', 'social_handle': '', 'ballpark': '', 'weather_city': '',
+SETUP_FIELDS = {'team_name': '', 'home_team_abbrev': '', 'network_name': '', 'ticket_link': '', 'social_handle': '', 'ballpark': '', 'weather_city': '', 'bug_place': '',
                 'vmix_host': '127.0.0.1', 'vmix_port': '8088', 'report_folder': '', 'report_email_from': '', 'report_email_to': ''}
 
 def _uploaded_logo(cfg):
@@ -5402,7 +5402,12 @@ def broadcast_mark(b):
 def broadcast_stamp():
     """Changes when a page on air has to be opened again to look right."""
     b = broadcast()
-    return '|'.join((b['look'], b['colour'], broadcast_logo(b)))
+    return '|'.join((b['look'], b['colour'], broadcast_logo(b), bug_place()))
+
+def bug_place():
+    """'bottom' or 'top' for a look whose scorebug can sit in either corner, '' for one that has only the one place."""
+    usual = look_has('place', '')
+    return usual and (setting(load_config(), 'bug_place') or usual)
 
 def ballpark(team_name):
     """(stadium, city). Ours can be typed on the setup page."""
@@ -5437,12 +5442,13 @@ def look_picture(look_id):
 def brand_club():
     """The home team's colour and logo, and the colours to turn the look's artwork to when it was made for another team."""
     b = broadcast()
-    return jsonify({'colour': on_air_colour(club_name()), 'tint': b['colour'], 'dark': brand.shades(b['colour'])[2] if b['colour'] else '', 'logo': broadcast_mark(b)})
+    return jsonify({'colour': on_air_colour(club_name()), 'tint': b['colour'], 'dark': brand.shades(b['colour'])[2] if b['colour'] else '', 'logo': broadcast_mark(b),
+                    'name': b['name'], 'team_logo': bug_logo(club_name()), 'place': bug_place(), 'city': next((f'/brand/art/{n}' for n in (f'city-{club_id()}.svg', 'city-park.svg') if brand.art(b['look'], n)), '')})
 
 @app.route('/brand/art/<name>')
 def look_art(name):
     path = brand.art(broadcast()['look'], name)
-    return send_file(path, mimetype='font/woff2' if name.endswith('.woff2') else None, max_age=0) if path else (jsonify({'error': 'Not found'}), 404)
+    return send_file(path, mimetype={'.woff2': 'font/woff2', '.svg': 'image/svg+xml'}.get(os.path.splitext(name)[1]), max_age=0) if path else (jsonify({'error': 'Not found'}), 404)
 
 def look_has(key, usual):
     """Something a look says about itself in its look.json."""
@@ -6957,9 +6963,18 @@ def scorebug_extra(bug):
         return None
     return {'kind': play['kind'], 'id': play['at'], 'side': play['side'], 'fresh': 0 <= time.time() - play['at'] < 5}
 
+def designs_up():
+    """The kinds of graphic on air now, on either screen."""
+    return {((slabs.live(screen) or {}).get('slab') or {}).get('design') for screen in list(slabs.on_air)}
+
+def bug_makes_way():
+    """Whether a graphic needs the scorebug's place. Only in a look where it can sit among them, at the bottom."""
+    place = bug_place()
+    return bool(place) and bool(designs_up().intersection((*graphics.FULL_SCREEN, *(look_has('clears', ()) if place == 'bottom' else ()))))
+
 def corner_logo(bug):
     """How the broadcast's logo shows in the top right corner: faded, solid, or '' while a graphic is there."""
-    up = {((slabs.live(screen) or {}).get('slab') or {}).get('design') for screen in list(slabs.on_air)}
+    up = designs_up()
     return '' if bug['corner'] == 'off' or not look_has('corner', False) or up.intersection((*graphics.FULL_SCREEN, 'replay', 'count_corner')) else bug['corner']
 
 def bug_banner():
@@ -7058,7 +7073,9 @@ def scorebug_state():
     f, bug = scoreboard_fields(), slabs.bug()
     batting, fielding = ('away', 'home') if f['is_top'] else ('home', 'away')
     sponsor = lambda slot: safely('A scorebug sponsor', lambda: sponsor_picture({'sponsor': bug[slot]}), '')
-    out = {'on': bug['on'], 'cut': cut_at, 'sponsor': sponsor('sponsor'), 'top': bool(f['is_top']), 'final': bool(f['game_final']),
+    aside = safely('The scorebug making way', bug_makes_way, False)
+    bug['on'] = bug['on'] and not aside
+    out = {'on': bug['on'], 'aside': aside, 'cut': cut_at, 'sponsor': sponsor('sponsor'), 'top': bool(f['is_top']), 'final': bool(f['game_final']),
            'bases': [bool(f[f'base_{n}']) for n in (1, 2, 3)], **{k: f[k] for k in ('inning', 'balls', 'strikes', 'outs')}}
     for side in ('away', 'home'):
         team = f[f'{side}_team']
@@ -7269,7 +7286,7 @@ def graphics_options():
     return jsonify({'teams': playing + sorted(names - set(playing)), 'playing': playing,
                     'designs': {k: {'name': name, 'text': list(text), 'sponsor': slot, 'most': graphics.MOST_STATS.get(k, graphics.STATS_PER_LINE)}
                                 for k, (name, text, slot) in graphics.DESIGNS.items()},
-                    'full_screen': graphics.FULL_SCREEN, 'views': graphic_views(), 'bug_shape': look_has('bug', [1070, 200]), 'bug_plays': look_has('plays', []), 'bug_corner': look_has('corner', False), 'manual': {k: manual.form(k) for k in graphics.DESIGNS},
+                    'full_screen': graphics.FULL_SCREEN, 'views': graphic_views(), 'bug_shape': look_has('bug', [1070, 200]), 'bug_plays': look_has('plays', []), 'bug_corner': look_has('corner', False), 'bug_place': bug_place(), 'manual': {k: manual.form(k) for k in graphics.DESIGNS},
                     'catalog': {role: {src: list(picks) for src, picks in sources.items()} for role, sources in graphics.CATALOG.items()},
                     'leaders': {k: title for k, (title, _) in graphics.LEADERS.items()},
                     'years': {'season': season_year(SUPABASE_SEASON), 'last_season': season_year(LAST_SEASON)}})
@@ -7458,7 +7475,7 @@ def rundown_one(item_id):
 
 def graphic_views():
     """The part of the screen each graphic fills in this look."""
-    return {**graphics.VIEWS, **look_has('views', {})}
+    return {**graphics.VIEWS, **look_has('views', {}), **(look_has('views_top', {}) if bug_place() == 'top' else {})}
 
 def graphic_example(design):
     """A graphic with stand-in names, for a template that can't fill itself in yet."""

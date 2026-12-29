@@ -33,7 +33,7 @@
     #logo-box { width:220px; height:84px; flex:none; margin-right:16px; background:#f1f1f3; color:#242432; border-radius:6px; display:flex; align-items:center; justify-content:center; font-weight:700; text-align:center; overflow:hidden; }
     #logo-box img { max-width:200px; max-height:72px; }
     .small { background:var(--raised); border:0; border-radius:8px; min-height:44px; padding:0 16px; font-weight:600; margin:0 8px 0 0; }
-    #looks { display:grid; grid-template-columns:repeat(auto-fill,minmax(380px,1fr)); gap:14px; }
+    #looks { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:14px; }
     #looks .pick b, #looks .pick span { display:block; padding:0 14px; } #looks .pick b { font-size:19px; padding-top:10px; } #looks .pick span { color:var(--muted); padding-bottom:12px; }
     #looks img { display:block; width:100%; aspect-ratio:16/9; background:var(--well); object-fit:cover; }
     footer { display:flex; align-items:center; margin-top:22px; } footer p { flex:1; padding:0 16px; }
@@ -75,6 +75,7 @@
         <h1>Graphic look</h1>
         <p class="sub" id="look-note"></p>
         <div id="looks"></div>
+        <label id="place-row" hidden>Where the scorebug sits<select id="bug_place"><option value="bottom">Bottom right corner</option><option value="top">Top left corner</option></select></label>
     </section>
     <section data-step="Connections" hidden>
         <h1>Connections</h1>
@@ -93,8 +94,8 @@
 </main>
 <script>
     const byId = id => document.getElementById(id), sections = [...document.querySelectorAll('section')];
-    const SENT = ['home_team_abbrev', 'network_name', 'ticket_link', 'social_handle', 'ballpark', 'weather_city', 'vmix_host', 'vmix_port', 'report_folder', 'report_email_from', 'report_email_to'];
-    const OTHER = {id: 'other', name: '', abbr: '', colour: '#3a3a3d', network: 'Your team\'s name and TV', has_logo: false, tickets: '', ballpark: '', city: ''};
+    const SENT = ['home_team_abbrev', 'network_name', 'ticket_link', 'social_handle', 'ballpark', 'weather_city', 'bug_place', 'vmix_host', 'vmix_port', 'report_folder', 'report_email_from', 'report_email_to'];
+    const OTHER = {id: 'other', name: '', abbr: '', colour: '#3a3a3d', network: 'Your team\'s name and TV', has_logo: false, tickets: '', ballpark: '', city: '', look: ''};
     let info, team, look, logo, step = 0;
 
     const light = c => { const n = parseInt(c.slice(1), 16); return (n >> 16) * .299 + (n >> 8 & 255) * .587 + (n & 255) * .114 > 150; };
@@ -128,9 +129,10 @@
         byId('network_name').placeholder = t.network; byId('ticket_link').placeholder = t.tickets || 'None'; byId('ballpark').placeholder = t.ballpark || 'None';
         byId('weather_city').options[0].textContent = t.city || 'Choose a city';
         byId('look-note').textContent = `Each look works for any team, in ${t.id === 'other' ? 'your' : `the ${t.name.split(' ').slice(1).join(' ')}`}${t.id === 'other' ? ' team\'s' : ''} colours. Change it any time before a game.`;
+        if (!typed && t !== before) pickLook(t.look);             // its own, or the league's
         paintLogo();
     }
-    function pickLook(id) { look = id; [...byId('looks').children].forEach(b => { const on = b.dataset.id === id; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
+    function pickLook(id) { look = id; byId('place-row').hidden = !(info.looks.find(l => l.id === id) || {}).place; [...byId('looks').children].forEach(b => { const on = b.dataset.id === id; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
     async function sendLogo(file) {
         const body = new FormData(), said = byId('logo-said');
         if (file) body.append('file', file);
@@ -162,7 +164,7 @@
         try { info = await (await fetch('/api/setup')).json(); }
         catch { document.body.textContent = 'The scoreboard did not answer. Check that it is still running, then open this page again.'; return; }
         for (const s of sections) { const li = make('li', '', byId('steps')), n = byId('steps').children.length - 1; make('button', `${n + 1}. ${s.dataset.step}`, li).onclick = () => go(n); }
-        const other = {...OTHER};
+        const other = {...OTHER, look: info.league_look};
         for (const t of [...info.teams, other]) {
             const b = make('button', '', byId('teams')), i = make('i', '', b);
             b.type = 'button'; b.className = 'pick'; b.dataset.id = t.id; b.onclick = () => choose(t);
@@ -181,6 +183,7 @@
         logo = info.logo; byId('lost').hidden = !info.lost;
         if (info.team) choose(info.teams.find(t => t.id === info.team) || other, true);
         for (const [k, v] of Object.entries(info.values)) byId(k).value = v;
+        byId('bug_place').value ||= (info.looks.find(l => l.place) || {}).place;
         if (info.reader) byId('gemini_api_key').placeholder = 'Lineup photos are already set up';
         if (info.password) byId('report_email_password').placeholder = 'Saved';
         if (team) paintLogo();

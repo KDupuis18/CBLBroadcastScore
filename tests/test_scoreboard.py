@@ -5482,6 +5482,7 @@ def test_a_name_on_its_own(slabs):
 
 
 def test_counting_down_to_first_pitch(slabs, monkeypatch):
+    monkeypatch.setattr(sb.weather, 'first_pitch_time', lambda text, real=sb.weather.first_pitch_time: real(text, datetime.datetime(2027, 6, 18, 12)))    # not whatever hour the tests run
     monkeypatch.setattr(sb.time, 'time', lambda now=sb.time.time: at[0] if at else now())
     at = [sb.weather.first_pitch_time('19:05').timestamp() - 600]
     look = lambda design='count_corner', **over: preview(slabs, design, **over)
@@ -6369,6 +6370,55 @@ def test_the_majors_look(owner):
     assert sb.broadcast()['logo'].endswith(os.path.join('cbl', 'logo.png'))          # no broadcast logo of its own yet: the league's
     assert owner.get('/brand/club').get_json()['logo'].startswith('/brand/logo') and owner.get('/brand/logo').status_code == 200
     assert owner.get('/api/setup').get_json()['own_logo'] == '' and owner.get('/brand/league').status_code == 200
+
+
+def test_the_league_look(owner):
+    import graphics
+    owner.save(team_name='Welland Jackfish', look='league')
+    setup_game(owner)
+    page = owner.get('/onair').get_data(as_text=True)
+    same = dict(re.findall(r"(\w+): '(\w+)'", re.search(r'const SAME = \{(.*?)\}', page)[1]))
+    drawn = set(re.findall(r'^        (\w+)(?:\(g\) \{|: g => )', page.split('const DRAW = {')[1].split('const SAME')[0], re.M))
+    assert {same.get(d, d) for d in graphics.DESIGNS} <= drawn
+    for path in set(re.findall(r'/brand/art/[\w.-]+', page + owner.get('/scorebug').get_data(as_text=True))):
+        assert owner.get(path).status_code == 200, path
+    club = lambda: owner.get('/brand/club').get_json()
+    assert club()['city'] == '/brand/art/city-WELLANDJACKFISH.svg' and owner.get(club()['city']).mimetype == 'image/svg+xml'
+    assert (club()['place'], club()['name']) == ('bottom', 'Jackfish TV')
+    assert owner.get('/api/graphics/options').get_json()['bug_plays'] == []          # walks and double plays are London's
+    owner.save(team_name='Somewhere Else', look='league')
+    assert club()['city'] == '/brand/art/city-park.svg'
+
+
+def test_the_scorebug_can_sit_in_either_corner(owner):
+    owner.save(team_name='Welland Jackfish', look='league')
+    setup_game(owner)
+    bug, options = lambda: owner.get('/api/scorebug').get_json(), lambda: owner.get('/api/graphics/options').get_json()
+    was, low = bug()['look'], options()['views']['stats']
+    assert bug()['on'] and not bug()['aside'] and options()['bug_place'] == 'bottom'
+    for design, stays in (('matchup', False), ('ticker', True), ('starting-soon', False)):
+        owner.get(f'/api/slab/show?preset={design}')
+        assert (bug()['on'], bug()['aside']) == (stays, not stays), design
+        assert sb.slabs.bug()['on']                                                  # only for as long as the graphic is up
+        owner.get('/api/slab/hide')
+        assert bug()['on']
+    assert 'top or the bottom' in owner.save(bug_place='middle')['error']
+    owner.save(bug_place='top')
+    assert bug()['look'] != was and options()['bug_place'] == 'top' and options()['views']['stats'] != low      # the pages on air open again
+    owner.get('/api/slab/show?preset=matchup')
+    assert bug()['on']
+    owner.save(look='majors')
+    assert options()['bug_place'] == '' and not bug()['aside'] and owner.get('/brand/club').get_json()['place'] == ''
+
+
+def test_setup_starts_each_team_on_a_look(owner):
+    d = owner.get('/api/setup').get_json()
+    looks = {t['id']: t['look'] for t in d['teams']}
+    assert (looks.pop('CHATHAMKENTBARNSTORMERS'), looks.pop('LONDONMAJORS')) == ('barnstormers', 'majors')
+    assert set(looks.values()) == {'league'} == {d['league_look']}
+    assert {k['id']: k['place'] for k in d['looks']} == {'barnstormers': '', 'league': 'bottom', 'majors': ''}
+    for k in d['looks']:
+        assert owner.get('/brand/look/' + k['id']).status_code == 200
 
 
 def test_examples_are_about_the_club_on_the_setup_page(owner):
