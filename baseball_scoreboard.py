@@ -3833,16 +3833,20 @@ def batter_stat_title(p, source, line):
         return f'{year} Season{suffix}' if suffix else f'No {year} Stats'
     return f'This Season{suffix}'
 
+def cbl_photo(team_name, name):
+    """The CBL's newest photo of a player: this season's, which only comes once they have played, then the one on its list of players,
+    then last season's. '' when it has none."""
+    from_stats = lambda *rows: next((r['headshotUrl'] for r in rows if r and r.get('headshotUrl')), '')
+    return (from_stats(season_row(_batting_cache_full, name), season_row(_pitching_season_cache_full, name)) or people.photo(name, team_name)
+            or from_stats(last_season_stats(name), last_season_pitching(name)))
+
 def headshot_path(team, name):
     """An uploaded headshot if there is one, otherwise the CBL's, with the background removed."""
     if not name:
         return ''
     saved = team_library.find(team['name'])
     shot = team_library.headshot(saved['id'], name) if saved else None
-    source = shot['path'] if shot else next(
-        (e['headshotUrl'] for e in (season_row(table, name) for table in (_batting_cache_full, _pitching_season_cache_full))
-         if e and e.get('headshotUrl')), '')
-    return headshots.ready(source, name)
+    return headshots.ready(shot['path'] if shot else cbl_photo(team['name'], name), name)
 
 def action_photos(team_name, name):
     """A player's action photos that have had their background removed, newest first."""
@@ -4349,8 +4353,7 @@ def team_photos():
     labels = {kind: Counter(name_key(a['label']) for a in (saved or {}).get('assets', []) if a['kind'] == kind) for kind in ('action', 'headshot')}
     for p in players.values():
         key = name_key(p['name'])
-        from_cbl = any((season_row(table, p['name']) or {}).get('headshotUrl') for table in (_batting_cache_full, _pitching_season_cache_full))
-        p.update(action=labels['action'][key], headshot='yours' if labels['headshot'][key] else 'cbl' if from_cbl else '')
+        p.update(action=labels['action'][key], headshot='yours' if labels['headshot'][key] else 'cbl' if cbl_photo(team_name, p['name']) else '')
     known = {name_key(p['name']) for p in players.values()}
     strays = sorted({a['label'] for a in (saved or {}).get('assets', []) if a['kind'] in labels and name_key(a['label']) not in known})
     return jsonify({'players': sorted(players.values(), key=lambda p: split_name(p['name'])[::-1]), 'strays': strays})
@@ -5373,7 +5376,7 @@ def prepare_bullpens():
     """Cut out every pitcher's photo before the game reaches them, so a reliever's is ready when they come in."""
     global _bullpens
     teams = tuple(game_state[s]['name'] for s in ('away', 'home'))
-    if teams == _bullpens or not _pitching_season_cache_loaded:
+    if teams == _bullpens or not _pitching_season_cache_loaded or not people.listed():
         return
     _bullpens = teams
     for name in teams:

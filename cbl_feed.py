@@ -31,7 +31,7 @@ TEXT = set('''fullName firstName lastName first_name last_name name shortName pl
     halfInning streak last10 homeRecord roadRecord season currentSeason source type outcome opponentName competitionPhase decision
     birthdate birthplace home_state_province home_country college height weight bats throws pronunciation jerseyNumber
     draftInformation mlbExperience milbExperience bio away_team_name home_team_name homePlate firstBase secondBase thirdBase
-    headshotUrl playerImageUrl teamLogoUrl logoUrl logoDefault logoLight logoDark coverImage'''.split())
+    headshotUrl headshot_url playerImageUrl teamLogoUrl logoUrl logoDefault logoLight logoDark coverImage'''.split())
 NUMBERS = set('''plateAppearances hits doubles triples homeRuns rbi stolenBases walks hitByPitch strikeouts strikeoutsLooking strikeoutsSwinging
     sacrificeFlies sacrificeBunts battingAvg obp slg ops wins losses saves holds saveOpportunities save_opportunities blownSaves blown_saves
     gamesStarted inningsPitched strikeoutsPitching walksAllowed hitsAllowed runsAllowed earnedRuns era whip pitchCount battersFaced strikes

@@ -1629,6 +1629,27 @@ def test_lineups_and_pitchers_carry_headshots(client, monkeypatch):
     assert ET.fromstring(client.get('/api/startingpitchers.xml?page=1').data)[0].find('headshot').text == 'https://x.test/bo.jpg'
 
 
+def test_headshots_come_from_the_player_list_before_anyone_has_played(client, monkeypatch):
+    """A new season's rosters have no stats and no photos on them. The newest photo wins, then an older one, then none."""
+    import people
+    monkeypatch.setattr(sb.headshots, 'ready', lambda source, name='': source)
+    setup_game(client)
+    monkeypatch.setattr(sb, '_batting_cache_full', {}), monkeypatch.setattr(sb, '_pitching_season_cache_full', {})
+    photo = lambda first, last, url, team='Barnstormers': (team, {'row': {'first_name': first, 'last_name': last, 'headshot_url': url}})
+    monkeypatch.setitem(people._kept, ('player details',), (time.time() + 99, {
+        'home hitter1': [photo('Home', 'Hitter1', 'https://x.test/new.jpg')], 'home hitter2': [photo('Home', 'Hitter2', None)],
+        'home hitter3': [photo('Home', 'Hitter3', 'https://x.test/other.jpg', 'Guelph Royals'), photo('Home', 'Hitter3', 'https://x.test/ours.jpg')]}))
+    shot = lambda n: sb.headshot_path({'name': 'Barnstormers'}, f'Home Hitter{n}')
+    assert [shot(n) for n in (1, 2, 3, 4)] == ['https://x.test/new.jpg', '', 'https://x.test/ours.jpg', '']
+    monkeypatch.setitem(sb._last_season_cache, sb.LAST_SEASON, {f'home hitter{n}': {'headshotUrl': 'https://x.test/old.jpg'} for n in (1, 2)})
+    monkeypatch.setitem(sb._last_season_arms, sb.LAST_SEASON, {})
+    assert [shot(n) for n in (1, 2, 4)] == ['https://x.test/new.jpg', 'https://x.test/old.jpg', '']
+    marks = {p['name']: p['headshot'] for p in client.get('/api/teams/photos?team=Barnstormers').get_json()['players']}
+    assert marks['Home Hitter2'] == 'cbl' and marks['Home Hitter4'] == ''
+    monkeypatch.setitem(sb._batting_cache_full, 'home hitter1', {'headshotUrl': 'https://x.test/season.jpg'})
+    assert shot(1) == 'https://x.test/season.jpg'
+
+
 def test_headshots_fill_a_square_around_the_head():
     from headshots import Headshots
     from PIL import Image

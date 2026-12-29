@@ -87,6 +87,16 @@ def row(name, team=''):
     return fits[0][1].get('row') or {} if len(fits) == 1 else {}
 
 
+def photo(name, team=''):
+    """The web address of the CBL's photo of a player, or ''."""
+    return row(name, team).get('headshot_url') or ''
+
+
+def listed():
+    """Whether the CBL's list of players is here yet. If not it starts loading."""
+    return bool(_cached(('player details',), _load_players, {}))
+
+
 def page(player_id):
     """A player's own page: awards, notes and every game. None until the CBL has answered."""
     return _cached(('player page', player_id), lambda: cbl_feed.player_profile(player_id), None) if player_id else None

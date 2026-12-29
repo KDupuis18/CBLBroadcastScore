@@ -130,6 +130,8 @@ Nothing is saved. **End practice** throws it away and puts back the game that wa
 
 ## Headshots
 
+A photo you upload is used first. Otherwise it is the CBL's newest one: this season's, or an older one until the CBL adds it. A player with no photo gets a grey outline of a person.
+
 Backgrounds are removed on this PC, free, with no account. The first time, it downloads two models (220 MB) in the background. After that each photo takes a few seconds, starting when Game setup is saved, and is kept in `headshots/`. Every finished photo is 1000x1000 pixels, filled by the player from just above the hat, so some shoulder or jersey may be cut off. Until a photo is done, the file gives the original.
 
 Photos come from the Teams tab first, then the CBL. To replace a poor cut-out, upload a photo on the Teams tab with the player's name as its label. One that already has a clear background is left alone.
