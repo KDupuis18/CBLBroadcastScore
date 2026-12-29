@@ -168,6 +168,11 @@
             <div class="save pair" id="extras-try" hidden><button id="bug-try-bb">Preview walk</button><button id="bug-try-dp">Preview double play</button></div>
             <div class="save pair"><button id="bug-try-m">Preview milestone</button><button id="bug-try-f">Preview foul ball</button></div>
         </div>
+        <div class="gap" id="wipes"><h2>Full screen wipes</h2>
+            <label><span class="lab">Full screens come on with</span><select id="wipe_in"></select></label>
+            <label><span class="lab">Full screens go off with</span><select id="wipe_out"></select></label>
+            <p class="note">On both screens. See the wipes on <a href="/assets">League assets</a>.</p>
+        </div>
     </section>
     <section id="builder">
         <h2 id="build-title">New graphic</h2>
@@ -840,6 +845,11 @@
         if (!r.success) say(r.error, true, 'list-msg');
         e.target.blur(); refresh();
     };
+    for (const way of ['wipe_in', 'wipe_out']) byId(way).onchange = async e => {
+        const r = await api('/api/config/save', {[way]: e.target.value});
+        if (r.success) options[way] = e.target.value; else e.target.value = options[way];
+        say(r.success ? '' : r.error, true, 'list-msg');
+    };
     byId('bug-place').onchange = async e => {
         const r = await api('/api/config/save', {bug_place: e.target.value});
         if (r.success) location.reload(); else say(r.error, true, 'list-msg');         // every preview is drawn around it
@@ -856,7 +866,7 @@
     (async () => {
         let d;
         while (!(d = await api('/api/graphics/options')).designs) await new Promise(go => setTimeout(go, 2000));       // the scoreboard may still be starting
-        options = {...options, ...d}; byId('bug').querySelector('.slab').style.aspectRatio = options.bug_shape.join('/'); byId('extras-tick').hidden = byId('extras-try').hidden = !options.bug_plays.length; byId('corner-row').hidden = !options.bug_corner; byId('place-row').hidden = !options.bug_place; if (options.bug_place) byId('bug-place').value = options.bug_place; await refresh(); edit(null); if (inRundown) { byId('builder').hidden = true; parent.postMessage('editor ready', location.origin); }
+        options = {...options, ...d}; byId('bug').querySelector('.slab').style.aspectRatio = options.bug_shape.join('/'); byId('extras-tick').hidden = byId('extras-try').hidden = !options.bug_plays.length; byId('corner-row').hidden = !options.bug_corner; byId('place-row').hidden = !options.bug_place; if (options.bug_place) byId('bug-place').value = options.bug_place; for (const way of ['wipe_in', 'wipe_out']) byId(way).innerHTML = opt('', 'Their own animation', options[way]) + options.wipes.map(w => opt(w.id, w.name + ' wipe', options[way])).join(''); await refresh(); edit(null); if (inRundown) { byId('builder').hidden = true; parent.postMessage('editor ready', location.origin); }
         setInterval(refresh, 1500);
     })();
 </script>

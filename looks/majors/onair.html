@@ -71,6 +71,7 @@
 <div id="film"><div id="reel"><video muted loop playsinline preload="auto"></video><div class="tint" id="film-tint" style="position:absolute" hidden></div><img id="ident" src="/brand/logo" alt="" onerror="this.hidden = true"></div><b></b></div>
 <div class="g" id="air"></div>
 </div>
+<script src="/wipe.js"></script>
 <script>
     const byId = id => document.getElementById(id), stage = byId('stage'), air = byId('air');
     const preview = location.search.includes('preview');
@@ -482,6 +483,17 @@
     /* A different graphic, player, team or choice of stats goes out and comes back in. New numbers just change. */
     const who = g => JSON.stringify([g.design, g.key]);
     let want = null, shown = null, busy = false;
+    const wipe = makeWipe(stage);
+    /* Under a wipe: what was up is gone, and g is up if there is one */
+    function change(g) {
+        document.querySelectorAll('.g.on').forEach(x => x.classList.remove('on'));
+        roll(g);
+        if (!g) return;
+        film.classList.add('busy');
+        fill(g);
+        air.classList.add('on');
+        groups(g);
+    }
     const sameBoard = (a, b) => a.design === 'lineup' && b.design === 'lineup' && a.sponsor === b.sponsor && !a.video === !b.video;
     async function settle() {
         if (busy) return;
@@ -502,6 +514,16 @@
                     el.classList.remove('swap');
                     if (shown) await wait(900);
                 } else if (shown && (!next || who(next) !== who(shown))) {
+                    const both = wipe.can('in', next) && wipe.can('in', shown), g = both && await ready(next);     // from one full screen to another, one wipe does
+                    if (both && (!shown || !want || who(want) !== who(next))) continue;
+                    if (wipe.can(both ? 'in' : 'out', shown) && await wipe.over(both ? 'in' : 'out')) {
+                        const still = both && want && who(want) === who(next);
+                        wipe.under(() => change(still ? g : null));
+                        shown = still ? next : null;
+                        await wipe.done();
+                        continue;
+                    }
+                    if (!shown) continue;                                   // everything was cut while the wipe was on its way
                     const up = film.classList.contains('in');
                     air.classList.remove('on');
                     shown = null;
@@ -510,6 +532,12 @@
                 } else if (next && !shown) {
                     const g = await ready(next);
                     if (!want || who(want) !== who(next)) continue;         // changed its mind while loading
+                    if (wipe.can('in', next) && await wipe.over('in')) {
+                        if (want && who(want) === who(next)) { wipe.under(() => change(g)); shown = next; }
+                        await wipe.done();
+                        continue;
+                    }
+                    if (!want || who(want) !== who(next)) continue;
                     if (next.video && !film.classList.contains('in')) {
                         roll(next);
                         await wait(1500);
@@ -536,6 +564,7 @@
     /* Roll break: everything off at once, with no animation */
     let lastCut;
     function cut() {
+        wipe.stop();
         stage.classList.add('cut');
         document.querySelectorAll('.g.on').forEach(x => x.classList.remove('on'));
         roll(null); film.className = '';
@@ -557,6 +586,7 @@
                 if (state.cut && lastCut !== undefined && state.cut !== lastCut) cut();
                 lastCut = state.cut;
                 thread(state.graphic);
+                wipe.set(state.wipes);
                 if (state.graphic) ready(state.graphic);        // pictures are waiting before the button is pressed
             } catch (e) {
                 /* Nothing can take it off once the scoreboard is gone, so take it off here */

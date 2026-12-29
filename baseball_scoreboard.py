@@ -1729,6 +1729,9 @@ def save_config_endpoint():
             data[key] = int(typed or usual)
     try:
         data.update(brand.clean(data, weather.CITIES))
+        for way in ('wipe_in', 'wipe_out'):
+            if data.get(way):
+                one_of(data[way], [w['id'] for w in wipes.all()], 'wipe')
         now = load_config()             # what is already there isn't checked again: Google Drive may be closed
         changed = {k: v for k, v in data.items() if k.startswith('report_') and v != now.get(k, '')}
         data = {**{k: v for k, v in data.items() if not k.startswith('report_')}, **delivery.clean(changed)}
@@ -6871,7 +6874,17 @@ def on_air_state():
     _page_seen[f'screen {screen}'] = time.time()
     up = state['on'] and live
     safely('Sponsor time', lambda: sponsor_time.seen(f'screen {screen}', sponsor_file(live['slab']) if up else '', graphics.DESIGNS[live['slab']['design']][0] if up else '', report_game()))
-    return jsonify({**state, 'brand': broadcast_stamp()})
+    return jsonify({**state, 'brand': broadcast_stamp(), 'wipes': full_screen_wipes()})
+
+def full_screen_wipes():
+    """The wipes full screen graphics come on and go off with. None when they only use the look's own animation."""
+    cfg = load_config()
+    ways = {way: next((w for w in wipes.all() if w['id'] == setting(cfg, f'wipe_{way}')), None) for way in ('in', 'out')}
+    return {**{way: w and {k: w[k] for k in ('id', 'cut', 'length')} for way, w in ways.items()}, 'designs': graphics.FULL_SCREEN} if any(ways.values()) else None
+
+@app.route('/wipe.js')
+def wipe_script():
+    return send_file(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'wipe.js'), mimetype='text/javascript', max_age=0)
 
 def asked_screen():
     return 2 if request.args.get('screen') == '2' else 1
@@ -7236,12 +7249,15 @@ def assets_page():
 @app.route('/api/assets')
 def assets_list():
     """Every wipe, this team's first, and the league's artwork that comes with the scoreboard."""
-    ours = club_id()
     teams = {team_id: name for team_id, (name, _) in CBL_TEAM_NAMES.items()}
     art = [{'name': 'CBL logo, for dark backgrounds', 'url': '/assets/art/cbl', 'paper': 'dark'}, {'name': 'CBL logo, for light backgrounds', 'url': '/assets/art/cbl-light', 'paper': 'light'}]
-    for team_id, name in sorted(teams.items(), key=lambda t: (t[0] != ours, t[1])):
+    for team_id, name in sorted(teams.items(), key=lambda t: (t[0] != club_id(), t[1])):
         art += [{'name': f'{name} {what}', 'url': f'/assets/art/{kind}-{team_id}', 'paper': 'light' if kind == 'city' else 'dark'} for kind, what in (('wordmark', 'wordmark'), ('city', 'city drawing')) if league_art(f'{kind}-{team_id}')]
-    return jsonify({'wipes': sorted(wipes.all(), key=lambda w: w['team'] != ours), 'art': art, 'port': PORT})
+    return jsonify({'wipes': own_wipe_first(), 'art': art, 'port': PORT})
+
+def own_wipe_first():
+    ours = club_id()
+    return sorted(wipes.all(), key=lambda w: w['team'] != ours)
 
 def league_art(name):
     """The path of a piece of artwork on the League assets page, or ''."""
@@ -7342,7 +7358,8 @@ def graphics_options():
     return jsonify({'teams': playing + sorted(names - set(playing)), 'playing': playing,
                     'designs': {k: {'name': name, 'text': list(text), 'sponsor': slot, 'most': graphics.MOST_STATS.get(k, graphics.STATS_PER_LINE)}
                                 for k, (name, text, slot) in graphics.DESIGNS.items()},
-                    'full_screen': graphics.FULL_SCREEN, 'views': graphic_views(), 'bug_shape': look_has('bug', [1070, 200]), 'bug_plays': look_has('plays', []), 'bug_corner': look_has('corner', False), 'bug_place': bug_place(), 'manual': {k: manual.form(k) for k in graphics.DESIGNS},
+                    'full_screen': graphics.FULL_SCREEN, 'views': graphic_views(), 'bug_shape': look_has('bug', [1070, 200]), 'bug_plays': look_has('plays', []), 'bug_corner': look_has('corner', False), 'bug_place': bug_place(), 'wipes': [{'id': w['id'], 'name': w['name']} for w in own_wipe_first()],
+                    **{way: setting(load_config(), way) for way in ('wipe_in', 'wipe_out')}, 'manual': {k: manual.form(k) for k in graphics.DESIGNS},
                     'catalog': {role: {src: list(picks) for src, picks in sources.items()} for role, sources in graphics.CATALOG.items()},
                     'leaders': {k: title for k, (title, _) in graphics.LEADERS.items()},
                     'years': {'season': season_year(SUPABASE_SEASON), 'last_season': season_year(LAST_SEASON)}})

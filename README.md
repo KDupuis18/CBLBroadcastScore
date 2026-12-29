@@ -272,6 +272,8 @@ Anything typed replaces the automatic words. Showing a graphic takes out the one
 - vMix gets a folder of numbered pictures for its **Image Sequence / Stinger** input. OBS gets a WebM for a **Stinger** transition.
 - The files are in `wipes/`: `<id>.webp` (every frame, which the vMix pictures are made from), `<id>.webm`, `<id>.jpg` and `wipes.json`, the list. To change a wipe, replace its files and its `cut` and `length` in milliseconds.
 
+Full screen graphics can use them too. **Graphics > Full screen wipes**, under the scorebug, sets what they come on with and what they go off with. The on-air page plays the wipe itself (`wipe.js`, shared by every look), so nothing is set up in vMix or OBS. Going from one full screen to another uses one wipe. If a wipe can't play, the graphic uses its own animation. In vMix, put the on-air pages on a higher overlay than the scorebug, or the scorebug shows on top of the wipe.
+
 ## OBS instead of vMix
 
 Scoring, the scorebug, every graphic, the Stream Deck addresses, the rundown, social posts and the reports work the same. They come from the scoreboard, not from vMix.

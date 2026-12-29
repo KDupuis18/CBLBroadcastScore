@@ -19,7 +19,7 @@ sys.path.insert(0, ROOT)
 _work = tempfile.mkdtemp()
 # config.json is looked for next to the script, so run from a copy
 for f in os.listdir(ROOT):
-    if f.endswith(('.py', '.html')) or f == 'graphic_examples.json':
+    if f.endswith(('.py', '.js', '.html')) or f == 'graphic_examples.json':
         shutil.copy(os.path.join(ROOT, f), _work)
 for f in ('weather_icons', 'wordmarks', 'looks', 'fonts', 'wipes'):
     shutil.copytree(os.path.join(ROOT, f), os.path.join(_work, f))
@@ -1935,7 +1935,7 @@ def test_slab_never_comes_on_by_itself(slabs):
     assert on_air(slabs)['on']
     assert graphics.Presets(sb.slabs.path).on_air == set()              # not after a restart
     pitchers, sb.game_state['home']['pitchers'] = sb.game_state['home']['pitchers'], []
-    assert {k: v for k, v in on_air(slabs).items() if k not in ('now', 'brand')} == {'on': False, 'cut': 0, 'preset': 'pitcher', 'graphic': None, 'why': 'There is nobody to show yet', 'choice': None}
+    assert {k: v for k, v in on_air(slabs).items() if k not in ('now', 'brand', 'wipes')} == {'on': False, 'cut': 0, 'preset': 'pitcher', 'graphic': None, 'why': 'There is nobody to show yet', 'choice': None}
     assert slabs.get('/api/slab/show').get_json()['error'] == 'There is nobody to show yet'
     sb.game_state['home']['pitchers'] = pitchers
     assert on_air(slabs)['graphic'] and not on_air(slabs)['on']
@@ -6486,3 +6486,26 @@ def test_wipe_pictures_for_vmix(owner):
         assert names[0].endswith('wipe_001.png') and round(len(names) * 1000 / 30) == w['length']
         assert z.read(names[5]).startswith(b'\x89PNG')
         assert f"{w['cut']} ms" in z.read(next(n for n in z.namelist() if n.endswith('.txt'))).decode()
+
+
+def test_full_screens_can_use_a_wipe(client):
+    said = lambda: client.get('/api/onair').get_json()['wipes']
+    save = lambda **k: client.post('/api/config/save', json=k).get_json()
+    before = sb.broadcast_stamp()
+    try:
+        assert said() is None
+        assert save(wipe_in='LONDONMAJORS')['success']
+        wipe = sb.wipes.get('LONDONMAJORS')
+        assert said() == {'in': {k: wipe[k] for k in ('id', 'cut', 'length')}, 'out': None, 'designs': list(sb.graphics.FULL_SCREEN)}
+        options = client.get('/api/graphics/options').get_json()
+        assert (options['wipe_in'], options['wipe_out']) == ('LONDONMAJORS', '') and len(options['wipes']) == len(sb.wipes.all())
+        assert not save(wipe_out='nobody').get('success') and said()['out'] is None
+        assert sb.broadcast_stamp() == before                        # the page on air isn't opened again for it
+        assert save(wipe_in='')['success'] and said() is None
+    finally:
+        save(wipe_in='', wipe_out='')
+    script = client.get('/wipe.js')
+    assert script.status_code == 200 and script.mimetype == 'text/javascript'
+    for page in ('onair.html', 'looks/league/onair.html', 'looks/majors/onair.html'):
+        with open(os.path.join(ROOT, page), encoding='utf-8') as f:
+            assert '<script src="/wipe.js">' in f.read()
