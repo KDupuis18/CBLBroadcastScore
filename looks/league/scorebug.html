@@ -29,7 +29,7 @@
     .team { left:0; width:430px; height:86px; box-shadow:0 6px 14px rgba(0,0,0,.42); }
     #away { top:0; border-radius:18px 0 0 9px; } #home { top:90px; border-radius:9px 0 0 18px; }
     .team .in { inset:0; overflow:hidden; border-radius:inherit; } .team .ghost { left:200px; top:-60px; width:210px; height:210px; opacity:.21; }
-    .team .flash { inset:0; background:#fff; opacity:0; } .team .logo { left:22px; top:7px; width:88px; height:72px; } .team .plated { left:30px; width:72px; } .team .logo { transition:opacity .25s; } .covered .logo { opacity:0; }
+    .team .flash { inset:0; background:#fff; opacity:0; } .team .logo { left:22px; top:7px; width:88px; height:72px; } .team .plated { left:30px; width:72px; }
     .team .abbr { left:118px; top:7px; width:170px; font-size:54px; }
     .team .who { left:119px; top:58px; width:174px; height:24px; display:flex; gap:9px; font-size:22px; font-weight:600; } #bug .who span { position:static; } .who .bat { min-width:0; overflow:hidden; text-overflow:ellipsis; } .who .stat { opacity:.8; }
     .team .runs { left:290px; top:6px; width:98px; font-size:78px; font-weight:800; text-align:center; text-shadow:0 3px 5px rgba(0,0,0,.4); }
@@ -182,7 +182,6 @@
         playing = {kind: h.kind, id: h.id, side: h.side};
         byId('plays').innerHTML = DRAW[h.kind](h, g, team, t);
         byId('plays').querySelectorAll('.shadow:not(.mark)').forEach(plated);
-        byId('bug').classList.toggle('covered', h.kind !== 'f');
         fit(byId('plays'));
         if (t.tick) later(t.tick, () => {               // the total goes up by one
             const n = byId('tally') && byId('tally').firstElementChild;
@@ -200,7 +199,6 @@
     function halt() {
         timers.forEach(clearTimeout); timers = [];
         byId('plays').replaceChildren();
-        byId('bug').classList.remove('covered');
         const was = playing;
         playing = null;
         if (was && now) fill(now);
