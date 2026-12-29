@@ -28,23 +28,38 @@
     header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
     header a { color:var(--text); display:inline-flex; align-items:center; min-height:44px; }
 
-    main { display:grid; grid-template-columns:minmax(260px,1fr) minmax(0,2fr); gap:12px; align-items:start; }
+    .tabs { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:12px; border-bottom:1px solid var(--line); }
+    .tabs a { display:flex; align-items:center; gap:8px; min-height:48px; padding:0 16px; color:var(--muted); font-size:20px; font-weight:600; text-decoration:none; border-bottom:3px solid transparent; }
+    .tabs a[aria-current] { color:var(--text); border-color:var(--text); }
+    .tabs i { width:11px; height:11px; border-radius:50%; background:#43b257; } .tabs i span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    /* A tab that isn't open keeps its width, or the graphics in its previews would measure their words as nothing */
+    main { position:relative; }
+    .pane:not(.open) { position:absolute; left:0; right:0; top:0; height:0; overflow:hidden; visibility:hidden; }
+    .split { display:grid; grid-template-columns:minmax(300px,1fr) minmax(0,2.3fr); gap:12px; align-items:start; } .halves { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); gap:12px; align-items:start; }
+    .desk { position:sticky; top:12px; max-height:calc(100vh - 24px); overflow:auto; }
+    .halves h3 { margin:20px 0 6px; font-size:19px; } .halves section > label { display:block; margin-bottom:12px; } .halves label.tick { display:flex; margin:2px 0; } .halves .save button { flex:1 1 160px; }
     section { background:var(--plate-2); border:1px solid var(--line); padding:14px; }
 
     /* Presets: the whole tile recalls it, Edit sits apart so it can't be hit by accident */
     .presets { display:grid; gap:8px; }
-    .preset { display:grid; grid-template-columns:minmax(0,1fr) auto; }
-    .preset .recall { min-height:60px; padding:6px 12px; text-align:left; border-radius:4px 0 0 4px; }
-    .preset .edit { border-left:0; border-radius:0 4px 4px 0; }
-    .preset b, .preset small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    .preset b { font-size:20px; font-weight:700; line-height:1.2; }
-    .preset small { color:var(--muted); font-size:16px; font-weight:500; }
-    .preset.on .recall { border-color:var(--text); box-shadow:inset 0 0 0 2px var(--text); }
-    .preset.air .recall { background:var(--up); border-color:var(--up); box-shadow:none; color:#fff; }
-    .preset.air small { color:#fff; }
+    .presets { grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); }
+    #presets h2:not(:first-child) { margin-top:20px; }
+    .recall { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:50px; padding:4px 12px; text-align:left; line-height:1.15; border-color:var(--line); }
+    .recall small { flex:none; color:var(--muted); font-size:15px; font-weight:500; }
+    .recall.on { border-color:var(--text); box-shadow:inset 0 0 0 1px var(--text); }
+    .recall.air { background:var(--up); border-color:var(--up); box-shadow:none; color:#fff; } .recall.air small { color:#fff; }
+    summary { min-height:44px; display:flex; align-items:center; gap:10px; cursor:pointer; list-style:none; } summary::-webkit-details-marker { display:none; }
+    summary::before { content:''; flex:none; width:8px; height:8px; border:solid var(--muted); border-width:0 2px 2px 0; transform:rotate(-45deg); } [open] > summary::before { transform:rotate(45deg); }
+    #extras { margin-top:16px; } #extras summary { font-size:21px; font-weight:700; }
+    .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:8px; align-items:start; }
+    .card { padding:4px 12px; border:1px solid var(--line); border-radius:4px; background:var(--plate); } .card[open] { padding-bottom:12px; }
+    .card summary span { flex:1; min-width:0; color:var(--muted); text-align:right; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .top { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0 20px; margin-bottom:12px; } .top h2 { margin:0; } .pick { display:flex; align-items:center; gap:10px; width:min(100%,380px); } .pick .lab { margin:0; }
+    .quiet { background:none; border-color:transparent; padding:0; color:var(--muted); text-decoration:underline; text-underline-offset:3px; margin-bottom:8px; }
+    #rare:not(.open) { display:none; }
     .now { margin-bottom:14px; padding-bottom:14px; border-bottom:1px solid var(--line); }
     .now p { margin-bottom:10px; }
-    .gap { margin-top:18px; } #bug { margin-bottom:0; padding-bottom:0; border-bottom:0; } .pair button { flex:1; }
+    .gap { margin-top:24px; } #roll { width:100%; }
     .tick { display:flex; align-items:center; gap:10px; min-height:44px; margin-top:8px; } .tick input { width:22px; height:22px; accent-color:var(--up); }
 
     .two.wide { grid-template-columns:minmax(0,1fr); gap:0; } .two.wide #preview { margin-bottom:12px; order:-1; } .two.wide > div:last-child { order:-1; }
@@ -62,10 +77,9 @@
     .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
     .chips button { padding:0 12px; min-width:48px; }
     .save { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; } .save input { flex:1 1 180px; width:auto; }
-    .msg { min-height:24px; margin-top:8px; }
+    .msg { min-height:24px; margin-top:8px; } #list-msg { min-height:0; margin:0 0 10px; } #list-msg:empty { display:none; }
 
     /* Sponsors */
-    .sponsors { grid-column:1 / -1; }
     .slots { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:12px; margin:12px 0; }
     .slot { display:grid; align-content:start; gap:8px; padding:12px; background:var(--plate); border:1px solid var(--line); }
     /* Mid-grey, so white logos and black logos both show up */
@@ -88,7 +102,7 @@
     .now h2 { display:flex; justify-content:space-between; align-items:center; }
     .tag { padding:2px 10px; background:var(--up); color:#fff; font-size:17px; border-radius:3px; }
     .now .save button { flex:1; }
-    .now label, #stars label, #warming label, #decisions label { display:block; margin-top:12px; } #stars .note, #warming .note, #decisions .note { margin-top:8px; }
+    .now label, .card label { display:block; margin-top:8px; } .card .note { margin-top:8px; }
     .now label.tick { display:flex; margin-top:8px; line-height:1.2; } .tick input { flex:none; }
     .deck { display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:10px 14px; margin-top:12px; }
     .deck input { font-size:16px; }
@@ -104,91 +118,72 @@
     .item-only #lines fieldset > div { display:flex; flex-wrap:wrap; gap:8px; } .item-only #lines select { flex:0 0 170px; } .item-only .chips { flex:1; margin:0; } .item-only #lines input { flex:1; margin:0 !important; }
     .item-only.item-only { scrollbar-gutter:stable; } .item-only .from { margin-bottom:6px; }
     .item-only .row, .item-only #about { margin-bottom:8px !important; }
-    .item-only header, .item-only .offline, .item-only main > section:not(#builder), .item-only #build-title, .item-only #two > div:last-child, .item-only #send, .item-only label.tick, .item-only #update, .item-only #delete, .item-only #new { display:none !important; }
-    .item-only main, .item-only .two { display:block; } .item-only #builder { border:0; }
+    .item-only header, .item-only .offline, .item-only .tabs, .item-only #list-msg, .item-only .pane:not([data-pane=make]), .item-only .top, .item-only #more, .item-only #two > div:last-child, .item-only #send, .item-only label.tick, .item-only #update, .item-only #delete, .item-only #new { display:none !important; }
+    .item-only #rare { display:grid; } .item-only main, .item-only .two { display:block; } .item-only #builder { border:0; }
 
-    @media (max-width:860px) { main { grid-template-columns:minmax(0,1fr); } .now .slab { max-width:330px; } .presets { grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); } }
+    @media (max-width:860px) { .halves { grid-template-columns:minmax(0,1fr); } .split { grid-template-columns:minmax(0,1fr) minmax(0,1.5fr); } .presets { grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); } }
+    @media (max-width:640px) { .split { grid-template-columns:minmax(0,1fr); } .desk { position:static; max-height:none; } .now .slab { max-width:330px; } .tabs a { padding:0 10px; font-size:18px; } }
     @media (max-width:560px) { .two { grid-template-columns:minmax(0,1fr); gap:0; } legend { float:none; } fieldset > div { margin-left:0; } }
 </style>
 </head>
 <body>
 <div class="offline" id="offline" role="alert" hidden>No connection to the scoreboard. Nothing you tap will go on air.</div>
-<header><h1>Graphics</h1><span style="display:flex; gap:18px;"><a href="/rundown">Rundown</a><a href="/social">Social posts</a><a href="/assets">League assets</a><a href="/gameday">Game day</a><a href="/">Scoreboard</a><a href="/help">Help</a></span></header>
+<header><h1>Graphics</h1><span style="display:flex; flex-wrap:wrap; gap:0 18px;"><a href="/rundown">Rundown</a><a href="/social">Social posts</a><a href="/assets">League assets</a><a href="/gameday">Game day</a><a href="/">Scoreboard</a><a href="/help">Help</a></span></header>
+<nav class="tabs" id="tabs"><a href="#air">On air<i hidden><span>something is on air</span></i></a><a href="#make">Make or edit</a><a href="#bug-setup">Scorebug and wipes</a><a href="#sponsors">Sponsors</a><a href="#stream-deck">Stream Deck</a></nav>
+<p class="msg note" id="list-msg" role="status"></p>
 <main>
-    <section>
+<div class="pane split" data-pane="air">
+    <section class="desk">
         <div class="now" data-screen="1"><h2>Screen 1<span class="tag" hidden>On air</span></h2><p class="note name"></p><div class="slab" id="now1"><iframe src="/onair?preview" title="Loaded on screen 1"></iframe><p class="note"></p></div>
             <div class="auto" hidden><p class="note" role="status"></p><div class="chips"></div></div>
-            <div class="save"><button class="air go">Show</button><button class="clear">Clear</button></div>
+            <div class="save"><button class="air go">Show</button><button class="alter">Edit</button><button class="clear">Clear</button></div>
             <label class="tick film" hidden><input type="checkbox"> Background video</label>
             <button class="try-wipe" hidden>Preview the wipe</button>
         </div>
         <div class="now" data-screen="2" hidden><h2>Screen 2<span class="tag" hidden>On air</span></h2><p class="note name"></p><div class="slab" id="now2"><iframe src="/onair?preview" title="Loaded on screen 2"></iframe><p class="note"></p></div>
             <div class="auto" hidden><p class="note" role="status"></p><div class="chips"></div></div>
-            <div class="save"><button class="air go">Show</button><button class="clear">Clear</button></div>
+            <div class="save"><button class="air go">Show</button><button class="alter">Edit</button><button class="clear">Clear</button></div>
             <label class="tick film" hidden><input type="checkbox"> Background video</label>
             <button class="try-wipe" hidden>Preview the wipe</button>
         </div>
-        <div class="save"><button id="roll">Roll break: everything off</button></div>
-        <h2 class="gap">Every game</h2>
-        <div class="presets" id="presets"></div>
-        <div class="gap" id="warming"><h2>Warming up</h2>
+        <div class="now" id="bug-live"><h2>Scorebug<span class="tag" hidden>On air</span></h2>
+            <div class="save"><button class="go" id="bug-air">Show</button><button id="bug-scores">Out of town scores</button></div>
+            <div class="save"><button id="bug-due">Due up</button><button id="bug-line">H, E, LOB</button><button id="bug-series">Playoff series</button></div>
+        </div>
+        <button id="roll">Roll break: everything off</button>
+    </section>
+    <section>
+        <div id="presets"></div>
+        <details id="extras"><summary>More graphics</summary><div class="presets" id="extra"></div></details>
+        <h2 class="gap">Tonight</h2>
+        <div class="cards">
+            <details class="card" id="warming"><summary><b>Warming up</b><span></span></summary>
             <label><span class="lab">Pitcher</span><select id="warm"></select></label>
             <p class="note" id="warm-splits" hidden></p>
-        </div>
-        <div class="gap" id="stars"><h2>Player of the game</h2>
+            </details>
+            <details class="card" id="stars"><summary><b>Player of the game</b><span></span></summary>
             <label><span class="lab">Player</span><select id="star-0"></select></label>
             <label><span class="lab">Second player, if there are two</span><select id="star-1"></select></label>
             <label><span class="lab">Extra line, such as Walk-off single in the 9th</span><input id="star-note" maxlength="80" autocomplete="off"></label>
             <p class="note">Home team players from tonight's game. Cleared when a new game starts.</p>
-        </div>
-        <div class="gap" id="decisions"><h2>Pitchers of record</h2>
+            </details>
+            <details class="card" id="decisions"><summary><b>Pitchers of record</b><span></span></summary>
             <label><span class="lab">Winning pitcher</span><select id="dec-win"></select></label>
             <label><span class="lab">Losing pitcher</span><select id="dec-loss"></select></label>
             <label><span class="lab">Save</span><select id="dec-save"></select></label>
             <p class="note">Worked out from the game, for the game summary. Check them against the official scorer. Cleared when a new game starts.</p>
-        </div>
-        <h2 class="gap"><label for="extra">Extra graphics</label></h2>
-        <select id="extra"></select>
-        <div class="save pair"><button id="extra-load" disabled>Load</button><button id="extra-edit" disabled>Edit</button></div>
-        <p class="msg" id="list-msg" role="status"></p>
-        <div class="now gap" id="bug"><h2>Scorebug<span class="tag" hidden>On air</span></h2><div class="slab" style="aspect-ratio:1070/200;"><iframe src="/scorebug?preview" title="Scorebug"></iframe></div>
-            <label><span class="lab">Sponsor logo from</span><select id="bug-sponsor"></select></label>
-            <label><span class="lab">Home run sponsor from</span><select id="bug-hr_sponsor"></select></label>
-            <label><span class="lab">Strikeout sponsor from</span><select id="bug-k_sponsor"></select></label>
-            <label><span class="lab">Foul ball sponsor from (plays once the slot has a logo)</span><select id="bug-f_sponsor"></select></label>
-            <label id="corner-row" hidden><span class="lab">Logo in the top right corner</span><select id="bug-corner"><option value="faded">See-through</option><option value="solid">Solid</option><option value="off">Off</option></select></label>
-            <label id="place-row" hidden><span class="lab">Where the scorebug sits</span><select id="bug-place"><option value="bottom">Bottom right</option><option value="top">Top left</option></select></label>
-            <label class="tick"><input type="checkbox" id="bug-every_foul">Play it on every foul, not only the first of each at-bat</label>
-            <label class="tick"><input type="checkbox" id="bug-homeruns">Play home runs in the scorebug instead of the vMix input</label>
-            <label class="tick"><input type="checkbox" id="bug-strikeouts">Play strikeouts in the scorebug instead of the vMix input</label>
-            <label class="tick" id="extras-tick" hidden><input type="checkbox" id="bug-extras">Play walks and double plays in the scorebug</label>
-            <label class="tick"><input type="checkbox" id="bug-milestones">Ask to play milestones and franchise records in the scorebug</label>
-            <label class="tick"><input type="checkbox" id="bug-breaks">When a half inning ends, take the scorebug off after 6 seconds and bring up Due up</label>
-            <div class="save pair"><button class="go" id="bug-air">Show</button><button id="bug-scores">Out of town scores</button></div>
-            <div class="save pair"><button id="bug-due">Due up</button><button id="bug-line">H, E, LOB</button><button id="bug-series">Playoff series</button></div>
-            <div class="save pair"><button id="bug-try">Preview home run</button><button id="bug-try-k">Preview strikeout</button></div>
-            <div class="save pair" id="extras-try" hidden><button id="bug-try-bb">Preview walk</button><button id="bug-try-dp">Preview double play</button></div>
-            <div class="save pair"><button id="bug-try-m">Preview milestone</button><button id="bug-try-f">Preview foul ball</button></div>
-        </div>
-        <div class="gap" id="wipes"><h2>Full screen wipes</h2>
-            <label><span class="lab">Full screens come on with</span><select id="wipe_in"></select></label>
-            <label><span class="lab">Full screens go off with</span><select id="wipe_out"></select></label>
-            <label><span class="lab">Player full screens come on with</span><select id="wipe_player"><option value="">The same as the others</option><option value="on">A wipe of the player</option></select></label>
-            <p class="note">A player's wipe uses their action photos, or their headshot if they have none. Add action photos on the scoreboard's Teams tab.</p>
-            <p class="note">For every full screen that has no wipe of its own. To give one its own, edit it and use <b>Comes on with</b> and <b>Goes off with</b>. See the wipes on <a href="/assets">League assets</a>.</p>
+            </details>
         </div>
     </section>
-    <section id="builder">
-        <h2 id="build-title">New graphic</h2>
+</div>
+<div class="pane" data-pane="make">
+    <section id="builder" class="solo">
+        <div class="top"><h2 id="build-title">New graphic</h2><label class="pick"><span class="lab">Open</span><select id="open"></select></label></div>
         <div class="two" id="two">
             <div>
                 <div class="from"><span class="lab">Data</span><div class="seg" id="from"><button data-from="live">Live link</button><button data-from="manual">Manual</button></div><p class="note" id="from-note"></p><button id="refill">Copy live data again</button></div>
                 <div class="fields"><label><span class="lab">Graphic</span><select id="design"></select></label>
-                    <label><span class="lab">Sponsor logo from</span><select id="sponsor"></select></label>
-                    <label><span class="lab">Screen</span><select id="screen"><option value="1">1, the usual one</option><option value="2">2, to go up alongside another</option></select></label>
-                    <label id="video-row" hidden><span class="lab">Background video</span><select id="video"><option value="">Off, the camera shows</option><option value="on">On</option></select></label>
-                    <label class="own-wipe"><span class="lab">Comes on with</span><select id="own_in"></select></label>
-                    <label class="own-wipe"><span class="lab">Goes off with</span><select id="own_out"></select></label></div>
+                    <label><span class="lab">Sponsor logo from</span><select id="sponsor"></select></label></div>
                 <div id="one">
                 <div class="row" id="type-row"><span>Show</span><div class="seg" id="type"><button data-v="player">Player</button><button data-v="team">Team</button></div></div>
                 <label class="row" style="display:block;"><span class="lab">Team</span><select id="team"></select></label>
@@ -198,31 +193,72 @@
                 </div>
                 <p class="note" id="about" style="margin-bottom:12px;"></p>
                 <div class="fields" id="fields"></div>
+                <button id="more" class="quiet" aria-expanded="false" aria-controls="rare">More options</button>
+                <div class="fields" id="rare">
+                    <label><span class="lab">Screen</span><select id="screen"><option value="1">1, the usual one</option><option value="2">2, to go up alongside another</option></select></label>
+                    <label id="video-row" hidden><span class="lab">Background video</span><select id="video"><option value="">Off, the camera shows</option><option value="on">On</option></select></label>
+                    <label class="own-wipe"><span class="lab">Comes on with</span><select id="own_in"></select></label>
+                    <label class="own-wipe"><span class="lab">Goes off with</span><select id="own_out"></select></label></div>
                 <input type="file" id="photo" accept="image/png,image/jpeg,image/webp" hidden>
             </div>
             <div><span class="lab">Preview</span><div class="slab" id="preview"><iframe src="/onair?preview" title="Preview"></iframe><p class="note"></p></div></div>
         </div>
         <div id="lines"></div>
         <div id="hand" hidden></div>
-        <div class="save"><button id="send">Use without saving</button></div>
-        <label class="tick"><input type="checkbox" id="every">Use every game (a button on the left, not in the extras list)</label>
+        <div class="save"><button id="send">Load without saving</button></div>
+        <label class="tick"><input type="checkbox" id="every">Use every game (keeps it with the main buttons on the On air tab)</label>
         <div class="save"><span class="lab named">Name</span><input id="name" maxlength="40" placeholder="Preset name" aria-label="Preset name" autocomplete="off">
             <button id="update" hidden>Save changes</button><button id="save">Save as preset</button><button id="delete" hidden>Delete</button><button id="new" hidden>Start new</button></div>
         <p class="msg" id="msg" role="status"></p>
     </section>
-    <section class="sponsors">
-        <h2>Stream Deck</h2>
-        <p class="note">Add a Website action, paste an address and tick "GET request in background". Press once to show, again to hide. If the Stream Deck is on another PC, change localhost to this PC's address.</p>
-        <div class="deck" id="deck"></div>
+</div>
+<div class="pane halves" data-pane="bug-setup">
+    <section id="bug"><h2>Scorebug</h2>
+            <div class="slab" style="aspect-ratio:1070/200;"><iframe src="/scorebug?preview" title="Scorebug"></iframe></div>
+            <p class="note" style="margin-top:12px;">Previews play here only, not on air.</p>
+            <div class="save pair"><button id="bug-try">Preview home run</button><button id="bug-try-k">Preview strikeout</button></div>
+            <div class="save pair" id="extras-try" hidden><button id="bug-try-bb">Preview walk</button><button id="bug-try-dp">Preview double play</button></div>
+            <div class="save pair"><button id="bug-try-m">Preview milestone</button><button id="bug-try-f">Preview foul ball</button></div>
+            <h3>Sponsors and place</h3>
+            <div class="fields">
+            <label><span class="lab">Sponsor logo from</span><select id="bug-sponsor"></select></label>
+            <label><span class="lab">Home run sponsor from</span><select id="bug-hr_sponsor"></select></label>
+            <label><span class="lab">Strikeout sponsor from</span><select id="bug-k_sponsor"></select></label>
+            <label><span class="lab">Foul ball sponsor from</span><select id="bug-f_sponsor"></select></label>
+            <label id="corner-row" hidden><span class="lab">Logo in the top right corner</span><select id="bug-corner"><option value="faded">See-through</option><option value="solid">Solid</option><option value="off">Off</option></select></label>
+            <label id="place-row" hidden><span class="lab">Where the scorebug sits</span><select id="bug-place"><option value="bottom">Bottom right</option><option value="top">Top left</option></select></label>
+            </div>
+            <h3>What it does by itself</h3>
+            <label class="tick"><input type="checkbox" id="bug-every_foul">Play the foul ball sponsor on every foul, not only the first of each at-bat</label>
+            <label class="tick"><input type="checkbox" id="bug-homeruns">Play home runs in the scorebug instead of the vMix input</label>
+            <label class="tick"><input type="checkbox" id="bug-strikeouts">Play strikeouts in the scorebug instead of the vMix input</label>
+            <label class="tick" id="extras-tick" hidden><input type="checkbox" id="bug-extras">Play walks and double plays in the scorebug</label>
+            <label class="tick"><input type="checkbox" id="bug-milestones">Ask to play milestones and franchise records in the scorebug</label>
+            <label class="tick"><input type="checkbox" id="bug-breaks">When a half inning ends, take the scorebug off after 6 seconds and bring up Due up</label>
     </section>
-    <section class="sponsors">
-        <h2>Sponsors</h2>
+    <section id="wipes"><h2>Full screen wipes</h2>
+            <label><span class="lab">Full screens come on with</span><select id="wipe_in"></select></label>
+            <label><span class="lab">Full screens go off with</span><select id="wipe_out"></select></label>
+            <label><span class="lab">Player full screens come on with</span><select id="wipe_player"><option value="">The same as the others</option><option value="on">A wipe of the player</option></select></label>
+            <p class="note">A player's wipe uses their action photos, or their headshot if they have none. Add action photos on the scoreboard's Teams tab.</p>
+            <p class="note">For every full screen that has no wipe of its own. To give one its own, open it under <b>Make or edit</b>, then <b>More options</b>. See the wipes on <a href="/assets">League assets</a>.</p>
+    </section>
+</div>
+<div class="pane" data-pane="sponsors">
+    <section><h2>Sponsors</h2>
         <p class="note">Logos are saved on the broadcast PC. Each slot is a row on the sponsors page of extra stats, in this order. PNG with a clear background works best.</p>
         <div class="slots" id="slots"></div>
         <form class="save" id="add-slot" style="max-width:560px;"><input id="slot-name" maxlength="60" placeholder="New slot, such as Starting lineups" aria-label="New sponsor slot name" autocomplete="off"><button>Add slot</button></form>
         <input type="file" id="slot-file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
         <p class="msg" id="slot-msg" role="status"></p>
     </section>
+</div>
+<div class="pane" data-pane="stream-deck">
+    <section><h2>Stream Deck</h2>
+        <p class="note">Add a Website action, paste an address and tick "GET request in background". Press once to show, again to hide. If the Stream Deck is on another PC, change localhost to this PC's address.</p>
+        <div class="deck" id="deck"></div>
+    </section>
+</div>
 </main>
 <script>
     const byId = id => document.getElementById(id);
@@ -235,6 +271,16 @@
     const inRundown = new URLSearchParams(location.search).has('item');
     let item = null, touched = false;
     if (inRundown) document.body.classList.add('item-only');
+
+    /* The tabs. The address remembers which one is open */
+    function openTab(name) {
+        const tab = inRundown ? 'make' : document.querySelector(`.pane[data-pane="${CSS.escape(name)}"]`) ? name : 'air';
+        document.querySelectorAll('.pane').forEach(x => x.classList.toggle('open', x.dataset.pane === tab));
+        document.querySelectorAll('#tabs a').forEach(x => x.hash === '#' + tab ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'));
+    }
+    const goTo = name => { if (location.hash.slice(1) !== name) location.hash = name; openTab(name); scrollTo(0, 0); };
+    window.addEventListener('hashchange', () => { openTab(location.hash.slice(1)); scrollTo(0, 0); });
+    openTab(location.hash.slice(1));
 
     async function api(path, body, method) {
         const stop = new AbortController(), limit = setTimeout(() => stop.abort(), 15000);
@@ -346,7 +392,7 @@
     }
     function paint() {
         const d = options.designs[draft.design] || {text: []}, team = draft.type === 'team';
-        byId('design').innerHTML = [['Every game', true], ['Extras', false]].map(([title, main]) =>
+        byId('design').innerHTML = [['Used most', true], ['Others', false]].map(([title, main]) =>
             `<optgroup label="${title}">${Object.entries(options.designs).filter(([k]) => MAIN.includes(k) === main).map(([k, v]) => opt(k, v.name, draft.design)).join('')}</optgroup>`).join('');
         byId('sponsor').innerHTML = opt('', 'No sponsor', draft.sponsor) + slotChoices(draft.sponsor);
         byId('screen').value = draft.screen;
@@ -577,6 +623,10 @@
     /* ── Presets ─────────────────────────────────────────────────────────── */
     const design = s => (options.designs[s.design] || {}).name || '';
     const subject = s => s.people ? s.people.map(p => p.name).join(' and ') : !s.type ? design(s) : (s.type === 'team' ? FOLLOW[s.team] || s.team : FOLLOW[s.name] || s.name);
+    /* Where each button goes on the On air tab, in the order they are used. Anything else is with the during the game ones */
+    const WHEN = [['Before the game', ['soon', 'count_corner', 'count_bar', 'matchup', 'crew', 'umpires', 'name', 'lineup', 'pitchers']],
+        ['During the game', ['stats', 'slab', 'due', 'linescore', 'change', 'warming', 'defense', 'replay', 'bumper', 'brb', 'schedule']],
+        ['After the game', ['star', 'guest', 'summary', 'scoring', 'signoff']]];
     function paintState() {
         const loaded = {};
         state.screens.forEach(({live, air}, i) => {
@@ -589,8 +639,8 @@
             button.disabled = !air.graphic;
             const preset = live && state.presets.find(p => p.id === live.preset);
             if (preset) loaded[preset.id] = air.on ? 'on air' : 'loaded';
-            pane.querySelector('.name').textContent = !live ? 'Tap a preset to load it.' : preset ? preset.name : 'Not saved as a preset: ' + subject(live.slab);
-            pane.querySelector('.clear').disabled = !live;
+            pane.querySelector('.name').textContent = !live ? 'Tap a graphic to load it. Show puts it on air.' : preset ? preset.name : 'Not saved as a preset: ' + subject(live.slab);
+            pane.querySelector('.clear').disabled = pane.querySelector('.alter').disabled = !live;
             pane.querySelector('.film').hidden = !live || !options.full_screen.includes(live.slab.design);
             pane.querySelector('.try-wipe').hidden = !(air.graphic && (air.graphic.wipes && air.graphic.wipes.in || air.graphic.wipe && air.graphic.wipe.photos.length));
             const auto = pane.querySelector('.auto'), c = air.choice;
@@ -602,22 +652,26 @@
             }
             pane.querySelector('.film input').checked = !!live && !!live.slab.video;
         });
-        const html = state.presets.filter(p => p.every_game).map(p => `<div class="preset ${loaded[p.id] === 'on air' ? 'on air' : loaded[p.id] ? 'on' : ''}"><button class="recall" data-id="${p.id}"><b>${esc(p.name)}</b><small>${esc(subject(p.slab))}${p.slab.screen === 2 ? ', screen 2' : ''}${loaded[p.id] ? ', ' + loaded[p.id] : ''}</small></button><button class="edit" data-edit="${p.id}" aria-label="Edit ${esc(p.name)}">Edit</button></div>`).join('')
-            || '<p class="note">None yet. Edit a preset and tick "Use every game" to put it here.</p>';
-        const box = byId('presets');
-        if (box.shown !== html) box.innerHTML = box.shown = html;
-        const list = byId('extra'), now = list.value, saved = state.presets.filter(p => !p.every_game);
-        const choices = '<option value="">Choose a graphic</option>'
-            + (saved.length ? `<optgroup label="Ready to use">${saved.map(p => opt(p.id, p.name + (p.slab.screen === 2 ? ', screen 2' : '') + (loaded[p.id] ? ` (${loaded[p.id]})` : ''), '')).join('')}</optgroup>` : '')
-            + `<optgroup label="Set up a new one">${Object.entries(options.designs).filter(([k]) => !MAIN.includes(k)).map(([k, v]) => opt('new:' + k, v.name, '')).join('')}</optgroup>`;
-        if (list.shown !== choices && list !== document.activeElement) { list.innerHTML = list.shown = choices; list.value = now; if (list.selectedIndex < 0) list.value = ''; }
-        byId('extra-load').disabled = byId('extra-edit').disabled = !list.value;
+        byId('tabs').querySelector('i').hidden = !state.screens.some(x => x.air.on);
+        const tile = p => `<button class="recall ${loaded[p.id] === 'on air' ? 'air' : loaded[p.id] ? 'on' : ''}" data-id="${p.id}" title="${esc(design(p.slab))}"><span>${esc(p.name)}</span>${loaded[p.id] || p.slab.screen === 2 ? `<small>${loaded[p.id] === 'on air' ? 'On air' : loaded[p.id] ? 'Loaded' : 'Screen 2'}</small>` : ''}</button>`;
+        const put = (box, html) => { if (box.shown !== html) box.innerHTML = box.shown = html; };
+        const main = state.presets.filter(p => p.every_game), rest = state.presets.filter(p => !p.every_game);
+        const when = p => WHEN.findIndex(([, designs]) => designs.includes(p.slab.design)), group = p => when(p) < 0 ? 1 : when(p);
+        const place = p => { const i = WHEN[group(p)][1].indexOf(p.slab.design); return i < 0 ? 99 : i; };
+        put(byId('presets'), WHEN.map(([title], i) => [title, main.filter(p => group(p) === i).sort((a, b) => place(a) - place(b))]).filter(([, list]) => list.length)
+            .map(([title, list]) => `<h2>${title}</h2><div class="presets">${list.map(tile).join('')}</div>`).join('') || '<p class="note">None yet. Open a graphic under Make or edit and tick "Use every game" to put it here.</p>');
+        put(byId('extra'), rest.map(tile).join(''));
+        byId('extras').hidden = !rest.length;
+        byId('extras').querySelector('summary').textContent = `More graphics (${rest.length})`;
+        const list = byId('open'), choices = opt('', 'A new graphic', editing) + [['Every game', main], ['More graphics', rest]].map(([title, all]) => all.length ? `<optgroup label="${title}">${all.map(p => opt(p.id, p.name, editing)).join('')}</optgroup>` : '').join('');
+        if (list.shown !== choices && list !== document.activeElement) list.innerHTML = list.shown = choices;
         paintDeck();
         paintStars();
         paintWarming();
         paintDecisions();
     }
     /* Saved as soon as it is chosen, so the button on the Stream Deck always has tonight's */
+    const summary = (id, text) => { byId(id).querySelector('summary span').textContent = text; };
     function paintStars() {
         const {names, note, players: home} = state.stars;
         [0, 1].forEach(i => {
@@ -628,6 +682,7 @@
             list.disabled = i > 0 && !names.length;
         });
         if (byId('star-note') !== document.activeElement) byId('star-note').value = note;
+        summary('stars', names.filter(Boolean).join(' and ') || 'Not chosen');
     }
     byId('stars').onchange = async e => {
         e.target.blur();
@@ -645,6 +700,7 @@
                 + (now && now !== '-' && !arms.includes(now) ? opt(now, now + ' (not on that team)', now) : '') + arms.map(n => opt(n, n, now)).join('');
             if (list.shown !== html && list !== document.activeElement) list.innerHTML = list.shown = html;
         }
+        summary('decisions', Object.values(picked).some(Boolean) ? 'Chosen by you' : 'Automatic');
     }
     byId('decisions').onchange = async e => {
         e.target.blur();
@@ -656,6 +712,7 @@
     /* Both teams' pitchers, asked for again when the teams change */
     const bullpens = {teams: '', list: []};
     async function paintWarming() {
+        summary('warming', state.warming.name || 'Nobody');
         const list = byId('warm'), who = state.warming, now = who.name ? who.team + '|' + who.name : '', teams = options.playing.join('|');
         if (bullpens.teams !== teams) {
             bullpens.teams = teams;
@@ -689,7 +746,7 @@
         if (draft.design === 'warming') preview();
     };
     function edit(preset) {
-        editing = preset ? preset.id : '';
+        editing = preset ? preset.id : ''; byId('open').value = editing;
         draft = preset ? {...blank(), ...JSON.parse(JSON.stringify(preset.slab))} : blank();
         byId('name').value = preset ? preset.name : '';
         byId('every').checked = !!preset && preset.every_game;
@@ -698,33 +755,19 @@
         byId('save').textContent = preset ? 'Save as a new preset' : 'Save as preset';
         if (!draft.team) draft.team = options.playing[0] || options.teams[0] || '';
         players = [];
+        rare(draft.screen === 2 || draft.video || draft.wipe_in || draft.wipe_out);
         say(''); paint(); loadPlayers(); loadRosters();
     }
+    /* The settings most graphics never need. They open by themselves when one is in use */
+    const rare = on => { byId('rare').classList.toggle('open', !!on); byId('more').setAttribute('aria-expanded', !!on); byId('more').textContent = on ? 'Fewer options' : 'More options'; };
+    byId('more').onclick = () => rare(!byId('rare').classList.contains('open'));
     async function load(id) {
         const d = await api('/api/graphics/live', {preset: id});
         say(d.success ? '' : d.error, true, 'list-msg');
         refresh();
     }
-    function openPreset(preset) { edit(preset); byId('build-title').scrollIntoView({block: 'nearest'}); }
-    byId('presets').onclick = e => {
-        const recall = e.target.closest('[data-id]'), pencil = e.target.closest('[data-edit]');
-        if (pencil) openPreset(state.presets.find(p => p.id === pencil.dataset.edit));
-        if (recall) load(recall.dataset.id);
-    };
-    /* Choosing from the list never changes what is on air. Load does. */
-    byId('extra').onchange = e => {
-        const pick = e.target.value;
-        e.target.blur();
-        if (pick.startsWith('new:')) {
-            e.target.value = '';
-            openPreset(null);
-            byId('design').value = pick.slice(4);
-            byId('design').onchange({target: byId('design')});
-        }
-        byId('extra-load').disabled = byId('extra-edit').disabled = !e.target.value;
-    };
-    byId('extra-load').onclick = () => load(byId('extra').value);
-    byId('extra-edit').onclick = () => openPreset(state.presets.find(p => p.id === byId('extra').value));
+    byId('presets').onclick = byId('extra').onclick = e => { const tile = e.target.closest('[data-id]'); if (tile) load(tile.dataset.id); };
+    byId('open').onchange = e => { const id = e.target.value; e.target.blur(); edit(state.presets.find(p => p.id === id) || null); };
     document.querySelectorAll('.now[data-screen]').forEach(pane => {
         const screen = +pane.dataset.screen;
         pane.querySelector('.air').onclick = async () => {
@@ -738,6 +781,11 @@
         };
         pane.querySelector('.try-wipe').onclick = () => pane.querySelector('iframe').contentWindow.postMessage({wipe: state.screens[screen - 1].air.graphic}, location.origin);
         pane.querySelector('.film input').onchange = async e => { const d = await api('/api/slab/background?screen=' + screen, {on: e.target.checked}); say(d.success ? '' : d.error, true, 'list-msg'); refresh(); };
+        pane.querySelector('.alter').onclick = () => {
+            const {live} = state.screens[screen - 1], preset = state.presets.find(p => p.id === live.preset);
+            edit(preset || {id: '', name: '', every_game: false, slab: live.slab}); if (!preset) { byId('build-title').textContent = 'New graphic'; for (const k of ['update', 'delete', 'new']) byId(k).hidden = true; byId('save').textContent = 'Save as preset'; }
+            goTo('make');
+        };
         pane.querySelector('.clear').onclick = async () => { const d = await api('/api/graphics/live', {screen}); if (!d.success) say(d.error, true, 'list-msg'); refresh(); };
     });
     byId('roll').onclick = async () => { const d = await api('/api/roll-break', {}); if (!d.success) say(d.error, true, 'list-msg'); refresh(); };
@@ -751,14 +799,15 @@
     byId('deck').onclick = e => { if (e.target.select) e.target.select(); };
     byId('send').onclick = async () => {
         const d = await api('/api/graphics/live', {slab: draft});
-        say(d.success ? 'Loaded. Tap Show to put it on air.' : d.error, !d.success); refresh();
+        if (!d.success) return say(d.error, true);
+        await refresh(); goTo('air'); say('Loaded. Show puts it on air.', false, 'list-msg');
     };
     async function store(id) {
         const d = await api('/api/graphics/presets', {id, name: byId('name').value, slab: draft, every_game: byId('every').checked});
         if (!d.success) return say(d.error, true);
         if (inRundown) return say(`Saved as a preset called ${d.preset.name}.`);
         await refresh(); edit(d.preset);
-        say(`Saved. ${d.preset.name} is ${d.preset.every_game ? 'a button on the left' : 'under Extra graphics'}.`);
+        say(`Saved. ${d.preset.name} is ${d.preset.every_game ? 'with the main buttons' : 'under More graphics'} on the On air tab.`);
     }
     byId('save').onclick = () => store('');
     byId('update').onclick = () => store(editing);
@@ -853,7 +902,7 @@
     let heard = Date.now();
     function paintBug() {
         const bug = state.bug || {};
-        byId('bug').querySelector('.tag').hidden = !bug.on;
+        byId('bug-live').querySelector('.tag').hidden = !bug.on;
         byId('bug-air').textContent = bug.on ? 'Hide' : 'Show'; byId('bug-air').className = bug.on ? '' : 'go';
         byId('bug-homeruns').checked = !!bug.homeruns; byId('bug-strikeouts').checked = !!bug.strikeouts; byId('bug-milestones').checked = !!bug.milestones; byId('bug-breaks').checked = !!bug.breaks; byId('bug-extras').checked = !!bug.extras; byId('bug-every_foul').checked = !!bug.every_foul;
         if (document.activeElement !== byId('bug-corner')) byId('bug-corner').value = bug.corner || 'faded';

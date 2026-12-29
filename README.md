@@ -136,9 +136,15 @@ Photos come from the Teams tab first, then the CBL. To replace a poor cut-out, u
 
 ## Graphics page
 
-Open `http://<this PC's IP>:5000/graphics`. Pick a graphic, fill in what it asks for, and save it as a preset. The graphics used every game are buttons on the left; the rest are in the **Extra graphics** list. Tick **Use every game** on a preset to move it. Tapping a button, or **Load** for an extra, loads it; **Show** and **Hide** put it on and off air. The preview is the real graphic.
+Open `http://<this PC's IP>:5000/graphics`. It has five tabs:
 
-**Due up** shows the next three batters, and switches to the other team once the third out is in. Between innings it opens with both teams' runs, hits, errors and left on base and rolls out into who is due up; once the next half starts it is due up alone. **Pitching change** fills in when you change pitchers on the scoreboard. For **Player of the game**, choose one or two home team players under Every game; the list shows what each did in tonight's game, and the choice clears when a new game starts.
+- **On air** is for game time. Tap a graphic to load it; **Show** and **Hide** put it on and off air. They are sorted into before, during and after the game, with the rest under **More graphics**. **Tonight** has the pitcher warming up, the player of the game and the pitchers of record.
+- **Make or edit** is where you pick a graphic, fill in what it asks for and save it as a preset. **Open** changes one you have, as does **Edit** under a loaded graphic. Tick **Use every game** to keep it with the main buttons. The screen, background video and wipes are under **More options**.
+- **Scorebug and wipes**, **Sponsors** and **Stream Deck** are mostly set once.
+
+A green dot on the On air tab means a graphic is up. The preview is the real graphic.
+
+**Due up** shows the next three batters, and switches to the other team once the third out is in. Between innings it opens with both teams' runs, hits, errors and left on base and rolls out into who is due up; once the next half starts it is due up alone. **Pitching change** fills in when you change pitchers on the scoreboard. For **Player of the game**, choose one or two home team players under Tonight; the list shows what each did in tonight's game, and the choice clears when a new game starts.
 
 **Linescore** shows runs by inning with runs, hits, errors and left on base. The half inning being played is lit up, and extra innings squeeze in. To fix an inning, open Linescore under Controls on the scoreboard.
 
@@ -271,7 +277,7 @@ Anything typed replaces the automatic words. Showing a graphic takes out the one
 - vMix gets a folder of numbered pictures for its **Image Sequence / Stinger** input. OBS gets a WebM for a **Stinger** transition.
 - The files are in `wipes/`: `<id>.webp` (every frame, which the vMix pictures are made from), `<id>.webm`, `<id>.jpg` and `wipes.json`, the list. To change a wipe, replace its files and its `cut` and `length` in milliseconds.
 
-Full screen graphics can use them too. **Graphics > Full screen wipes**, under the scorebug, sets what they all come on with and go off with. **Match the graphic** uses the wipe of the team a graphic is about (player, lineup, schedule; Starting Soon and Sign Off use your own team's) and the CBL's for the rest. To give one graphic its own, edit it and set **Comes on with** and **Goes off with**; it is saved with the preset and works from the rundown and the Stream Deck too. The on-air page plays the wipe itself (`wipe.js`, shared by every look), so nothing is set up in vMix or OBS. Going from one full screen to another uses one wipe. If a wipe can't play, the graphic uses its own animation. In vMix, put the on-air pages on a higher overlay than the scorebug, or the scorebug shows on top of the wipe.
+Full screen graphics can use them too. **Graphics > Scorebug and wipes** sets what they all come on with and go off with. **Match the graphic** uses the wipe of the team a graphic is about (player, lineup, schedule; Starting Soon and Sign Off use your own team's) and the CBL's for the rest. To give one graphic its own, open it under **Make or edit > More options** and set **Comes on with** and **Goes off with**; it is saved with the preset and works from the rundown and the Stream Deck too. The on-air page plays the wipe itself (`wipe.js`, shared by every look), so nothing is set up in vMix or OBS. Going from one full screen to another uses one wipe. If a wipe can't play, the graphic uses its own animation. In vMix, put the on-air pages on a higher overlay than the scorebug, or the scorebug shows on top of the wipe.
 
 **A wipe of the player.** Set **Player full screens come on with** to "A wipe of the player" and the Player full screen comes on with a wipe made from that player: their photo cut out in front, a faded close-up behind, their name, number, position, logo and team colours. It is drawn as it plays, so there is nothing to make for each player. **Preview the wipe**, under Clear, plays it before it goes on air. Changing only the numbers of a player who is already up doesn't play it again.
 
@@ -283,7 +289,7 @@ Full screen graphics can use them too. **Graphics > Full screen wipes**, under t
 Scoring, the scorebug, every graphic, the Stream Deck addresses, the rundown, social posts and the reports work the same. They come from the scoreboard, not from vMix.
 
 1. Add three **Browser** sources, 1920 x 1080, above the cameras: `http://localhost:5000/scorebug`, `/onair1` and `/onair2`. Leave "Shutdown source when not visible" and "Refresh browser when scene becomes active" unticked. To use them in several scenes, put them in one scene and add that scene to the others.
-2. On the Graphics page, tick the boxes that play home runs and strikeouts in the scorebug, because the scoreboard can't start a video in OBS.
+2. On the Graphics page, under **Scorebug and wipes**, tick the boxes that play home runs and strikeouts in the scorebug, because the scoreboard can't start a video in OBS.
 3. On the Controls tab, turn vMix triggers off. The vMix light and the vMix line in the pre-game check then stay quiet.
 
 What only works with vMix: ad breaks (filling the List, counting ads and the break countdown), titles made in vMix that read the data sources, and noticing by itself when the stream starts.
@@ -324,7 +330,7 @@ Press **Save image** and post it yourself; nothing is sent anywhere. You can cha
 
 **Two graphics at once:** add `http://localhost:5000/onair2` as a second Web Browser input on another overlay, and set one of the two presets to **Screen 2**. Its Stream Deck address stays the same. Whichever overlay is higher in vMix covers the other where they overlap.
 
-**Stream Deck:** add a Website action, paste an address from the Graphics page and tick "GET request in background".
+**Stream Deck:** add a Website action, paste an address from the Stream Deck tab of the Graphics page and tick "GET request in background".
 
 | Address | Does |
 | --- | --- |
