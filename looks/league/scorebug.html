@@ -7,21 +7,19 @@
      The CBL look. It sits in the bottom right corner, or the top left when that is chosen on the setup page, and
      whatever slides out of it opens towards the middle of the screen. -->
 <style>
-    @font-face { font-family:League; src:url(/brand/art/Barlow-600-normal.woff2) format('woff2'); font-weight:600; font-style:normal; }
-    @font-face { font-family:League; src:url(/brand/art/Barlow-ext-600-normal.woff2) format('woff2'); font-weight:600; font-style:normal; unicode-range:U+100-151,U+154-17E,U+18F,U+192,U+1A0-1A1,U+1AF-1B0,U+1CD-1DC,U+1E2-1FF,U+218-21B,U+21F,U+237,U+259,U+2C7,U+2D8-2DD,U+1E00-1EFF,U+20A0-20CF; }
-    @font-face { font-family:League; src:url(/brand/art/Barlow-700-normal.woff2) format('woff2'); font-weight:700; font-style:normal; }
-    @font-face { font-family:League; src:url(/brand/art/Barlow-ext-700-normal.woff2) format('woff2'); font-weight:700; font-style:normal; unicode-range:U+100-151,U+154-17E,U+18F,U+192,U+1A0-1A1,U+1AF-1B0,U+1CD-1DC,U+1E2-1FF,U+218-21B,U+21F,U+237,U+259,U+2C7,U+2D8-2DD,U+1E00-1EFF,U+20A0-20CF; }
-    @font-face { font-family:League; src:url(/brand/art/Barlow-800-normal.woff2) format('woff2'); font-weight:800; font-style:normal; }
-    @font-face { font-family:League; src:url(/brand/art/Barlow-ext-800-normal.woff2) format('woff2'); font-weight:800; font-style:normal; unicode-range:U+100-151,U+154-17E,U+18F,U+192,U+1A0-1A1,U+1AF-1B0,U+1CD-1DC,U+1E2-1FF,U+218-21B,U+21F,U+237,U+259,U+2C7,U+2D8-2DD,U+1E00-1EFF,U+20A0-20CF; }
-    @font-face { font-family:League; src:url(/brand/art/Barlow-800-italic.woff2) format('woff2'); font-weight:800; font-style:italic; }
-    @font-face { font-family:League; src:url(/brand/art/Barlow-ext-800-italic.woff2) format('woff2'); font-weight:800; font-style:italic; unicode-range:U+100-151,U+154-17E,U+18F,U+192,U+1A0-1A1,U+1AF-1B0,U+1CD-1DC,U+1E2-1FF,U+218-21B,U+21F,U+237,U+259,U+2C7,U+2D8-2DD,U+1E00-1EFF,U+20A0-20CF; }
+    @font-face { font-family:League; src:url(/brand/art/Saira-600.woff2) format('woff2'); font-weight:600; font-style:normal; }
+    @font-face { font-family:League; src:url(/brand/art/Saira-ext-600.woff2) format('woff2'); font-weight:600; font-style:normal; unicode-range:U+100-151,U+154-17E,U+18F,U+192,U+1A0-1A1,U+1AF-1B0,U+1CD-1DC,U+1E2-1FF,U+218-21B,U+21F,U+237,U+259,U+2C7,U+2D8-2DD,U+1E00-1EFF,U+20A0-20CF; }
+    @font-face { font-family:League; src:url(/brand/art/Saira-700.woff2) format('woff2'); font-weight:700; font-style:normal; }
+    @font-face { font-family:League; src:url(/brand/art/Saira-ext-700.woff2) format('woff2'); font-weight:700; font-style:normal; unicode-range:U+100-151,U+154-17E,U+18F,U+192,U+1A0-1A1,U+1AF-1B0,U+1CD-1DC,U+1E2-1FF,U+218-21B,U+21F,U+237,U+259,U+2C7,U+2D8-2DD,U+1E00-1EFF,U+20A0-20CF; }
+    @font-face { font-family:League; src:url(/brand/art/Saira-800.woff2) format('woff2'); font-weight:800; font-style:normal; }
+    @font-face { font-family:League; src:url(/brand/art/Saira-ext-800.woff2) format('woff2'); font-weight:800; font-style:normal; unicode-range:U+100-151,U+154-17E,U+18F,U+192,U+1A0-1A1,U+1AF-1B0,U+1CD-1DC,U+1E2-1FF,U+218-21B,U+21F,U+237,U+259,U+2C7,U+2D8-2DD,U+1E00-1EFF,U+20A0-20CF; }
     * { margin:0; box-sizing:border-box; }
     html, body { background:transparent; overflow:hidden; height:100%; }
     #stage { position:absolute; left:0; top:0; width:1920px; height:1080px; transform-origin:0 0; color:#f8f4ea; font:700 30px/1 League,'Arial Narrow',sans-serif; white-space:nowrap; }
     .cloth { --c:#1e1e21; --e:#111113; background:url(/brand/art/wear.webp) var(--worn, 0 0), url(/brand/art/mesh.png) 0 0/9px, linear-gradient(120deg, var(--c), var(--e)); }
     .print, .team .ghost { -webkit-mask:url(/brand/art/print.webp); mask:url(/brand/art/print.webp); } #home, .chalk { --worn:-420px -260px; } #panel { --worn:-900px -90px; } .red { --worn:-700px -520px; }
     .red { --c:#d42a36; --e:#b91e2a; color:#f8f4ea; } .chalk { background:linear-gradient(#f5f2e98c, #f5f2e98c), url(/brand/art/wear.webp) var(--worn, 0 0), url(/brand/art/mesh.png) 0 0/9px, linear-gradient(120deg, #faf8f2, #efebe1); color:#1b1d24; } .plated { height:auto !important; aspect-ratio:1; padding:7px; border-radius:50%; background:#faf8f2; }
-    .name { font-weight:800; font-style:italic; text-shadow:0 3px 5px rgba(0,0,0,.4); } .big { font-weight:800; } .thin { font-weight:600; } .mid { text-align:center; } .end { text-align:right; }
+    .name { font-weight:800; text-shadow:0 3px 5px rgba(0,0,0,.4); } .big { font-weight:800; } .thin { font-weight:600; } .mid { text-align:center; } .end { text-align:right; }
     img { object-fit:contain; } .shadow { filter:drop-shadow(0 4px 5px rgba(0,0,0,.5)); }
 
     #bug { position:absolute; left:1252px; top:842px; width:608px; height:176px; transform:translateX(760px); opacity:0; transition:transform .5s cubic-bezier(.6,0,.4,1), opacity .15s .35s; }
@@ -317,7 +315,7 @@
     }
     /* If the scoreboard stops answering, the last score stays up until it is back */
     (async () => {
-        await Promise.all(['600 20px League', '700 20px League', '800 20px League', 'italic 800 20px League'].map(f => document.fonts.load(f))).catch(() => {});
+        await Promise.all(['600 20px League', '700 20px League', '800 20px League'].map(f => document.fonts.load(f))).catch(() => {});
         let look;
         for (;;) {
             const quit = new AbortController(), limit = setTimeout(() => quit.abort(), 3000);
