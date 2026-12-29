@@ -5443,7 +5443,7 @@ def brand_club():
     """The home team's colour and logo, and the colours to turn the look's artwork to when it was made for another team."""
     b = broadcast()
     return jsonify({'colour': on_air_colour(club_name()), 'tint': b['colour'], 'dark': brand.shades(b['colour'])[2] if b['colour'] else '', 'logo': broadcast_mark(b),
-                    'name': b['name'], 'team_logo': bug_logo(club_name()), 'place': bug_place(), 'city': next((f'/brand/art/{n}' for n in (f'city-{club_id()}.svg', 'city-park.svg') if brand.art(b['look'], n)), '')})
+                    'name': b['name'], 'team_logo': bug_logo(club_name()), 'place': bug_place(), 'city': next((f'/brand/art/{n}' for n in (f'city-{club_id()}.webp', 'city-park.svg') if brand.art(b['look'], n)), '')})
 
 @app.route('/brand/art/<name>')
 def look_art(name):

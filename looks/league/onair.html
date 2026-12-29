@@ -58,7 +58,7 @@
     #film { position:absolute; inset:0; overflow:hidden; visibility:hidden; } #film.in, #film.out { visibility:visible; }
     #reel { position:absolute; inset:0; isolation:isolate; background:radial-gradient(circle at 22% 25%, var(--c, #333), var(--e, #111) 75%); }
     #reel video { position:absolute; inset:0; width:1920px; height:1080px; object-fit:cover; mix-blend-mode:soft-light; }
-    #reel .net { position:absolute; inset:0; background:url(/brand/art/wear.webp), url(/brand/art/mesh.png) 0 0/9px; opacity:.8; } #reel .city { position:absolute; left:0; top:180px; width:1920px; height:1080px; opacity:.12; }
+    #reel .net { position:absolute; inset:0; background:url(/brand/art/wear.webp), url(/brand/art/mesh.png) 0 0/9px; opacity:.8; } #reel .city { position:absolute; left:0; top:180px; width:1920px; height:1080px; opacity:.2; }
     #ident { position:absolute; left:560px; top:350px; width:800px; height:380px; opacity:0; transition:opacity .22s; filter:drop-shadow(0 10px 18px rgba(0,0,0,.5)); }
     #film.in:not(.busy) #ident { opacity:1; transition:none; } #film.in #ident { animation:ident 1.4s cubic-bezier(.16,1,.3,1) .3s both; }
     #film b { position:absolute; left:-90px; top:0; width:90px; height:1080px; border-radius:0 28px 28px 0 / 0 50% 50% 0; background:#d42a36; }
@@ -176,7 +176,7 @@
 
     /* A full screen on the team's cloth. Over the background video, only its panels show. */
     const FW = 1800, FH = 1000;
-    const sheet = (g, inside, colour = club.colour) => reveal(0, 'top', 60, 40, FW, FH, box(g.video ? '' : 'cloth leaf', 0, 0, FW, FH, g.video ? '' : city(-40, 330, 1180, .16), 'border-radius:28px;' + paint(colour)) + inside);
+    const sheet = (g, inside, colour = club.colour) => reveal(0, 'top', 60, 40, FW, FH, box(g.video ? '' : 'cloth leaf', 0, 0, FW, FH, g.video ? '' : city(-40, 330, 1180, .28), 'border-radius:28px;' + paint(colour)) + inside);
     const titled = (text, x, y, w, size) => { const words = String(text || '').split(' '), last = words.length > 2 && words.at(-1).length < 4 ? words.slice(-2).join(' ') : words.at(-1), first = words.slice(0, words.length - last.split(' ').length).join(' '); return (first ? say(first, x, y, w, size * .62, 'thin mid') : '') + say(last, x, y + (first ? size * .66 : size * .3), w, size, 'name mid'); };
     /* Title and logo down the left, and one tall panel */
     function side(g, title, note, inside, more = {}) {
@@ -349,8 +349,8 @@
         },
         soon(g) {
             const half = (s, x) => reveal(450, 'pop', x + 60, 180, 420, 420, img(g[s + '_logo'], 0, 0, 420, 420, '', 'shadow')) + reveal(550, '', x, 620, 540, 260, say(g[s + '_first'], 0, 0, 540, 60, 'thin mid') + say(g[s + '_last'], 0, 62, 540, 104, 'name mid') + say(g[s + '_record'], 0, 182, 540, 54, 'mid thin'));
-            const back = `<div class="cover" style="inset:0"><div class="cloth" style="inset:0;${paint(club.colour)}"></div>${city(0, 170, 1920, .13)}</div>`;
-            return (g.cover ? back : '') + reveal(0, 'top', 60, 40, FW, FH, (g.cover || g.video ? '' : box('cloth leaf', 0, 0, FW, FH, city(-60, 160, 1920, .13), 'border-radius:28px;' + paint(club.colour))) + reveal(300, '', 200, 14, 1400, 130, say(g.title, 0, 8, 1400, 116, 'name mid')) + half('away', 20) + half('home', 1240) +
+            const back = `<div class="cover" style="inset:0"><div class="cloth" style="inset:0;${paint(club.colour)}"></div>${city(0, 170, 1920, .26)}</div>`;
+            return (g.cover ? back : '') + reveal(0, 'top', 60, 40, FW, FH, (g.cover || g.video ? '' : box('cloth leaf', 0, 0, FW, FH, city(-60, 160, 1920, .26), 'border-radius:28px;' + paint(club.colour))) + reveal(300, '', 200, 14, 1400, 130, say(g.title, 0, 8, 1400, 116, 'name mid')) + half('away', 20) + half('home', 1240) +
                 reveal(350, 'top', 580, 170, 640, g.sponsor ? 806 : 730, box('cloth leaf', 0, 0, 640, g.sponsor ? 806 : 730, img(g.network_logo, 110, 34, 420, 190, '', 'shadow') + say(g.caption, 20, 262, 600, 54, 'mid thin', 'visibility:var(--caption);') + box('cloth red', 0, 336, 640, 200, `<div class="clock big" style="${at(20, 16, 600, 168)}"></div>`) + say(g.note, 24, g.place ? 574 : 600, 592, 48, 'mid') + say(g.place, 24, 634, 592, 40, 'mid thin'), 'border-radius:28px;')) + sponsor(g.sponsor, 740, 866, 320, 92, 800, 34));
         },
         versus(g) {

@@ -6383,11 +6383,11 @@ def test_the_league_look(owner):
     for path in set(re.findall(r'/brand/art/[\w.-]+', page + owner.get('/scorebug').get_data(as_text=True))):
         assert owner.get(path).status_code == 200, path
     club = lambda: owner.get('/brand/club').get_json()
-    assert club()['city'] == '/brand/art/city-WELLANDJACKFISH.svg' and owner.get(club()['city']).mimetype == 'image/svg+xml'
+    assert club()['city'] == '/brand/art/city-WELLANDJACKFISH.webp' and owner.get(club()['city']).mimetype == 'image/webp'
     assert (club()['place'], club()['name']) == ('bottom', 'Jackfish TV')
     assert owner.get('/api/graphics/options').get_json()['bug_plays'] == []          # walks and double plays are London's
     owner.save(team_name='Somewhere Else', look='league')
-    assert club()['city'] == '/brand/art/city-park.svg'
+    assert club()['city'] == '/brand/art/city-park.svg' and owner.get(club()['city']).mimetype == 'image/svg+xml'
 
 
 def test_the_scorebug_can_sit_in_either_corner(owner):
