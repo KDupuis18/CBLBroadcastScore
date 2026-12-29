@@ -891,6 +891,7 @@
         <label class="set-label">Home Team Abbreviation</label>
         <input class="set-input gap" id="cfg-abbrev">
         <a class="add-btn" href="/setup" style="display:block;text-align:center;text-decoration:none;">Broadcast name, logo and graphic look</a>
+        <details class="note" id="version" style="margin-top:12px;" hidden><summary style="min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;"><b></b><span style="text-decoration:underline;">What’s new</span></summary><ul style="margin:0 0 8px 18px;"></ul></details>
         <button class="add-btn" onclick="checkUpdates(this)" style="width:100%;margin-top:8px;">Check for updates</button>
         <p class="note" id="update-words" role="status"></p>
         <label class="note" style="display:flex;gap:10px;align-items:center;min-height:44px;"><input type="checkbox" id="update-early" onchange="tryEarly(this)" style="width:22px;height:22px;flex:none;">Try new versions before they are ready for air. Not for the broadcast PC.</label>
@@ -1436,7 +1437,9 @@
             showSchedule();
             set('cfg-team-name',   cfg.team_name);
             set('cfg-abbrev',      cfg.home_team_abbrev);
-            api('/api/update').then(u => { byId('update-early').checked = !!u.early; if (u.words) byId('update-words').textContent = u.words; });
+            api('/api/update').then(u => { byId('update-early').checked = !!u.early; if (u.words) byId('update-words').textContent = u.words;
+                const v = byId('version'); v.hidden = !u.version; if (!u.version) return;
+                v.querySelector('b').textContent = `Version ${u.version}${u.date ? `, ${u.date}` : ''}`; v.querySelector('ul').innerHTML = u.new.map(n => `<li>${esc(n)}</li>`).join(''); });
             set('cfg-cbl-stats-url', cfg.cbl_stats_url);
             set('cfg-vmix-host',   cfg.vmix_host || '127.0.0.1');
             set('cfg-vmix-port',   cfg.vmix_port || 8088);
@@ -2058,7 +2061,7 @@
         if (updating) return;
         bar.hidden = !(u && u.count);
         if (bar.hidden) return;
-        bar.querySelector('span').innerHTML = `<b>${u.count === 1 ? 'An update is' : `${u.count} updates are`} ready.</b>${u.one_click ? '' : ' Stop the scoreboard and paste the install line again to get it.'}`;
+        bar.querySelector('span').innerHTML = `<b>${u.next ? `Version ${esc(u.next)} is` : u.count === 1 ? 'An update is' : `${u.count} updates are`} ready.</b>${u.one_click ? '' : ' Stop the scoreboard and paste the install line again to get it.'}`;
         bar.querySelector('button').hidden = !u.one_click;
     }
     async function checkUpdates(button) {
@@ -2075,9 +2078,9 @@
         updateDisplay();
     }
     async function installUpdate() {
-        const u = await api('/api/update'), more = u.count - (u.news || []).length;
+        const u = await api('/api/update');
         if (!u.news) return alert(u.error);
-        if (!confirm(`What's new:\n${u.news.map(n => '• ' + n).join('\n')}${more > 0 ? `\nand ${more} more` : ''}\n\nThe scoreboard closes and opens again, which takes about a minute. Graphics on air go off. Update now?`)) return;
+        if (!confirm(`What's new${u.next ? ` in version ${u.next}` : ''}:\n${u.news.map(n => '• ' + n).join('\n')}${u.more ? `\nand ${u.more} more` : ''}\n\nThe scoreboard closes and opens again, which takes about a minute. Graphics on air go off. Update now?`)) return;
         const bar = byId('update'), was = await (await fetch('/api/hello')).text(), started = Date.now();
         updating = true; bar.querySelector('span').textContent = 'Updating. Leave this page open…'; bar.querySelector('button').hidden = true;
         const d = await api('/api/update/install', {}, 'POST', 600);

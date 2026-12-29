@@ -22,7 +22,7 @@ _work = tempfile.mkdtemp()
 for f in os.listdir(ROOT):
     if f.endswith(('.py', '.js', '.html')) or f == 'graphic_examples.json':
         shutil.copy(os.path.join(ROOT, f), _work)
-for f in ('manual.pdf', 'no-photo.svg'):
+for f in ('manual.pdf', 'no-photo.svg', 'CHANGES.md'):
     shutil.copy(os.path.join(ROOT, f), _work)
 for f in ('weather_icons', 'wordmarks', 'looks', 'fonts', 'wipes'):
     shutil.copytree(os.path.join(ROOT, f), os.path.join(_work, f))
@@ -5992,7 +5992,7 @@ def test_updates(client, tmp_path, monkeypatch):
     release('First')
     git(tmp_path, 'clone', '-q', str(source), str(here))
     monkeypatch.setattr(updates, 'HERE', str(here))
-    monkeypatch.setattr(updates, '_state', {'count': 0, 'news': [], 'error': '', 'checked': 0})
+    monkeypatch.setattr(updates, '_state', {'count': 0, 'news': [], 'more': 0, 'next': '', 'error': '', 'checked': 0})
     monkeypatch.setenv('SCOREBOARD_ICON', '1')
     closed = []
     monkeypatch.setattr(sb.os, '_exit', closed.append)
@@ -6001,7 +6001,7 @@ def test_updates(client, tmp_path, monkeypatch):
     waiting = lambda: client.get('/api/state').get_json()['update']
     assert check()['words'] == 'Up to date' and waiting()['count'] == 0
     release('Second'), release('Third')
-    assert (check()['news'], waiting()) == (['Third', 'Second'], {'count': 2, 'one_click': True})
+    assert (check()['news'], waiting()) == (['Third', 'Second'], {'count': 2, 'one_click': True, 'next': ''})
     assert (here / 'app.txt').read_text() == 'First'                                 # looking changes nothing
 
     (here / 'config.json').write_text('mine')
@@ -6035,10 +6035,39 @@ def test_updates(client, tmp_path, monkeypatch):
     assert check()['words'] == 'An update is ready' and updates.state()['error']
 
 
+def test_versions(client, tmp_path, monkeypatch):
+    import subprocess
+    import updates
+    top = updates._read_notes()[0]
+    assert top[0] == updates.VERSION and top[1] and top[2]                           # the real file is written the way it is read
+    git = lambda where, *args: subprocess.run(['git', '-C', str(where), '-c', 'user.name=t', '-c', 'user.email=t@example.com', *args], check=True, capture_output=True)
+    source, here = tmp_path / 'source', tmp_path / 'here'
+    source.mkdir()
+    git(source, 'init', '-q', '-b', updates.READY)
+    def release(notes, title):
+        (source / 'CHANGES.md').write_text('# New\n\n- not a version\n' + notes, encoding='utf-8')
+        git(source, 'add', '-A'), git(source, 'commit', '-qm', title)
+    nine = '## 1.9 (May 1, 2027)\n- Nine\n'
+    release(nine, 'a')
+    git(tmp_path, 'clone', '-q', str(source), str(here))
+    monkeypatch.setattr(updates, 'HERE', str(here))
+    monkeypatch.setattr(updates, '_mine', updates._read_notes()[0]), monkeypatch.setattr(updates, 'VERSION', '1.9')
+    monkeypatch.setattr(updates, '_state', {'count': 0, 'news': [], 'more': 0, 'next': '', 'error': '', 'checked': 0})
+    check = lambda: client.post('/api/update/check').get_json()
+    now = client.get('/api/update').get_json()
+    assert (now['version'], now['date'], now['new']) == ('1.9', 'May 1, 2027', ['Nine'])
+    release(nine + '\n', 'Only a title')                                              # nothing written about it
+    assert (check()['next'], check()['news'], check()['words']) == ('', ['Only a title'], 'An update is ready')
+    release('## 1.10 (June 1, 2027)\n- Ten\n- Ten more\n\n## 1.9.1\n- Fix\n' + nine, 'c')
+    u = check()
+    assert (u['next'], u['news'], u['words']) == ('1.10', ['Ten', 'Ten more', 'Fix'], 'Version 1.10 is ready')      # every version it missed, and 10 is after 9
+    assert client.get('/api/state').get_json()['update']['next'] == '1.10'
+
+
 def test_updates_for_a_copy_from_a_zip(tmp_path, monkeypatch):
     import updates
     monkeypatch.setattr(updates, 'HERE', str(tmp_path))
-    monkeypatch.setattr(updates, '_state', {'count': 0, 'news': [], 'error': '', 'checked': 0})
+    monkeypatch.setattr(updates, '_state', {'count': 0, 'news': [], 'more': 0, 'next': '', 'error': '', 'checked': 0})
     (tmp_path / 'version.txt').write_text('$Format:%H$')
     assert 'not installed' in updates.check()['error']
     (tmp_path / 'version.txt').write_text('abc123\n')

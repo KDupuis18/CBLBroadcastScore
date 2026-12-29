@@ -212,6 +212,7 @@ def show_icon():
         item('Open the commentators\' page', lambda *_: webbrowser.open(f'http://localhost:{PORT}/stats')),
         item('Open the manual', lambda *_: webbrowser.open(f'http://localhost:{PORT}/help')),
         menu.SEPARATOR,
+        *([item(f'Version {updates.VERSION}', None, enabled=False)] if updates.VERSION else []),
         item('Show the log', open_log),
         item('Stop the scoreboard', menu(item('Yes, stop it', leave)))))
     icon.run(watch)

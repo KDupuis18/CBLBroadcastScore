@@ -1,5 +1,6 @@
 """Whether a newer version of the scoreboard is out, and getting it. Checks by itself; nothing changes until someone asks."""
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -11,13 +12,43 @@ PROJECT = 'kdupuis18/cblbroadcastscore'
 READY, EARLY = 'ready-for-air', 'claude/dreamy-cerf-4k551v'        # the version for game days, and the one still being worked on
 EVERY = 6 * 3600
 RESTART = 75            # how the scoreboard ends when the launcher should start it again
-_state = {'count': 0, 'news': [], 'error': '', 'checked': 0}
+_state = {'count': 0, 'news': [], 'more': 0, 'next': '', 'error': '', 'checked': 0}
 _one = threading.Lock()
 DOWNLOAD = 540    # seconds a new version may take to come down. The page gives up after 600
 
 
 class Failed(Exception):
     """Why it didn't work, in words for the page."""
+
+
+def _notes(text):
+    """[(version, date, what is new)] from CHANGES.md, newest first."""
+    found = []
+    for line in text.splitlines():
+        if head := re.match(r'## (\d+(?:\.\d+)*)(?: \((.+)\))?\s*$', line):
+            found.append((head[1], head[2] or '', []))
+        elif found and line.startswith('- '):
+            found[-1][2].append(line[2:].strip())
+    return found
+
+
+def _read_notes():
+    try:
+        with open(os.path.join(HERE, 'CHANGES.md'), encoding='utf-8') as f:
+            return _notes(f.read())
+    except OSError:
+        return []
+
+
+# Read once, so an update that is in but not started yet doesn't change what this says it is
+_mine = (_read_notes() or [('', '', [])])[0]
+VERSION = _mine[0]
+_order = lambda version: [int(n) for n in version.split('.') if n]
+
+
+def about():
+    """The version running now, its date and what was new in it."""
+    return dict(zip(('version', 'date', 'new'), _mine))
 
 
 def _git(*args, wait=60):
@@ -73,10 +104,14 @@ def _downloaded():
 
 
 def _look():
-    """The title of each newer version, newest first."""
+    """(the title of each newer change, newest first, and the newest CHANGES.md, or '' if that can't be read)"""
     if from_git():
         _git('fetch', '--quiet', 'origin', wait=DOWNLOAD)
-        return _git('log', '--format=%s', f'HEAD..{_newest()}').splitlines()
+        titles = _git('log', '--format=%s', f'HEAD..{_newest()}').splitlines()
+        try:
+            return titles, _git('show', f'{_newest()}:CHANGES.md') if titles else ''
+        except Failed:
+            return titles, ''
     here = _downloaded()
     if not here:
         raise Failed('This copy was not installed from GitHub')
@@ -85,7 +120,9 @@ def _look():
         answer = requests.get(f'https://api.github.com/repos/{PROJECT}/compare/{here}...{READY}', timeout=15)
         if not answer.ok:
             raise Failed('GitHub did not let this PC in')
-        return [c['commit']['message'].splitlines()[0] for c in answer.json()['commits']][::-1]
+        titles = [c['commit']['message'].splitlines()[0] for c in answer.json()['commits']][::-1]
+        notes = requests.get(f'https://raw.githubusercontent.com/{PROJECT}/{READY}/CHANGES.md', timeout=15) if titles else None
+        return titles, notes.content.decode('utf-8', 'replace') if notes and notes.ok else ''
     except (requests.RequestException, ValueError, KeyError, IndexError):
         raise Failed('Could not reach GitHub')
 
@@ -93,8 +130,10 @@ def _look():
 def check():
     with _one:
         try:
-            news = _look()
-            _state.update(count=len(news), news=news[:5], error='')
+            titles, notes = _look()
+            newer = [n for n in _notes(notes) if _order(n[0]) > _order(VERSION)]
+            news = [line for n in newer for line in n[2]] or titles
+            _state.update(count=len(titles), news=news[:8], more=max(0, len(news) - 8), next=newer[0][0] if newer else '', error='')
         except Failed as e:
             _state['error'] = str(e)
         _state['checked'] = time.time()
@@ -125,4 +164,4 @@ def install():
         _git('merge', '--ff-only', newest)
         if parts and subprocess.run([sys.executable, '-m', 'pip', 'install', '-r', os.path.join(HERE, 'requirements.txt')], stdin=subprocess.DEVNULL).returncode:
             print('[Update] Something new it needs did not install. The launcher tries again next time.')
-        _state.update(count=0, news=[], error='')
+        _state.update(count=0, news=[], more=0, next='', error='')
