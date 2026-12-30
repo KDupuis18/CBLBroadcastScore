@@ -4,7 +4,8 @@ wipes/ holds, for each one:
     <id>.webp   every frame, see-through. The page plays it, and vMix's pictures are made from it
     <id>.webm   the same for OBS
     <id>.jpg    how it looks when it covers the screen
-and wipes.json, which lists them in order: id, team ('' for the league's), name, about, cut, length (milliseconds).
+and wipes.json, which lists them in order: id, team ('' for the league's), name, about, cut, length, and hold: the frame a break
+roll-out stops on, with the logo settled (milliseconds). rollout-full.webm and rollout-short.webm are its sound, with and without a broadcast logo.
 """
 import io
 import json

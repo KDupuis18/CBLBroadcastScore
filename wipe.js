@@ -144,6 +144,70 @@ function makeWipe(stage, font) {
         });
     }
 
+    /* The break roll-out: a team's wipe stops on its logo, flies through it to the broadcast's own logo, holds and goes to black, and stays
+       black until the scoreboard says the ads are on. r.wipe is always there, so the film is loaded before it is wanted.
+       The times match ROLL_BLACK in baseball_scoreboard.py, and the hits in the sound: half a second in, and just past two seconds. */
+    let reel = null, rolling = 0, rolled = null;
+    const noise = {};
+    function roll(r, quiet = false) {
+        if (r && r.wipe && (!reel || reel.id !== r.wipe.id) && !rolling) {
+            if (reel) reel.film.remove();
+            const v = Object.assign(document.createElement('video'), {muted: true, playsInline: true, preload: 'auto', src: `/assets/wipe/${r.wipe.id}.webm`});
+            v.style.cssText = 'position:absolute;inset:0;width:1920px;height:1080px;visibility:hidden;';
+            v.onerror = () => { v.remove(); setTimeout(() => { if (reel && reel.film === v) reel = null; }, 5000); };
+            stage.append(v);
+            reel = {id: r.wipe.id, film: v};
+        }
+        for (const k of r && !quiet ? ['full', 'short'] : []) if (!noise[k]) { noise[k] = new Audio(`/rollout-${k}.webm`); noise[k].preload = 'auto'; }
+        if (r && r.logo && !pictures[r.logo]) { const i = pictures[r.logo] = new Image(); i.onload = () => i.here = true; i.src = r.logo; }
+        const id = r ? r.id : 0;
+        if (id === rolling) return;
+        if (rolled) rolled();
+        rolling = id;
+        if (id) rolled = rollOut(r, quiet);
+    }
+    function rollOut(r, quiet) {
+        const board = document.createElement('div'), v = reel ? reel.film : document.createElement('video'), morph = !!(r.logo && pictures[r.logo] && pictures[r.logo].here), base = r.wipe.cut - 500, waits = [];
+        board.dataset.wipe = '';
+        board.style.cssText = 'position:absolute;inset:0;width:1920px;height:1080px;overflow:hidden;z-index:100;';
+        const add = (css, to = board) => { const el = document.createElement('div'); el.style.cssText = 'position:absolute;inset:0;' + css; to.append(el); return el; };
+        const move = (el, frames, duration, delay, easing = 'linear') => el.animate(frames, {duration, delay, easing, fill: 'both'});
+        const at = (ms, what) => waits.push(setTimeout(what, ms));
+        const black = add('background:#000;opacity:0;z-index:9;'), end = morph ? 4500 : 3200;
+        const sound = quiet || !r.sound ? null : noise[morph ? 'full' : 'short'];
+        stage.append(board);
+        const off = () => { waits.forEach(clearTimeout); v.pause(); v.style.visibility = 'hidden'; v.style.transform = v.style.filter = ''; v.getAnimations().forEach(a => a.cancel()); stage.append(v); if (v.readyState) v.currentTime = 0; if (sound) sound.pause(); board.remove(); rolled = null; };
+        if (r.age > 2 || v.readyState < 3) {                 // the page opened part way through, or there is no film: straight to black
+            move(black, [{opacity: 0}, {opacity: 1}], r.age > 2 ? 1 : 500, 0);
+            return off;
+        }
+        const back = add('visibility:hidden;background:#0a0a0c;');       // nothing shows through once the wipe has closed
+        if (morph) {
+            add(`background:radial-gradient(70% 90% at 50% 46%, ${mix(r.colour, '#000', 42)}, ${mix(r.colour, '#000', 68)} 55%, ${mix(r.colour, '#000', 90)});`, back);
+            add('background:url(/wipe-texture.webp) 0 0/100% 100%;opacity:.5;', back);
+            const glow = add('background:radial-gradient(34% 40% at 50% 50%, rgba(255,255,255,.55), transparent);', back);
+            const logo = add(`inset:190px 330px;background:url("${r.logo}") 50% 50%/contain no-repeat;filter:drop-shadow(0 14px 26px rgba(0,0,0,.55));`, back);
+            const go = base + 1500;
+            move(v, [{transform: 'none', filter: 'blur(0)', opacity: 1}, {transform: 'scale(1.5)', filter: 'blur(3px)', opacity: 1, offset: .55}, {transform: 'scale(3.4)', filter: 'blur(16px)', opacity: 0}], 560, go, 'cubic-bezier(.6,0,.9,.6)');
+            move(logo, [{transform: 'scale(.12)', opacity: 0}, {opacity: 1, offset: .3}, {transform: 'scale(1.07)', opacity: 1, offset: .75}, {transform: 'scale(1)', opacity: 1}], 620, go + 260, 'cubic-bezier(.2,.8,.3,1)');
+            move(glow, [{opacity: 0}, {opacity: 1, offset: .25}, {opacity: .1}], 1000, go + 380);
+            const shine = add(`inset:190px 330px;-webkit-mask:url("${r.logo}") 50% 50%/contain no-repeat;mask:url("${r.logo}") 50% 50%/contain no-repeat;overflow:hidden;`, back);
+            move(add('width:260px;right:auto;background:linear-gradient(100deg, transparent, rgba(255,255,255,.75), transparent);', shine), [{transform: 'translateX(-400px) skewX(-18deg)'}, {transform: 'translateX(1600px) skewX(-18deg)'}], 900, go + 1150, 'ease-in-out');
+        }
+        board.append(v, black);
+        v.style.visibility = 'visible';
+        const stop = r.wipe.hold / 1000;
+        let held = false;
+        const hold = () => { if (!held) { held = true; back.style.visibility = 'visible'; v.pause(); v.currentTime = stop; } };
+        const frame = (now, shown) => { if (held) return; if (shown.mediaTime * 1000 >= r.wipe.cut) back.style.visibility = 'visible'; if (shown.mediaTime >= stop - .05) hold(); else v.requestVideoFrameCallback(frame); };
+        v.requestVideoFrameCallback(frame);
+        v.play().catch(hold);
+        at(r.wipe.hold + 400, hold);
+        if (sound) at(Math.max(0, base), () => { sound.currentTime = 0; sound.play().catch(() => {}); });
+        move(black, [{opacity: 0}, {opacity: 1}], 600, base + end - 600);
+        return off;
+    }
+
     /* Change what is under the wipe with no movement of its own */
     function under(change) {
         stage.classList.add('cut');
@@ -152,5 +216,5 @@ function makeWipe(stage, font) {
         stage.classList.remove('cut');
         for (const a of stage.getAnimations({subtree: true})) if (!a.effect.target?.closest('[data-wipe]') && a.effect.getComputedTiming().endTime !== Infinity) a.finish();
     }
-    return {meet, from, near, can, full, over, under, done: () => finished, stop: () => { skip = ''; stopped(); }};
+    return {roll, meet, from, near, can, full, over, under, done: () => finished, stop: () => { skip = ''; stopped(); }};
 }

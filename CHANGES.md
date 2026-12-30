@@ -2,6 +2,12 @@
 
 The newest version comes first, and its number is the one the scoreboard shows. New things add one to the second number (1.2), and a release with only fixes adds a third (1.1.1).
 
+## 1.9 (December 30, 2026)
+
+- New: a break roll-out. Your team's wipe stops on its logo, turns into your broadcast's logo, holds and goes to black, with sound effects. Then vMix cuts to the ads by itself. Press Break roll-out on the Graphics page
+- When a half inning ends the scorebug goes off after 3 seconds instead of 6, or once its animation is done
+- The DashBoard panel has a Break roll-out button. Download the panel again to get it
+
 ## 1.8 (December 30, 2026)
 
 - New graphic: a show open, with both teams one after the other and then the matchup. It goes off by itself

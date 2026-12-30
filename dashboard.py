@@ -276,7 +276,8 @@ def panel(presets, address, port, size='touch', teams=(), team='CBL', full=()):
     row = ET.SubElement(ET.SubElement(root, 'table', left='4', right='4', bottom='6', height=str(foot)), 'tr')
     button(row, 'Clear screen 1', '/api/slab/hide?screen=1', **cell)
     button(row, 'Clear screen 2', '/api/slab/hide?screen=2', **cell)
-    button(row, 'Roll break: everything off', '/api/roll-break', style=BREAK, **{**cell, 'weightx': '2.0'})
+    button(row, 'Break roll-out', '/api/break-out', style=BREAK, **cell)
+    button(row, 'Everything off now', '/api/roll-break', style=BREAK, **cell)
 
     values = {'port': port, 'given': f"{address}/{themes[first]['id']}", 'on': ON, 'warn': BREAK, 'lower': LOWER, 'full': FULL, 'quiet': QUIET, 'ready': READY}
     lists = {'PRESETS': [p['id'] for p in presets], 'FULL': {p['id']: True for p in presets if p['slab'].get('design') in full}, 'TEAMS': themes, 'EDGES': edges, 'TITLES': titles}

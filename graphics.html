@@ -59,7 +59,7 @@
     #rare:not(.open) { display:none; }
     .now { margin-bottom:14px; padding-bottom:14px; border-bottom:1px solid var(--line); }
     .now p { margin-bottom:10px; }
-    .gap { margin-top:24px; } #roll { width:100%; }
+    .gap { margin-top:24px; } #roll, #roll-out { width:100%; } #roll { margin-top:8px; }
     .tick { display:flex; align-items:center; gap:10px; min-height:44px; margin-top:8px; } .tick input { width:22px; height:22px; accent-color:var(--up); }
 
     .two.wide { grid-template-columns:minmax(0,1fr); gap:0; } .two.wide #preview { margin-bottom:12px; order:-1; } .two.wide > div:last-child { order:-1; }
@@ -150,7 +150,8 @@
             <div class="save"><button class="go" id="bug-air">Show</button><button id="bug-scores">Out of town scores</button></div>
             <div class="save"><button id="bug-due">Due up</button><button id="bug-line">H, E, LOB</button><button id="bug-series">Playoff series</button></div>
         </div>
-        <button id="roll">Roll break: everything off</button>
+        <button id="roll-out">Break roll-out</button>
+        <button id="roll">Everything off now, for a break</button>
     </section>
     <section>
         <div id="presets"></div>
@@ -234,7 +235,7 @@
             <label class="tick"><input type="checkbox" id="bug-strikeouts">Play strikeouts in the scorebug</label>
             <label class="tick" id="extras-tick" hidden><input type="checkbox" id="bug-extras">Play walks and double plays in the scorebug</label>
             <label class="tick"><input type="checkbox" id="bug-milestones">Ask to play milestones and franchise records in the scorebug</label>
-            <label class="tick"><input type="checkbox" id="bug-breaks">When a half inning ends, take the scorebug off after 6 seconds and bring up Due up</label>
+            <label class="tick"><input type="checkbox" id="bug-breaks">When a half inning ends, take the scorebug off after 3 seconds, or once its animation is done, and bring up Due up</label>
     </section>
     <section id="wipes"><h2>Full screen wipes</h2>
             <label><span class="lab">Full screens come on with</span><select id="wipe_in"></select></label>
@@ -242,6 +243,15 @@
             <label><span class="lab">Player full screens come on with</span><select id="wipe_player"><option value="">The same as the others</option><option value="on">A wipe of the player</option></select></label>
             <p class="note">A player's wipe uses their action photos, or their headshot if they have none. Add action photos on the scoreboard's Teams tab.</p>
             <p class="note">For every full screen that has no wipe of its own. To give one its own, open it under <b>Make or edit</b>, then <b>More options</b>. See the wipes on <a href="/assets">League assets</a>.</p>
+    </section>
+    <section id="rollout"><h2>Break roll-out</h2>
+            <p class="note">The wipe stops on the team's logo, turns into your broadcast's logo, holds, and goes to black. Without a broadcast logo, the team's logo holds. Everything else comes off underneath it.</p>
+            <div class="slab" style="aspect-ratio:16/9;max-width:560px;"><iframe src="/onair?preview&play" title="Break roll-out" loading="lazy"></iframe></div>
+            <div class="save"><button id="roll-try">Preview it</button></div>
+            <label><span class="lab">Wipe</span><select id="wipe_break"></select></label>
+            <label class="tick"><input type="checkbox" id="break_sound">Sound effects</label>
+            <label class="tick" id="roll-ads-row"><input type="checkbox" id="roll_ads">Then cut to the ads List in vMix and play it. Choose the List on the Game day page, under Ad breaks</label>
+            <p class="note">The sound comes from the browser input for screen 1, so turn that input's audio on in vMix or OBS.</p>
     </section>
 </div>
 <div class="pane" data-pane="sponsors">
@@ -816,9 +826,16 @@
         pane.querySelector('.clear').onclick = async () => { const d = await api('/api/graphics/live', {screen}); if (!d.success) say(d.error, true, 'list-msg'); refresh(); };
     });
     byId('roll').onclick = async () => { const d = await api('/api/roll-break', {}); if (!d.success) say(d.error, true, 'list-msg'); refresh(); };
+    byId('roll-out').onclick = async () => { const d = await api('/api/break-out', {}); if (!d.success) say(d.error, true, 'list-msg'); refresh(); };
+    byId('roll-try').onclick = async () => { const d = await (await fetch('/api/onair?mirror')).json(); byId('rollout').querySelector('iframe').contentWindow.postMessage({roll: d.roll}, location.origin); };
+    byId('roll_ads').onchange = async e => { const r = await api('/api/ads/settings', {roll: e.target.checked}); if (!r.success) say(r.error, true, 'list-msg'); };
+    for (const [id, value] of [['wipe_break', e => e.value], ['break_sound', e => e.checked ? '' : 'off']]) byId(id).onchange = async e => {
+        const r = await api('/api/config/save', {[id]: value(e.target)});
+        say(r.success ? '' : r.error, true, 'list-msg');
+    };
     function paintDeck() {
         const base = 'http://localhost:' + (location.port || 80) + '/api/slab/';
-        const links = [['Roll break: every graphic and the scorebug off at once', base.replace('slab/', 'roll-break')], ...[...state.presets].sort((a, b) => b.every_game - a.every_game).map(p => [p.name, base + 'toggle?preset=' + encodeURIComponent(p.id)]), ['Show or hide the scorebug', base.replace('slab/', 'scorebug/toggle')], ['Out of town scores on the scorebug', base.replace('slab/', 'scorebug/scores')], ['Due up on the scorebug', base.replace('slab/', 'scorebug/due')], ['Hits, errors and left on base on the scorebug', base.replace('slab/', 'scorebug/line')], ['Show or hide whatever is loaded on screen 1', base + 'toggle'], ['Show or hide whatever is loaded on screen 2', base + 'toggle?screen=2'], ['Background video on or off, screen 1', base + 'background'], ['Hide both screens', base + 'hide'],
+        const links = [['Break roll-out, then the ads', base.replace('slab/', 'break-out')], ['Every graphic and the scorebug off at once, for a break you roll yourself', base.replace('slab/', 'roll-break')], ...[...state.presets].sort((a, b) => b.every_game - a.every_game).map(p => [p.name, base + 'toggle?preset=' + encodeURIComponent(p.id)]), ['Show or hide the scorebug', base.replace('slab/', 'scorebug/toggle')], ['Out of town scores on the scorebug', base.replace('slab/', 'scorebug/scores')], ['Due up on the scorebug', base.replace('slab/', 'scorebug/due')], ['Hits, errors and left on base on the scorebug', base.replace('slab/', 'scorebug/line')], ['Show or hide whatever is loaded on screen 1', base + 'toggle'], ['Show or hide whatever is loaded on screen 2', base + 'toggle?screen=2'], ['Background video on or off, screen 1', base + 'background'], ['Hide both screens', base + 'hide'],
             ['Browser input for the scorebug, 1920 x 1080', base.replace('api/slab/', 'scorebug')], ['Browser input for screen 1, 1920 x 1080', base.replace('api/slab/', 'onair1')], ['Browser input for screen 2, 1920 x 1080', base.replace('api/slab/', 'onair2')]];
         const html = links.map(([name, url]) => `<label><span class="lab">${esc(name)}</span><input readonly value="${esc(url)}"></label>`).join('');
         if (byId('deck').shown !== html) byId('deck').innerHTML = byId('deck').shown = html;
@@ -971,7 +988,7 @@
     (async () => {
         let d;
         while (!(d = await api('/api/graphics/options')).designs) await new Promise(go => setTimeout(go, 2000));       // the scoreboard may still be starting
-        options = {...options, ...d}; byId('bug').querySelector('.slab').style.aspectRatio = options.bug_shape.join('/'); byId('extras-tick').hidden = byId('extras-try').hidden = !options.bug_plays.length; byId('corner-row').hidden = !options.bug_corner; byId('place-row').hidden = !options.bug_place; if (options.bug_place) byId('bug-place').value = options.bug_place; for (const way of ['wipe_in', 'wipe_out']) byId(way).innerHTML = opt('', 'Their own animation', options[way]) + opt('match', MATCH, options[way]) + everyWipe(options[way]); byId('wipe_player').value = options.wipe_player; await refresh(); edit(null); if (inRundown) { byId('builder').hidden = true; parent.postMessage('editor ready', location.origin); }
+        options = {...options, ...d}; byId('bug').querySelector('.slab').style.aspectRatio = options.bug_shape.join('/'); byId('extras-tick').hidden = byId('extras-try').hidden = !options.bug_plays.length; byId('corner-row').hidden = !options.bug_corner; byId('place-row').hidden = !options.bug_place; if (options.bug_place) byId('bug-place').value = options.bug_place; for (const way of ['wipe_in', 'wipe_out']) byId(way).innerHTML = opt('', 'Their own animation', options[way]) + opt('match', MATCH, options[way]) + everyWipe(options[way]); byId('wipe_player').value = options.wipe_player; byId('wipe_break').innerHTML = opt('', "Your team's", options.wipe_break) + everyWipe(options.wipe_break); byId('break_sound').checked = options.break_sound !== 'off'; byId('roll_ads').checked = options.roll_ads; byId('roll-ads-row').hidden = options.program === 'obs'; await refresh(); edit(null); if (inRundown) { byId('builder').hidden = true; parent.postMessage('editor ready', location.origin); }
         setInterval(refresh, 1500);
     })();
 </script>

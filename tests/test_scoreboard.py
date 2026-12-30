@@ -1978,7 +1978,7 @@ def test_slab_never_comes_on_by_itself(slabs):
     assert on_air(slabs)['on']
     assert graphics.Presets(sb.slabs.path).on_air == set()              # not after a restart
     pitchers, sb.game_state['home']['pitchers'] = sb.game_state['home']['pitchers'], []
-    assert {k: v for k, v in on_air(slabs).items() if k not in ('now', 'brand', 'wipes')} == {'on': False, 'cut': 0, 'preset': 'pitcher', 'graphic': None, 'why': 'There is nobody to show yet', 'choice': None}
+    assert {k: v for k, v in on_air(slabs).items() if k not in ('now', 'brand', 'wipes', 'roll')} == {'on': False, 'cut': 0, 'preset': 'pitcher', 'graphic': None, 'why': 'There is nobody to show yet', 'choice': None}
     assert slabs.get('/api/slab/show').get_json()['error'] == 'There is nobody to show yet'
     sb.game_state['home']['pitchers'] = pitchers
     assert on_air(slabs)['graphic'] and not on_air(slabs)['on']
@@ -7236,6 +7236,83 @@ def test_at_bats_graphic(slabs, monkeypatch):
     g = ask(name='@batter')['graphic']
     assert [(r['label'], r['value']) for r in g['rows']] == [('2nd', 'Single'), ('4th', 'Walk'), ('6th', 'Double'), ('8th', 'Groundout')]
     assert g['heading'] == 'At-Bats' and g['tab'].startswith('Tonight: 2 for 4')
+
+
+def test_break_roll_out(vmix, monkeypatch):
+    c, state = vmix.c, lambda: vmix.c.get('/api/onair').get_json()
+    asked = []
+    monkeypatch.setattr(sb.http_requests, 'get', lambda url, real=vmix.get, **kw: asked.append(url) or real(url, **kw))
+    monkeypatch.setitem(sb.vmix_config, 'enabled', True)
+    monkeypatch.setattr(sb.time, 'sleep', lambda s, real=time.sleep, now=vmix.now: (now.__setitem__(0, now[0] + .05), real(.001))[1])
+    threads = []
+    monkeypatch.setattr(sb.threading, 'Thread', lambda real=threading.Thread, **kw: threads.append(real(**kw)) or threads[-1])
+    def press(what='break-out'):
+        threads.clear()
+        assert c.post('/api/' + what).get_json()['success']
+        for t in threads:
+            t.join(20)
+            assert not t.is_alive()
+    c.post('/api/ball')
+    sb.ad_round()
+    c.post('/api/scorebug/show')
+    c.get('/api/slab/show?preset=crew')
+    idle = state()['roll']
+    assert idle['id'] == 0 and idle['wipe']['id'] == 'CHATHAMKENTBARNSTORMERS' and idle['wipe']['cut'] < idle['wipe']['hold'] and idle['logo'] and idle['sound']
+    assert 'roll' not in c.get('/api/onair?screen=2').get_json()
+    # Everything comes off, then vMix cuts to the List and plays it from the top
+    began = vmix.now[0]
+    vmix.sent.clear()
+    press()
+    assert vmix.sent == ['SelectIndex', 'CutDirect', 'Play'] and vmix.now[0] - began > 4
+    assert state()['roll']['id'] == 0 and not sb.slabs.on_air and not sb.slabs.bug()['on']
+    # Told not to start the ads, it stays black until the program changes, or for so long
+    assert c.post('/api/ads/settings', json={'roll': False}).get_json()['success']
+    vmix.sent.clear()
+    began = vmix.now[0]
+    state()
+    press()
+    assert vmix.sent == [] and vmix.now[0] - began > sb.ROLL_BLACK + sb.ROLL_WAIT - 1 and state()['roll']['id'] == 0
+    # An empty List is never cut to
+    c.post('/api/ads/settings', json={'roll': True})
+    vmix.items.clear()
+    press()
+    assert vmix.sent == [] and 'empty' in sb.ad_link['error']
+    # A pitch, Clear or Everything off stops it
+    monkeypatch.setattr(sb, 'run_roll', lambda *a: None)
+    for stop in ('ball', 'slab/hide', 'roll-break'):
+        press()
+        assert state()['roll']['id']
+        c.post('/api/' + stop)
+        assert not state()['roll']['id'], stop
+    # Its settings
+    assert c.post('/api/config/save', json={'wipe_break': 'cbl-slant', 'break_sound': 'off'}).get_json()['success']
+    assert state()['roll']['wipe']['id'] == 'cbl-slant' and not state()['roll']['sound']
+    assert not c.post('/api/config/save', json={'wipe_break': 'nope'}).get_json()['success']
+    c.post('/api/config/save', json={'wipe_break': '', 'break_sound': ''})
+    for which in ('full', 'short'):
+        assert c.get(f'/rollout-{which}.webm').mimetype == 'audio/webm'
+    monkeypatch.setattr(sb.brand, 'usual_logo', lambda *a: '')
+    monkeypatch.setattr(sb, '_uploaded_logo', lambda *a: '')
+    assert state()['roll']['logo'] == ''
+    for w in sb.wipes.all():
+        assert w['cut'] < w['hold'] < w['length'], w['id']
+
+
+def test_the_scorebug_waits_for_its_animation(slabs, monkeypatch):
+    monkeypatch.setattr(sb, 'scorebug_milestone', lambda bug: None)
+    monkeypatch.setattr(sb, 'look_has', lambda key, usual, real=sb.look_has: ('bb', 'dp') if key == 'plays' else real(key, usual))
+    bug, now = sb.slabs.bug(on=True), time.time()
+    state = sb.game_state
+    state.update(last_homerun={}, last_strikeout=None, last_extra={})
+    assert sb.bug_plays_until(bug) == 0
+    state['last_extra'] = {'at': now, 'side': 'home', 'kind': 'dp'}
+    assert sb.bug_plays_until(bug) == now + sb.EXTRA_TIME > now + 3
+    monkeypatch.setattr(sb, 'scorebug_play', lambda bug: {'kind': 'k', 'id': now})
+    assert sb.bug_plays_until(bug) == now + sb.STRIKEOUT_TIME
+    monkeypatch.setattr(sb, 'scorebug_milestone', lambda bug: {'id': now + 1})
+    assert sb.bug_plays_until(bug) == now + sb.STRIKEOUT_TIME + sb.MILESTONE_TIME
+    monkeypatch.setattr(sb, 'scorebug_milestone', lambda bug: {'id': now - 500})         # one from earlier
+    assert sb.bug_plays_until(bug) == now + sb.STRIKEOUT_TIME
 
 
 def test_tickets_graphic(slabs, monkeypatch):

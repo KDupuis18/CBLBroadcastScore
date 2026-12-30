@@ -281,7 +281,11 @@ Anything typed replaces the automatic words. Showing a graphic takes out the one
 
 **Due up** (`/api/scorebug/due`) and **hits, errors and left on base** (`/api/scorebug/line`) slide out of the scorebug the same way, for 10 and 8 seconds. Press again to close early; pressing a different one swaps to it.
 
-**Going to break:** 6 seconds after a half inning ends the scorebug goes off and Due up comes on (a strikeout that ends the half finishes playing first). Point the Stream Deck button that rolls the break at `/api/roll-break` as well: every graphic and the scorebug disappear at once, with no animation. The scorebug comes back with the first pitch or play after that, or sooner with `/api/scorebug/show`. Undoing the third out puts everything back. Nothing happens when the game is over, and it can be turned off under Scorebug on the Graphics page.
+**Going to break:** 3 seconds after a half inning ends the scorebug goes off and Due up comes on. If a strikeout, home run, double play or milestone is still playing in the scorebug, it finishes first.
+
+**Break roll-out:** press **Break roll-out** on the Graphics page, or `/api/break-out` from a Stream Deck. Your team's wipe stops on its logo, turns into your broadcast's logo, holds, and goes to black in about 5 seconds. Everything else comes off underneath it. If a List is chosen on the Ad breaks page, vMix then cuts to it and plays it. If not, it stays black until you change what is on the program, for up to 10 seconds. In OBS, switch to the Ads scene while it is black. Under **Scorebug and wipes** you can preview it, choose another wipe, turn the sound effects off, and stop it from starting the ads. The sound comes from the browser input for screen 1, so that input's audio has to be on. Without a broadcast logo of your own, the team's logo holds. A pitch, **Clear** or **Everything off now** stops it.
+
+**Rolling it yourself:** point the Stream Deck button that rolls the break at `/api/roll-break` as well: every graphic and the scorebug disappear at once, with no animation. The scorebug comes back with the first pitch or play after that, or sooner with `/api/scorebug/show`. Undoing the third out puts everything back. Nothing happens when the game is over, and it can be turned off under Scorebug on the Graphics page.
 
 ## League assets
 
@@ -351,7 +355,7 @@ Press **Save image** and post it yourself; nothing is sent anywhere. You can cha
 **Ross DashBoard:** the Stream Deck tab of the Graphics page also makes a control panel for DashBoard, Ross Video's free program for Windows and Mac. Choose whether DashBoard runs on this PC or another computer, and touchscreen or mouse buttons, then open the downloaded file in DashBoard. Pick the CBL or a team, here or at the top of the panel, and it takes on that team's colours, logo and city drawing. Buttons for full-screen graphics are blue, and anything on air is red.
 
 - The address of the scoreboard PC is at the top of the panel. Type another one and press Enter to change it. It turns green and says **Connected** when the scoreboard answers.
-- Every graphic has a button that puts it on, and takes it off when pressed again. It is red while the graphic is on air. **Take**, **Next** and **Last** work the rundown, and the scorebug, both screens and **Roll break** have their own buttons.
+- Every graphic has a button that puts it on, and takes it off when pressed again. It is red while the graphic is on air. **Take**, **Next** and **Last** work the rundown, and the scorebug, both screens, **Break roll-out** and **Everything off now** have their own buttons.
 - The score, what is on each screen and the time left in an ad break are along the top. If a graphic can't be shown, the reason comes up at the top right.
 - Download it again after adding, renaming or deleting a graphic.
 

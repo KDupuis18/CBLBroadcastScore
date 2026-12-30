@@ -2091,10 +2091,11 @@
                 lastCut = state.cut;
                 thread(state.graphic);
                 wipe.meet(state.graphic);
+                wipe.roll(state.roll, mirror);
                 if (state.graphic) ready(state.graphic);        // pictures are waiting before the button is pressed
             } catch (e) {
                 /* Nothing can take it off once the scoreboard is gone, so take it off here */
-                if (Date.now() - heard > 8000) want = null;
+                if (Date.now() - heard > 8000) { want = null; wipe.roll(null); }
             }
             clearTimeout(limit);
             settle();
@@ -2135,6 +2136,13 @@
         document.body.classList.toggle('preview', preview);
         let turn = 0;
         addEventListener('message', async e => {
+            if (e.origin === location.origin && e.data && e.data.roll) {                     // try the break roll-out
+                wipe.roll({...e.data.roll, id: 0});
+                await wait(1200);
+                wipe.roll({...e.data.roll, id: Date.now(), age: 0});
+                setTimeout(() => wipe.roll({...e.data.roll, id: 0}), 5600);
+                return;
+            }
             if (e.origin === location.origin && e.data && e.data.wipe) {                     // try its wipe
                 wipe.stop(); wipe.meet(e.data.wipe);
                 for (let i = 0; i < 50 && !wipe.can('in', e.data.wipe); i++) await wait(100);

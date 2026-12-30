@@ -1747,13 +1747,15 @@ def save_config_endpoint():
             data[key] = int(typed or usual)
     try:
         data.update(brand.clean(data, weather.CITIES))
-        for way in ('wipe_in', 'wipe_out'):
+        for way in ('wipe_in', 'wipe_out', 'wipe_break'):
             if data.get(way):
                 one_of(data[way], ['match', *(w['id'] for w in wipes.all())], 'wipe')
         if 'program' in data:
             one_of(data['program'], ('vmix', 'obs'), 'broadcast program')
         if 'wipe_player' in data:
             one_of(data['wipe_player'], ('', 'on'), 'wipe')
+        if 'break_sound' in data:
+            one_of(data['break_sound'], ('', 'off'), 'sound')
         now = load_config()             # what is already there isn't checked again: Google Drive may be closed
         changed = {k: v for k, v in data.items() if k.startswith('report_') and v != now.get(k, '')}
         data = {**{k: v for k, v in data.items() if not k.startswith('report_')}, **delivery.clean(changed)}
@@ -7121,11 +7123,11 @@ def on_air_state():
     screen = asked_screen()
     state, live = on_air(screen), slabs.live(screen)
     if 'mirror' in request.args:                # the rundown's small screens, which nobody at home sees
-        return jsonify({**state, 'brand': broadcast_stamp()})
+        return jsonify({**state, 'brand': broadcast_stamp(), **({'roll': roll_state()} if screen == 1 else {})})
     _page_seen[f'screen {screen}'] = time.time()
     up = state['on'] and live
     safely('Sponsor time', lambda: sponsor_time.seen(f'screen {screen}', sponsor_file(live['slab']) if up else '', graphics.DESIGNS[live['slab']['design']][0] if up else '', report_game()))
-    return jsonify({**state, 'brand': broadcast_stamp()})
+    return jsonify({**state, 'brand': broadcast_stamp(), **({'roll': roll_state()} if screen == 1 else {})})
 
 def add_wipes(slab, graphic):
     """What a full screen comes on and goes off with: its own choice, or what is set for all of them. None is its look's own animation."""
@@ -7193,6 +7195,8 @@ def slab_button(action):
             screens = graphics.SCREENS
         if action == 'hide' or action == 'toggle' and slabs.on_air.intersection(screens):
             slabs.on_air.difference_update(screens)
+            if not preset and 1 in screens:
+                _roll['id'] = 0                         # Clear takes the roll-out off too
             return {'on': False}
         if preset:
             screen = slabs.show(preset)
@@ -7288,11 +7292,15 @@ def bug_banner():
     now = playoff_now()
     return f"{now['label']} | {now['words']}" if now and now['words'] else now['label'] if now else broadcast()['name']
 
-def scorebug_busy(bug):
-    """Whether something bigger than a foul ball is still playing in the scorebug."""
-    play, m = scorebug_play(bug), scorebug_milestone(bug)
+def bug_plays_until(bug):
+    """When the last thing bigger than a foul ball finishes playing in the scorebug."""
+    play, extra, m = scorebug_play(bug), scorebug_extra(bug), scorebug_milestone(bug)
     until = play['id'] + {'hr': HOMERUN_TIME, 'k': STRIKEOUT_TIME}[play['kind']] if play else 0
-    return time.time() < (max(until, m['id']) + MILESTONE_TIME if m else until)
+    until = max(until, m['id']) + MILESTONE_TIME if m and m['id'] >= (play['id'] if play else 0) else until
+    return max(until, extra['id'] + EXTRA_TIME if extra else 0)
+
+def scorebug_busy(bug):
+    return time.time() < bug_plays_until(bug)
 
 def bug_is_up():
     """Whether the scorebug is on, or comes back with this pitch because it went off for the break."""
@@ -7425,10 +7433,11 @@ def scorebug_settings():
     return jsonify({'success': True, **slabs.bug(**{k: data[k] for k in ('sponsor', 'hr_sponsor', 'k_sponsor', 'f_sponsor', 'homeruns', 'strikeouts', 'milestones', 'breaks', 'every_foul', 'extras', 'corner') if k in data})})
 
 # ── Going to break ────────────────────────────────────────────────────────────
-BREAK_DELAY = 6                # seconds the scorebug stays up after a half inning ends
+BREAK_DELAY = 3                # seconds the scorebug stays up after a half inning ends, or until what is playing in it is done
 HOMERUN_TIME = 15.8
-STRIKEOUT_TIME = 7.6           # or this many, so a strikeout that ends it plays to the end
-MILESTONE_TIME = 7.1           # and this many more when that strikeout was a milestone
+STRIKEOUT_TIME = 7.6
+MILESTONE_TIME = 7.1           # after the home run or strikeout that brought it
+EXTRA_TIME = 4.2               # a walk or double play, in a look that plays them
 BUG_LEAVES = .5                # how long the scorebug takes to go
 
 cut_at = 0                     # when Roll break was last pressed. The pages drop everything at once when this changes.
@@ -7457,9 +7466,6 @@ def start_break():
     cancel_break()
     if not slabs.bug()['breaks'] or game_ending() or _break['due'] or _break['bug']:
         return
-    struck = (game_state.get('last_strikeout') or {}).get('at') or 0
-    playing = slabs.bug()['on'] and slabs.bug()['strikeouts'] and time.time() - struck < 1
-
     def later(seconds, action):
         def run():
             with _break_lock:
@@ -7475,9 +7481,7 @@ def start_break():
         except NothingToShow:
             return                                      # no lineup, so the scorebug stays
         bug = slabs.bug()
-        m = scorebug_milestone(bug) if bug['on'] else None
-        after = struck + STRIKEOUT_TIME if playing else 0           # it waits for the strikeout
-        left = max(m['id'], after) + MILESTONE_TIME - time.time() if m and m['id'] >= struck else 0
+        left = bug_plays_until(bug) - time.time() if bug['on'] else 0          # it waits for the strikeout, and the milestone after it
         if left > 0:
             return later(left, bug_out)
         hide_bug()
@@ -7489,12 +7493,13 @@ def start_break():
         _break['due'] = slabs.show(preset, None if preset else {'design': 'due'})
         slabs.on_air.add(_break['due'])
     with _break_lock:
-        later(max(BREAK_DELAY, STRIKEOUT_TIME if playing else 0), bug_out)
+        later(BREAK_DELAY, bug_out)
 
 def end_break():
     """Play is under way again, or the third out was undone: due up, Be right back and the bumpers go, and the scorebug is back."""
     with _break_lock:
         cancel_break()
+        _roll['id'] = 0
         for screen in list(slabs.on_air):
             if ((slabs.live(screen) or {}).get('slab') or {}).get('design') in ('brb', 'sting'):
                 slabs.on_air.discard(screen)
@@ -7504,9 +7509,8 @@ def end_break():
             slabs.bug(on=True)
         _break.update(due=0, bug=False)
 
-@app.route('/api/roll-break', methods=['GET', 'POST'])
-def roll_break():
-    """Stream Deck button: every graphic and the scorebug off at once, with no animation."""
+def everything_off():
+    """Every graphic and the scorebug off at once, with no animation."""
     global cut_at
     with _break_lock:
         cancel_break()
@@ -7514,7 +7518,111 @@ def roll_break():
         slabs.on_air.clear()
         hide_bug()
         _break['due'] = 0
+
+@app.route('/api/roll-break', methods=['GET', 'POST'])
+def roll_break():
+    """Stream Deck button for a break that is rolled by hand."""
+    _roll['id'] = 0
+    everything_off()
     return jsonify({'success': True})
+
+# ── Break roll-out ──
+# The team's wipe stops with the logo on screen, turns into the broadcast's logo, holds, and goes to black. Under the black vMix cuts to the ads.
+# The page draws it (roll in wipe.js) and has these same times, counted from half a second before the wipe covers the screen.
+ROLL_BLACK, ROLL_BLACK_SHORT = 4.5, 3.2         # when it is all black, with a broadcast logo and without
+ROLL_LATE = .5                  # the page asks five times a second, and the wipe takes a moment to start
+ROLL_WAIT = 10                  # how long it stays black for whoever cuts to the break by hand
+_roll = {'id': 0, 'at': 0}      # the one that is on, 0 for none
+
+def own_logo():
+    """The broadcast's logo for a dark background, '' if all there is to use is the league's."""
+    return broadcast_logo(broadcast()) if _uploaded_logo(load_config()) or brand.usual_logo(club_id()) else ''
+
+def roll_state():
+    """What the page needs to have ready, and which roll-out is on."""
+    cfg = load_config()
+    pick = setting(cfg, 'wipe_break')
+    wipe = pick and pick != 'match' and wipes.get(pick) or matching_wipe(club_name())
+    return {'id': _roll['id'], 'age': time.time() - _roll['at'] if _roll['id'] else 0, 'wipe': {k: wipe[k] for k in ('id', 'cut', 'hold')}, 'logo': own_logo(),
+            'colour': on_air_colour(club_name()), 'sound': setting(cfg, 'break_sound') != 'off'}
+
+@app.route('/api/break-out', methods=['GET', 'POST'])
+def break_out():
+    """Stream Deck button: the roll-out, then the ads."""
+    with _break_lock:
+        if _roll['id']:
+            return jsonify({'success': True})           # pressed twice
+        mine = _roll['id'] = int(time.time() * 1000)
+        _roll['at'] = time.time()
+        cancel_break()
+        hide_bug()
+        _break['due'] = 0
+    drawn = time.time() - _page_seen.get('screen 1', 0) < 3             # with no page to draw it, the break still rolls
+    threading.Thread(target=run_roll, args=(mine, roll_state(), drawn), daemon=True).start()
+    return jsonify({'success': True})
+
+def run_roll(mine, roll, drawn):
+    on = lambda: _roll['id'] == mine                    # the next pitch, Clear or Roll break stops it
+    start = _roll['at']
+    def until(seconds):
+        while on() and time.time() < start + seconds:
+            time.sleep(.02)
+        return on()
+    try:
+        before = program_now()
+        if not until(roll['wipe']['cut'] / 1000 + ROLL_LATE if drawn else 0):
+            return
+        everything_off()
+        if not until(roll['wipe']['cut'] / 1000 - .5 + (ROLL_BLACK if roll['logo'] else ROLL_BLACK_SHORT) + ROLL_LATE if drawn else 0):
+            return
+        if start_ads():
+            return
+        while until(time.time() - start + .25) and time.time() < start + ROLL_BLACK + ROLL_WAIT:
+            now = program_now()
+            if now is None or now != before:            # someone cut to the break, or there is no telling
+                break
+    except Exception as e:                              # never left black by a mistake
+        print(f'[Break] {type(e).__name__}: {e}')
+    finally:
+        if on():
+            _roll['id'] = 0
+
+def program_now():
+    """What the program is showing, to notice when it changes. None if that can't be told."""
+    if uses_obs():
+        return ad_page_open() and bool(ad_page['on_air'])       # changing scene takes the black with it, or the ads page says it is on
+    if not vmix_config['enabled']:
+        return None
+    try:
+        return ET.fromstring(_vmix_ask()).findtext('active')
+    except (http_requests.RequestException, ValueError, ET.ParseError):
+        return None
+
+def start_ads():
+    """Cut to the ads List in vMix and play it. False if it is left to the operator."""
+    to = ad_breaks.data['input']
+    if uses_obs() or not vmix_config['enabled'] or not to or not ad_breaks.data['roll']:
+        return False
+    try:
+        there = ads.read_vmix(_vmix_ask(), to)[1]
+        if not there or not there['items']:
+            ad_link['error'] = 'The break was not started: the List is empty' if there else f'There is no List called {to} in vMix'
+            return False
+        if there['on_air']:
+            return True
+        if ad_breaks.data['on']:                        # the scoreboard filled it, so it plays from the top
+            _vmix_ask('SelectIndex', Input=to, Value=1)
+        _vmix_ask('CutDirect', Input=to)
+    except (http_requests.RequestException, ValueError, ET.ParseError) as e:
+        ad_link['error'] = 'vMix is not answering' if isinstance(e, http_requests.RequestException) else str(e)
+        return False
+    with contextlib.suppress(http_requests.RequestException, ValueError):
+        _vmix_ask('Play', Input=to)
+    return True
+
+@app.route('/rollout-<any(full, short):which>.webm')
+def rollout_sound(which):
+    return send_file(os.path.join(wipes.ROOT, f'rollout-{which}.webm'), mimetype='audio/webm', max_age=86400)
 
 @app.before_request
 def before_play():
@@ -7662,7 +7770,7 @@ def graphics_options():
                     'designs': {k: {'name': name, 'text': list(text), 'sponsor': slot, 'most': graphics.MOST_STATS.get(k, graphics.STATS_PER_LINE)}
                                 for k, (name, text, slot) in graphics.DESIGNS.items()},
                     'full_screen': [d for d in graphics.FULL_SCREEN if d not in graphics.MOVING], 'views': graphic_views(), 'bug_shape': look_has('bug', [1070, 200]), 'bug_plays': look_has('plays', []), 'bug_corner': look_has('corner', False), 'bug_place': bug_place(), 'wipes': [{'id': w['id'], 'name': w['name']} for w in own_wipe_first()],
-                    **{way: setting(load_config(), way) for way in ('wipe_in', 'wipe_out', 'wipe_player')}, 'manual': {k: manual.form(k) for k in graphics.DESIGNS},
+                    **{way: setting(load_config(), way) for way in ('wipe_in', 'wipe_out', 'wipe_player', 'wipe_break', 'break_sound')}, 'roll_ads': ad_breaks.data['roll'], 'program': vmix_config['program'], 'manual': {k: manual.form(k) for k in graphics.DESIGNS},
                     'catalog': {role: {src: list(picks) for src, picks in sources.items()} for role, sources in graphics.CATALOG.items()},
                     'leaders': {k: title for k, (title, _) in graphics.LEADERS.items()},
                     'years': {'season': season_year(SUPABASE_SEASON), 'last_season': season_year(LAST_SEASON)}})
@@ -8824,7 +8932,7 @@ def ads_state():
         playing = {'name': now['name'], 'left': left, 'next': after[0] if after else '', 'total': left + sum(seconds.get(x, 0) for x in after)}
     edits = ad_breaks.edits(p['game']['id'])
     names = p['coming'].get(p['n'])
-    return jsonify({'settings': {**{k: ad_breaks.data[k] for k in ('on', 'input', 'longest', 'pre', 'read')}, 'folder': ad_breaks.folder}, 'lists': ad_link['lists'], 'vmix': vmix_config['enabled'], 'program': vmix_config['program'], 'open': ad_page_open(),
+    return jsonify({'settings': {**{k: ad_breaks.data[k] for k in ('on', 'input', 'longest', 'pre', 'read', 'roll')}, 'folder': ad_breaks.folder}, 'lists': ad_link['lists'], 'vmix': vmix_config['enabled'], 'program': vmix_config['program'], 'open': ad_page_open(),
                     'error': ad_link['error'], 'playing': playing, 'set_up': setup_state()['complete'], 'extra': p['extra'], 'next': break_name(p['n']), 'begun': p['begun'],
                     'loaded': bool(names) and ad_link['loaded'] == (p['game']['id'], p['n'], tuple(names)) and (not uses_obs() or ad_page_open() and ad_page['key'] == ad_page['list']['key']),
                     'ads': [{**a, 'ready': a['name'] in ready, 'full': full[a['name']], 'cut': cut[a['name']], 'short': p['short'].get(a['name'], 0)} for a in ad_breaks.all()],

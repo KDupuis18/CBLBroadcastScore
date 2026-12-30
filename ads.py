@@ -244,7 +244,7 @@ class Ads:
         self.path, self.log = os.path.join(beside, 'ads.json'), os.path.join(beside, 'ad_report.json')
         self._lock = threading.RLock()
         self._lengths, self._up, self._practice = {}, None, []
-        self.data = _load(self.path, {'on': False, 'input': '', 'folder': '', 'longest': 90, 'pre': 120, 'read': 15, 'skip': [4, 8], 'ads': {}, 'edits': {}, 'words': {}, 'reads': []})
+        self.data = _load(self.path, {'on': False, 'input': '', 'folder': '', 'longest': 90, 'pre': 120, 'read': 15, 'roll': True, 'skip': [4, 8], 'ads': {}, 'edits': {}, 'words': {}, 'reads': []})
         self.report = _load(self.log, {'plays': []})
 
     @property
@@ -320,8 +320,9 @@ class Ads:
                 new['read'] = int(given['read'])
             if 'input' in given:
                 new['input'] = str(given['input'] or '').strip()[:100]
-            if 'on' in given:
-                new['on'] = bool(given['on'])
+            for key in ('on', 'roll'):
+                if key in given:
+                    new[key] = bool(given[key])
             disk.write(self.path, new, indent=1)
             self.data = new
 
