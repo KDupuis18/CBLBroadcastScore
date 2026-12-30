@@ -703,8 +703,18 @@ def saves(client):
     def clean():
         sb.unfinished_game = None
         for f in os.listdir(sb.GAMES_DIR):
-            with contextlib.suppress(FileNotFoundError):        # an autosave can still be renaming its file
-                os.remove(os.path.join(sb.GAMES_DIR, f))
+            until = time.time() + 5
+            while True:
+                try:
+                    os.remove(os.path.join(sb.GAMES_DIR, f))
+                except FileNotFoundError:                       # an autosave can still be renaming its file
+                    pass
+                except PermissionError:                         # or, on Windows, writing it
+                    if time.time() > until:
+                        raise
+                    time.sleep(.02)
+                    continue
+                break
     clean()
     yield lambda: [f for f in os.listdir(sb.GAMES_DIR) if f.endswith('.json')]
     clean()
@@ -1143,6 +1153,8 @@ def test_situations_are_added_up(tmp_path, monkeypatch):
     while s.line('Al Bat', 'X', 'full', 2026) is None and time.time() < end:
         time.sleep(.01)
     assert s.line('Al Bat', 'X', 'full', 2026) == [1, 1, 1, 5] and s.line('Al Bat', 'X', 'risp', 2026) == [2, 1, 1, 5]
+    while not os.path.exists(path) and time.time() < end:                # it answers a moment before it has saved
+        time.sleep(.01)
     saved = open(path).read()
     assert '@' not in saved and list(json.loads(saved)) == ['x-at-y-2026-06-01']
 
