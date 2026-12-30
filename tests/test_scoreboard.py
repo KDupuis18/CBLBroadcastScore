@@ -7416,3 +7416,12 @@ def test_background_removal_sends_no_usage_statistics(monkeypatch, tmp_path):
     monkeypatch.setattr(shots, '_model', lambda name: name)
     shots._load()
     assert ('disable_telemetry_events', '1') in said and all(on == '1' for _, on in said)
+
+
+def test_safari_draws_the_scorebug_shadow_in_its_place():
+    """Safari ignores the drawing's scale for anything with a position inside a foreignObject, which left a box behind the scorebug."""
+    with open(os.path.join(ROOT, 'scorebug.html'), encoding='utf-8') as f:
+        page = f.read()
+    inside = re.search(r'<foreignObject.*?</foreignObject>', page, re.S).group()
+    rules = ''.join(re.findall(r'\.lifts? \{[^}]*\}', page))
+    assert inside.count('class="lift"') == 4 and 'grid-area' in rules and not re.search(r'position:|transform:|opacity:|left:|top:', inside + rules)

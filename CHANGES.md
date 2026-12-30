@@ -2,6 +2,10 @@
 
 The newest version comes first, and its number is the one the scoreboard shows. New things add one to the second number (1.2), and a release with only fixes adds a third (1.1.1).
 
+## 1.10.2 (December 30, 2026)
+
+- Fixed: in Safari, on an iPhone, iPad or Mac, the Barnstormers scorebug had a faint box behind it. vMix and OBS never showed it
+
 ## 1.10.1 (December 30, 2026)
 
 - Fixed: the tool that removes headshot backgrounds no longer sends usage statistics to Microsoft

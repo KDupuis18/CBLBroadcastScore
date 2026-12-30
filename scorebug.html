@@ -22,7 +22,8 @@
     .hr { font-family:'Bug Caps',sans-serif; font-weight:400; fill:url(#steel); }
     .bevel { filter:url(#bevel); } .bevel.small { filter:url(#bevel-small); }
     .cap { filter:url(#cap-bevel); } .score, .abbr, .logo { filter:url(#soft); }
-    .flash { opacity:0; fill:#fff; } .lift { position:absolute; box-shadow:0 2px 6px rgba(0,0,0,.45); } .lift[hidden] { display:none; }
+    .flash { opacity:0; fill:#fff; } /* Laid over each other in one grid cell: Safari draws anything with a position in here at the wrong size */
+    .lifts { display:grid; justify-items:start; align-items:start; } .lift { grid-area:1/1; box-shadow:0 2px 6px rgba(0,0,0,.45); } .lift[hidden] { display:none; }
     .game { opacity:0; transition:opacity .5s; } .game.on { opacity:1; }
 </style>
 </head>
@@ -70,7 +71,7 @@
 <!-- Positions are the ones measured from the original scorebug, scaled to 1920 x 1080 -->
 <g transform="translate(4 0) scale(.916)"><g id="bug">
     <!-- The shadow under it. As a filter over the whole thing, every frame of a play drew all of it again -->
-    <foreignObject width="1920" height="260"><i id="lift-base" class="lift" style="left:48px;top:85.7px;width:717px;height:107.6px;border-radius:3px"></i><i id="lift-sponsor" class="lift" style="left:67px;top:41.5px;width:194px;height:43.5px" hidden></i><i id="lift-away" class="lift" style="left:67px;top:194.3px;width:194px;height:37.4px" hidden></i><i id="lift-home" class="lift" style="left:261px;top:194.3px;width:193.4px;height:37.4px" hidden></i></foreignObject>
+    <foreignObject width="1920" height="260"><b class="lifts"><i id="lift-base" class="lift" style="margin:85.7px 0 0 48px;width:717px;height:107.6px;border-radius:3px"></i><i id="lift-sponsor" class="lift" style="margin:41.5px 0 0 67px;width:194px;height:43.5px" hidden></i><i id="lift-away" class="lift" style="margin:194.3px 0 0 67px;width:194px;height:37.4px" hidden></i><i id="lift-home" class="lift" style="margin:194.3px 0 0 261px;width:193.4px;height:37.4px" hidden></i></b></foreignObject>
     <g id="sponsor" display="none"><rect x="67" y="41.5" width="194" height="43.5" fill="#fff"/><image id="sponsor-logo" x="68" y="42.5" width="192" height="41.5"/></g>
     <rect id="base" x="56" y="85.7" width="702" height="107.6" fill="#0c0c10"/>
     <g id="away-box" clip-path="url(#in-away)">
