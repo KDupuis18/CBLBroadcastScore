@@ -1,4 +1,5 @@
 """A real update, one that is broken, and going back, on a copy in a temporary folder. GitHub runs this on Windows and a Mac before a release."""
+import http.client
 import json
 import os
 import subprocess
@@ -44,7 +45,7 @@ def until(what, right, seconds=90):
             if right():
                 print('ok:', what)
                 return
-        except OSError:
+        except (OSError, http.client.HTTPException):        # closed, or closing halfway through its answer
             pass
         time.sleep(.5)
     with open(launcher.LOG, encoding='utf-8', errors='replace') as f:
