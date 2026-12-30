@@ -1,6 +1,6 @@
 # What's new
 
-The newest version comes first, and its number is the one the scoreboard shows. New things add one to the second number (1.2), and a release with only fixes adds a third (1.1.1).
+The newest version comes first, and its number is the one the scoreboard shows. Fixes and small additions, such as one new button, change the third number (1.11.2). Major changes change the second (1.12).
 
 ## 1.11.1 (December 30, 2026)
 
