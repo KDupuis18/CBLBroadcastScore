@@ -2005,7 +2005,7 @@ def get_state():
                     'runner_labels': [runner_label(batting_team(), p) for p in batting_team()['lineup']],
                     'vmix': {**vmix_link, 'enabled': vmix_config['enabled'],
                              'address': f"{vmix_config['host']}:{vmix_config['port']}"},
-                    'practice': is_practice(), 'update': None if game_under_way() else {k: updates.state()[k] for k in ('count', 'one_click', 'next')}, 'milestone_waiting': safely('Milestones', milestone_waiting), 'inning_sponsor_due': safely('The inning sponsor', inning_sponsor_due),
+                    'practice': is_practice(), 'update': None if game_under_way() else {k: updates.state()[k] for k in ('count', 'one_click', 'next', 'ask')}, 'milestone_waiting': safely('Milestones', milestone_waiting), 'inning_sponsor_due': safely('The inning sponsor', inning_sponsor_due),
                     'inning_sponsor_now': safely('The inning sponsor', inning_sponsor_now),
                     'autosave_error': autosave_error, 'unfinished_game': safely('The unfinished game', unfinished_summary)})
 
@@ -9130,6 +9130,13 @@ def update_early():
 def update_check():
     u = updates.check()
     return jsonify({**u, 'words': update_words(u)})
+
+@app.route('/api/update/later', methods=['POST'])
+def update_later():
+    if from_elsewhere():
+        return jsonify({'success': False, 'error': 'Open the scoreboard to change this'}), 403
+    updates.later()
+    return jsonify({'success': True})
 
 @app.route('/api/update/install', methods=['POST'])
 def update_install():

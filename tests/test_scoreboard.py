@@ -6018,6 +6018,7 @@ def test_updates(client, tmp_path, monkeypatch):
     git(tmp_path, 'clone', '-q', str(source), str(here))
     monkeypatch.setattr(updates, 'HERE', str(here))
     monkeypatch.setattr(updates, '_state', {'count': 0, 'news': [], 'more': 0, 'next': '', 'error': '', 'checked': 0})
+    monkeypatch.setattr(updates, '_later', set())
     monkeypatch.setenv('SCOREBOARD_ICON', '1')
     closed = []
     monkeypatch.setattr(sb.os, '_exit', closed.append)
@@ -6026,7 +6027,12 @@ def test_updates(client, tmp_path, monkeypatch):
     waiting = lambda: client.get('/api/state').get_json()['update']
     assert check()['words'] == 'Up to date' and waiting()['count'] == 0
     release('Second'), release('Third')
-    assert (check()['news'], waiting()) == (['Third', 'Second'], {'count': 2, 'one_click': True, 'next': ''})
+    assert (check()['news'], waiting()) == (['Third', 'Second'], {'count': 2, 'one_click': True, 'next': '', 'ask': True})
+    assert client.post('/api/update/later').get_json()['success'] and waiting()['ask'] is False and waiting()['count'] == 2     # the bar stays
+    check()
+    assert waiting()['ask'] is False                                                 # looking again doesn't bring the pop-up back
+    updates._later.clear()                                                           # opening the scoreboard again does
+    assert waiting()['ask'] is True
     assert (here / 'app.txt').read_text() == 'First'                                 # looking changes nothing
 
     (here / 'config.json').write_text('mine')

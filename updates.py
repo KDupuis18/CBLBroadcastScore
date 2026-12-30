@@ -13,6 +13,7 @@ READY, EARLY = 'ready-for-air', 'claude/dreamy-cerf-4k551v'        # the version
 EVERY = 6 * 3600
 RESTART = 75            # how the scoreboard ends when the launcher should start it again
 _state = {'count': 0, 'news': [], 'more': 0, 'next': '', 'error': '', 'checked': 0}
+_later = set()          # what someone chose to update later. Forgotten when the scoreboard closes, so it asks again next time
 _one = threading.Lock()
 DOWNLOAD = 540    # seconds a new version may take to come down. The page gives up after 600
 
@@ -141,7 +142,16 @@ def check():
 
 
 def state():
-    return {**_state, 'one_click': from_git() and bool(os.environ.get('SCOREBOARD_ICON'))}
+    return {**_state, 'one_click': from_git() and bool(os.environ.get('SCOREBOARD_ICON')), 'ask': bool(_state['count']) and _this() not in _later}
+
+
+def _this():
+    return _state['next'] or _state['count']
+
+
+def later():
+    """Don't ask about this one again until the scoreboard is next opened, or a newer one is out."""
+    _later.add(_this())
 
 
 def watch():

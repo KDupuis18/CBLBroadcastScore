@@ -52,6 +52,8 @@
         .career-row .add-btn { width:auto; margin:0; }
         .resume-back { position:fixed; inset:0; background:rgba(0,0,0,.75); z-index:1100; display:flex; align-items:center; justify-content:center; padding:16px; }
         .resume-box { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:22px; width:100%; max-width:420px; }
+        .resume-box.big { max-width:620px; max-height:100%; display:flex; flex-direction:column; padding:32px; outline:none; } .resume-box.big h2 { font-size:36px; line-height:1.1; margin-bottom:6px; }
+        .resume-box.big ul { min-height:0; overflow:auto; margin:14px 0; padding-left:22px; font-size:17px; line-height:1.5; } .resume-box.big .btns button { min-height:60px; font-size:19px; } .resume-box .btns[hidden] { display:none; }
         .resume-box h2 { margin-bottom:10px; }
         .resume-box .score { font-family:var(--num); font-size:24px; font-weight:600; }
         .resume-box .btns { display:flex; gap:10px; margin-top:18px; }
@@ -294,7 +296,7 @@
 <div class="offline" id="offline" role="alert" hidden>No connection to the scoreboard. What you see may be out of date, and taps are not being recorded.</div>
 <div class="practice" id="practice" role="status" hidden><span><b>Practice game.</b> Batters’ stats are made up and nothing is saved.</span><button class="btn" onclick="endPractice()">End practice</button></div>
 
-<div class="practice update" id="update" role="status" hidden><span></span><button class="btn" onclick="installUpdate()">Update now</button></div>
+<div class="practice update" id="update" role="status" hidden><span></span><button class="btn" onclick="askToUpdate()">Update now</button></div>
 
 <!-- ══ GAME SETUP TAB ════════════════════════════════════════════════════ -->
 <div id="setup-tab" class="tab-content">
@@ -2061,12 +2063,13 @@
     }
 
     /* ── Updates. Nothing is said during a game ──────────────────────────── */
-    let updating = false;
+    let updating = false, putOff = '';
     function renderUpdate() {
         const u = gameState.update, bar = byId('update');
         if (updating) return;
         bar.hidden = !(u && u.count);
-        if (bar.hidden) return;
+        if (bar.hidden) { if (byId('update-ask')) byId('update-ask').remove(); return; }
+        if (u.ask && putOff !== `${u.next}/${u.count}` && !gameState.unfinished_game && !document.querySelector('.resume-back') && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) askToUpdate();
         bar.querySelector('span').innerHTML = `<b>${u.next ? `Version ${esc(u.next)} is` : u.count === 1 ? 'An update is' : `${u.count} updates are`} ready.</b>${u.one_click ? '' : ' Stop the scoreboard and paste the install line again to get it.'}`;
         bar.querySelector('button').hidden = !u.one_click;
     }
@@ -2083,29 +2086,51 @@
         box.disabled = false; box.checked = d.success ? d.early : !on; byId('update-words').textContent = d.words || d.error;
         updateDisplay();
     }
-    async function installUpdate() {
+    /* The pop-up: once each time the scoreboard is opened, and from the bar's button */
+    async function askToUpdate() {
+        if (updating || byId('update-ask')) return;
+        const box = document.createElement('div');
+        box.id = 'update-ask'; box.className = 'resume-back';
+        document.body.appendChild(box);
         const u = await api('/api/update');
-        if (!u.news) return alert(u.error);
-        if (!confirm(`What's new${u.next ? ` in version ${u.next}` : ''}:\n${u.news.map(n => '• ' + n).join('\n')}${u.more ? `\nand ${u.more} more` : ''}\n\nThe scoreboard closes and opens again, which takes about a minute. Graphics on air go off. Update now?`)) return;
-        const bar = byId('update'), was = await (await fetch('/api/hello')).text(), started = Date.now();
-        updating = true; bar.querySelector('span').textContent = 'Updating. Leave this page open…'; bar.querySelector('button').hidden = true;
-        const d = await api('/api/update/install', {}, 'POST', 600);
-        if (!d.success) { updating = false; renderUpdate(); return alert(d.error); }
+        if (!box.isConnected) return;
+        if (!u.count) { box.remove(); return; }
+        box.innerHTML = `<div class="resume-box big" role="dialog" aria-modal="true" aria-labelledby="update-title" tabindex="-1">
+            <h2 id="update-title">New update available</h2>
+            ${u.next ? `<p class="score">Version ${esc(u.next)}</p>` : ''}
+            <ul>${u.news.map(n => `<li>${esc(n)}</li>`).join('')}${u.more ? `<li>and ${u.more} more</li>` : ''}</ul>
+            <p class="note" id="update-say" role="status">${u.one_click ? 'The scoreboard closes and opens again, which takes about a minute. Graphics on air go off. Your teams, settings and saved games are kept.' : 'To get it, stop the scoreboard and paste the install line again.'}</p>
+            <div class="btns">${u.one_click ? '<button class="btn go" onclick="installUpdate()">Update now</button>' : ''}<button class="btn" onclick="updateLater()">Update later</button></div>
+        </div>`;
+        box.firstElementChild.focus();
+    }
+    async function updateLater() {
+        const u = gameState.update;
+        if (u) putOff = `${u.next}/${u.count}`;
+        byId('update-ask').remove();
+        await api('/api/update/later', {});                 // the other screens stop asking too
+    }
+    async function installUpdate() {
+        const say = (text, bad) => { byId('update-say').textContent = text; byId('update-say').className = 'note' + (bad ? ' bad' : ''); };
+        const buttons = byId('update-ask').querySelector('.btns');
+        updating = true; buttons.hidden = true; say('Updating. Leave this page open…');
+        const was = await fetch('/api/hello').then(r => r.text()).catch(() => ''), d = await api('/api/update/install', {}, 'POST', 600), started = Date.now();
+        if (!d.success) { updating = false; buttons.hidden = false; return say(d.error, true); }
         const back = setInterval(async () => {
             const now = await fetch('/api/hello').then(r => r.text()).catch(() => '');
             if (now && now !== was) { clearInterval(back); location.reload(); }
-            else if (Date.now() - started > 180000) { clearInterval(back); updating = false; bar.querySelector('span').textContent = 'The update is in, but the scoreboard has not opened again. Click its icon on the broadcast PC.'; }
+            else if (Date.now() - started > 180000) { clearInterval(back); say('The update is in, but the scoreboard has not opened again. Click its icon on the broadcast PC.', true); }
         }, 1500);
     }
 
     /* ── Resume a game that was cut off ──────────────────────────────────── */
     function askToResume() {
-        const g = gameState.unfinished_game, open = document.querySelector('.resume-back');
+        const g = gameState.unfinished_game, open = byId('resume-ask');
         if (!g) { if (open) open.remove(); return; }
         if (open) return;
         const when = new Date(g.saved_at).toLocaleString([], {weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
         const box = document.createElement('div');
-        box.className = 'resume-back';
+        box.id = 'resume-ask'; box.className = 'resume-back';
         box.innerHTML = `<div class="resume-box" role="dialog" aria-modal="true" aria-labelledby="resume-title">
             <h2 id="resume-title">Resume game?</h2>
             <p class="score">${esc(g.away)} ${g.away_score}, ${esc(g.home)} ${g.home_score}</p>
