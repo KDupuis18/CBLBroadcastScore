@@ -3322,19 +3322,53 @@ def test_the_dashboard_panel_has_every_graphic(slabs):
         r = slabs.get(f'/api/dashboard-panel?size={size}&address=10.0.0.7";x')
         assert f'Scoreboard {size}.grid' in r.headers['Content-Disposition']
         root = ET.fromstring(r.data)
-        assert root.find('meta/params/param').get('value') == '10.0.0.7x' and "GIVEN = '10.0.0.7x'" in root.find('meta/api').text and '%(' not in root.find('meta/api').text
+        assert root.find('meta/params/param').get('value') == '10.0.0.7x' and "GIVEN = '10.0.0.7x/CBL'" in root.find('meta/api').text and '%(' not in root.find('meta/api').text
         ids = [b.get('id') for b in root.iter('button') if (b.get('id') or '').startswith('p-')]
         assert sorted(ids) == sorted('p-' + p['id'] for p in presets) and 'p-' + made in ids
         assert all(len(list(tab.iter('button'))) <= most for tab in root.find('tab'))
         for b in root.iter('button'):               # each presses an address the scoreboard has
             path = re.fullmatch(r"press\('(/api/[^']+)'\);", b.find('task').text)[1]
             assert slabs.get(path + ('&' if '?' in path else '?') + 'panel=1').status_code == 200, path
+        script = root.find('meta/api').text                             # everything it recolours is there
+        there = {e.get('id') for e in root.iter()}
+        for name in ('EDGES', 'TITLES'):
+            assert set(json.loads(re.search(rf'var {name} = (.*);', script)[1])) <= there
+        assert set(re.findall(r"(?:words|colour)\('([\w-]+)',", script)) <= there
     assert slabs.get('/api/slab/show?preset=nothing').status_code == 400
     assert 'no preset' in slabs.get('/api/slab/show?preset=nothing&panel=1').get_json()['error']
     page = open(os.path.join(ROOT, 'graphics.html'), encoding='utf-8').read()
     for title, designs in dashboard.WHEN:           # sorted like the On air tab
         assert title in page and all(f"'{d}'" in page.split('const WHEN')[1][:900] for d in designs)
     assert slabs.get('/api/address').get_json()['address']
+
+
+def test_the_dashboard_panel_wears_a_teams_colours(slabs, tmp_path, monkeypatch):
+    import io
+    import xml.etree.ElementTree as ET
+    from PIL import Image
+    import dashboard
+    teams = [t['id'] for t in slabs.get('/api/dashboard-teams').get_json()['teams']]
+    assert len(teams) == 10 and teams[0] == 'CBL'
+    for asked, picked in (('LONDONMAJORS', 'LONDONMAJORS'), ('nobody', 'CBL'), ('', 'CBL')):
+        root = ET.fromstring(slabs.get('/api/dashboard-panel?team=' + asked).data)
+        choice = root.findall('meta/params/param')[1]
+        assert len(choice) == 10 and teams[int(choice.get('value'))] == picked and root.find("abs[@id='head']/label").get('name') == choice.get('strvalue')
+        full = [b for b in root.iter('button') if dashboard.FULL in b.get('style')]
+        assert full and all(b.get('id').startswith('p-') for b in full)
+    logo = str(tmp_path / 'logo.png')
+    Image.new('RGBA', (300, 300), '#00ff00').save(logo)
+    look = lambda team: Image.open(io.BytesIO(slabs.get(f'/api/dashboard-art/{team}.jpg').data)).convert('RGB').getpixel((56, 46))
+    monkeypatch.setattr(sb, 'bug_logo', lambda name: 'https://example.com/logo.png')
+    assert look('LONDONMAJORS')[1] < 90                                  # its logo isn't on this PC yet
+    monkeypatch.setattr(sb, 'bug_logo', lambda name: sb.web_picture(logo))
+    assert look('LONDONMAJORS')[1] > 200                                 # and now it is
+    for team in teams:
+        assert slabs.get(f'/api/dashboard-art/{team}.jpg').status_code == 200, team
+    assert slabs.get('/api/dashboard-art/nobody.jpg').status_code == 404
+    for colour in ('#000825', '#c8102e', '#2ab56a', '#4c81bb'):          # headings can be read, and nothing is the red of on air
+        theme = dashboard._theme({'id': 'x', 'name': 'x', 'colour': colour})
+        assert 30 < dashboard._light(theme['edge']) < 150 and theme['edge'] not in dashboard.ON
+    assert '#111111' in dashboard.plate('#ffd200') and '#FFFFFF' in dashboard.plate('#000825')
 
 
 def test_rundown_order_and_restart(plan, tmp_path):

@@ -24,7 +24,7 @@ import uuid
 import xml.etree.ElementTree as ET
 import threading
 import traceback
-from urllib.parse import parse_qsl, quote, urlencode
+from urllib.parse import parse_qs, parse_qsl, quote, urlencode, urlparse
 from xml.sax.saxutils import escape
 
 try:
@@ -7795,6 +7795,8 @@ def control_panel():
     items = [i for s in running_order.all()['sections'] for i in s['items']]
     cue = next((i for i in items if i['id'] == running_order.all()['cue']), None)
     out['cue'] = safely('The panel', lambda: rundown_item(cue, {p['id']: p for p in slabs.all()['presets']})['name'], '') if cue else ''
+    for side in ('away', 'home'):
+        out[f'{side}_style'] = dashboard.plate(on_air_colour(f[f'{side}_team']))
     left = safely('The time left in the break', break_left)
     out['break'] = '' if not left or left['seconds'] is None else '{}:{:02}'.format(*divmod(round(left['seconds']), 60))
     return jsonify(out)
@@ -7803,11 +7805,38 @@ def control_panel():
 def own_address():
     return jsonify({'address': pc_address()})
 
+@app.route('/api/dashboard-teams')
+def dashboard_teams():
+    return jsonify({'teams': [{k: t[k] for k in ('id', 'name')} for t in (dashboard.LEAGUE, *panel_teams())]})
+
+def panel_teams():
+    return [{'id': k, 'name': name, 'colour': on_air_colour(name)} for k, (name, _) in CBL_TEAM_NAMES.items()]
+
+_panel_art = {}                 # team -> (what it was made from, the picture)
+
+@app.route('/api/dashboard-art/<team>.jpg')
+def dashboard_art(team):
+    """The strip along the top of the DashBoard panel, for the league or one team. A logo that isn't on this PC yet is left out until it is."""
+    club = next((t for t in (dashboard.LEAGUE, *panel_teams()) if t['id'] == team), None)
+    if not club:
+        return jsonify({'error': 'Not found'}), 404
+    here = os.path.join(brand.LOOKS, 'league', 'art')
+    logo = os.path.join(here, 'cbl.webp')
+    if club is not dashboard.LEAGUE:
+        logo = parse_qs(urlparse(safely('A team logo', lambda: bug_logo(club['name']), '')).query).get('path', [''])[0]
+    logo = logo if os.path.isfile(logo) else ''
+    made_from = (club['colour'], logo, logo and os.path.getmtime(logo))
+    if _panel_art.get(team, ('',))[0] != made_from:
+        city, texture = (p if os.path.isfile(p) else '' for p in (os.path.join(here, f'city-{team}.webp'), os.path.join(here, 'wear.webp')))
+        _panel_art[team] = made_from, dashboard.art(club['colour'], logo, city, texture)
+    return Response(_panel_art[team][1], mimetype='image/jpeg', headers={'Cache-Control': 'no-cache'})
+
 @app.route('/api/dashboard-panel')
 def dashboard_panel():
     """The Ross DashBoard panel with tonight's graphics on it. ?size=touch or mouse, ?address= is this PC as DashBoard will reach it."""
     size = 'mouse' if request.args.get('size') == 'mouse' else 'touch'
-    made = dashboard.panel(sorted(slabs.all()['presets'], key=lambda p: not p['every_game']), request.args.get('address') or 'localhost', PORT, size)
+    made = dashboard.panel(sorted(slabs.all()['presets'], key=lambda p: not p['every_game']), request.args.get('address') or 'localhost', PORT, size,
+                           panel_teams(), request.args.get('team'), graphics.FULL_SCREEN)
     return send_file(io.BytesIO(made), mimetype='application/xml', as_attachment=True, download_name=f'Scoreboard {size}.grid', max_age=0)
 
 @app.after_request

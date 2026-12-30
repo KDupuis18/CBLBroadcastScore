@@ -255,11 +255,12 @@
 </div>
 <div class="pane" data-pane="stream-deck">
     <section><h2>Ross DashBoard</h2>
-        <p class="note">Makes a control panel with a button for every graphic, the scorebug and the rundown. Open the file in DashBoard. The PC's address can be changed at the top of the panel. Download it again after adding or renaming a graphic.</p>
+        <p class="note">Makes a control panel with a button for every graphic, the scorebug and the rundown. Open the file in DashBoard. The team and the PC's address can be changed at the top of the panel. Download it again after adding or renaming a graphic.</p>
         <div class="row" style="display:flex; flex-wrap:wrap; gap:10px; align-items:end;">
             <label><span class="lab">DashBoard runs on</span><select id="ross-where"><option value="localhost">This PC</option><option value="">Another computer</option></select></label>
             <label id="ross-ip" hidden><span class="lab">This PC's address</span><input id="ross-address" autocomplete="off" spellcheck="false"></label>
             <label><span class="lab">Buttons for</span><select id="ross-size"><option value="touch">Touchscreen</option><option value="mouse">Mouse</option></select></label>
+            <label><span class="lab">Team colours</span><select id="ross-team"></select></label>
             <button class="go" id="ross-get">Download the panel</button>
         </div>
     </section>
@@ -818,11 +819,12 @@
         const html = links.map(([name, url]) => `<label><span class="lab">${esc(name)}</span><input readonly value="${esc(url)}"></label>`).join('');
         if (byId('deck').shown !== html) byId('deck').innerHTML = byId('deck').shown = html;
     }
+    api('/api/dashboard-teams').then(d => { byId('ross-team').innerHTML = (d.teams || []).map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join(''); });
     byId('ross-where').onchange = async () => {
         byId('ross-ip').hidden = !!byId('ross-where').value;
         if (!byId('ross-ip').hidden && !byId('ross-address').value) byId('ross-address').value = (await api('/api/address')).address || '';
     };
-    byId('ross-get').onclick = () => { location.href = '/api/dashboard-panel?' + new URLSearchParams({size: byId('ross-size').value, address: byId('ross-where').value || byId('ross-address').value.trim()}); };
+    byId('ross-get').onclick = () => { location.href = '/api/dashboard-panel?' + new URLSearchParams({size: byId('ross-size').value, team: byId('ross-team').value, address: byId('ross-where').value || byId('ross-address').value.trim()}); };
     byId('deck').onclick = e => { if (e.target.select) e.target.select(); };
     byId('send').onclick = async () => {
         const d = await api('/api/graphics/live', {slab: draft});

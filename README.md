@@ -345,7 +345,7 @@ Press **Save image** and post it yourself; nothing is sent anywhere. You can cha
 
 **Two graphics at once:** add `http://localhost:5000/onair2` as a second Web Browser input on another overlay, and set one of the two presets to **Screen 2**. Its Stream Deck address stays the same. Whichever overlay is higher in vMix covers the other where they overlap.
 
-**Ross DashBoard:** the Stream Deck tab of the Graphics page also makes a control panel for DashBoard, Ross Video's free program for Windows and Mac. Choose whether DashBoard runs on this PC or another computer, and touchscreen or mouse buttons, then open the downloaded file in DashBoard.
+**Ross DashBoard:** the Stream Deck tab of the Graphics page also makes a control panel for DashBoard, Ross Video's free program for Windows and Mac. Choose whether DashBoard runs on this PC or another computer, and touchscreen or mouse buttons, then open the downloaded file in DashBoard. Pick the CBL or a team, here or at the top of the panel, and it takes on that team's colours, logo and city drawing. Buttons for full-screen graphics are blue, and anything on air is red.
 
 - The address of the scoreboard PC is at the top of the panel. Type another one and press Enter to change it. It turns green and says **Connected** when the scoreboard answers.
 - Every graphic has a button that puts it on, and takes it off when pressed again. It is red while the graphic is on air. **Take**, **Next** and **Last** work the rundown, and the scorebug, both screens and **Roll break** have their own buttons.

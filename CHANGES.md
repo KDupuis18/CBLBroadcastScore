@@ -2,6 +2,11 @@
 
 The newest version comes first, and its number is the one the scoreboard shows. New things add one to the second number (1.2), and a release with only fixes adds a third (1.1.1).
 
+## 1.7 (December 30, 2026)
+
+- The Ross DashBoard panel has a new design, with the CBL's colours and logo along the top. Pick a team on the panel and it changes to that team's colours, logo and city drawing
+- On the panel, blue buttons fill the whole screen, red is on air, and the score shows in both teams' colours. Panels you already have keep working, but download a new one to get this
+
 ## 1.6 (December 30, 2026)
 
 - A control panel for Ross DashBoard, with a button for every graphic, the scorebug and the rundown. Download it from Graphics > Stream Deck, for a touchscreen or a mouse, on this PC or another one
