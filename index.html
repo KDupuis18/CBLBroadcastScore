@@ -32,13 +32,18 @@
         .tabs { display:flex; flex:1; overflow-x:auto; scrollbar-width:none; }
         .tab { padding:15px 14px 12px; background:none; border:none; border-bottom:3px solid transparent; color:var(--muted); font-size:15px; font-weight:600; cursor:pointer; white-space:nowrap; }
         a.tab { text-decoration:none; }
+        .menu::after { content:''; display:inline-block; width:7px; height:7px; margin:0 1px 3px 8px; border:solid; border-width:0 2px 2px 0; transform:rotate(45deg); }
+        .drop { position:fixed; z-index:60; min-width:190px; padding:6px; background:var(--panel); border:1px solid var(--line); border-radius:0 0 9px 9px; box-shadow:0 12px 28px rgba(0,0,0,.5); } .drop[hidden] { display:none; }
+        .drop > * { display:block; width:100%; padding:13px 12px; background:none; border:none; border-radius:6px; color:var(--text); font-size:16px; font-weight:600; text-align:left; text-decoration:none; cursor:pointer; }
+        .drop > :hover, .drop > .active { background:var(--raised); } .drop .away { color:var(--muted); }
+        .fold > summary { min-height:48px; display:flex; align-items:center; cursor:pointer; font-size:19px; font-weight:700; } .fold[open] > summary { margin-bottom:10px; }
         .tab.active { color:var(--text); border-bottom-color:var(--accent); }
         .tab-content { display:none; }
         .bug { display:flex; align-items:center; gap:14px; font-family:var(--num); font-size:20px; font-weight:600; white-space:nowrap; font-variant-numeric:tabular-nums; }
         .bug b { font-weight:700; margin-left:5px; }
         .bug .bug-dim { color:var(--muted); }
         .vmix-link { display:none; align-items:center; gap:6px; margin-left:auto; padding:0 4px; background:none; border:none; cursor:pointer; white-space:nowrap; font-family:Barlow,sans-serif; font-size:13px; font-weight:600; color:var(--muted); }
-        .vmix-link.up, .vmix-link.down { display:flex; }
+        .vmix-link.down { display:flex; }
         .vmix-link::before { content:''; width:9px; height:9px; border-radius:50%; background:var(--good); }
         .vmix-link.down { color:var(--bad); }
         .vmix-link.down::before { background:var(--bad); }
@@ -276,15 +281,13 @@
         <button class="tab active" data-tab="game" onclick="openTab('game')">Game</button>
         <button class="tab" data-tab="controls" onclick="openTab('controls')">Controls</button>
         <button class="tab" data-tab="lineup" onclick="openTab('lineup')">Lineup</button>
-        <a class="tab" href="/stats" target="_blank" rel="noopener">Stats<span class="away"> ↗</span></a>
         <a class="tab" href="/graphics" target="_blank" rel="noopener">Graphics<span class="away"> ↗</span></a>
-        <a class="tab" href="/rundown" target="_blank" rel="noopener">Rundown<span class="away"> ↗</span></a>
-        <a class="tab" href="/gameday" target="_blank" rel="noopener">Game day<span class="away"> ↗</span></a>
-        <button class="tab" data-tab="teams" onclick="openTab('teams')">Teams</button>
-        <button class="tab" data-tab="settings" onclick="openTab('settings')">Settings</button>
-        <a class="tab" href="/help" target="_blank" rel="noopener">Help<span class="away"> ↗</span></a>
+        <button class="tab menu" aria-expanded="false" aria-controls="menu-broadcast" onclick="openMenu(this)">Broadcast</button>
+        <div class="drop" id="menu-broadcast" hidden><a href="/rundown" target="_blank" rel="noopener">Rundown<span class="away"> ↗</span></a><a href="/gameday" target="_blank" rel="noopener">Game day<span class="away"> ↗</span></a><a href="/stats" target="_blank" rel="noopener">Stats<span class="away"> ↗</span></a><a href="/social" target="_blank" rel="noopener">Social posts<span class="away"> ↗</span></a><a href="/assets" target="_blank" rel="noopener">League assets<span class="away"> ↗</span></a></div>
+        <button class="tab menu" aria-expanded="false" aria-controls="menu-more" onclick="openMenu(this)">More</button>
+        <div class="drop" id="menu-more" hidden><button data-tab="teams" onclick="openTab('teams')">Teams</button><button data-tab="settings" onclick="openTab('settings')">Settings</button><a href="/help" target="_blank" rel="noopener">Help<span class="away"> ↗</span></a></div>
     </nav>
-    <button class="vmix-link" id="vmix-link" onclick="openTab('settings')"></button>
+    <button class="vmix-link" id="vmix-link" onclick="openTab('settings'); byId('vmix-box').open = true; byId('vmix-box').scrollIntoView();"></button>
     <div class="bug" id="bug" aria-label="Score"></div>
 </header>
 <div class="offline" id="offline" role="alert" hidden>No connection to the scoreboard. What you see may be out of date, and taps are not being recorded.</div>
@@ -581,77 +584,6 @@
             </div>
 
             <div class="card">
-                <div class="card-title">vMix triggers</div>
-                <div style="display:grid;gap:10px;">
-                    <div style="display:flex;align-items:center;justify-content:space-between;">
-                        <span style="font-size:13px;font-weight:600;">All Triggers</span>
-                        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
-                            <span style="font-size:12px;color:var(--muted);" id="vmix-enabled-label">Enabled</span>
-                            <input type="checkbox" id="vmix-enabled" onchange="updateVmixConfig()" style="width:18px;height:18px;cursor:pointer;">
-                        </label>
-                    </div>
-
-                    <div style="border-top:1px solid var(--line);padding-top:8px;">
-                        <div style="font-size:12px;color:var(--warn);font-weight:700;margin-bottom:6px;">Strikeout</div>
-                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">
-                            <div>
-                                <div style="font-size:12px;color:var(--muted);margin-bottom:3px;">Input #</div>
-                                <input class="edit-input" type="number" id="vmix-input" min="1" onchange="updateVmixConfig()">
-                            </div>
-                            <div>
-                                <div style="font-size:12px;color:var(--muted);margin-bottom:3px;">Overlay channel</div>
-                                <input class="edit-input" type="number" id="vmix-overlay" min="1" max="4" onchange="updateVmixConfig()">
-                            </div>
-                        </div>
-                        <button onclick="testVmixStrikeout()" style="width:100%;padding:8px;border-radius:6px;border:none;background:var(--raised);color:#fff;font-size:12px;font-weight:600;cursor:pointer;">Test Strikeout</button>
-                    </div>
-
-                    <div style="border-top:1px solid var(--line);padding-top:8px;">
-                        <div style="font-size:12px;color:var(--link);font-weight:700;margin-bottom:6px;">Foul ball</div>
-                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">
-                            <div>
-                                <div style="font-size:12px;color:var(--muted);margin-bottom:3px;">Input #</div>
-                                <input class="edit-input" type="number" id="vmix-foul-input" min="1" onchange="updateVmixConfig()">
-                            </div>
-                            <div>
-                                <div style="font-size:12px;color:var(--muted);margin-bottom:3px;">Overlay channel</div>
-                                <input class="edit-input" type="number" id="vmix-foul-overlay" min="1" max="4" onchange="updateVmixConfig()">
-                            </div>
-                        </div>
-                        <button onclick="testVmixFoul()" style="width:100%;padding:8px;border-radius:6px;border:none;background:var(--raised);color:#fff;font-size:12px;font-weight:600;cursor:pointer;">Test Foul Ball</button>
-                    </div>
-
-                    <div style="border-top:1px solid var(--line);padding-top:8px;">
-                        <div style="font-size:12px;color:var(--good);font-weight:700;margin-bottom:6px;">Bases (Scorebug GT)</div>
-                        <div style="margin-bottom:6px;">
-                            <div style="font-size:12px;color:var(--muted);margin-bottom:3px;">Scorebug input name</div>
-                            <input class="edit-input" type="text" id="vmix-scorebug-input" onchange="updateVmixConfig()" placeholder="Scorebug">
-                        </div>
-                        <div style="font-size:12px;color:var(--faint);margin-bottom:6px;">Sends SetImageVisible for 1stBase.source, 2ndBase.source, 3rdBase.source</div>
-                    </div>
-                        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:6px;">
-                            <div>
-                                <div style="font-size:12px;color:var(--accent);margin-bottom:3px;">Home input</div>
-                                <input class="edit-input" type="number" id="vmix-hr-home-input" min="1" onchange="updateVmixConfig()">
-                            </div>
-                            <div>
-                                <div style="font-size:12px;color:var(--bad);margin-bottom:3px;">Away input</div>
-                                <input class="edit-input" type="number" id="vmix-hr-away-input" min="1" onchange="updateVmixConfig()">
-                            </div>
-                            <div>
-                                <div style="font-size:12px;color:var(--muted);margin-bottom:3px;">Overlay channel</div>
-                                <input class="edit-input" type="number" id="vmix-hr-overlay" min="1" max="4" onchange="updateVmixConfig()">
-                            </div>
-                        </div>
-                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-                            <button onclick="testVmixHR('home')" style="padding:8px;border-radius:6px;border:none;background:var(--raised);color:#fff;font-size:12px;font-weight:600;cursor:pointer;">Test Home HR</button>
-                            <button onclick="testVmixHR('away')" style="padding:8px;border-radius:6px;border:none;background:var(--raised);color:#fff;font-size:12px;font-weight:600;cursor:pointer;">Test Away HR</button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="card">
                 <div class="card-title">Manual score</div>
                 <div class="manual-score-grid">
                     <div>
@@ -915,30 +847,10 @@
         <div style="font-size:12px;color:var(--faint);margin-top:5px;">No trailing slash. Enables L/R platoon splits next to Warming up on the Graphics page. Use http://localhost:6000 if running cbl-stats locally via Task Scheduler.</div>
     </div>
 
-    <div class="card-box">
-        <div class="box-title">vMix</div>
-        <p class="note" id="cfg-vmix-state" style="margin-bottom:12px;"></p>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-            <div><label class="set-label">IP Address</label><input class="set-input" id="cfg-vmix-host"></div>
-            <div><label class="set-label">Port</label><input class="set-input" id="cfg-vmix-port"></div>
-            <div><label class="set-label">HR Home Input #</label><input class="set-input" id="cfg-hr-home"></div>
-            <div><label class="set-label">HR Away Input #</label><input class="set-input" id="cfg-hr-away"></div>
-            <div><label class="set-label">Strikeout Input #</label><input class="set-input" id="cfg-k-input"></div>
-            <div><label class="set-label">Foul Ball Input #</label><input class="set-input" id="cfg-foul-input"></div>
-        </div>
-        <label style="font-size:12px;color:var(--muted);display:block;margin:8px 0 3px;">Scorebug Input Name</label>
-        <input class="set-input" id="cfg-scorebug">
-    </div>
-
     <div class="card" style="padding:16px;margin-bottom:14px;"><h2 style="margin-bottom:10px;">Season</h2>
         <label class="note">This season<input class="set-input gap" id="cfg-season" ></label>
         <label class="note">Last season<input class="set-input gap" id="cfg-last-season"></label>
         <p class="note">Leave both blank to follow the CBL's current season and the one before it. To pin one, write it the way the CBL does, such as "2027 Summer".</p>
-    </div>
-    <div class="card" style="padding:16px;margin-bottom:14px;"><h2 style="margin-bottom:10px;">Single line graphic</h2>
-        <p class="note" style="margin-bottom:8px;">vMix commands sent when you switch the batter lower third's layout. One per line, sent top to bottom. For example: <code>SetTextVisibleOff&amp;Input=Lower Third&amp;SelectedName=Stat2.Text</code></p>
-        <label class="note">When Single line is picked<textarea id="cfg-single-cmds" rows="5" class="f" style="margin-bottom:8px;" spellcheck="false"></textarea></label>
-        <label class="note">When Full is picked<textarea id="cfg-full-cmds" rows="5" class="f" spellcheck="false"></textarea></label>
     </div>
     <div class="card" style="padding:16px;margin-bottom:14px;"><h2 style="margin-bottom:10px;">Lineup photo reader</h2>
         <p class="note" id="cfg-photo-note" style="margin-bottom:8px;"></p>
@@ -957,9 +869,6 @@
         <button class="add-btn" id="report-test" onclick="testReports()">Save and send a test</button>
         <p class="note" id="report-said" role="status" style="margin-top:6px;"></p>
     </div>
-    <div class="card" style="padding:16px;margin-bottom:14px;"><h2 style="margin-bottom:10px;">vMix data sources</h2>
-        <div class="src" id="data-sources"></div>
-    </div>
     <div class="card" style="padding:16px;margin-bottom:14px;"><h2 style="margin-bottom:10px;">Schedule sheet</h2>
         <label class="note">Google Sheets link<input class="set-input gap" id="cfg-schedule" placeholder="https://docs.google.com/spreadsheets/d/..."></label>
         <p class="note">Headings in the top row: Date, Time, Opponent, Home/Away, Theme. In Google Sheets choose Share, then "Anyone with the link".</p>
@@ -969,6 +878,92 @@
         <p class="note">Backgrounds are removed on this PC. To replace one, upload your own on the Teams tab.</p>
         <p class="note" id="headshot-status" style="margin-top:6px;"></p>
     </div>
+
+    <details class="card fold" id="vmix-box" style="padding:4px 16px;margin-bottom:14px;"><summary>vMix</summary>
+        <p class="note" id="cfg-vmix-state" style="margin-bottom:12px;"></p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;">
+            <div><label class="set-label">IP Address</label><input class="set-input" id="cfg-vmix-host"></div>
+            <div><label class="set-label">Port</label><input class="set-input" id="cfg-vmix-port"></div>
+        </div>
+            <div class="card" style="margin-bottom:14px;">
+                <div class="card-title">Triggers</div>
+                <div style="display:grid;gap:10px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;">
+                        <span style="font-size:13px;font-weight:600;">All Triggers</span>
+                        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                            <span style="font-size:12px;color:var(--muted);" id="vmix-enabled-label">Enabled</span>
+                            <input type="checkbox" id="vmix-enabled" onchange="updateVmixConfig()" style="width:18px;height:18px;cursor:pointer;">
+                        </label>
+                    </div>
+
+                    <div style="border-top:1px solid var(--line);padding-top:8px;">
+                        <div style="font-size:12px;color:var(--warn);font-weight:700;margin-bottom:6px;">Strikeout</div>
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">
+                            <div>
+                                <div style="font-size:12px;color:var(--muted);margin-bottom:3px;">Input #</div>
+                                <input class="edit-input" type="number" id="vmix-input" min="1" onchange="updateVmixConfig()">
+                            </div>
+                            <div>
+                                <div style="font-size:12px;color:var(--muted);margin-bottom:3px;">Overlay channel</div>
+                                <input class="edit-input" type="number" id="vmix-overlay" min="1" max="4" onchange="updateVmixConfig()">
+                            </div>
+                        </div>
+                        <button onclick="testVmixStrikeout()" style="width:100%;padding:8px;border-radius:6px;border:none;background:var(--raised);color:#fff;font-size:12px;font-weight:600;cursor:pointer;">Test Strikeout</button>
+                    </div>
+
+                    <div style="border-top:1px solid var(--line);padding-top:8px;">
+                        <div style="font-size:12px;color:var(--link);font-weight:700;margin-bottom:6px;">Foul ball</div>
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">
+                            <div>
+                                <div style="font-size:12px;color:var(--muted);margin-bottom:3px;">Input #</div>
+                                <input class="edit-input" type="number" id="vmix-foul-input" min="1" onchange="updateVmixConfig()">
+                            </div>
+                            <div>
+                                <div style="font-size:12px;color:var(--muted);margin-bottom:3px;">Overlay channel</div>
+                                <input class="edit-input" type="number" id="vmix-foul-overlay" min="1" max="4" onchange="updateVmixConfig()">
+                            </div>
+                        </div>
+                        <button onclick="testVmixFoul()" style="width:100%;padding:8px;border-radius:6px;border:none;background:var(--raised);color:#fff;font-size:12px;font-weight:600;cursor:pointer;">Test Foul Ball</button>
+                    </div>
+
+                    <div style="border-top:1px solid var(--line);padding-top:8px;">
+                        <div style="font-size:12px;color:var(--good);font-weight:700;margin-bottom:6px;">Bases (Scorebug GT)</div>
+                        <div style="margin-bottom:6px;">
+                            <div style="font-size:12px;color:var(--muted);margin-bottom:3px;">Scorebug input name</div>
+                            <input class="edit-input" type="text" id="vmix-scorebug-input" onchange="updateVmixConfig()" placeholder="Scorebug">
+                        </div>
+                        <div style="font-size:12px;color:var(--faint);margin-bottom:6px;">Sends SetImageVisible for 1stBase.source, 2ndBase.source, 3rdBase.source</div>
+                    </div>
+                        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:6px;">
+                            <div>
+                                <div style="font-size:12px;color:var(--accent);margin-bottom:3px;">Home input</div>
+                                <input class="edit-input" type="number" id="vmix-hr-home-input" min="1" onchange="updateVmixConfig()">
+                            </div>
+                            <div>
+                                <div style="font-size:12px;color:var(--bad);margin-bottom:3px;">Away input</div>
+                                <input class="edit-input" type="number" id="vmix-hr-away-input" min="1" onchange="updateVmixConfig()">
+                            </div>
+                            <div>
+                                <div style="font-size:12px;color:var(--muted);margin-bottom:3px;">Overlay channel</div>
+                                <input class="edit-input" type="number" id="vmix-hr-overlay" min="1" max="4" onchange="updateVmixConfig()">
+                            </div>
+                        </div>
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                            <button onclick="testVmixHR('home')" style="padding:8px;border-radius:6px;border:none;background:var(--raised);color:#fff;font-size:12px;font-weight:600;cursor:pointer;">Test Home HR</button>
+                            <button onclick="testVmixHR('away')" style="padding:8px;border-radius:6px;border:none;background:var(--raised);color:#fff;font-size:12px;font-weight:600;cursor:pointer;">Test Away HR</button>
+                        </div>
+                </div>
+            </div>
+
+    <div class="card" style="padding:16px;margin-bottom:14px;"><h2 style="margin-bottom:10px;">Single line graphic</h2>
+        <p class="note" style="margin-bottom:8px;">vMix commands sent when you switch the batter lower third's layout. One per line, sent top to bottom. For example: <code>SetTextVisibleOff&amp;Input=Lower Third&amp;SelectedName=Stat2.Text</code></p>
+        <label class="note">When Single line is picked<textarea id="cfg-single-cmds" rows="5" class="f" style="margin-bottom:8px;" spellcheck="false"></textarea></label>
+        <label class="note">When Full is picked<textarea id="cfg-full-cmds" rows="5" class="f" spellcheck="false"></textarea></label>
+    </div>
+    <div class="card" style="padding:16px;margin-bottom:14px;"><h2 style="margin-bottom:10px;">Data sources</h2>
+        <div class="src" id="data-sources"></div>
+    </div>
+    </details>
 
     <button onclick="saveSettings()" style="width:100%;padding:13px;border-radius:9px;border:none;background:var(--raised);color:var(--link);font-size:15px;font-weight:700;cursor:pointer;">Save Settings</button>
     <div id="settings-saved" style="text-align:center;color:var(--good);font-size:13px;font-weight:700;margin-top:10px;display:none;">Saved!</div>
@@ -1026,11 +1021,30 @@
 <script>
     let gameState = {};
 
+    /* The menus at the top */
+    function closeMenus() {
+        document.querySelectorAll('.drop').forEach(d => { d.hidden = true; });
+        document.querySelectorAll('.menu').forEach(b => b.setAttribute('aria-expanded', false));
+    }
+    function openMenu(button) {
+        const drop = byId(button.getAttribute('aria-controls')), was = drop.hidden, at = button.getBoundingClientRect();
+        closeMenus();
+        if (!was) return;
+        drop.hidden = false; button.setAttribute('aria-expanded', true);
+        drop.style.top = at.bottom + 'px'; drop.style.left = Math.max(4, Math.min(at.left, innerWidth - drop.offsetWidth - 4)) + 'px';
+    }
+    document.addEventListener('click', e => { if (!e.target.closest('.menu')) closeMenus(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(); });
+    addEventListener('resize', closeMenus);
+
     /* Tab switching */
     function openTab(tab) {
-        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        closeMenus();
+        document.querySelectorAll('.tab, .drop > *').forEach(t => t.classList.remove('active'));
         document.querySelectorAll('.tab-content').forEach(c => c.style.display = 'none');
-        document.querySelector(`.tab[data-tab="${tab}"]`).classList.add('active');
+        const at = document.querySelector(`.tabs [data-tab="${tab}"]`), menu = at.closest('.drop');
+        at.classList.add('active');
+        if (menu) document.querySelector(`[aria-controls="${menu.id}"]`).classList.add('active');
         document.getElementById(tab + '-tab').style.display = 'block';
         window.scrollTo(0, 0);
         if (tab === 'setup')    openSetup();
@@ -1041,9 +1055,9 @@
         // Linescore panel only visible on controls tab
         const lp = document.getElementById('linescore-panel');
         if (lp) lp.style.display = (tab === 'controls') ? 'block' : 'none';
-        if (tab === 'settings') { loadSettings(); loadCareer(); }
+        if (tab === 'settings') { loadSettings(); loadCareer(); loadVmixConfig(); }
         if (tab === 'lineup')   { updateLineupDisplay(); }
-        if (tab === 'controls') { updateControlsDisplay(); loadVmixConfig(); loadGameLineMode(); loadPitcherEditFields(); updateLinescorePreview(); }
+        if (tab === 'controls') { updateControlsDisplay(); loadGameLineMode(); loadPitcherEditFields(); updateLinescorePreview(); }
     }
 
     /* Main display poll */
@@ -1443,11 +1457,6 @@
             set('cfg-cbl-stats-url', cfg.cbl_stats_url);
             set('cfg-vmix-host',   cfg.vmix_host || '127.0.0.1');
             set('cfg-vmix-port',   cfg.vmix_port || 8088);
-            set('cfg-hr-home',     cfg.vmix_homerun_home_input || 20);
-            set('cfg-hr-away',     cfg.vmix_homerun_away_input || 21);
-            set('cfg-k-input',     cfg.vmix_strikeout_input || 22);
-            set('cfg-foul-input',  cfg.vmix_foul_input || 23);
-            set('cfg-scorebug',    cfg.vmix_scorebug_input || 'Scorebug');
             set('cfg-report-folder', cfg.report_folder); set('cfg-report-from', cfg.report_email_from); set('cfg-report-to', cfg.report_email_to); set('cfg-report-password', '');
             byId('cfg-report-password').placeholder = cfg.report_password_saved ? 'Saved. Type a new one to change it' : '';
             set('cfg-season',      cfg.supabase_season);
@@ -1486,11 +1495,6 @@
             cbl_stats_url:           get('cfg-cbl-stats-url'),
             vmix_host:               get('cfg-vmix-host'),
             vmix_port:               parseInt(get('cfg-vmix-port')) || 8088,
-            vmix_homerun_home_input: parseInt(get('cfg-hr-home'))   || 20,
-            vmix_homerun_away_input: parseInt(get('cfg-hr-away'))   || 21,
-            vmix_strikeout_input:    parseInt(get('cfg-k-input'))   || 22,
-            vmix_foul_input:         parseInt(get('cfg-foul-input'))|| 23,
-            vmix_scorebug_input:     get('cfg-scorebug'),
             supabase_season:         get('cfg-season'),
             last_season:             get('cfg-last-season'),
             vmix_single_line_commands: get('cfg-single-cmds').split('\n').map(l => l.trim()).filter(Boolean),
@@ -2044,13 +2048,14 @@
 
     function renderVmixLink() {
         const v = gameState.vmix, el = byId('vmix-link'), saving = !gameState.autosave_error;
-        const down = !saving || (v.enabled && v.ok === false);
-        el.className = 'vmix-link' + (down ? ' down' : v.enabled && v.ok ? ' up' : '');
-        el.textContent = !saving ? 'Not saving' : down ? 'vMix off' : 'vMix';
+        const down = v.enabled && v.ok === false;
+        /* Only something wrong shows here: the game isn't being saved, or vMix was answering and stopped */
+        el.className = 'vmix-link' + (!saving || down && v.seen ? ' down' : '');
+        el.textContent = !saving ? 'Not saving' : 'vMix off';
         el.setAttribute('aria-label', el.textContent);
         el.title = !saving ? `The game could not be saved to disk: ${gameState.autosave_error}`
             : down ? `${v.error} (${v.address})` : `Connected to vMix at ${v.address}`;
-        byId('cfg-vmix-state').textContent = !v.enabled ? 'vMix triggers are turned off on the Controls tab.' : v.ok === null ? 'Checking…' : el.title;
+        byId('cfg-vmix-state').textContent = !v.enabled ? 'Triggers are turned off below.' : v.ok === null ? 'Checking…' : el.title;
         byId('cfg-vmix-state').className = 'note ' + (v.enabled && v.ok ? 'good' : v.enabled && v.ok === false ? 'bad' : '');
     }
 
@@ -2191,7 +2196,7 @@
             n.className = 'note ' + (v.error ? 'bad' : v.total ? 'good' : '');
             n.textContent = v.error ? `${v.error} (${v.sent} of ${v.total} sent)`
                 : v.total ? `Sent ${v.total} vMix command${v.total > 1 ? 's' : ''} for ${name}`
-                : `Data switched. No vMix commands are set for ${name} yet; add them in Settings.`;
+                : '';
         }
         updateDisplay();
     }

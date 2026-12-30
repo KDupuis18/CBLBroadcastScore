@@ -72,7 +72,7 @@ A few scoring rules:
 
 **Undo** covers the last 30 steps. A result and the automatic move to the next batter count as one step.
 
-The light beside the score shows whether vMix is answering. Red means vMix is closed, its Web Controller is off, or the address in Settings is wrong. A red bar across the top means this iPad has lost its connection to the broadcast PC.
+Everything for vMix is under **Settings > vMix**, which stays closed until you want it: the address, the triggers and their input numbers, and the data sources. A red **vMix off** beside the score means vMix was answering and has stopped: it is closed, or its Web Controller is off. A red bar across the top means this iPad has lost its connection to the broadcast PC.
 
 Any number of devices can be open at once. They all show the same game and update every second.
 
@@ -292,7 +292,7 @@ Scoring, the scorebug, every graphic, the Stream Deck addresses, the rundown, so
 
 1. Add three **Browser** sources, 1920 x 1080, above the cameras: `http://localhost:5000/scorebug`, `/onair1` and `/onair2`. Leave "Shutdown source when not visible" and "Refresh browser when scene becomes active" unticked. To use them in several scenes, put them in one scene and add that scene to the others.
 2. On the Graphics page, under **Scorebug and wipes**, tick the boxes that play home runs and strikeouts in the scorebug, because the scoreboard can't start a video in OBS.
-3. On the Controls tab, turn vMix triggers off. The vMix light and the vMix line in the pre-game check then stay quiet.
+3. Under **Settings > vMix**, turn the triggers off. The vMix line in the pre-game check then stay quiet.
 
 What only works with vMix: ad breaks (filling the List, counting ads and the break countdown), titles made in vMix that read the data sources, and noticing by itself when the stream starts.
 

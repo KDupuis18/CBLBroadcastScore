@@ -363,7 +363,7 @@
                 look = g.look; cut(g); fill(g);
             } catch (e) { if (!(e instanceof TypeError) && e.name !== 'AbortError' && e.name !== 'SyntaxError') console.error(e); /* asked again below */ }
             clearTimeout(limit);
-            await wait(preview ? 1000 : 150);
+            await wait(preview ? 1000 : 60);
         }
     })();
 </script>

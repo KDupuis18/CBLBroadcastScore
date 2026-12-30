@@ -26,6 +26,7 @@
     #teams i { width:60px; align-self:stretch; margin-right:12px; flex:none; display:flex; align-items:center; justify-content:center; font:700 20px 'Barlow Condensed',sans-serif; }
     #teams img { width:48px; height:48px; object-fit:contain; }
     .two { display:grid; grid-template-columns:1fr 1fr; gap:14px 18px; } .wide { grid-column:1/-1; }
+    summary { min-height:44px; display:flex; align-items:center; font-weight:600; cursor:pointer; }
     label { display:block; font-weight:600; font-size:15px; } .hint { color:var(--muted); font-weight:400; font-size:14px; }
     input, select { display:block; width:100%; min-height:44px; margin-top:5px; background:var(--well); border:1px solid var(--line); border-radius:8px; padding:8px 12px; font-weight:400; }
     input::placeholder { color:#718a7e; }
@@ -79,10 +80,11 @@
     </section>
     <section data-step="Connections" hidden>
         <h1>Connections</h1>
-        <p class="sub">All of this can wait. Input numbers and everything else for vMix are in Settings.</p>
+        <p class="sub">All of this can wait, and it is all in Settings too.</p>
         <div class="two">
+            <details class="wide"><summary>I use vMix</summary><div class="two">
             <label>vMix address <span class="hint">127.0.0.1 if vMix is on this PC</span><input id="vmix_host"></label>
-            <label>vMix port<input id="vmix_port" inputmode="numeric"></label>
+            <label>vMix port<input id="vmix_port" inputmode="numeric"></label></div></details>
             <label class="wide">Google Gemini key <span class="hint">free, for reading lineup card photos</span><input id="gemini_api_key" type="password" autocomplete="off"></label>
             <label class="wide">Folder for sponsor reports <span class="hint">such as one in Google Drive</span><input id="report_folder" placeholder="None"></label>
             <label>Email the reports from <span class="hint">a Gmail address</span><input id="report_email_from" autocomplete="off" placeholder="None"></label>

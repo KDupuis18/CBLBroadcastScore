@@ -2,6 +2,12 @@
 
 The newest version comes first, and its number is the one the scoreboard shows. New things add one to the second number (1.2), and a release with only fixes adds a third (1.1.1).
 
+## 1.2 (December 30, 2026)
+
+- The scoreboard has menus at the top: Broadcast and More
+- Everything for vMix is in one closed section at the bottom of Settings
+- The scorebug animates more smoothly, and shows each tap sooner
+
 ## 1.1 (December 29, 2026)
 
 - Versions have numbers. Settings shows which one you have and what is new in it

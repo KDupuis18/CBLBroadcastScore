@@ -1213,7 +1213,7 @@ def read_vmix_settings(cfg):
 
 read_vmix_settings(_cfg)
 
-vmix_link = {'ok': None, 'error': ''}      # ok is None until the first check
+vmix_link = {'ok': None, 'error': '', 'seen': False}      # ok is None until the first check. seen is whether it has answered since this started
 
 _stream = {'start': 0, 'on': None}         # when the stream began, and whether vMix said it was streaming at the last check
 
@@ -1242,7 +1242,7 @@ def check_vmix():
             watch_stream(resp.text)
     except Exception:
         error = 'vMix is closed, its Web Controller is off, or the address is wrong'
-    vmix_link.update(ok=not error, error=error)
+    vmix_link.update(ok=not error, error=error, seen=vmix_link['seen'] or not error)
 
 def _watch_vmix():
     while True:

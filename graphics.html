@@ -230,8 +230,8 @@
             </div>
             <h3>What it does by itself</h3>
             <label class="tick"><input type="checkbox" id="bug-every_foul">Play the foul ball sponsor on every foul, not only the first of each at-bat</label>
-            <label class="tick"><input type="checkbox" id="bug-homeruns">Play home runs in the scorebug instead of the vMix input</label>
-            <label class="tick"><input type="checkbox" id="bug-strikeouts">Play strikeouts in the scorebug instead of the vMix input</label>
+            <label class="tick"><input type="checkbox" id="bug-homeruns">Play home runs in the scorebug</label>
+            <label class="tick"><input type="checkbox" id="bug-strikeouts">Play strikeouts in the scorebug</label>
             <label class="tick" id="extras-tick" hidden><input type="checkbox" id="bug-extras">Play walks and double plays in the scorebug</label>
             <label class="tick"><input type="checkbox" id="bug-milestones">Ask to play milestones and franchise records in the scorebug</label>
             <label class="tick"><input type="checkbox" id="bug-breaks">When a half inning ends, take the scorebug off after 6 seconds and bring up Due up</label>
@@ -792,7 +792,7 @@
     function paintDeck() {
         const base = 'http://localhost:' + (location.port || 80) + '/api/slab/';
         const links = [['Roll break: every graphic and the scorebug off at once', base.replace('slab/', 'roll-break')], ...[...state.presets].sort((a, b) => b.every_game - a.every_game).map(p => [p.name, base + 'toggle?preset=' + encodeURIComponent(p.id)]), ['Show or hide the scorebug', base.replace('slab/', 'scorebug/toggle')], ['Out of town scores on the scorebug', base.replace('slab/', 'scorebug/scores')], ['Due up on the scorebug', base.replace('slab/', 'scorebug/due')], ['Hits, errors and left on base on the scorebug', base.replace('slab/', 'scorebug/line')], ['Show or hide whatever is loaded on screen 1', base + 'toggle'], ['Show or hide whatever is loaded on screen 2', base + 'toggle?screen=2'], ['Background video on or off, screen 1', base + 'background'], ['Hide both screens', base + 'hide'],
-            ['vMix Web Browser input for the scorebug, 1920 x 1080', base.replace('api/slab/', 'scorebug')], ['vMix Web Browser input for screen 1, 1920 x 1080', base.replace('api/slab/', 'onair1')], ['vMix Web Browser input for screen 2, 1920 x 1080', base.replace('api/slab/', 'onair2')]];
+            ['Browser input for the scorebug, 1920 x 1080', base.replace('api/slab/', 'scorebug')], ['Browser input for screen 1, 1920 x 1080', base.replace('api/slab/', 'onair1')], ['Browser input for screen 2, 1920 x 1080', base.replace('api/slab/', 'onair2')]];
         const html = links.map(([name, url]) => `<label><span class="lab">${esc(name)}</span><input readonly value="${esc(url)}"></label>`).join('');
         if (byId('deck').shown !== html) byId('deck').innerHTML = byId('deck').shown = html;
     }
@@ -857,7 +857,7 @@
         say(d.success ? d.warning || done || '' : d.error, !d.success || !!d.warning, 'slot-msg');
         byId('slots').innerHTML = slots.map(s => s.innings ? `<div class="slot innings" data-slot="${s.id}">
             <input value="${esc(s.name)}" maxlength="60" aria-label="Slot name">
-            <p class="note">The logo changes when the scoreboard moves to a new inning. For any graphic, choose “Current inning sponsor” under “Sponsor logo from”. It is one row in vMix.</p>
+            <p class="note">The logo changes when the scoreboard moves to a new inning. For any graphic, choose “Current inning sponsor” under “Sponsor logo from”.</p>
             <div class="tiles">${Object.entries(s.innings).map(([k, logo]) => `<div class="tile" data-inning="${k}"><b>${inningName(k)}<span class="live"> (now)</span></b>
                 <div class="logo">${logo ? `<img src="${esc(pic(logo))}" alt="${inningName(k)} logo">` : 'No logo yet'}</div>
                 <div class="acts"><button data-do="upload" aria-label="${logo ? 'Replace' : 'Upload'} the ${inningName(k)} logo">${logo ? 'Replace' : 'Upload'}</button>${logo ? `<button data-do="clear" aria-label="Remove the ${inningName(k)} logo">Remove</button>` : ''}</div></div>`).join('')}</div></div>`

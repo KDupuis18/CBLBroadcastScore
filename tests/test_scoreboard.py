@@ -858,13 +858,16 @@ def test_due_up(client):
 def test_vmix_light(client, monkeypatch):
     sb.check_vmix()
     v = client.get('/api/state').get_json()['vmix']
-    assert (v['ok'], v['error']) == (True, '')
+    assert (v['ok'], v['error'], v['seen']) == (True, '', True)
     def closed(*a, **k):
         raise requests.ConnectionError
     monkeypatch.setattr(sb.http_requests, 'get', closed)
     sb.check_vmix()
     v = client.get('/api/state').get_json()['vmix']
-    assert v['ok'] is False and 'closed' in v['error']
+    assert v['ok'] is False and 'closed' in v['error'] and v['seen']
+    monkeypatch.setitem(sb.vmix_link, 'seen', False)                                 # a computer without vMix is never told about it
+    sb.check_vmix()
+    assert not client.get('/api/state').get_json()['vmix']['seen']
 
 
 # ── Career and last season ───────────────────────────────────────────────────
