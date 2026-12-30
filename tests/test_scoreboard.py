@@ -7435,7 +7435,7 @@ def test_head_coaches_that_come_with_the_scoreboard(slabs, monkeypatch):
     assert set(sb.people.COACHES) == set(sb.CBL_TEAM_NAMES)
     says = {name: sb.coach_words(name)[:2] for name, _ in sb.CBL_TEAM_NAMES.values()}
     assert says['Welland Jackfish'] == ('Brian Essery', '8th SEASON AS JACKFISH HEAD COACH')          # 2020 wasn't played
-    assert says['London Majors'] == ('Roop Chanderdat', 'TEAM CO-OWNER, 20th SEASON AS MAJORS HEAD COACH')
+    assert says['London Majors'] == ('Roop Chanderdat', 'TEAM CO-OWNER, 21st SEASON AS MAJORS HEAD COACH')
     assert says['Chatham-Kent Barnstormers'][1] == 'TEAM CO-OWNER, 2nd SEASON AS BARNSTORMERS HEAD COACH'
     assert says['Brantford Red Sox'][1] == 'TEAM OWNER, 3rd SEASON AS RED SOX HEAD COACH'
     assert says['Barrie Baycats'] == ('Josh Matlow', '7th SEASON AS BAYCATS HEAD COACH')
@@ -7445,7 +7445,7 @@ def test_head_coaches_that_come_with_the_scoreboard(slabs, monkeypatch):
     setup_game(slabs, home={'name': 'London Majors'}, away={'name': 'Kitchener Panthers'})
     save = lambda **c: slabs.post('/api/graphics/coach', json=c).get_json()['coaches']
     assert save(side='home', name='', since='', record='500-300')['home']['found'] == 'Roop Chanderdat'
-    assert sb.coach_words('London Majors') == ('Roop Chanderdat', 'TEAM CO-OWNER, 20th SEASON AS MAJORS HEAD COACH', 'ALL-TIME: 500-300 (.625)')
+    assert sb.coach_words('London Majors') == ('Roop Chanderdat', 'TEAM CO-OWNER, 21st SEASON AS MAJORS HEAD COACH', 'ALL-TIME: 500-300 (.625)')
     save(side='home', name='Pat Skipper', since='2027')
     assert sb.coach_words('London Majors')[:2] == ('Pat Skipper', '1st SEASON AS MAJORS HEAD COACH')
     save(side='away', name='', since='2026')
@@ -7467,8 +7467,9 @@ def test_all_time_coaching_records(slabs, monkeypatch):
     says = lambda name: sb.coach_words(name)[2]
     assert says('Barrie Baycats') == 'ALL-TIME: 141-107 (.569)' and says('Welland Jackfish') == 'ALL-TIME: 192-93 (.674)'
     assert says('Chatham-Kent Barnstormers') == 'ALL-TIME: 16-34 (.320)' and says('Kitchener Panthers') == 'ALL-TIME: 8-9 (.471)'
-    # A first season, and those with something missing, have this season alone
-    assert {says(n) for n in ('Toronto Maple Leafs', 'Guelph Royals', 'London Majors', 'Hamilton Cardinals')} == {'THIS SEASON: 2-1 (.667)'}
+    assert says('London Majors') == 'ALL-TIME: 458-301 (.603)' and says('Hamilton Cardinals') == 'ALL-TIME: 44-25 (.638)'
+    # A first season is this season alone
+    assert {says(n) for n in ('Toronto Maple Leafs', 'Guelph Royals')} == {'THIS SEASON: 2-1 (.667)'}
     # One that is typed is carried into the next season, on the form too
     setup_game(slabs, home={'name': 'London Majors'}, away={'name': 'Barrie Baycats'})
     form = slabs.post('/api/graphics/coach', json={'side': 'home', 'name': '', 'since': '', 'record': '450-300'}).get_json()['coaches']
