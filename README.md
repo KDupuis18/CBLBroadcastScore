@@ -128,6 +128,10 @@ When a game goes final, a PDF is saved in `reports/`: a summary by sponsor, ever
 
 The email goes once per game, after the PDF hasn't changed for five minutes, so the last break and the post-show are in it, and at most 45 minutes after the game. If the scoreboard is closed or the internet is down, it goes the next time both are on. **Send a test** tries what is filled in. The Sponsor report tab says what was sent, and can send it straight away or again.
 
+## Web demo
+
+`demo/` puts the scoreboard at a web address with a password, so people can try it without installing it. Each visitor gets a practice game of their own. It is not for real games. See `demo/README.md`.
+
 ## Practice game
 
 **Game setup > Practice game** starts a rehearsal with real CBL rosters, from first pitch or the top of the 5th or 9th. Lineups typed in Game setup are used; the rest are picked from the rosters. Everything before the inning you start in is made up.

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CBL Broadcast Score demo</title><link rel="stylesheet" href="/demo/style.css"></head>
+<body class="stage">
+<header><strong>CBL Broadcast Score demo</strong>
+<button data-page="/" aria-pressed="true">Score the game</button><button data-page="/graphics" aria-pressed="false">Graphics</button><button data-page="/rundown" aria-pressed="false">Rundown</button><button data-page="/stats" aria-pressed="false">Commentators</button>
+<form method="post" action="/demo/finish"><button>New game</button></form></header>
+<div class="halves"><iframe id="page" title="The scoreboard"></iframe>
+<section class="air"><h2>On the broadcast</h2><div class="screen"><iframe data-air="/scorebug" title="Scorebug"></iframe><iframe data-air="/onair1" title="Graphics, screen 1"></iframe><iframe data-air="/onair2" title="Graphics, screen 2"></iframe></div>
+<ol><li>Press <b>Ball</b>, <b>Strike</b> or a hit at the left. The scorebug follows.</li><li>Score a strikeout or a home run to see its animation.</li><li>Open <b>Graphics</b>, tap one, and press <b>Show</b>.</li><li>Press <b>Break roll-out</b> on the Graphics page to go to a commercial.</li></ol>
+<p>This is a practice game that only you can see. It is deleted when you finish or after a while without a press. vMix, uploads, email and updates are turned off.</p></section></div>
+<div class="wait" id="wait" role="status"><div><h1 id="says">Getting your game ready</h1><p id="more">Picking lineups from the CBL rosters. This takes up to a minute.</p></div></div>
+<script>
+const byId = id => document.getElementById(id), screen_ = document.querySelector('.screen');
+const fit = () => document.querySelectorAll('.screen iframe').forEach(f => f.style.transform = `scale(${screen_.clientWidth / 1920})`);
+addEventListener('resize', fit); new ResizeObserver(fit).observe(screen_);
+document.querySelectorAll('[data-page]').forEach(b => b.onclick = () => {
+    document.querySelectorAll('[data-page]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    byId('page').src = b.dataset.page;
+});
+let open = false;
+async function look() {
+    const s = await fetch('/demo/state').then(r => r.json()).catch(() => ({}));
+    if (s.ready && !open) {
+        open = true;
+        byId('page').src = '/';
+        screen_.style.backgroundImage = 'url(/assets/wipe/field.jpg)';
+        document.querySelectorAll('[data-air]').forEach(f => f.src = f.dataset.air);
+        byId('wait').hidden = true;
+        fit();
+    }
+    if (s.error) {
+        byId('wait').hidden = false;
+        byId('says').textContent = s.error;
+        byId('more').innerHTML = '<a href="/demo/start">Start a new game</a>';
+        return;
+    }
+    setTimeout(look, open ? 20000 : 1500);
+}
+look();
+</script></body></html>

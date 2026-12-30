@@ -1,0 +1,30 @@
+* { box-sizing: border-box; }
+body { margin: 0; font: 17px/1.45 system-ui, sans-serif; background: #0b0f14; color: #eef2f6; }
+h1 { font-size: 26px; margin: 0 0 6px; }
+.card { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+.card main { width: 100%; max-width: 420px; background: #141b23; border: 1px solid #2b3744; border-radius: 10px; padding: 28px; }
+.card p { margin: 0 0 14px; color: #b4c0cc; }
+label { display: block; margin: 14px 0 5px; font-size: 15px; }
+input, select, button { width: 100%; min-height: 46px; font: inherit; color: inherit; background: #0b0f14; border: 1px solid #52667a; border-radius: 6px; padding: 8px 12px; }
+button { background: #b91e2a; border-color: #b91e2a; color: #fff; font-weight: 600; cursor: pointer; }
+button:hover { background: #d42a36; }
+:focus-visible { outline: 3px solid #8ec5ff; outline-offset: 2px; }
+.card .error { color: #ff9d9d; min-height: 24px; margin: 12px 0; }
+.stage { height: 100vh; display: flex; flex-direction: column; }
+.stage header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 14px; background: #141b23; border-bottom: 1px solid #2b3744; }
+.stage header strong { margin-right: auto; }
+.stage header button { width: auto; min-height: 40px; background: none; border-color: #52667a; font-weight: 500; }
+.stage header button[aria-pressed=true] { background: #eef2f6; color: #0b0f14; }
+.stage header form { margin: 0; }
+.halves { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); }
+.halves > iframe { width: 100%; height: 100%; border: 0; border-right: 1px solid #2b3744; }
+.air { padding: 14px; overflow: auto; }
+.screen { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 6px; background: #35523c center / cover; }
+.screen iframe { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; pointer-events: none; color-scheme: normal; }
+.air h2 { font-size: 16px; margin: 0 0 8px; }
+.air ol { padding-left: 22px; color: #b4c0cc; }
+.air li { margin: 7px 0; }
+.wait { position: fixed; inset: 0; display: grid; place-items: center; background: #0b0f14; text-align: center; padding: 20px; z-index: 2; }
+.wait[hidden] { display: none; }
+.wait a { color: #8ec5ff; }
+@media (max-width: 900px) { .stage { height: auto; } .halves { display: flex; flex-direction: column-reverse; } .halves > iframe { height: 85vh; border: 0; } }
