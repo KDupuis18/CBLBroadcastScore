@@ -55,7 +55,7 @@ def hold():
 class Scoreboard:
     """The scoreboard itself, and how it is doing: 'starting', 'on', 'stopped' or 'taken' by another program."""
     def __init__(self):
-        self.program, self.state, self.asked = None, 'stopped', False
+        self.program, self.state, self.new = None, 'stopped', False           # new: it is opening for the first time since an update
 
     def start(self):
         if in_use(PORT):                # opened some other way, or left running by an icon that was closed
@@ -67,9 +67,19 @@ class Scoreboard:
         if self.program and self.program.poll() is not None:
             ended, self.program, self.state = self.program.poll(), None, 'stopped'
             if ended == updates.RESTART:        # it closed itself to open again as the new version
+                self.new = updates.just_updated()
                 self.start()
+            elif self.new:                      # the new version doesn't open here, so the one before it goes back on
+                self.new = False
+                try:
+                    updates.go_back(failed=True)
+                    print('[Update] The new version did not open, so the last one is back.')
+                    self.start()
+                except updates.Failed as e:
+                    print(f'[Update] It could not go back: {e}')
         elif self.program:
             self.state = 'on' if self.state == 'on' or in_use(PORT) else 'starting'
+            self.new = self.new and self.state != 'on'
         elif self.state != 'taken':
             self.state = 'on' if in_use(PORT) else 'stopped'
 
@@ -79,6 +89,18 @@ class Scoreboard:
             self.program.wait(10)
         elif number := is_scoreboard(PORT):
             os.kill(number, signal.SIGTERM)
+        self.program, self.state, self.new = None, 'stopped', False
+
+    def go_back(self):
+        """Put the last version back and open it. Raises updates.Failed."""
+        self.stop()
+        until = time.time() + 10
+        while in_use(PORT) and time.time() < until:         # it takes a moment to let go
+            time.sleep(.2)
+        try:
+            updates.go_back()
+        finally:
+            self.start()
 
     def words(self):
         """What hovering says. Windows shows 127 letters at most."""
@@ -181,6 +203,18 @@ def show_icon():
         else:
             subprocess.Popen(['open', LOG] if MAC else ['xdg-open', LOG])
 
+    def go_back(*_):
+        def change():
+            with busy:
+                try:
+                    board.go_back()
+                    said = f'Going back to version {updates.running()}'
+                except updates.Failed as e:
+                    said = str(e)
+            show()
+            icon.notify(said, 'CBL Broadcast Score')
+        threading.Thread(target=change, daemon=True).start()
+
     def leave(*_):
         done.set()
         with busy:
@@ -212,8 +246,9 @@ def show_icon():
         item('Open the commentators\' page', lambda *_: webbrowser.open(f'http://localhost:{PORT}/stats')),
         item('Open the manual', lambda *_: webbrowser.open(f'http://localhost:{PORT}/help')),
         menu.SEPARATOR,
-        *([item(f'Version {updates.VERSION}', None, enabled=False)] if updates.VERSION else []),
+        *([item(lambda i: f'Version {updates.running()}', None, enabled=False)] if updates.VERSION else []),
         item('Show the log', open_log),
+        *([item('Go back to the last version', menu(item('Yes, go back', go_back)))] if updates.from_git() else []),
         item('Stop the scoreboard', menu(item('Yes, stop it', leave)))))
     icon.run(watch)
 
@@ -226,7 +261,7 @@ def start():
     missing = [name for part, name in PARTS.items() if not importlib.util.find_spec(part)]
     if missing:
         print(f"Installing what the scoreboard needs ({', '.join(missing)}). This happens once and needs the internet.\n")
-        subprocess.call([sys.executable, '-m', 'pip', 'install', '-r', os.path.join(HERE, 'requirements.txt')])
+        updates.fetch_parts()
         importlib.invalidate_caches()
         if not all(importlib.util.find_spec(part) for part in PARTS):
             print('\nThat did not work. The lines above say why.')

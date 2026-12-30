@@ -23,14 +23,21 @@ jobs:
           - {name: Mac, on: macos-latest, python: '3.13'}
           - {name: Mac with an Intel chip, on: macos-15-intel, python: '3.13'}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with: {fetch-depth: 0}
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with: {python-version: '${{ matrix.python }}'}
       - name: Install what it needs
         run: python -m pip install -r requirements.txt pytest pytest-github-actions-annotate-failures
       - name: Open the scoreboard
         run: python tests/opens.py
+      - name: Update it, break it and go back
+        if: always()
+        run: python tests/updates_live.py
+      - name: Open it from its icon
+        if: always() && runner.os == 'Windows'
+        shell: cmd
+        run: call "Start Scoreboard (Windows).bat" < nul
       - name: Run the tests
         if: always()
         run: python -m pytest -q tests

@@ -6017,7 +6017,7 @@ def test_updates(client, tmp_path, monkeypatch):
     release('First')
     git(tmp_path, 'clone', '-q', str(source), str(here))
     monkeypatch.setattr(updates, 'HERE', str(here))
-    monkeypatch.setattr(updates, '_state', {'count': 0, 'news': [], 'more': 0, 'next': '', 'error': '', 'checked': 0})
+    monkeypatch.setattr(updates, '_state', {'count': 0, 'news': [], 'more': 0, 'next': '', 'error': '', 'checked': 0, 'held': '', 'failed': False})
     monkeypatch.setattr(updates, '_later', set())
     monkeypatch.setenv('SCOREBOARD_ICON', '1')
     closed = []
@@ -6027,7 +6027,7 @@ def test_updates(client, tmp_path, monkeypatch):
     waiting = lambda: client.get('/api/state').get_json()['update']
     assert check()['words'] == 'Up to date' and waiting()['count'] == 0
     release('Second'), release('Third')
-    assert (check()['news'], waiting()) == (['Third', 'Second'], {'count': 2, 'one_click': True, 'next': '', 'ask': True})
+    assert (check()['news'], waiting()) == (['Third', 'Second'], {'count': 2, 'one_click': True, 'next': '', 'ask': True, 'held': '', 'failed': False})
     assert client.post('/api/update/later').get_json()['success'] and waiting()['ask'] is False and waiting()['count'] == 2     # the bar stays
     check()
     assert waiting()['ask'] is False                                                 # looking again doesn't bring the pop-up back
@@ -6083,7 +6083,7 @@ def test_versions(client, tmp_path, monkeypatch):
     git(tmp_path, 'clone', '-q', str(source), str(here))
     monkeypatch.setattr(updates, 'HERE', str(here))
     monkeypatch.setattr(updates, '_mine', updates._read_notes()[0]), monkeypatch.setattr(updates, 'VERSION', '1.9')
-    monkeypatch.setattr(updates, '_state', {'count': 0, 'news': [], 'more': 0, 'next': '', 'error': '', 'checked': 0})
+    monkeypatch.setattr(updates, '_state', {'count': 0, 'news': [], 'more': 0, 'next': '', 'error': '', 'checked': 0, 'held': '', 'failed': False})
     check = lambda: client.post('/api/update/check').get_json()
     now = client.get('/api/update').get_json()
     assert (now['version'], now['date'], now['new']) == ('1.9', 'May 1, 2027', ['Nine'])
@@ -6095,10 +6095,141 @@ def test_versions(client, tmp_path, monkeypatch):
     assert client.get('/api/state').get_json()['update']['next'] == '1.10'
 
 
+def a_copy_with_updates(tmp_path, monkeypatch):
+    """(git, release, folder): a copy of a made-up project at version 1.0, and a way to release more."""
+    import updates
+    git = lambda where, *args: subprocess.run(['git', '-C', str(where), '-c', 'user.name=t', '-c', 'user.email=t@example.com', *args], check=True, capture_output=True, text=True).stdout.strip()
+    source, here = tmp_path / 'source', tmp_path / 'here'
+    source.mkdir()
+    git(source, 'init', '-q', '-b', updates.READY)
+    def release(version):
+        (source / 'CHANGES.md').write_text(f'## {version}\n- New in {version}\n', encoding='utf-8')
+        git(source, 'add', '-A'), git(source, 'commit', '-qm', version)
+    release('1.0')
+    git(tmp_path, 'clone', '-q', str(source), str(here))
+    monkeypatch.setattr(updates, 'HERE', str(here)), monkeypatch.setattr(updates, 'VERSION', '1.0')
+    monkeypatch.setattr(updates, '_state', {'count': 0, 'news': [], 'more': 0, 'next': '', 'error': '', 'checked': 0, 'held': '', 'failed': False})
+    monkeypatch.setattr(updates, '_later', set())
+    monkeypatch.setenv('SCOREBOARD_ICON', '1')
+    return git, release, here
+
+
+def test_going_back_to_the_last_version(client, tmp_path, monkeypatch):
+    import updates
+    git, release, here = a_copy_with_updates(tmp_path, monkeypatch)
+    closed = []
+    monkeypatch.setattr(sb.os, '_exit', closed.append)
+    monkeypatch.setattr(sb.threading, 'Timer', lambda wait, do, args: types.SimpleNamespace(start=lambda: do(*args)))
+    post = lambda what: client.post('/api/update/' + what).get_json()
+    assert client.get('/api/update').get_json()['back'] == '' and 'no earlier' in post('back')['error']
+    release('1.1')
+    assert post('check')['next'] == '1.1' and post('install')['success'] and updates.running() == '1.1'
+    (here / 'config.json').write_text('mine')
+    assert client.get('/api/update').get_json()['back'] == '1.0'
+    sb.game_state['inning'] = 3
+    assert 'under way' in post('back')['error'] and updates.running() == '1.1'
+    sb.game_state['inning'] = 1
+    assert client.post('/api/update/back', headers={'Sec-Fetch-Site': 'cross-site'}).status_code == 403
+    assert post('back')['success'] and updates.running() == '1.0' and closed == [updates.RESTART] * 2 and (here / 'config.json').read_text() == 'mine'
+    updates.check()                                                                  # the one it left isn't pushed on anyone again
+    u = client.get('/api/state').get_json()['update']
+    assert (u['count'], u['ask'], u['held'], u['failed']) == (0, False, '1.1', False)
+    assert 'went back' in client.get('/api/update').get_json()['words'] and client.get('/api/update').get_json()['back'] == ''
+    release('1.2')                                                                   # but the next one is
+    assert updates.check()['next'] == '1.2' and not updates.state()['held']
+    assert post('install')['success'] and post('back')['success'] and updates.check()['count'] == 0
+    assert post('check')['next'] == '1.2'                                            # and so is the same one, when asked for
+    assert post('install')['success']
+    (here / 'CHANGES.md').write_text('changed here')
+    assert 'changed' in post('back')['error'] and (here / 'CHANGES.md').read_text() == 'changed here'
+
+
+def test_an_update_that_does_not_open_goes_back_by_itself(tmp_path, monkeypatch):
+    import updates
+    git, release, here = a_copy_with_updates(tmp_path, monkeypatch)
+    release('1.1')
+    opened, up = [], [False]
+    class Program:
+        code = None
+        poll = lambda self: self.code
+    monkeypatch.setattr(launcher, 'run', lambda *a, **k: opened.append(Program()) or opened[-1])
+    monkeypatch.setattr(launcher, 'in_use', lambda p: up[0])
+    board = launcher.Scoreboard()
+    board.start()
+    updates.install()
+    opened[0].code = updates.RESTART
+    board.look()
+    opened[1].code = 1                                                               # it closes before it ever opened
+    board.look()
+    assert updates.running() == '1.0' and len(opened) == 3 and board.state == 'starting'
+    assert updates.check()['failed'] and updates.state()['held'] == '1.1'
+    opened[2].code = 1                                                               # only once: it doesn't keep going back
+    board.look()
+    assert len(opened) == 3 and board.state == 'stopped'
+
+    release('1.2'), updates.check(), updates.install()                               # one that opens and closes later is left alone
+    board.start()
+    opened[3].code = updates.RESTART
+    board.look()
+    up[0] = True
+    board.look()
+    up[0], opened[4].code = False, 1
+    board.look()
+    assert updates.running() == '1.2' and len(opened) == 5 and board.state == 'stopped'
+    monkeypatch.setattr(launcher, 'is_scoreboard', lambda p: 0)
+    board.go_back()                                                                  # from the icon's menu
+    assert updates.running() == '1.0' and len(opened) == 6
+
+
+def test_one_part_that_will_not_install_does_not_stop_the_rest(monkeypatch, tmp_path):
+    import updates
+    (tmp_path / 'requirements.txt').write_text('flask>=3\n# extra\nonnxruntime>=1; python_version < "3.15"\nnumpy\n')
+    monkeypatch.setattr(updates, 'HERE', str(tmp_path))
+    asked, bad = [], ['requirements.txt', 'onnxruntime']
+    monkeypatch.setattr(updates.subprocess, 'call', lambda line: asked.append(line[-1]) or any(b in line[-1] for b in bad))
+    updates.fetch_parts()
+    assert asked[1:] == ['flask>=3', 'onnxruntime>=1; python_version < "3.15"', 'numpy']
+    asked.clear(), bad.append('flask')                                               # no internet: it doesn't try every one
+    updates.fetch_parts()
+    assert len(asked) == 2
+
+
+def test_reporting_a_problem(client, monkeypatch, tmp_path):
+    import problem
+    monkeypatch.setattr(sb, 'PROBLEMS', str(tmp_path / 'reports'))
+    sb.save_config({'gemini_api_key': 'secret-value-one', 'report_email_from': 'tv@example.com', 'report_email_password': 'abcdabcdabcdabcd', 'network_name': 'Private words'})
+    log = os.path.join(os.path.dirname(sb.__file__), 'scoreboard.log')
+    with open(log, 'w', encoding='utf-8') as f:
+        f.write('Boom at ' + os.path.expanduser('~') + '/Scoreboard\nsecret-value-one\nGET https://x.test/a?key=hush&b=1\npassword: hunter22\nask someone@example.com\nAIzaSyA1234567890abc\n')
+    try:
+        ask = lambda **k: client.post('/api/problem', json={'kind': 'problem', 'words': 'It stopped', **k}).get_json()
+        d = ask(name='Sam', errors=['bad thing (index.html:12)'])
+        for there in ('It stopped', 'From: Sam', 'bad thing', 'Boom at ~', 'Pre-game check', 'network_name: filled in', 'https://x.test/...'):
+            assert there in d['text'], there
+        for private in ('secret-value-one', 'abcdabcd', 'hush', 'hunter22', 'someone@', 'tv@example', 'AIza', 'Private words', os.path.expanduser('~') + '/Score'):
+            assert private not in d['text'], private
+        got = client.get('/api/problem/' + d['file'])
+        assert got.status_code == 200 and b'It stopped' in got.data and client.get('/api/problem/config.json').status_code == 404
+        idea = ask(kind='idea', words='A bigger clock')
+        assert 'A bigger clock' in idea['text'] and 'log' not in idea['text']
+        assert not ask(words='  ')['success'] and not ask(kind='other')['success']
+        assert client.post('/api/problem', json={}, headers={'Sec-Fetch-Site': 'cross-site'}).status_code == 403
+        sent = []
+        monkeypatch.setattr(sb.reports_out, '_email', lambda subject, text, **k: sent.append((subject, k['to'])))
+        assert ask(to='me@example.com')['said'] == 'Emailed to me@example.com.' and sent == [('Scoreboard problem: It stopped', 'me@example.com')]
+        assert client.get('/api/problem').get_json() == {'email': True, 'to': 'me@example.com'}
+        bad = ask(to='nobody')
+        assert bad['success'] and 'not an email' in bad['said']                      # it is kept either way
+    finally:
+        os.remove(log)
+        sb.save_config({k: '' for k in ('gemini_api_key', 'report_email_from', 'report_email_password', 'network_name', 'problem_email_to')})
+    assert problem.end_of('nowhere').startswith('There is no log')
+
+
 def test_updates_for_a_copy_from_a_zip(tmp_path, monkeypatch):
     import updates
     monkeypatch.setattr(updates, 'HERE', str(tmp_path))
-    monkeypatch.setattr(updates, '_state', {'count': 0, 'news': [], 'more': 0, 'next': '', 'error': '', 'checked': 0})
+    monkeypatch.setattr(updates, '_state', {'count': 0, 'news': [], 'more': 0, 'next': '', 'error': '', 'checked': 0, 'held': '', 'failed': False})
     (tmp_path / 'version.txt').write_text('$Format:%H$')
     assert 'not installed' in updates.check()['error']
     (tmp_path / 'version.txt').write_text('abc123\n')

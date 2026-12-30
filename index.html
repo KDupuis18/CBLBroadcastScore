@@ -53,7 +53,7 @@
         .resume-back { position:fixed; inset:0; background:rgba(0,0,0,.75); z-index:1100; display:flex; align-items:center; justify-content:center; padding:16px; }
         .resume-box { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:22px; width:100%; max-width:420px; }
         .resume-box.big { max-width:620px; max-height:100%; display:flex; flex-direction:column; padding:32px; outline:none; } .resume-box.big h2 { font-size:36px; line-height:1.1; margin-bottom:6px; }
-        .resume-box.big ul { min-height:0; overflow:auto; margin:14px 0; padding-left:22px; font-size:17px; line-height:1.5; } .resume-box.big .btns button { min-height:60px; font-size:19px; } .resume-box .btns[hidden] { display:none; }
+        .resume-box.big ul { min-height:0; overflow:auto; margin:14px 0; padding-left:22px; font-size:17px; line-height:1.5; } .resume-box.big .btns button { min-height:60px; font-size:19px; } .resume-box .btns[hidden] { display:none; } #report-box form { overflow:auto; } #report-box .kinds { display:flex; flex-wrap:wrap; gap:4px 22px; margin:10px 0; } #report-box .kinds label { display:flex; align-items:center; gap:8px; min-height:44px; } #report-box .kinds input { width:20px; height:20px; } #report-box textarea { resize:vertical; flex:none; } #report-box .btns { flex-wrap:wrap; } #report-box .btns > * { flex:1; min-width:120px; min-height:52px; font-size:17px; display:flex; align-items:center; justify-content:center; text-align:center; text-decoration:none; }
         .resume-box h2 { margin-bottom:10px; }
         .resume-box .score { font-family:var(--num); font-size:24px; font-weight:600; }
         .resume-box .btns { display:flex; gap:10px; margin-top:18px; }
@@ -288,7 +288,7 @@
         <button class="tab menu" aria-expanded="false" aria-controls="menu-broadcast" onclick="openMenu(this)">Broadcast</button>
         <div class="drop" id="menu-broadcast" hidden><a href="/rundown" target="_blank" rel="noopener">Rundown<span class="away"> ↗</span></a><a href="/gameday" target="_blank" rel="noopener">Game day<span class="away"> ↗</span></a><a href="/stats" target="_blank" rel="noopener">Stats<span class="away"> ↗</span></a><a href="/social" target="_blank" rel="noopener">Social posts<span class="away"> ↗</span></a><a href="/assets" target="_blank" rel="noopener">League assets<span class="away"> ↗</span></a></div>
         <button class="tab menu" aria-expanded="false" aria-controls="menu-more" onclick="openMenu(this)">More</button>
-        <div class="drop" id="menu-more" hidden><button data-tab="teams" onclick="openTab('teams')">Teams</button><button data-tab="settings" onclick="openTab('settings')">Settings</button><a href="/help" target="_blank" rel="noopener">Help<span class="away"> ↗</span></a></div>
+        <div class="drop" id="menu-more" hidden><button data-tab="teams" onclick="openTab('teams')">Teams</button><button data-tab="settings" onclick="openTab('settings')">Settings</button><a href="/help" target="_blank" rel="noopener">Help<span class="away"> ↗</span></a><button onclick="report()">Report a problem or idea</button></div>
     </nav>
     <button class="vmix-link" id="vmix-link" onclick="openTab('settings'); byId('vmix-box').open = true; byId('vmix-box').scrollIntoView();"></button>
     <div class="bug" id="bug" aria-label="Score"></div>
@@ -828,6 +828,7 @@
         <a class="add-btn" href="/setup" style="display:block;text-align:center;text-decoration:none;">Broadcast name, logo and graphic look</a>
         <details class="note" id="version" style="margin-top:12px;" hidden><summary style="min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;"><b></b><span style="text-decoration:underline;">What’s new</span></summary><ul style="margin:0 0 8px 18px;"></ul></details>
         <button class="add-btn" onclick="checkUpdates(this)" style="width:100%;margin-top:8px;">Check for updates</button>
+        <button class="add-btn" id="go-back" onclick="goBack(this)" style="width:100%;margin-top:8px;" hidden></button>
         <p class="note" id="update-words" role="status"></p>
         <label class="note" style="display:flex;gap:10px;align-items:center;min-height:44px;"><input type="checkbox" id="update-early" onchange="tryEarly(this)" style="width:22px;height:22px;flex:none;">Try new versions before they are ready for air. Not for the broadcast PC.</label>
     </div>
@@ -1454,7 +1455,7 @@
             showSchedule();
             set('cfg-team-name',   cfg.team_name);
             set('cfg-abbrev',      cfg.home_team_abbrev);
-            api('/api/update').then(u => { byId('update-early').checked = !!u.early; if (u.words) byId('update-words').textContent = u.words;
+            api('/api/update').then(u => { byId('update-early').checked = !!u.early; const b = byId('go-back'); b.hidden = !u.back; b.dataset.to = /^\d/.test(u.back) ? `version ${u.back}` : u.back; b.textContent = `Go back to ${b.dataset.to}`; if (u.words) byId('update-words').textContent = u.words;
                 const v = byId('version'); v.hidden = !u.version; if (!u.version) return;
                 v.querySelector('b').textContent = `Version ${u.version}${u.date ? `, ${u.date}` : ''}`; v.querySelector('ul').innerHTML = u.new.map(n => `<li>${esc(n)}</li>`).join(''); });
             set('cfg-cbl-stats-url', cfg.cbl_stats_url);
@@ -2067,7 +2068,12 @@
     function renderUpdate() {
         const u = gameState.update, bar = byId('update');
         if (updating) return;
-        bar.hidden = !(u && u.count);
+        bar.hidden = !(u && (u.count || u.failed));
+        if (!bar.hidden && !u.count) {                      // an update that wouldn't open
+            bar.querySelector('span').innerHTML = `<b>${/^\d/.test(u.held) ? 'Version ' : ''}${esc(u.held)} did not open here,</b> so the last version was put back. You can carry on as usual.`;
+            bar.querySelector('button').hidden = true;
+            return;
+        }
         if (bar.hidden) { if (byId('update-ask')) byId('update-ask').remove(); return; }
         if (u.ask && putOff !== `${u.next}/${u.count}` && !gameState.unfinished_game && !document.querySelector('.resume-back') && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) askToUpdate();
         bar.querySelector('span').innerHTML = `<b>${u.next ? `Version ${esc(u.next)} is` : u.count === 1 ? 'An update is' : `${u.count} updates are`} ready.</b>${u.one_click ? '' : ' Stop the scoreboard and paste the install line again to get it.'}`;
@@ -2110,17 +2116,71 @@
         byId('update-ask').remove();
         await api('/api/update/later', {});                 // the other screens stop asking too
     }
+    /* Until the scoreboard has closed and opened again */
+    function waitForIt(was, started, say) {
+        const back = setInterval(async () => {
+            const now = await fetch('/api/hello').then(r => r.text()).catch(() => '');
+            if (now && now !== was) { clearInterval(back); location.reload(); }
+            else if (Date.now() - started > 180000) { clearInterval(back); say('The scoreboard has not opened again. Click its icon on the broadcast PC.', true); }
+        }, 1500);
+    }
+    async function goBack(button) {
+        if (!confirm(`Go back to ${button.dataset.to}? The scoreboard closes and opens again, which takes about a minute. Graphics on air go off. Your teams, settings and saved games are kept.`)) return;
+        const say = text => { byId('update-words').textContent = text; };
+        updating = true; button.disabled = true; say('Going back. Leave this page open…');
+        const was = await fetch('/api/hello').then(r => r.text()).catch(() => ''), d = await api('/api/update/back', {}, 'POST', 120);
+        if (!d.success) { updating = false; button.disabled = false; return say(d.error); }
+        waitForIt(was, Date.now(), say);
+    }
     async function installUpdate() {
         const say = (text, bad) => { byId('update-say').textContent = text; byId('update-say').className = 'note' + (bad ? ' bad' : ''); };
         const buttons = byId('update-ask').querySelector('.btns');
         updating = true; buttons.hidden = true; say('Updating. Leave this page open…');
         const was = await fetch('/api/hello').then(r => r.text()).catch(() => ''), d = await api('/api/update/install', {}, 'POST', 600), started = Date.now();
         if (!d.success) { updating = false; buttons.hidden = false; return say(d.error, true); }
-        const back = setInterval(async () => {
-            const now = await fetch('/api/hello').then(r => r.text()).catch(() => '');
-            if (now && now !== was) { clearInterval(back); location.reload(); }
-            else if (Date.now() - started > 180000) { clearInterval(back); say('The update is in, but the scoreboard has not opened again. Click its icon on the broadcast PC.', true); }
-        }, 1500);
+        waitForIt(was, started, say);
+    }
+
+    /* ── Problems and ideas ──────────────────────────────────────────────── */
+    const wentWrong = [];
+    const wrong = what => { wentWrong.push(new Date().toLocaleTimeString() + ' ' + what); wentWrong.splice(0, wentWrong.length - 20); };
+    addEventListener('error', e => { if (e.message) wrong(`${e.message} (${(e.filename || '').split('/').pop()}:${e.lineno})`); });
+    addEventListener('unhandledrejection', e => wrong(String(e.reason && e.reason.stack || e.reason)));
+    async function report() {
+        closeMenus();
+        if (byId('report-box')) return;
+        const mail = await api('/api/problem'), box = document.createElement('div');
+        box.id = 'report-box'; box.className = 'resume-back';
+        box.innerHTML = `<form class="resume-box big" role="dialog" aria-modal="true" aria-labelledby="report-title">
+            <h2 id="report-title">Report a problem or idea</h2>
+            <div class="kinds"><label><input type="radio" name="kind" value="problem" checked> Something went wrong</label><label><input type="radio" name="kind" value="idea"> I’d like a new feature</label></div>
+            <label class="set-label" for="report-words" id="report-ask"></label><textarea class="set-input" id="report-words" rows="5" maxlength="5000"></textarea>
+            <label class="set-label" for="report-name" style="margin-top:10px;">Your name (optional)</label><input class="set-input" id="report-name" maxlength="80">
+            ${mail.email ? `<label class="set-label" for="report-to" style="margin-top:10px;">Email it to (optional)</label><input class="set-input" id="report-to" value="${esc(mail.to)}" autocapitalize="off">` : ''}
+            <p class="note" id="report-say" role="status" style="margin-top:10px;"></p>
+            <div class="btns"><button class="btn go">Save report</button><button class="btn" type="button" onclick="byId('report-box').remove()">Cancel</button></div></form>`;
+        document.body.appendChild(box);
+        const form = box.firstElementChild, say = (text, bad) => { byId('report-say').textContent = text; byId('report-say').className = 'note' + (bad ? ' bad' : ''); };
+        const ask = () => {
+            const idea = form.kind.value === 'idea';
+            byId('report-ask').textContent = idea ? 'What should it do, and when would you use it?' : 'What happened, and what did you press just before?';
+            say(idea ? '' : 'Adds the score, the pre-game check, the log and which settings are filled in. Passwords, keys and email addresses are left out.');
+        };
+        form.onchange = ask; ask(); byId('report-words').focus();
+        form.onsubmit = async e => {
+            e.preventDefault();
+            const go = form.querySelector('.go');
+            go.disabled = true;
+            const d = await api('/api/problem', {kind: form.kind.value, words: byId('report-words').value, name: byId('report-name').value, to: mail.email ? byId('report-to').value : '', errors: wentWrong});
+            go.disabled = false;
+            if (!d.success) return say(d.error, true);
+            form.innerHTML = `<h2>Report saved</h2><p>${esc(d.said || 'Send it to whoever looks after the scoreboard.')}</p><p class="note" style="margin-top:8px;">It is also in the problem_reports folder on the scoreboard’s computer, as ${esc(d.file)}.</p>
+                <textarea class="set-input" id="report-text" rows="8" readonly style="margin-top:12px;font-size:13px;"></textarea>
+                <div class="btns"><button class="btn go" type="button">Copy it</button><a class="btn" href="/api/problem/${esc(d.file)}" download>Download</a><button class="btn" type="button" onclick="byId('report-box').remove()">Done</button></div>`;
+            const text = byId('report-text');
+            text.value = d.text;
+            form.querySelector('.go').onclick = b => { text.select(); text.setSelectionRange(0, text.value.length); b.target.textContent = document.execCommand('copy') ? 'Copied' : 'Press and hold the text to copy it'; };
+        };
     }
 
     /* ── Resume a game that was cut off ──────────────────────────────────── */

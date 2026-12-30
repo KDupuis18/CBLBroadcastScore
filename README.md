@@ -43,7 +43,7 @@ python baseball_scoreboard.py
 
 The first run opens a four step setup page: your team, your broadcast (name, logo, ticket link, ballpark, weather city), the graphic look, and connections. Only the team is needed. Open it again from **Settings > Broadcast name, logo and graphic look**. After that, every new game opens on **Game setup**.
 
-Settings, team files and saved games stay on this PC (`config.json`, `career_history.json`, `team_library/`, `saved_games/`, `headshots/`, `sponsors/`, `branding/`, `sponsor_report/`, `graphics.json`, `rundown.json`, `playoffs.json`, `ads/`, `ads.json`, `ad_report.json`, `pronunciations.json`, `other_leagues.json`, `situations.json`, `report_delivery.json`, `reports/`, `backups/`) and are not committed to git. One that is damaged doesn't stop the scoreboard: it opens without it and keeps a copy ending in `.unreadable`.
+Settings, team files and saved games stay on this PC (`config.json`, `career_history.json`, `team_library/`, `saved_games/`, `headshots/`, `sponsors/`, `branding/`, `sponsor_report/`, `graphics.json`, `rundown.json`, `playoffs.json`, `ads/`, `ads.json`, `ad_report.json`, `pronunciations.json`, `other_leagues.json`, `situations.json`, `report_delivery.json`, `reports/`, `problem_reports/`, `backups/`) and are not committed to git. One that is damaged doesn't stop the scoreboard: it opens without it and keeps a copy ending in `.unreadable`.
 
 ## Game day
 

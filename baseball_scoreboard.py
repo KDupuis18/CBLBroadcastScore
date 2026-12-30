@@ -7,6 +7,7 @@ import csv
 import io
 import importlib.util
 import itertools
+import mimetypes
 import os
 import re
 import sys
@@ -49,6 +50,7 @@ import manual
 import other_leagues
 from network import PORT, in_use, pc_address
 import playoffs
+import problem
 import qr
 import rundown
 import schedule_sheet
@@ -66,6 +68,8 @@ import disk
 from lineup_photo import LineupPhotoError, read_lineup
 from team_library import ASSET_KINDS, TeamLibrary, first_asset, name_key
 
+for _ending, _kind in (('webp', 'image/webp'), ('woff2', 'font/woff2'), ('webm', 'video/webm')):      # Windows doesn't always know these
+    mimetypes.add_type(_kind, '.' + _ending)
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 200 * 1024 * 1024   # team videos can be large
 CORS(app)
@@ -2005,7 +2009,7 @@ def get_state():
                     'runner_labels': [runner_label(batting_team(), p) for p in batting_team()['lineup']],
                     'vmix': {**vmix_link, 'enabled': vmix_config['enabled'],
                              'address': f"{vmix_config['host']}:{vmix_config['port']}"},
-                    'practice': is_practice(), 'update': None if game_under_way() else {k: updates.state()[k] for k in ('count', 'one_click', 'next', 'ask')}, 'milestone_waiting': safely('Milestones', milestone_waiting), 'inning_sponsor_due': safely('The inning sponsor', inning_sponsor_due),
+                    'practice': is_practice(), 'update': None if game_under_way() else {k: updates.state()[k] for k in ('count', 'one_click', 'next', 'ask', 'held', 'failed')}, 'milestone_waiting': safely('Milestones', milestone_waiting), 'inning_sponsor_due': safely('The inning sponsor', inning_sponsor_due),
                     'inning_sponsor_now': safely('The inning sponsor', inning_sponsor_now),
                     'autosave_error': autosave_error, 'unfinished_game': safely('The unfinished game', unfinished_summary)})
 
@@ -9086,7 +9090,7 @@ def run_checks(out):
     check('This PC', 'Files', 'bad' if disk.problems else 'good', '; '.join(f'{name}: {why}' for name, why in list(disk.problems.items())))
     u = updates.state()
     early = updates.early()
-    check('This PC', 'Updates', 'look' if u['count'] or u['error'] or early else 'good', (f'Version {updates.VERSION}. ' if updates.VERSION else '') + update_words(u) + ('. This PC tries new versions early (Settings)' if early else ''))
+    check('This PC', 'Updates', 'look' if u['count'] or u['error'] or u['held'] or early else 'good', (f'Version {updates.VERSION}. ' if updates.VERSION else '') + update_words(u) + ('. This PC tries new versions early (Settings)' if early else ''))
     with contextlib.suppress(OSError):
         free = shutil.disk_usage(os.path.abspath(GAMES_DIR)).free / 1024 ** 3
         check('This PC', 'Disk space', 'bad' if free < 1 else 'look' if free < 10 else 'good', f'{free:.0f} GB free')
@@ -9107,12 +9111,15 @@ def update_words(u):
         return f"Version {u['next']} is ready"
     if u['count']:
         return f"{'An update is' if u['count'] == 1 else str(u['count']) + ' updates are'} ready"
+    if u['held']:
+        what = f"Version {u['held']}" if u['held'][0].isdigit() else u['held']
+        return f"{what} {'did not open on this PC, so the last one was put back' if u['failed'] else 'is on hold, because this PC went back from it'}. Check for updates offers it again"
     return f"Could not check: {u['error']}" if u['error'] else 'Up to date' if u['checked'] else 'Not checked yet'
 
 @app.route('/api/update')
 def update_state():
     u = updates.state()
-    return jsonify({**u, **updates.about(), 'words': update_words(u), 'early': updates.early()})
+    return jsonify({**u, **updates.about(), 'words': update_words(u), 'early': updates.early(), 'back': updates.back() if u['one_click'] else ''})
 
 @app.route('/api/update/early', methods=['POST'])
 def update_early():
@@ -9128,7 +9135,9 @@ def update_early():
 
 @app.route('/api/update/check', methods=['POST'])
 def update_check():
-    u = updates.check()
+    if from_elsewhere():
+        return jsonify({'success': False, 'error': 'Open the scoreboard to check'}), 403
+    u = updates.check(again=True)
     return jsonify({**u, 'words': update_words(u)})
 
 @app.route('/api/update/later', methods=['POST'])
@@ -9151,11 +9160,76 @@ def update_install():
         return jsonify({'success': False, 'error': str(e)})
     if game_under_way():
         return jsonify({'success': False, 'error': 'The update is in, but a game has started. It takes effect the next time the scoreboard starts'})
+    return open_again()
+
+PROBLEMS = os.path.join(BESIDE, 'problem_reports')
+
+@app.route('/api/problem')
+def problem_state():
+    """Whether one can be emailed from here, and where the last one went."""
+    cfg = load_config()
+    return jsonify({'email': bool(cfg.get('report_email_from') and cfg.get('report_email_password')), 'to': cfg.get('problem_email_to') or ''})
+
+@app.route('/api/problem', methods=['POST'])
+def problem_report():
+    """Keep a problem or an idea as a file, and email it if there is an address."""
+    if from_elsewhere():
+        return jsonify({'success': False, 'error': 'Open the scoreboard to report something'}), 403
+    data, cfg = request.json or {}, load_config()
+    away, home = game_state['away'], game_state['home']
+    how = (f"{away['name']} {away['score']['R']}, {home['name']} {home['score']['R']}. {'Top' if game_state['top_inning'] else 'Bottom'} {game_state['inning']}, "
+           f"{game_state['balls']}-{game_state['strikes']}, {game_state['outs']} out." + (' Practice game.' if is_practice() else ''))
+    try:
+        parts = [] if data.get('kind') == 'idea' else [
+            ('The game', how), ('What went wrong on the page', '\n'.join(str(e)[:500] for e in (data.get('errors') or [])[-20:]) or 'Nothing'),
+            ('The browser', request.headers.get('User-Agent', '')),
+            ('Pre-game check', '\n'.join(f"{c['state']}: {c['name']}. {c['detail']}" for c in safely('Pre-game check', pre_game_checks, []) if c['state'] != 'good') or 'All good'),
+            ('Settings', problem.settings(backup.public(cfg))), ('The end of the log', problem.end_of(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'scoreboard.log')))]
+        file, text = problem.write(PROBLEMS, data.get('kind'), data.get('words'), data.get('name'), updates.VERSION, parts,
+                                   [v for k, v in cfg.items() if k not in backup.public(cfg) or k == 'schedule_link'])
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)})
+    except OSError as e:
+        return jsonify({'success': False, 'error': f'It could not be saved: {e.strerror or e}'})
+    said, to = '', str(data.get('to') or '').strip()
+    if to:
+        try:
+            to = ', '.join(delivery.addresses(to))
+            reports_out._email(f"Scoreboard {problem.KINDS[data['kind']].lower()}: {str(data['words']).strip().splitlines()[0][:80]}", text, to=to)
+            said = f'Emailed to {to}.' if not reports_out.errors['email'] else reports_out.errors['email']
+            save_config({'problem_email_to': to})
+        except ValueError as e:
+            said = str(e)
+    return jsonify({'success': True, 'file': file, 'text': text, 'said': said})
+
+@app.route('/api/problem/<name>')
+def problem_file(name):
+    if not re.fullmatch(r'(problem|idea)-[\d-]+\.txt', name):
+        return jsonify({'error': 'Not found'}), 404
+    return send_from_directory(PROBLEMS, name, as_attachment=True, mimetype='text/plain')
+
+def open_again():
+    """Close, and the launcher starts it once more."""
     autosave()
     restart = threading.Timer(1, os._exit, (updates.RESTART,))
     restart.daemon = True
     restart.start()
     return jsonify({'success': True})
+
+@app.route('/api/update/back', methods=['POST'])
+def update_back():
+    """Put the last version back, then close so the launcher starts it."""
+    if from_elsewhere():
+        return jsonify({'success': False, 'error': 'Open the scoreboard to change this'}), 403
+    if game_under_way():
+        return jsonify({'success': False, 'error': 'A game is under way. Go back before or after it'})
+    if not updates.state()['one_click']:
+        return jsonify({'success': False, 'error': 'Open the scoreboard from its icon first'})
+    try:
+        updates.go_back()
+    except updates.Failed as e:
+        return jsonify({'success': False, 'error': str(e)})
+    return open_again()
 
 @app.route('/api/hello')
 def hello():
