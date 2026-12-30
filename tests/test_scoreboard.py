@@ -5106,14 +5106,29 @@ def finals(g):
     return [e['text'] for e in g['highlights'] if e['kind'] == 'final']
 
 
-def test_a_walk_off_ends_the_game_by_itself(client, monkeypatch):
-    monkeypatch.setattr(sb, 'INNING_DELAY', .2)
+@pytest.fixture
+def wait_over(monkeypatch):
+    """Ends the wait after a third out or a walk-off, for changes that were called off too. A real wait can run out before a slow computer presses."""
+    waits, timer = [], sb.threading.Timer
+    def start(delay, run, *args, **kwargs):
+        if delay == sb.INNING_DELAY:
+            waits.append(run)
+        return timer(delay, run, *args, **kwargs)
+    monkeypatch.setattr(sb.threading, 'Timer', start)
+    def over():
+        while waits:
+            waits.pop(0)()
+    return over
+
+
+def test_a_walk_off_ends_the_game_by_itself(client, wait_over):
     g = late(client, second='Hitter9')
     said = play(client, 'hit', type='single')
     assert not g['walk_off'] and 'note' not in said                     # the run isn't in yet
     said = play(client, 'move-runner', **{'from': 'third', 'to': 'scores'})
-    assert g['walk_off'] and said['note'] == 'That wins it. The game goes final in 0.2 seconds' and not g['game_final']
-    assert wait_for(lambda: g['game_final'])
+    assert g['walk_off'] and said['note'] == 'That wins it. The game goes final in 15 seconds' and not g['game_final']
+    wait_over()
+    assert g['game_final']
     assert (g['inning'], g['top_inning'], g['home']['score']['R'], g['home']['inning_runs'][-1]) == (9, False, 3, 1)
     assert finals(g) == ['Final: Majors 2, Barnstormers 3']
     for press, sent in (('ball', {}), ('hit', {'type': 'hr'}), ('runner-out', {'base': 'first'}), ('manual-out', {}), ('next-batter', {}), ('change-inning', {})):
@@ -5122,9 +5137,8 @@ def test_a_walk_off_ends_the_game_by_itself(client, monkeypatch):
     assert not sb.game_state['game_final'] and not finals(sb.game_state) and sb.game_state['home']['score']['R'] == 2
 
 
-def test_a_walk_off_can_be_taken_back_or_played_on(client, monkeypatch):
-    monkeypatch.setattr(sb, 'INNING_DELAY', .3)
-    later = lambda: time.sleep(.5) or sb.game_state['game_final']
+def test_a_walk_off_can_be_taken_back_or_played_on(client, wait_over):
+    later = lambda: wait_over() or sb.game_state['game_final']
     late(client)
     play(client, 'hit', type='hr')
     assert sb.game_state['walk_off']
@@ -5175,13 +5189,12 @@ def test_a_walk_off_that_was_waiting_goes_on_after_a_restart(client, saves, monk
 
 
 @pytest.mark.parametrize('press, sent, over', [('next-batter', {}, False), ('manual-inning', {'inning': 9, 'top': False}, False), ('change-inning', {}, True)])
-def test_the_scorer_can_decide_before_the_walk_off_does(client, monkeypatch, press, sent, over):
-    monkeypatch.setattr(sb, 'INNING_DELAY', .5)         # long enough for a slow computer to press first
+def test_the_scorer_can_decide_before_the_walk_off_does(client, wait_over, press, sent, over):
     late(client)
     play(client, 'hit', type='hr'), play(client, press, **sent)
     for _ in range(2):
         assert sb._advance is None and not sb.game_state['walk_off'] and sb.game_state['game_final'] is over
-        time.sleep(.6)
+        wait_over()
 
 
 def test_seven_innings(client):
@@ -5256,14 +5269,14 @@ def test_the_last_out_puts_one_final_in_the_log(client, monkeypatch):
 
 
 # ── Presses that used to go wrong ────────────────────────────────────────────
-def test_outs_or_an_inning_put_right_by_hand_stop_the_change_of_sides(client, monkeypatch):
-    monkeypatch.setattr(sb, 'INNING_DELAY', .2)
+def test_outs_or_an_inning_put_right_by_hand_stop_the_change_of_sides(client, wait_over):
     for press, sent, after in (('reset-outs', {}, (1, True)), ('manual-inning', {'inning': 4, 'top': True}, (4, True))):
         setup_game(client)
         sb.game_state.update(inning=1, top_inning=True, outs=2)
         play(client, 'fly-out')
+        assert sb._advance['action'] == 'inning_change'
         play(client, press, **sent)
-        time.sleep(.4)
+        wait_over()
         assert (sb.game_state['inning'], sb.game_state['top_inning']) == after and sb.game_state['outs'] == 0
 
 
