@@ -222,7 +222,10 @@ class Headshots:
 
     def _load(self):
         if not self._sessions:
+            # It sends usage statistics to Microsoft unless this is set before it loads. Its own off switch isn't enough by itself
+            os.environ['ORT_DISABLE_TELEMETRY'] = '1'
             import onnxruntime
+            onnxruntime.disable_telemetry_events()
             options = onnxruntime.SessionOptions()
             options.intra_op_num_threads = THREADS
             self._sessions = [onnxruntime.InferenceSession(self._model(name), options, providers=['CPUExecutionProvider'])

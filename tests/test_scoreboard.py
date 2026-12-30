@@ -7399,3 +7399,20 @@ def test_photo_graphic(slabs, tmp_path, monkeypatch):
         assert slabs.get(picture).status_code == 200
     assert shown(slabs, design='photo', image=name, source='fill')['graphic']['crop'] is True
     assert shown(slabs, design='photo', image='../../config.json')['why'] == 'Upload a photo'
+
+
+def test_background_removal_sends_no_usage_statistics(monkeypatch, tmp_path):
+    """It has to be off before the library loads, which is when it starts."""
+    import headshots
+    said = []
+
+    class Library(types.ModuleType):
+        def __getattr__(self, name):
+            said.append((name, os.environ.get('ORT_DISABLE_TELEMETRY')))
+            return lambda *a, **k: types.SimpleNamespace()
+    monkeypatch.setitem(sys.modules, 'onnxruntime', Library('onnxruntime'))
+    monkeypatch.setenv('ORT_DISABLE_TELEMETRY', '')
+    shots = headshots.Headshots(str(tmp_path))
+    monkeypatch.setattr(shots, '_model', lambda name: name)
+    shots._load()
+    assert ('disable_telemetry_events', '1') in said and all(on == '1' for _, on in said)

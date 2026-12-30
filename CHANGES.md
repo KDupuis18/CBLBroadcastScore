@@ -2,6 +2,10 @@
 
 The newest version comes first, and its number is the one the scoreboard shows. New things add one to the second number (1.2), and a release with only fixes adds a third (1.1.1).
 
+## 1.10.1 (December 30, 2026)
+
+- Fixed: the tool that removes headshot backgrounds no longer sends usage statistics to Microsoft
+
 ## 1.10 (December 30, 2026)
 
 - New: compare teams or players to the CBL average. The comparison full screen can show both teams, one team, the current batter or pitcher, or any one or two players
