@@ -30,6 +30,8 @@ Needs Python from python.org, 3.11 or newer. Use 3.14 on Windows and 3.13 on a M
 
 Double-click **Start Scoreboard (Windows)** or **Start Scoreboard (Mac)** in this folder. The first time, it installs what it needs from the internet. The window it opens can be closed once it says the scoreboard is on.
 
+After that there is a baseball to double-click instead: **Scoreboard** on the desktop, **! Start Scoreboard** at the top of this folder, and on Windows **Scoreboard** in the Start menu too. They are made again if the folder is moved. One you delete from the desktop stays deleted.
+
 The scoreboard then runs from a small baseball icon: by the clock on Windows, in the menu bar at the top of the screen on a Mac.
 
 - **Hover** for the address to type on the iPad.
@@ -152,7 +154,7 @@ Open `http://<this PC's IP>:5000/graphics`. It has five tabs:
 
 A green dot on the On air tab means a graphic is up. The preview is the real graphic.
 
-**Due up** shows the next three batters, and switches to the other team once the third out is in. Between innings it opens with both teams' runs, hits, errors and left on base and rolls out into who is due up; once the next half starts it is due up alone. **Pitching change** fills in when you change pitchers on the scoreboard. For **Player of the game**, choose one or two home team players under Tonight; the list shows what each did in tonight's game, and the choice clears when a new game starts.
+**Due up** shows the next three batters, and switches to the other team once the third out is in. Between innings it opens with both teams' runs, hits, errors and left on base and rolls out into who is due up; once the next half starts it is due up alone. **Pitching change** fills in when you change pitchers on the scoreboard. When a game goes final, the scoring page suggests a player of the game from the home team, going by their stats; keep it, pick someone else, or choose **Not now**. **Controls > Player of the Game** opens it again. It can also be chosen under Tonight; the list shows what each did in tonight's game, and the choice clears when a new game starts.
 
 **Linescore** shows runs by inning with runs, hits, errors and left on base. The half inning being played is lit up, and extra innings squeeze in. To fix an inning, open Linescore under Controls on the scoreboard.
 
@@ -297,8 +299,7 @@ Full screen graphics can use them too. **Graphics > Scorebug and wipes** sets wh
 Scoring, the scorebug, every graphic, the Stream Deck addresses, the rundown, social posts and the reports work the same. They come from the scoreboard, not from vMix.
 
 1. Add three **Browser** sources, 1920 x 1080, above the cameras: `http://localhost:5000/scorebug`, `/onair1` and `/onair2`. Leave "Shutdown source when not visible" and "Refresh browser when scene becomes active" unticked. To use them in several scenes, put them in one scene and add that scene to the others.
-2. On the Graphics page, under **Scorebug and wipes**, tick the boxes that play home runs and strikeouts in the scorebug, because the scoreboard can't start a video in OBS.
-3. Under **Settings > vMix**, turn the triggers off. The vMix line in the pre-game check then stay quiet.
+2. Choose **OBS** under **Settings > Broadcast program**, or on the last step of the setup page. That hides everything that only works with vMix, stops sending to vMix, and has home runs and strikeouts play in the scorebug. Choosing **vMix** brings it all back with its settings kept.
 
 What only works with vMix: ad breaks (filling the List, counting ads and the break countdown), titles made in vMix that read the data sources, and noticing by itself when the stream starts.
 

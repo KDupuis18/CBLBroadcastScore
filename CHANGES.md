@@ -4,9 +4,12 @@ The newest version comes first, and its number is the one the scoreboard shows. 
 
 ## 1.5 (December 30, 2026)
 
+- A baseball icon starts the scoreboard: look for Scoreboard on the desktop or in the Start menu, or the first file in its folder
+- Setup asks whether you use vMix or OBS. With OBS, everything that only works with vMix is hidden
 - The small screens on the Graphics page and in the rundown play the real animations
 - In the rundown, right-click the State column to get a graphic ready, then click to put it on air, or just double-click it
-- Choose the player of the game right beside the graphic, on the Graphics page or in the rundown
+- When a game goes final, a pop-up on the scoring page suggests the player of the game from the home team. Keep it or pick someone else
+- Choose the player of the game right beside the graphic too, on the Graphics page or in the rundown
 - It opens quickly on a Mac with poor internet
 
 ## 1.4 (December 30, 2026)

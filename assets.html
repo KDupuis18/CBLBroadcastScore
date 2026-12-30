@@ -40,7 +40,7 @@
 <header><h1>League assets</h1><span><a href="/graphics">Graphics</a><a href="/">Scoreboard</a></span></header>
 <section>
     <div class="bar"><div><h2>Replay wipes</h2><p class="note">Tap a picture to play it. The same wipe goes into a replay and back out.</p></div>
-        <div class="seg" role="group" aria-label="Program you use"><button data-use="vmix">vMix</button><button data-use="obs">OBS</button></div></div>
+        <div class="seg" id="which" role="group" aria-label="Program you use"><button data-use="vmix">vMix</button><button data-use="obs">OBS</button></div></div>
     <div class="steps" data-for="vmix"><h2>Adding a wipe to vMix</h2><ol>
         <li>Download it and unzip the folder somewhere it can stay, on the PC that runs vMix.</li>
         <li>Add Input, choose <b>Image Sequence / Stinger</b>, and pick <b>wipe_001.png</b>. vMix finds the rest.</li>
@@ -53,7 +53,7 @@
         <h2>The scoreboard in OBS</h2><ul>
         <li>Add three <b>Browser</b> sources, each 1920 x 1080, above the cameras in every scene that needs them: <code data-page="scorebug"></code> <code data-page="onair1"></code> <code data-page="onair2"></code></li>
         <li>Leave “Shutdown source when not visible” and “Refresh browser when scene becomes active” unticked.</li>
-        <li>On the Graphics page, tick the boxes that play home runs and strikeouts in the scorebug. On the scoreboard, under <b>Settings &gt; vMix</b>, turn the triggers off.</li>
+        <li>On the scoreboard, choose <b>OBS</b> under <b>Settings &gt; Broadcast program</b>.</li>
         <li>These only work with vMix: ad breaks (filling the List, counting ads and the break countdown) and titles made in vMix.</li></ul></div>
     <div class="wipes" id="wipes"></div>
 </section>
@@ -98,7 +98,8 @@
             <div class="words"><h3>${esc(w.name)}</h3><p class="note">${esc(w.about)}</p><dl><div><dt>Cut point</dt><dd>${w.cut} ms</dd></div><div><dt>Length</dt><dd>${w.length} ms</dd></div></dl><a class="get" data-id="${w.id}" download></a></div></div>`).join('');
         all('.screen').forEach((s, i) => s.onclick = () => play(s, d.wipes[i]));
         byId('art').innerHTML = d.art.map(a => `<div><div class="paper ${a.paper}"><img src="${a.url}" alt="" loading="lazy"></div><div class="words"><h3>${esc(a.name)}</h3><a class="get" href="${a.url}?save" download>Download</a></div></div>`).join('');
-        choose(use);
+        byId('which').hidden = d.program === 'obs';
+        choose(d.program === 'obs' ? 'obs' : use);
     })();
 </script>
 </body>

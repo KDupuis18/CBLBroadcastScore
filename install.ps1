@@ -72,6 +72,7 @@
         $shortcut = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Scoreboard.lnk'))
         $shortcut.TargetPath = $start
         $shortcut.WorkingDirectory = $folder
+        $shortcut.IconLocation = (Join-Path $folder 'icons\scoreboard.ico') + ',0'
         $shortcut.Save()
         Write-Host "Installed in $folder. Next time, open Scoreboard on the desktop." -ForegroundColor Green
         Start-Process $start -WorkingDirectory $folder

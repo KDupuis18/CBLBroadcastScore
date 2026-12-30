@@ -55,6 +55,7 @@ import problem
 import qr
 import rundown
 import schedule_sheet
+import shortcuts
 import situations
 import weather
 from headshots import Headshots
@@ -1211,6 +1212,9 @@ vmix_config = {'single_line_commands': [], 'full_layout_commands': [], 'host': '
 
 def read_vmix_settings(cfg):
     """Whatever is missing or blank stays as it is."""
+    program = 'obs' if setting(cfg, 'program') == 'obs' else 'vmix'
+    if program != vmix_config.get('program'):               # nothing is sent to vMix by a scoreboard that is used with OBS
+        vmix_config.update(program=program, enabled=program == 'vmix' and cfg.get('vmix_enabled', True) is not False)
     vmix_config.update({name: whole_setting(cfg, key, vmix_config[name]) for key, (name, _, _) in VMIX_NUMBERS.items()},
                        # Sent when the batter graphic switches layout (Settings > Single line)
                        single_line_commands=_command_lines(cfg.get('vmix_single_line_commands')), full_layout_commands=_command_lines(cfg.get('vmix_full_layout_commands')),
@@ -1688,6 +1692,7 @@ def setup_state_now():
         'team': club_id() if setting(cfg, 'team_name') else '', 'look': brand.chosen(cfg.get('look')), 'logo': broadcast_logo({'logo_light': _uploaded_logo(cfg)}, light=True), 'own_logo': broadcast_logo({'logo_light': brand.usual_logo(club_id(), light=True)}, light=True), 'league_logo': '/brand/league', 'league_look': brand.suits(''),
         'first': not setting(cfg, 'team_name'), 'lost': os.path.exists(CONFIG_PATH + '.unreadable') and not setting(cfg, 'team_name'),
         'reader': photo_reader_ready(), 'password': bool(cfg.get('report_email_password')),
+        'program': setting(cfg, 'program') or ('vmix' if setting(cfg, 'team_name') else ''),
         'values': {k: setting(cfg, k, usual) for k, usual in SETUP_FIELDS.items()}})
 
 SETUP_FIELDS = {'team_name': '', 'home_team_abbrev': '', 'network_name': '', 'ticket_link': '', 'social_handle': '', 'ballpark': '', 'weather_city': '', 'bug_place': '',
@@ -1744,6 +1749,8 @@ def save_config_endpoint():
         for way in ('wipe_in', 'wipe_out'):
             if data.get(way):
                 one_of(data[way], ['match', *(w['id'] for w in wipes.all())], 'wipe')
+        if 'program' in data:
+            one_of(data['program'], ('vmix', 'obs'), 'broadcast program')
         if 'wipe_player' in data:
             one_of(data['wipe_player'], ('', 'on'), 'wipe')
         now = load_config()             # what is already there isn't checked again: Google Drive may be closed
@@ -1754,6 +1761,8 @@ def save_config_endpoint():
         return jsonify({'success': False, 'error': str(e)})
     except OSError as e:
         return jsonify({'success': False, 'error': f'The settings could not be saved: {e}'})
+    if data.get('program') == 'obs' and vmix_config['program'] != 'obs':
+        slabs.bug(homeruns=True, strikeouts=True)            # nothing else can play them there
     _apply_config()                     # changes take effect without a restart
     reports_out.retry()
     return jsonify({'success': True})
@@ -2008,9 +2017,9 @@ def get_state():
                                for side in ('away', 'home')},
                     'live': live_public_status(),
                     'runner_labels': [runner_label(batting_team(), p) for p in batting_team()['lineup']],
-                    'vmix': {**vmix_link, 'enabled': vmix_config['enabled'],
+                    'vmix': {**vmix_link, 'enabled': vmix_config['enabled'], 'program': vmix_config['program'],
                              'address': f"{vmix_config['host']}:{vmix_config['port']}"},
-                    'practice': is_practice(), 'update': None if game_under_way() else {k: updates.state()[k] for k in ('count', 'one_click', 'next', 'ask', 'held', 'failed')}, 'milestone_waiting': safely('Milestones', milestone_waiting), 'inning_sponsor_due': safely('The inning sponsor', inning_sponsor_due),
+                    'practice': is_practice(), 'star_ask': safely('Player of the game', star_wanted, False), 'update': None if game_under_way() else {k: updates.state()[k] for k in ('count', 'one_click', 'next', 'ask', 'held', 'failed')}, 'milestone_waiting': safely('Milestones', milestone_waiting), 'inning_sponsor_due': safely('The inning sponsor', inning_sponsor_due),
                     'inning_sponsor_now': safely('The inning sponsor', inning_sponsor_now),
                     'autosave_error': autosave_error, 'unfinished_game': safely('The unfinished game', unfinished_summary)})
 
@@ -3219,7 +3228,7 @@ def set_vmix_config():
     if words(data.get('scorebug_input')):
         changes['scorebug_input'] = words(data['scorebug_input'])
     if 'enabled' in data:
-        changes['enabled'] = bool(data['enabled'])
+        changes['enabled'] = bool(data['enabled']) and vmix_config['program'] == 'vmix'
     vmix_config.update(changes)
     return jsonify({'success': True, 'config': vmix_config})
 
@@ -6773,11 +6782,16 @@ def decisions(game=None):
     found, picked = pitchers_of_record(game), slabs.decisions()
     return {k: '' if picked[k] == '-' else picked[k] or found[k] for k in found}
 
+def worth(p, role='bat'):
+    """How good a day it was, so the best ones can go first. Seven strong innings are worth about the same as a home run and three driven in."""
+    if role == 'pitch':
+        did = pitcher_stat_line(p, 'today')
+        return .45 * (p.get('outs_recorded') or 0) + .5 * did['K'] - 2 * did['R'] - .5 * did['H'] - .5 * did['BB']
+    did = batter_stat_line(p, 'today')
+    return did['H'] + did['2B'] + 2 * did['3B'] + 3 * did['HR'] + did['RBI'] + did['R'] + .5 * did['BB'] + .5 * did['SB']
+
 def top_hitters(side, most=4):
     """The best days at the plate, best first: (last name, what they did)."""
-    def worth(p):
-        did = batter_stat_line(p, 'today')
-        return did['H'] + did['2B'] + 2 * did['3B'] + 3 * did['HR'] + did['RBI'] + did['R'] + .5 * did['BB'] + .5 * did['SB']
     team = game_state[side]
     batters = [p for p in team['lineup'] + (team.get('substituted_players') or []) if p.get('name') and p.get('plate_appearances') and worth(p) > 0]
     best = sorted(batters, key=lambda p: -worth(p))[:most]
@@ -6874,6 +6888,27 @@ def star_graphic(slab):
             out['rows'] = [{'label': k, 'value': str(v)} for k, v in rows]
             out.update(number=str(p.get('number') or ''), position='P' if role == 'pitch' else str(p.get('position') or '').upper())
     return out
+
+_star_later = ['']              # the game whose pop-up was closed with nobody chosen
+
+def star_wanted():
+    """Whether the scoring page should ask for the player of the game: it is over and nobody has been chosen."""
+    if not game_state.get('game_final'):
+        _star_later[0] = ''                 # it was undone, so ask again at the real end
+        return False
+    return setup_state()['complete'] and not slabs.stars()['names'] and _star_later[0] != str(game_state['game_id'])
+
+@app.route('/api/star')
+def star_choices():
+    """The home team's players for the pop-up at the end of the game, best day first."""
+    best = sorted(home_players().values(), key=lambda t: -worth(*t))
+    return jsonify({'team': both_teams()['home'], 'score': f'{final_words()}: {score_words()}', 'chosen': slabs.stars(),
+                    'players': [{'name': p['name'], 'number': str(p.get('number') or ''), 'line': today_line(p, role)[1], 'good': worth(p, role) > 0} for p, role in best]})
+
+@app.route('/api/star/later', methods=['POST'])
+def star_later():
+    _star_later[0] = str(game_state['game_id'])
+    return jsonify({'success': True})
 
 @app.route('/api/graphics/stars', methods=['POST'])
 def graphics_stars():
@@ -7455,7 +7490,7 @@ def assets_list():
     art = [{'name': 'CBL logo, for dark backgrounds', 'url': '/assets/art/cbl', 'paper': 'dark'}, {'name': 'CBL logo, for light backgrounds', 'url': '/assets/art/cbl-light', 'paper': 'light'}]
     for team_id, name in sorted(teams.items(), key=lambda t: (t[0] != club_id(), t[1])):
         art += [{'name': f'{name} {what}', 'url': f'/assets/art/{kind}-{team_id}', 'paper': 'light' if kind == 'city' else 'dark'} for kind, what in (('wordmark', 'wordmark'), ('city', 'city drawing')) if league_art(f'{kind}-{team_id}')]
-    return jsonify({'wipes': own_wipe_first(), 'art': art, 'port': PORT})
+    return jsonify({'wipes': own_wipe_first(), 'art': art, 'port': PORT, 'program': vmix_config['program']})
 
 def own_wipe_first():
     ours = club_id()
@@ -9070,15 +9105,16 @@ def run_checks(out):
     check('CBL', 'Live player stats', 'bad' if live['enabled'] and live['error'] else 'good' if live['enabled'] else 'look', live['error'] if live['enabled'] else 'Not connected. Choose the game under Controls')
     if vmix_config['enabled']:
         check('vMix', 'vMix', 'good' if vmix_link['ok'] else 'bad', '' if vmix_link['ok'] else vmix_link['error'] or 'Checking')
+    program = 'OBS' if vmix_config['program'] == 'obs' else 'vMix'
     for page, name in (('scorebug', 'Scorebug page'), ('screen 1', 'Graphics screen 1'), ('screen 2', 'Graphics screen 2')):
         is_open = time.time() - _page_seen.get(page, 0) < 5
-        check('vMix', name, 'good' if is_open else 'bad' if page != 'screen 2' else 'look', '' if is_open else 'Not open in vMix' if vmix_config['enabled'] else 'Not open in OBS, or the program you use')
+        check(program, name, 'good' if is_open else 'bad' if page != 'screen 2' else 'look', '' if is_open else f'Not open in {program}')
     slots = sponsors.all()
     empty = [s['name'] for s in slots if s['id'] not in ('inning', 'foul-balls') and not s['logo']]         # nothing plays without a foul ball sponsor, so that isn't missing
     check('Sponsors', 'Sponsor slots', 'look' if empty else 'good', f'No logo in {some(empty)}' if empty else '')
     blank = [k for s in slots if s['id'] == 'inning' for k, v in s['innings'].items() if not v and k != 'extra']
     check('Sponsors', 'Inning sponsors', 'look' if blank else 'good', '' if not blank else 'None yet' if len(blank) == 9 else f"No logo for inning{'s' if len(blank) > 1 else ''} {', '.join(blank)}")
-    if ad_breaks.data['on']:
+    if ad_breaks.data['on'] and program == 'vMix':
         p = ad_plan()
         wrong = [ad_link['error']] if ad_link['error'] else [] if ad_breaks.data['input'] else ['No vMix List chosen']
         wrong += [f"No room for {sum(p['short'].values())} of the ads sold"] if p['short'] else []
@@ -9108,7 +9144,7 @@ def run_checks(out):
 @app.route('/api/gameday')
 def gameday_state():
     league.refresh(SUPABASE_SEASON)
-    return jsonify({'checks': pre_game_checks()})
+    return jsonify({'checks': pre_game_checks(), 'program': vmix_config['program']})
 
 def update_words(u):
     """What the pages say about updates."""
@@ -9258,7 +9294,7 @@ if __name__ == '__main__':
         print('=' * 50)
         print(f'On the iPad:           {here}')
         print(f'For the commentators:  {here}/stats')
-        print(f'In vMix on this PC:    http://localhost:{PORT}/onair1 and /scorebug')
+        print(f'In vMix or OBS here:   http://localhost:{PORT}/onair1 and /scorebug')
         print('Keep this window open during the game.')
         print('=' * 50)
         # debug stays off: its auto-restart would wipe a game in progress, and its
@@ -9267,6 +9303,7 @@ if __name__ == '__main__':
         follow_league_season()
         for watch in (_watch_vmix, _keep_stats_filled, _watch_reports, updates.watch, lambda: problem.watch(PROBLEMS)):
             threading.Thread(target=watch, daemon=True).start()
+        threading.Thread(target=lambda: safely('Making the shortcuts', shortcuts.make), daemon=True).start()
         os.makedirs(ad_breaks.default, exist_ok=True)
         threading.Thread(target=_watch_ads, daemon=True).start()
         weather.refresh()

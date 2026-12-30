@@ -59,7 +59,7 @@
 <p class="bar" id="offline" role="alert" hidden>The scoreboard isn't answering. This may be out of date.</p>
 <div role="tablist" aria-label="Game day">
     <button role="tab" id="t-check" aria-controls="check">Pre-game check</button><button role="tab" id="t-players" aria-controls="players">New players</button><button role="tab" id="t-plays" aria-controls="plays">Highlights</button>
-    <button role="tab" id="t-ads" aria-controls="ads">Ad breaks</button><button role="tab" id="t-reads" aria-controls="reads">Ad reads</button>
+    <button role="tab" id="t-ads" aria-controls="ads" data-vmix>Ad breaks</button><button role="tab" id="t-reads" aria-controls="reads">Ad reads</button>
     <button role="tab" id="t-sponsors" aria-controls="sponsors">Sponsor report</button><button role="tab" id="t-playoffs" aria-controls="playoffs">Playoffs</button>
     <button role="tab" id="t-backup" aria-controls="backup">Backup</button>
 </div>
@@ -125,8 +125,8 @@
         <div class="row" id="sent" hidden><span id="sent-said" style="flex:1;" role="status"></span><button id="send-now">Email it now</button></div>
         <p id="pdf-said" role="status" hidden></p>
         <div class="plate scroll"><table><thead><tr><th>Logo</th><th>Sponsor</th><th>Where</th><th class="n">Games</th><th class="n">Times on screen</th><th class="n">Time on screen</th><th class="n">Ads played</th></tr></thead><tbody id="spots"></tbody></table>
-            <p class="note" id="no-spots">Nothing yet. Logos are counted while they are on the Graphics screens or the scorebug and the page is open in vMix.</p></div>
-        <p class="note">A PDF is saved in the reports folder when each game goes final. Practice games are left out. Logos placed straight into vMix can't be seen from here. Logos and ads with the same sponsor name are counted together.</p>
+            <p class="note" id="no-spots">Nothing yet. Logos are counted while they are on the Graphics screens or the scorebug and the page is open in <span class="program">vMix</span>.</p></div>
+        <p class="note">A PDF is saved in the reports folder when each game goes final. Practice games are left out. Logos placed straight into <span class="program">vMix</span> can't be seen from here. Logos and ads with the same sponsor name are counted together.</p>
     </section>
 
     <section id="playoffs" role="tabpanel" aria-labelledby="t-playoffs" hidden>
@@ -163,15 +163,22 @@
         return true;
     }
 
+    /* What only works with vMix goes away with OBS */
+    let obs = false;
+    function forProgram(program) {
+        obs = program === 'obs';
+        document.querySelectorAll('[data-vmix]').forEach(x => { x.hidden = obs; }); document.querySelectorAll('.program').forEach(x => { x.textContent = obs ? 'OBS' : 'vMix'; });
+    }
     const LOOK = {
         async check() {
-            const {checks} = await get('/api/gameday');
+            const {checks, program} = await get('/api/gameday');
+            forProgram(program);
             const bad = checks.filter(c => c.state === 'bad').length, look = checks.filter(c => c.state === 'look').length;
             byId('verdict').textContent = !bad && !look ? 'Everything is ready.' : [bad && `${bad} to fix`, look && `${look} worth a look`].filter(Boolean).join(', ');
             const groups = [...new Set(checks.map(c => c.group))], sign = {good: '✓', look: '?', bad: '!'}, said = {good: 'Ready', look: 'Worth a look', bad: 'Needs fixing'};
             const card = g => `<div class="plate"><h2>${esc(g)}</h2><div>${checks.filter(c => c.group === g).map(c =>
                 `<div class="check"><span class="mark ${c.state}" role="img" aria-label="${said[c.state]}">${sign[c.state]}</span><div><b>${esc(c.name)}</b>${c.detail ? `<small>${esc(c.detail)}</small>` : ''}</div></div>`).join('')}</div></div>`;
-            const wide = g => ['Game', 'vMix'].includes(g);
+            const wide = g => ['Game', 'vMix', 'OBS'].includes(g);
             put('groups', `<div id="main">${groups.filter(wide).map(card).join('')}</div><div id="rest">${groups.filter(g => !wide(g)).map(card).join('')}</div>`);
         },
         async players() {
@@ -186,7 +193,7 @@
         async plays() {
             const kinds = Object.keys(KINDS).filter(k => byId('kind-' + k).checked);
             const d = await get(`/api/highlights?lead=${Number(byId('lead').value) || 0}&kinds=${kinds.join(',')}`);
-            byId('stream').innerHTML = d.start ? `<b>Stream started at ${esc(d.start)}</b>${d.streaming ? ', and vMix is streaming' : ''}` : 'The start fills in by itself if this scoreboard is running and connected to vMix when you press Stream. Otherwise set it here.';
+            byId('stream').innerHTML = d.start ? `<b>Stream started at ${esc(d.start)}</b>${d.streaming ? ', and vMix is streaming' : ''}` : obs ? 'Press this when you start the stream, so the times are right.' : 'The start fills in by itself if this scoreboard is running and connected to vMix when you press Stream. Otherwise set it here.';
             put('log', [...d.entries].reverse().map(e => `<tr><td class="n">${esc(e.time || new Date(e.at * 1000).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}))}</td>
                 <td><input data-text="${esc(e.id)}" maxlength="80" value="${esc(e.text)}" aria-label="What happened"></td><td class="n"><button data-drop="${esc(e.id)}" aria-label="Remove ${esc(e.text)}">Remove</button></td></tr>`).join(''));
             byId('no-log').hidden = d.entries.length > 0;
@@ -393,6 +400,7 @@
 
     show(location.hash.slice(1));
     (async () => { for (;;) { await new Promise(r => setTimeout(r, tab === 'ads' ? 1000 : 4000)); if (!document.hidden) await look(); } })();
+    get('/api/gameday').then(d => forProgram(d.program)).catch(() => {});
 </script>
 </body>
 </html>

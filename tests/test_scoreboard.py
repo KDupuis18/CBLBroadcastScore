@@ -3190,6 +3190,52 @@ def test_changing_an_item_leaves_its_preset_alone(plan):
     assert plan.look()['cued']['graphic']['headline'] == 'New words'            # and it follows the preset again
 
 
+def test_the_player_of_the_game_is_asked_for_at_the_end(client):
+    setup_game(client)
+    asks = lambda: client.get('/api/state').get_json()['star_ask']
+    home = sb.game_state['home']
+    home['lineup'][3].update(at_bats=4, plate_appearances=4, hits=2, rbi=1)
+    home['pitchers'][0].update(outs_recorded=6, runs_allowed=4, hits_allowed=6)
+    sb.game_state['away']['lineup'][0].update(at_bats=4, plate_appearances=4, hits=4, rbi=9)
+    client.post('/api/ball')
+    assert not asks()
+    client.post('/api/end-game')
+    assert asks()
+    d = client.get('/api/star').get_json()
+    names = [p['name'] for p in d['players']]
+    assert names[0] == home['lineup'][3]['name'] and names[-1] == home['pitchers'][0]['name'] and d['team'].endswith('Barnstormers')
+    assert not set(names) & {p['name'] for p in sb.game_state['away']['lineup']}                 # never a visitor
+    client.post('/api/star/later')
+    assert not asks()
+    client.post('/api/undo')
+    assert not asks()
+    client.post('/api/end-game')
+    assert asks()                               # the real end, after a correction
+    client.post('/api/graphics/stars', json={'names': [names[0]], 'note': ''})
+    assert not asks()
+    client.post('/api/graphics/stars', json={'names': [], 'note': ''})
+
+
+def test_obs_hides_what_only_works_with_vmix(client):
+    save = lambda **k: client.post('/api/config/save', json=k).get_json()
+    groups = lambda: {c['group'] for c in client.get('/api/gameday').get_json()['checks']}
+    was = sb.vmix_config['enabled']
+    assert client.get('/api/setup').get_json()['program'] in ('', 'vmix') and 'vMix' in groups()
+    sb.slabs.bug(homeruns=False, strikeouts=False)
+    assert save(program='obs')['success'] and not sb.vmix_config['enabled']
+    assert client.get('/api/state').get_json()['vmix']['program'] == client.get('/api/assets').get_json()['program'] == 'obs'
+    assert 'OBS' in groups() and 'vMix' not in groups()
+    assert sb.slabs.bug()['homeruns'] and sb.slabs.bug()['strikeouts']
+    client.post('/api/vmix-config', json={'enabled': True})
+    assert not sb.vmix_config['enabled']
+    sb.slabs.bug(homeruns=False)
+    save(program='obs')                         # saved again later: what was changed since is left alone
+    assert not sb.slabs.bug()['homeruns']
+    assert not save(program='other')['success']
+    assert save(program='vmix')['success'] and sb.vmix_config['enabled']
+    sb.vmix_config['enabled'] = was
+
+
 def test_a_double_click_takes_that_item(plan, monkeypatch):
     items = [i for s in plan.get('/api/rundown').get_json()['sections'] for i in s['items'] if not i['why']]
     first, other = items[0]['id'], items[-1]['id']
@@ -6306,6 +6352,21 @@ def test_the_start_files():
         mac = f.read()
     assert windows.count(b'\n') == windows.count(b'\r\n') and b'\r' not in mac
     assert b'launcher.py' in windows and b'launcher.py' in mac and (os.name == 'nt' or os.access(f.name, os.X_OK))
+
+
+def test_the_mac_shortcut(tmp_path, monkeypatch):
+    import plistlib, shortcuts
+    monkeypatch.setattr(shortcuts, 'HERE', ROOT)
+    monkeypatch.setattr(shortcuts, 'START', "/Users/me/Pat's games/Start Scoreboard (Mac).command")
+    place = tmp_path / 'Scoreboard.app'
+    for _ in range(2):                          # and over the last one
+        shortcuts.mac_app(str(place))
+    info = plistlib.loads((place / 'Contents/Info.plist').read_bytes())
+    assert (place / 'Contents/MacOS' / info['CFBundleExecutable']).read_text().endswith("open '/Users/me/Pat'\\''s games/Start Scoreboard (Mac).command'\n")
+    assert (place / 'Contents/Resources/scoreboard.icns').read_bytes()[:4] == b'icns'
+    (place / 'Contents/Info.plist').write_bytes(plistlib.dumps({'CFBundleIdentifier': 'another.app'}))
+    shortcuts.mac_app(str(place))
+    assert plistlib.loads((place / 'Contents/Info.plist').read_bytes()) == {'CFBundleIdentifier': 'another.app'}
 
 
 # ── Sending the sponsor PDF ──

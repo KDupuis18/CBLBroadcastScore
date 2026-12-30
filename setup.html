@@ -33,6 +33,7 @@
     #logo { display:flex; align-items:center; background:var(--panel); border-radius:10px; padding:12px; }
     #logo-box { width:220px; height:84px; flex:none; margin-right:16px; background:#f1f1f3; color:#242432; border-radius:6px; display:flex; align-items:center; justify-content:center; font-weight:700; text-align:center; overflow:hidden; }
     #logo-box img { max-width:200px; max-height:72px; }
+    #program { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:8px; } #program h2 { grid-column:1/-1; font-size:20px; margin:0; } #program .pick { padding:12px 14px; min-height:80px; } #program b, #program span { display:block; } #program b { font-size:19px; } #program span { color:var(--muted); }
     .small { background:var(--raised); border:0; border-radius:8px; min-height:44px; padding:0 16px; font-weight:600; margin:0 8px 0 0; }
     #looks { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:14px; }
     #looks .pick b, #looks .pick span { display:block; padding:0 14px; } #looks .pick b { font-size:19px; padding-top:10px; } #looks .pick span { color:var(--muted); padding-bottom:12px; }
@@ -80,9 +81,12 @@
     </section>
     <section data-step="Connections" hidden>
         <h1>Connections</h1>
-        <p class="sub">All of this can wait, and it is all in Settings too.</p>
+        <p class="sub">Choose your program now. The rest can wait, and it is all in Settings too.</p>
         <div class="two">
-            <details class="wide"><summary>I use vMix</summary><div class="two">
+            <div class="wide" id="program" role="group" aria-label="Broadcast program"><h2>Which program makes your broadcast?</h2>
+                <button class="pick" type="button" data-program="vmix"><b>vMix</b><span>Shows everything, with ad breaks and vMix titles.</span></button>
+                <button class="pick" type="button" data-program="obs"><b>OBS</b><span>Hides everything that only works with vMix. Home runs and strikeouts play in the scorebug.</span></button></div>
+            <details class="wide" id="vmix-more" hidden><summary>vMix connection</summary><div class="two">
             <label>vMix address <span class="hint">127.0.0.1 if vMix is on this PC</span><input id="vmix_host"></label>
             <label>vMix port<input id="vmix_port" inputmode="numeric"></label></div></details>
             <label class="wide">Google Gemini key <span class="hint">free, for reading lineup card photos</span><input id="gemini_api_key" type="password" autocomplete="off"></label>
@@ -98,7 +102,7 @@
     const byId = id => document.getElementById(id), sections = [...document.querySelectorAll('section')];
     const SENT = ['home_team_abbrev', 'network_name', 'ticket_link', 'social_handle', 'ballpark', 'weather_city', 'bug_place', 'vmix_host', 'vmix_port', 'report_folder', 'report_email_from', 'report_email_to'];
     const OTHER = {id: 'other', name: '', abbr: '', colour: '#3a3a3d', network: 'Your team\'s name and TV', has_logo: false, tickets: '', ballpark: '', city: '', look: ''};
-    let info, team, look, logo, step = 0;
+    let info, team, look, logo, program = '', step = 0;
 
     const light = c => { const n = parseInt(c.slice(1), 16); return (n >> 16) * .299 + (n >> 8 & 255) * .587 + (n & 255) * .114 > 150; };
     function make(tag, text, into) { const el = document.createElement(tag); if (text) el.textContent = text; if (into) into.append(el); return el; }
@@ -135,6 +139,8 @@
         paintLogo();
     }
     function pickLook(id) { look = id; byId('place-row').hidden = !(info.looks.find(l => l.id === id) || {}).place; [...byId('looks').children].forEach(b => { const on = b.dataset.id === id; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
+    function pickProgram(id) { program = id; byId('vmix-more').hidden = id !== 'vmix'; byId('said').textContent = ''; for (const b of document.querySelectorAll('[data-program]')) { const on = b.dataset.program === id; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } }
+    document.querySelectorAll('[data-program]').forEach(b => { b.onclick = () => pickProgram(b.dataset.program); });
     async function sendLogo(file) {
         const body = new FormData(), said = byId('logo-said');
         if (file) body.append('file', file);
@@ -147,7 +153,8 @@
         paintLogo();
     }
     async function save() {
-        const data = {team_name: team.id === 'other' ? byId('team_name').value.trim() : team.name, look};
+        if (!program) { byId('said').textContent = 'Choose vMix or OBS'; return; }
+        const data = {team_name: team.id === 'other' ? byId('team_name').value.trim() : team.name, look, program};
         for (const k of SENT) data[k] = byId(k).value.trim();
         for (const k of ['gemini_api_key', 'report_email_password']) if (byId(k).value.trim()) data[k] = byId(k).value.trim();
         byId('next').disabled = true;
@@ -189,7 +196,7 @@
         if (info.reader) byId('gemini_api_key').placeholder = 'Lineup photos are already set up';
         if (info.password) byId('report_email_password').placeholder = 'Saved';
         if (team) paintLogo();
-        pickLook(info.look); show(0);
+        pickLook(info.look); pickProgram(info.program); show(0);
     }
     byId('next').onclick = () => go(step + 1); byId('back').onclick = () => go(step - 1);
     byId('logo-pick').onclick = () => byId('logo-file').click();

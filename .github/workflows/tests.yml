@@ -34,6 +34,13 @@ jobs:
       - name: Update it, break it and go back
         if: always()
         run: python tests/updates_live.py
+      - name: Make the shortcuts and start it from one
+        if: always()
+        run: python tests/shortcuts_live.py
+      - name: Close it again
+        if: always()
+        shell: bash
+        run: if [ "$RUNNER_OS" = Windows ]; then taskkill //F //T //IM pythonw.exe; taskkill //F //FI "WINDOWTITLE eq CBL*"; python -c "import network, os, signal; n = network.is_scoreboard(5000); n and os.kill(n, signal.SIGTERM)"; else pkill -f launcher.py; pkill -f baseball_scoreboard.py; fi; sleep 3; python -c "import network; raise SystemExit(network.in_use(5000))"
       - name: Open it from its icon
         if: always() && runner.os == 'Windows'
         shell: cmd

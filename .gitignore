@@ -18,6 +18,9 @@ other_leagues.json
 situations.json
 report_delivery.json
 scoreboard.log
+# The shortcuts it makes for itself
+/! Start Scoreboard.*
+shortcuts.txt
 opened.log
 /reports/
 problem_reports/

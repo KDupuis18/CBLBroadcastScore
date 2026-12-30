@@ -55,6 +55,10 @@
         .resume-box.big { max-width:620px; max-height:100%; display:flex; flex-direction:column; padding:32px; outline:none; } .resume-box.big h2 { font-size:36px; line-height:1.1; margin-bottom:6px; }
         .resume-box.big ul { min-height:0; overflow:auto; margin:14px 0; padding-left:22px; font-size:17px; line-height:1.5; } .resume-box.big .btns button { min-height:60px; font-size:19px; } .resume-box .btns[hidden] { display:none; } #report-box form { overflow:auto; } #report-box .kinds { display:flex; flex-wrap:wrap; gap:4px 22px; margin:10px 0; } #report-box .kinds label { display:flex; align-items:center; gap:8px; min-height:44px; } #report-box .kinds input { width:20px; height:20px; } #report-box textarea { resize:vertical; flex:none; } #report-box .btns { flex-wrap:wrap; } #report-box .btns > * { flex:1; min-width:120px; min-height:52px; font-size:17px; display:flex; align-items:center; justify-content:center; text-align:center; text-decoration:none; }
         .resume-box h2 { margin-bottom:10px; }
+        #star-ask .resume-box { overflow:auto; padding:24px 28px; } #star-ask .note { margin-top:4px; } #star-ask .set-label { display:block; margin-top:10px; }
+        .obs [data-vmix] { display:none !important; }
+        .stars { display:grid; gap:8px; margin:14px 0 4px; } .stars label { display:flex; align-items:center; gap:12px; min-height:58px; padding:6px 14px; border:1px solid var(--line); border-radius:8px; cursor:pointer; } .stars label:has(:checked) { border-color:var(--good); box-shadow:inset 0 0 0 1px var(--good); }
+        .stars input { width:22px; height:22px; accent-color:var(--good); } .stars span { flex:1; } .stars b { display:block; font-size:19px; } .stars em { font-style:normal; font-weight:700; color:var(--good); }
         .resume-box .score { font-family:var(--num); font-size:24px; font-weight:600; }
         .resume-box .btns { display:flex; gap:10px; margin-top:18px; }
         .resume-box .btns button { flex:1; }
@@ -413,7 +417,7 @@
             <div class="card">
                 <div class="bg-head">
                     <div class="card-title">Batter lower third</div>
-                    <div class="seg" id="bg-layout"><button data-v="full">Full</button><button data-v="single">Single line</button></div>
+                    <div class="seg" id="bg-layout" data-vmix><button data-v="full">Full</button><button data-v="single">Single line</button></div>
                 </div>
                 <div class="seg" id="bg-source">
                     <button data-v="auto">Automatic</button><button data-v="season">This season</button><button data-v="last_season">Last season</button><button data-v="career">Career</button>
@@ -569,6 +573,7 @@
                     <button class="action-btn" onclick="resetOuts()">Reset Outs</button>
                     <button class="action-btn" onclick="manualInning()">Manual Inning</button>
                     <button class="action-btn" onclick="endGame()">End Game</button>
+                    <button class="action-btn" onclick="askForStar(false)">Player of the Game</button>
                     <button class="action-btn" onclick="saveGame()">Save Game</button>
                     <button class="action-btn" onclick="loadGameDialog()">Load Game</button>
                     <button class="action-btn" onclick="resetGame()">New Game</button>
@@ -825,6 +830,8 @@
         <input class="set-input gap" id="cfg-team-name">
         <label class="set-label">Home Team Abbreviation</label>
         <input class="set-input gap" id="cfg-abbrev">
+        <label class="set-label" for="cfg-program">Broadcast program</label>
+        <select class="set-input gap" id="cfg-program" onchange="saveSettings()"><option value="vmix">vMix</option><option value="obs">OBS, which hides everything that only works with vMix</option></select>
         <a class="add-btn" href="/setup" style="display:block;text-align:center;text-decoration:none;">Broadcast name, logo and graphic look</a>
         <details class="note" id="version" style="margin-top:12px;" hidden><summary style="min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;"><b></b><span style="text-decoration:underline;">What’s new</span></summary><ul style="margin:0 0 8px 18px;"></ul></details>
         <button class="add-btn" onclick="checkUpdates(this)" style="width:100%;margin-top:8px;">Check for updates</button>
@@ -883,7 +890,7 @@
         <p class="note" id="headshot-status" style="margin-top:6px;"></p>
     </div>
 
-    <details class="card fold" id="vmix-box" style="padding:4px 16px;margin-bottom:14px;"><summary>vMix</summary>
+    <details class="card fold" id="vmix-box" data-vmix style="padding:4px 16px;margin-bottom:14px;"><summary>vMix</summary>
         <p class="note" id="cfg-vmix-state" style="margin-bottom:12px;"></p>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;">
             <div><label class="set-label">IP Address</label><input class="set-input" id="cfg-vmix-host"></div>
@@ -1455,6 +1462,7 @@
             showSchedule();
             set('cfg-team-name',   cfg.team_name);
             set('cfg-abbrev',      cfg.home_team_abbrev);
+            byId('cfg-program').value = cfg.program === 'obs' ? 'obs' : 'vmix';
             api('/api/update').then(u => { byId('update-early').checked = !!u.early; const b = byId('go-back'); b.hidden = !u.back; b.dataset.to = /^\d/.test(u.back) ? `version ${u.back}` : u.back; b.textContent = `Go back to ${b.dataset.to}`; if (u.words) byId('update-words').textContent = u.words;
                 const v = byId('version'); v.hidden = !u.version; if (!u.version) return;
                 v.querySelector('b').textContent = `Version ${u.version}${u.date ? `, ${u.date}` : ''}`; v.querySelector('ul').innerHTML = u.new.map(n => `<li>${esc(n)}</li>`).join(''); });
@@ -1496,6 +1504,7 @@
             schedule_sheet:          get('cfg-schedule'),
             team_name:               get('cfg-team-name'),
             home_team_abbrev:        get('cfg-abbrev'),
+            program:                 get('cfg-program'),
             cbl_stats_url:           get('cfg-cbl-stats-url'),
             vmix_host:               get('cfg-vmix-host'),
             vmix_port:               parseInt(get('cfg-vmix-port')) || 8088,
@@ -2045,12 +2054,13 @@
         askToResume();
         byId('practice').hidden = !g.practice;
         byId('practice-ask').hidden = g.practice;
-        renderUpdate();
+        renderStar(); renderUpdate();
         renderLive();
         renderGraphic();
     }
 
     function renderVmixLink() {
+        document.body.classList.toggle('obs', gameState.vmix.program === 'obs');
         const v = gameState.vmix, el = byId('vmix-link'), saving = !gameState.autosave_error;
         const down = v.enabled && v.ok === false;
         /* Only something wrong shows here: the game isn't being saved, or vMix was answering and stopped */
@@ -2061,6 +2071,53 @@
             : down ? `${v.error} (${v.address})` : `Connected to vMix at ${v.address}`;
         byId('cfg-vmix-state').textContent = !v.enabled ? 'Triggers are turned off below.' : v.ok === null ? 'Checking…' : el.title;
         byId('cfg-vmix-state').className = 'note ' + (v.enabled && v.ok ? 'good' : v.enabled && v.ok === false ? 'bad' : '');
+    }
+
+    /* ── Player of the game, once it is final ─────────────────────────────── */
+    function renderStar() {
+        const open = byId('star-ask');
+        if (gameState.star_ask && !open && !document.querySelector('.resume-back') && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) askForStar();
+        else if (open && open.asked && !gameState.star_ask) open.remove();                 // answered on another screen, or the game was undone
+    }
+    async function askForStar(asked = true) {
+        closeMenus();
+        if (byId('star-ask')) return;
+        const box = document.createElement('form');
+        box.id = 'star-ask'; box.className = 'resume-back'; box.asked = asked;
+        document.body.appendChild(box);
+        const d = await api('/api/star');
+        if (!box.isConnected) return;
+        if (!d.players) { box.remove(); return; }
+        const picks = d.players.filter(p => p.good).slice(0, 3), [now = '', second = ''] = d.chosen.names, first = now || (picks[0] || {}).name || '';
+        const label = p => `${p.number ? '#' + p.number + ' ' : ''}${p.name}`;
+        const list = (none, chosen) => `<option value="">${none}</option>` + d.players.map(p => `<option value="${esc(p.name)}"${p.name === chosen ? ' selected' : ''}>${esc(label(p))}: ${esc(p.line)}</option>`).join('');
+        box.innerHTML = `<div class="resume-box big" role="dialog" aria-modal="true" aria-labelledby="star-title" tabindex="-1">
+            <h2 id="star-title">Player of the game</h2>
+            <p class="score">${esc(d.score)}</p>
+            <p class="note">Always from the home team, the ${esc(d.team)}.${picks.length ? ' These had the best games, going by their stats. The first one is the suggestion.' : ''}</p>
+            <div class="stars">${picks.map((p, i) => `<label><input type="radio" name="pick" value="${esc(p.name)}"${p.name === first ? ' checked' : ''}><span><b>${esc(label(p))}</b>${esc(p.line)}</span>${i ? '' : '<em>Suggested</em>'}</label>`).join('')}</div>
+            <label class="set-label" for="star-who">Player</label><select class="set-input" id="star-who">${list('Choose a player', first)}</select>
+            <label class="set-label" for="star-second">Second player, if there are two</label><select class="set-input" id="star-second">${list('Just one', second)}</select>
+            <label class="set-label" for="star-extra">Extra line, such as Walk-off single in the 9th</label><input class="set-input" id="star-extra" maxlength="80" autocomplete="off" value="${esc(d.chosen.note)}">
+            <p class="note bad" id="star-say" role="status"></p>
+            <div class="btns"><button class="btn go"></button><button class="btn" type="button">${asked ? 'Not now' : 'Cancel'}</button></div></div>`;
+        const who = byId('star-who'), [go, later] = box.querySelectorAll('.btns button');
+        const match = () => {
+            for (const r of box.querySelectorAll('[name=pick]')) r.checked = r.value === who.value;
+            const last = who.value.split(' ').pop();
+            go.textContent = who.value ? `Choose ${last}${byId('star-second').value ? ' and ' + byId('star-second').value.split(' ').pop() : ''}` : 'Choose'; go.disabled = !who.value;
+        };
+        box.onchange = e => { if (e.target.name === 'pick') who.value = e.target.value; if (byId('star-second').value === who.value) byId('star-second').value = ''; match(); };
+        later.onclick = async () => { if (asked) { gameState.star_ask = false; await api('/api/star/later', {}); } box.remove(); };
+        box.onsubmit = async e => {
+            e.preventDefault();
+            go.disabled = true;
+            const names = [who.value, byId('star-second').value].filter(Boolean), r = await api('/api/graphics/stars', {names, note: byId('star-extra').value});
+            if (!r.success) { go.disabled = false; byId('star-say').textContent = r.error; return; }
+            gameState.star_ask = false; box.remove();
+            updateDisplay();
+        };
+        match(); box.firstElementChild.focus();
     }
 
     /* ── Updates. Nothing is said during a game ──────────────────────────── */
@@ -2268,7 +2325,7 @@
         const n = byId('bg-note');
         n.className = 'note'; n.textContent = note;
         let html = `<span class="t">${esc(f.stat_title)}</span>`;
-        if (f.layout === 'single') html += `<span>${esc(f.single_line || 'No stats to show')}</span>`;
+        if (f.layout === 'single' && !document.body.classList.contains('obs')) html += `<span>${esc(f.single_line || 'No stats to show')}</span>`;
         else for (let i = 1; i <= 4; i++) if (f[`stat_headline_${i}`]) html += `<span>${esc(f[`stat_${i}`])} <i>${esc(f[`stat_headline_${i}`])}</i></span>`;
         byId('bg-preview').innerHTML = html;
     }

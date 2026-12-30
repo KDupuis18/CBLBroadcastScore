@@ -891,7 +891,7 @@
         const tile = e.target.closest('.tile'), inning = tile ? tile.dataset.inning : '', path = `/api/sponsors/${id}/logo` + (inning && '?inning=' + inning);
         if (todo === 'upload') { slotFor = path; byId('slot-file').value = ''; byId('slot-file').click(); }
         if (todo === 'clear' && confirm(inning ? `Remove the ${inningName(inning)} logo?` : `Remove the logo from ${slot.name}? The slot stays.`)) paintSlots(await api(path, null, 'DELETE'), 'Logo removed');
-        if (todo === 'delete' && confirm(`Delete the ${slot.name} slot and its logo?` + (last ? '' : ' The slots after it move up a row, so check those titles in vMix. To keep the rows as they are, remove only the logo.')))
+        if (todo === 'delete' && confirm(`Delete the ${slot.name} slot and its logo?` + (last ? '' : ' The slots after it move up a row, so check any titles that use them. To keep the rows as they are, remove only the logo.')))
             paintSlots(await api('/api/sponsors/' + id, null, 'DELETE'), 'Slot deleted');
     };
     byId('slots').onchange = async e => paintSlots(await api('/api/sponsors', {id: e.target.closest('.slot').dataset.slot, name: e.target.value}), 'Name saved');
