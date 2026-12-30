@@ -78,7 +78,7 @@ Any number of devices can be open at once. They all show the same game and updat
 
 "Not saving" means the game can't be written to disk. **Game day > Pre-game check** says why, and does the same for any other file.
 
-Logos, backgrounds, headshots and videos are uploaded on the **Teams** tab and come back whenever that team is picked.
+Logos, backgrounds, headshots and videos are uploaded on the **Teams** tab and come back whenever that team is picked. **Already included** on each team's page shows what it has without uploading anything: the CBL's logos, its wordmark, city drawing, replay wipe and broadcast logo. **Replace** uploads your own in its place, and deleting yours brings the original back.
 
 **Special jersey nights:** on the Teams tab, open the team, press **Add a special jersey**, give it a name and two colours, and upload its logo. In Game setup choose it under **Jersey**; every graphic, the scorebug and the vMix files then use it. Anything it has no file for comes from the regular look. Pressing New game goes back to regular.
 

@@ -2,6 +2,10 @@
 
 The newest version comes first, and its number is the one the scoreboard shows. New things add one to the second number (1.2), and a release with only fixes adds a third (1.1.1).
 
+## 1.3 (December 30, 2026)
+
+- Each team's page on the Teams tab shows the logos, wordmark and other artwork it already has, with a button to replace them
+
 ## 1.2 (December 30, 2026)
 
 - The scoreboard has menus at the top: Broadcast and More

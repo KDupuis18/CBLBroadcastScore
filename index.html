@@ -224,6 +224,7 @@
         .team-pick small { color:var(--muted); font-weight:400; margin-left:auto; }
         .assets { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:10px; margin-top:12px; }
         .asset img, .asset video { width:100%; height:100px; object-fit:contain; background:repeating-conic-gradient(#2b4238 0 25%,#1b2c25 0 50%) 0 0/18px 18px; border-radius:5px; display:block; }
+        .asset img.light { background:#e9ecea; } .asset .acts { display:flex; flex-wrap:wrap; gap:6px; } .asset .acts .btn { padding:8px 12px; font-size:14px; text-decoration:none; } .asset.old img { opacity:.4; }
         .asset div { font-size:13px; margin:5px 0; overflow-wrap:anywhere; }
         .src { display:grid; grid-template-columns:130px minmax(0,1fr); gap:4px 10px; font-size:14px; }
         .src code { color:var(--accent); overflow-wrap:anywhere; -webkit-user-select:all; user-select:all; }
@@ -2551,7 +2552,7 @@
     }
     function editTeam(t, jersey) {
         editing = t; look = jersey || null;
-        byId('team-list').innerHTML = teams.map((x, i) => `<button class="team-pick${x === t ? ' on' : ''}" style="--side:${onDark(x.primary)}" onclick="editTeam(teams[${i}])">${esc(x.name)}<small>${x.saved ? x.assets.length + (x.assets.length === 1 ? ' file' : ' files') : ''}</small></button>`).join('');
+        byId('team-list').innerHTML = teams.map((x, i) => `<button class="team-pick${x === t ? ' on' : ''}" style="--side:${onDark(x.primary)}" onclick="editTeam(teams[${i}])">${esc(x.name)}<small>${(n => n ? n + (n === 1 ? ' file' : ' files') : '')(x.assets.length + (x.supplied || []).length)}</small></button>`).join('');
         const v = t || {name: '', abbr: '', primary: '#d1a940', secondary: '#15181d', assets: []}, at = look || v, looks = v.looks || [], files = v.assets.filter(a => (a.look || '') === (look ? look.id : ''));
         const colours = `<label class="note">Primary<input class="f" style="height:42px;padding:4px;" type="color" id="te-primary" value="${esc(at.primary)}"></label><label class="note">Secondary<input class="f" style="height:42px;padding:4px;" type="color" id="te-secondary" value="${esc(at.secondary)}"></label>`;
         byId('team-editor').innerHTML = `<h2 style="margin-bottom:10px;">${t ? esc(t.name) : 'New team'}</h2>
@@ -2566,6 +2567,8 @@
                 <input class="f" style="flex:1;min-width:160px;" id="as-label" placeholder="Label (player's name for a headshot or action photo)" aria-label="Label"><input type="file" id="as-file" multiple hidden accept=".png,.jpg,.jpeg,.webp,.gif,.mp4,.mov,.webm"><button class="btn" id="as-btn">Upload files</button></div>
             <div class="note bad" id="te-msg" style="margin-top:8px;"></div>
             <div class="assets">${files.map(a => `<div class="asset">${/\.(mp4|mov|webm)$/.test(a.file) ? `<video src="${a.url}" muted preload="metadata"></video>` : `<img src="${a.url}" alt="${esc(a.label)}" loading="lazy">`}<div>${esc(a.label)}<br><span class="note">${KINDS[a.kind]}</span></div><button class="btn risk" style="padding:6px 10px;" onclick="deleteAsset('${a.id}')">Delete</button></div>`).join('')}</div>
+            ${look || !v.supplied || !v.supplied.length ? '' : `<h2 style="margin:22px 0 4px;">Already included</h2><p class="note">These come from the CBL or with the scoreboard, and every graphic uses them. Replace one to use your own.</p>
+            <div class="assets">${v.supplied.map((a, i) => `<div class="asset${a.replaced ? ' old' : ''}"><img class="${a.paper}" src="${esc(a.url)}" alt="" loading="lazy"><div>${esc(a.name)}<br><span class="note">${a.replaced ? 'Yours is used instead' : esc(a.about)}</span></div><div class="acts">${a.kind ? `<button class="btn" onclick="replaceFile('${a.kind}')">Replace</button>` : ''}<a class="btn" href="${esc(a.get)}" target="_blank" rel="noopener">Get file</a></div></div>`).join('')}</div>`}
             ${look || !t ? '' : `<h2 style="margin:22px 0 4px;">Player photos</h2><p class="note" id="photo-sum">Checking the roster</p>
             <div id="photo-drop"><button class="btn" id="ph-pick">Choose photos</button><button class="btn" id="ph-folder">Choose a folder</button><span class="note">Or drop them here. Photos named after the player are matched for you, such as Yuri Yokoyama 2.jpg.</span>
                 <input type="file" id="ph-files" multiple hidden accept=".png,.jpg,.jpeg,.webp"><input type="file" id="ph-dir" webkitdirectory hidden></div>
@@ -2677,6 +2680,8 @@
         await openTeams(team.name, jersey && jersey.id);
         byId('as-kind').value = kind; byId('te-msg').textContent = bad.join('  ');
     }
+    /* The upload box with its kind already chosen */
+    function replaceFile(kind) { byId('as-kind').value = kind; byId('as-label').value = ''; byId('as-file').click(); }
     async function deleteTeam() {
         if (!confirm(`Delete ${editing.name} and all of its files?`)) return;
         await api('/api/teams/' + editing.id, undefined, 'DELETE'); openTeams();

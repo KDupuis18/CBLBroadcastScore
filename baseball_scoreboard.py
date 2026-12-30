@@ -4295,6 +4295,30 @@ CBL_TEAM_NAMES = {
     'WELLANDJACKFISH': ('Welland Jackfish', 'WEL'),
 }
 
+def supplied_files(team):
+    """What a team has without uploading anything, for its page on the Teams tab: the CBL's logos and what comes with the scoreboard.
+    They are linked, not copied, so a new one from the CBL shows by itself. replaced: an upload is used in its place."""
+    team_id = _match_team(team['name'], CBL_TEAM_NAMES)
+    if not team_id:
+        return []
+    cbl, mine = _team_assets.get(team_id) or {}, {a['kind'] for a in team['assets'] if not a.get('look')}
+    if not _team_assets_loaded:
+        _in_background('assets', _load_team_assets)
+    broadcast, light = brand.usual_logo(team_id), brand.usual_logo(team_id, light=True)
+    wipe = next((w for w in wipes.all() if w['team'] == team_id), None)
+    art = lambda kind: f'/assets/art/{kind}-{team_id}' if league_art(f'{kind}-{team_id}') else ''
+    dark = cbl.get('logoDark', '')
+    found = [('Logo', 'logo', cbl.get('logo', ''), 'light', 'From the CBL'),
+             ('Logo for dark backgrounds', 'logo_alt', dark if dark != cbl.get('logo') else '', 'dark', 'From the CBL. The scorebug uses it'),
+             ('Wordmark', 'wordmark', art('wordmark'), 'dark', 'Home runs use it'),
+             ('Background', 'background', cbl.get('coverImage', ''), 'dark', 'From the CBL'),
+             ('Broadcast logo', '', art('broadcast') if broadcast else '', 'dark', 'Change it under Settings'),
+             ('Broadcast logo for light backgrounds', '', art('broadcastlight') if light and light != broadcast else '', 'light', 'Change it under Settings'),
+             ('City drawing', '', art('city'), 'light', 'The CBL look uses it'),
+             ('Replay wipe', '', f"/assets/wipe/{wipe['id']}.jpg" if wipe else '', 'dark', 'For vMix or OBS')]
+    return [{'name': name, 'kind': kind, 'url': url, 'paper': paper, 'about': about, 'get': '/assets' if name == 'Replay wipe' else f'{url}?save' if url.startswith('/assets/art/') else url,
+             'replaced': kind in mine or kind == 'logo_alt' and 'logo' in mine} for name, kind, url, paper, about in found if url]
+
 @app.route('/api/teams', methods=['GET'])
 def list_teams():
     """Saved teams first, then CBL teams that have not been saved yet."""
@@ -4308,6 +4332,8 @@ def list_teams():
             teams.append({'id': '', 'name': name, 'abbr': abbr or name[:3].upper(), 'saved': False,
                           'primary': colors['primary'], 'secondary': colors['secondary'], 'assets': [],
                           'feed_logo': _team_assets.get(tid, {}).get('logo', '')})
+    for t in teams:
+        t['supplied'] = safely('Team files', lambda: supplied_files(t), [])
     return jsonify({'teams': teams, 'kinds': ASSET_KINDS})
 
 @app.route('/api/teams', methods=['POST'])
@@ -7433,7 +7459,8 @@ def league_art(name):
     kind, _, team_id = name.partition('-')
     here = os.path.dirname(os.path.abspath(__file__))
     path = (brand.league_logo(light=bool(team_id)) if name in ('cbl', 'cbl-light') else '' if team_id not in CBL_TEAM_NAMES else
-            os.path.join(here, 'wordmarks', f'{team_id}.png') if kind == 'wordmark' else os.path.join(brand.LOOKS, 'league', 'art', f'city-{team_id}.webp') if kind == 'city' else '')
+            os.path.join(here, 'wordmarks', f'{team_id}.png') if kind == 'wordmark' else os.path.join(brand.LOOKS, 'league', 'art', f'city-{team_id}.webp') if kind == 'city' else
+            brand.usual_logo(team_id, light=kind == 'broadcastlight') if kind in ('broadcast', 'broadcastlight') else '')
     return path if path and os.path.isfile(path) else ''
 
 @app.route('/assets/art/<name>')

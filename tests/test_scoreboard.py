@@ -5379,6 +5379,28 @@ def test_only_teams_that_still_play_are_offered(client, monkeypatch):
     assert 'Ottawa Fat Cats' in offered()                       # still there for anyone who adds it
 
 
+def test_teams_show_what_comes_with_them(client, monkeypatch):
+    monkeypatch.setattr(sb, '_team_assets_loaded', True)
+    monkeypatch.setattr(sb, '_team_assets', {'CHATHAMKENTBARNSTORMERS': {'teamName': 'Chatham-Kent Barnstormers', 'logo': 'https://x.test/l.png', 'logoDark': 'https://x.test/d.png', 'coverImage': ''}})
+    team = lambda name: next(t for t in client.get('/api/teams').get_json()['teams'] if t['name'] == name)
+    files = lambda name: {a['name']: a for a in team(name)['supplied']}
+    ours = files('Chatham-Kent Barnstormers')
+    assert ours['Logo']['url'] == 'https://x.test/l.png' and ours['Logo for dark backgrounds']['url'] == 'https://x.test/d.png' and 'Background' not in ours
+    for name, _ in sb.CBL_TEAM_NAMES.values():                      # everything that comes with the scoreboard opens, for all nine
+        have = files(name)
+        assert {'Wordmark', 'City drawing', 'Replay wipe'} <= set(have), name
+        for a in have.values():
+            if a['url'].startswith('/'):
+                assert client.get(a['url']).status_code == client.get(a['get']).status_code == 200, a
+    assert 'Broadcast logo' in ours and 'Broadcast logo' not in files('Barrie Baycats')
+    saved = client.post('/api/teams', json={'name': 'Chatham-Kent Barnstormers', 'primary': '#112233', 'secondary': '#333333'}).get_json()['team']
+    assert not any(a['replaced'] for a in files('Chatham-Kent Barnstormers').values())
+    up = client.post(f"/api/teams/{saved['id']}/assets", data={'file': (io.BytesIO(b'x'), 'mine.png'), 'kind': 'logo'}).get_json()
+    assert up['success'] and {n for n, a in files('Chatham-Kent Barnstormers').items() if a['replaced']} == {'Logo', 'Logo for dark backgrounds'}
+    client.post('/api/teams', json={'name': 'Visiting Nine', 'primary': '#112233', 'secondary': '#333333'})
+    assert team('Visiting Nine')['supplied'] == []
+
+
 def test_the_check_says_why_the_photos_are_not_done(client, tmp_path, monkeypatch):
     setup_game(client)
     monkeypatch.setattr(sb, 'headshot_path', lambda team, name: 'photo.jpg')
