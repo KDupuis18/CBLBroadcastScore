@@ -134,13 +134,13 @@
 <main>
 <div class="pane split" data-pane="air">
     <section class="desk">
-        <div class="now" data-screen="1"><h2>Screen 1<span class="tag" hidden>On air</span></h2><p class="note name"></p><div class="slab" id="now1"><iframe src="/onair?preview" title="Loaded on screen 1"></iframe><p class="note"></p></div>
+        <div class="now" data-screen="1"><h2>Screen 1<span class="tag" hidden>On air</span></h2><p class="note name"></p><div class="slab" id="now1"><iframe src="/onair?preview&play" title="Loaded on screen 1"></iframe><p class="note"></p></div>
             <div class="auto" hidden><p class="note" role="status"></p><div class="chips"></div></div>
             <div class="save"><button class="air go">Show</button><button class="alter">Edit</button><button class="clear">Clear</button></div>
             <label class="tick film" hidden><input type="checkbox"> Background video</label>
             <button class="try-wipe" hidden>Preview the wipe</button>
         </div>
-        <div class="now" data-screen="2" hidden><h2>Screen 2<span class="tag" hidden>On air</span></h2><p class="note name"></p><div class="slab" id="now2"><iframe src="/onair?preview" title="Loaded on screen 2"></iframe><p class="note"></p></div>
+        <div class="now" data-screen="2" hidden><h2>Screen 2<span class="tag" hidden>On air</span></h2><p class="note name"></p><div class="slab" id="now2"><iframe src="/onair?preview&play" title="Loaded on screen 2"></iframe><p class="note"></p></div>
             <div class="auto" hidden><p class="note" role="status"></p><div class="chips"></div></div>
             <div class="save"><button class="air go">Show</button><button class="alter">Edit</button><button class="clear">Clear</button></div>
             <label class="tick film" hidden><input type="checkbox"> Background video</label>
@@ -161,7 +161,7 @@
             <label><span class="lab">Pitcher</span><select id="warm"></select></label>
             <p class="note" id="warm-splits" hidden></p>
             </details>
-            <details class="card" id="stars"><summary><b>Player of the game</b><span></span></summary>
+            <span id="stars-home" hidden></span><details class="card" id="stars"><summary><b>Player of the game</b><span></span></summary>
             <label><span class="lab">Player</span><select id="star-0"></select></label>
             <label><span class="lab">Second player, if there are two</span><select id="star-1"></select></label>
             <label><span class="lab">Extra line, such as Walk-off single in the 9th</span><input id="star-note" maxlength="80" autocomplete="off"></label>
@@ -296,22 +296,26 @@
     const pic = src => /^https?:/.test(src || '') ? src : src ? '/api/graphics/picture?path=' + encodeURIComponent(src) : '';
     /* The part of the 1920x1080 screen each graphic covers: x, y, width, height */
     const message = (g, id) => ({graphic: g || null, loop: id === 'preview', view: g ? options.views[g.design] : undefined});
-    const drawn = {};
-    function slab(id, graphic, empty, design) {
-        const box = byId(id), next = JSON.stringify(graphic || null);
+    const drawn = {}, played = {};
+    /* on is whether it is on air, for the two screens at the side: they come on and go off the way the real ones do */
+    function slab(id, graphic, empty, design, on) {
+        const box = byId(id), next = JSON.stringify(graphic || null), was = played[id], who = graphic && JSON.stringify([graphic.design, graphic.key]);
+        const act = !was ? 'still' : on !== was.on ? (on ? 'in' : 'out') : on || !graphic ? '' : who === was.who ? 'still' : 'in';
+        played[id] = {on, who};
+        if (was && was.on !== on) drawn[id] = undefined;
         box.querySelector('p').textContent = graphic ? '' : empty;
         if (drawn[id] === next) return;
         drawn[id] = next;
         const view = options.views[graphic ? graphic.design : design || 'slab'];
         box.style.aspectRatio = view[2] + '/' + view[3];
-        box.querySelector('iframe').contentWindow.postMessage(message(graphic, id), location.origin);
+        box.querySelector('iframe').contentWindow.postMessage({...message(graphic, id), act}, location.origin);
     }
     /* A preview that finishes loading after its slab was sent gets it again */
     window.addEventListener('message', e => {
         if (e.origin !== location.origin || e.data !== 'slab ready') return;
         for (const id of ['now1', 'now2', 'preview']) {
             const frame = byId(id).querySelector('iframe').contentWindow;
-            if (frame === e.source && drawn[id]) frame.postMessage(message(JSON.parse(drawn[id]), id), location.origin);
+            if (frame === e.source && drawn[id]) frame.postMessage({...message(JSON.parse(drawn[id]), id), act: 'still'}, location.origin);
         }
     });
 
@@ -347,15 +351,15 @@
         keys: 'Up to three points for each team. Leave one team blank to show only the other. Change them for each game.',
         due: 'The next three batters, from the lineup. Between innings it opens with both teams\' runs, hits, errors and left on base, then rolls out.',
         change: 'Fills in when you change pitchers on the scoreboard: season numbers, who they replaced, the score and the runners.',
-        star: 'Choose the player on the left, under Every game. Two names switch it to the version for two players.',
+        star: 'Choose the player below. Two names switch it to the version for two players.',
         linescore: 'Runs by inning, hits, errors and left on base. Fix a wrong inning under Controls on the scoreboard.',
-        warming: 'Choose the pitcher on the left, under Every game. It goes off by itself once they come in.',
+        warming: 'Choose the pitcher on the On air tab, under Tonight. It goes off by itself once they come in.',
         weather: 'For the city on the setup page, from Environment Canada. The forecast covers the hour of first pitch and the two after it, or the next three hours if Game setup has no first pitch time.',
         player: 'One player over the whole screen, with their photo and up to four stats.',
         umpires: 'Names come from Game setup. Leave a base blank there if nobody is working it, so three or four umpires both fit.',
         leaders: 'The top five. AVG, OBP, SLG and OPS need 3.1 plate appearances for each team game, and ERA and WHIP one inning.',
         schedule: 'Games and results come from the CBL, and theme nights from your schedule sheet. Once a week has no games left, it moves to the next one.',
-        summary: 'For the post-game show: the final score, the pitchers of record and each team\'s best bats. Change a pitcher on the left, under Every game.',
+        summary: 'For the post-game show: the final score, the pitchers of record and each team\'s best bats. Change a pitcher on the On air tab, under Tonight.',
         info: 'Height, weight and hometown come from the CBL.'};
     const FIELD = {title: 'Title', title1: 'Title, first line', title2: 'Title, second line', venue: 'Stadium', city: 'City', date: 'Date', headline: 'Headline', role: 'Job title, if not Head Coach', details: 'Details', link: 'Web address',
         line1: 'Line 1', line2: 'Line 2', line3: 'Line 3', line4: 'Line 4', heading: 'Small heading', note: 'Line under the score', sub1: 'Under the first name', sub2: 'Under the second name'};
@@ -410,8 +414,9 @@
         byId('from-note').textContent = hand ? 'Nothing here changes by itself.' : 'Fills in from the CBL and the scoreboard.';
         byId('refill').hidden = byId('hand').hidden = !hand;
         byId('fields').hidden = byId('lines').hidden = byId('about').hidden = hand;
-        if (hand) { byId('one').hidden = true; paintHand(); return preview(); }
+        if (hand) { placeStars(); byId('one').hidden = true; paintHand(); return preview(); }
         paintFields(d);
+        placeStars();
         if (!one()) { byId('lines').innerHTML = ''; return preview(); }
         document.querySelectorAll('#type button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === draft.type));
         document.querySelectorAll('#role button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === draft.role));
@@ -632,7 +637,7 @@
         state.screens.forEach(({live, air}, i) => {
             const pane = document.querySelector(`.now[data-screen="${i + 1}"]`), button = pane.querySelector('.air');
             pane.hidden = i > 0 && !live;           // the second screen only takes up room when it is in use
-            slab('now' + (i + 1), air.graphic, live ? air.why : 'Nothing loaded', live ? live.slab.design : 'slab');
+            slab('now' + (i + 1), air.graphic, live ? air.why : 'Nothing loaded', live ? live.slab.design : 'slab', air.on);
             pane.querySelector('.tag').hidden = !air.on;
             button.textContent = air.on ? 'Hide' : 'Show';
             button.classList.toggle('go', !air.on);
@@ -683,6 +688,12 @@
         });
         if (byId('star-note') !== document.activeElement) byId('star-note').value = note;
         summary('stars', names.filter(Boolean).join(' and ') || 'Not chosen');
+    }
+    /* The player is chosen beside the graphic while it is being made, and under Tonight the rest of the time */
+    function placeStars(tonight) {
+        const card = byId('stars'), here = !tonight && draft.design === 'star' && !draft.manual;
+        if (here === (card.parentNode === byId('fields').parentNode)) return;
+        if (here) { byId('fields').after(card); card.open = true; } else byId('stars-home').after(card);
     }
     byId('stars').onchange = async e => {
         e.target.blur();
@@ -765,6 +776,8 @@
         const d = await api('/api/graphics/live', {preset: id});
         say(d.success ? '' : d.error, true, 'list-msg');
         refresh();
+        const preset = state.presets.find(p => p.id === id);
+        if (preset && preset.slab.design === 'star' && !byId('star-0').value) { placeStars(true); byId('stars').open = true; byId('stars').scrollIntoView({block: 'center'}); byId('star-0').focus(); }
     }
     byId('presets').onclick = byId('extra').onclick = e => { const tile = e.target.closest('[data-id]'); if (tile) load(tile.dataset.id); };
     byId('open').onchange = e => { const id = e.target.value; e.target.blur(); edit(state.presets.find(p => p.id === id) || null); };

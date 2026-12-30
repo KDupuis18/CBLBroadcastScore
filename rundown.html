@@ -54,6 +54,7 @@
     tr.item.done { color:var(--muted); }
     tr.item.cue td { background:var(--text); color:var(--bg); font-weight:700; }
     tr.item .state { text-align:center; } tr.item.on .state, tr.item.cue.on .state { background:var(--up); color:#fff; font-weight:700; }
+    tr.item .state { cursor:pointer; touch-action:manipulation; user-select:none; -webkit-user-select:none; } tr.item.ready .state, tr.item.cue.ready .state { background:var(--gold); color:#000; font-weight:700; }
     tr.item.stuck .kind, tr.item.stuck .state { color:var(--bad); font-weight:700; } tr.item.cue.stuck .kind, tr.item.cue.stuck .state { color:#a3180a; }
     tr.sec td { background:#2a373e; font-weight:700; border-right:0; }
     tr.sec > td > div { display:flex; align-items:center; gap:6px; height:calc(var(--r) - 1px); } tr.sec button { min-height:0; height:calc(var(--r) - 4px); padding:0 8px; font-size:inherit; }
@@ -102,7 +103,7 @@
             <thead><tr><th>Take</th><th>State</th><th>Graphic</th><th>Name</th><th class="words">Content</th><th>Screen</th></tr></thead><tbody id="rows"></tbody></table></div></section>
 <section class="panel" id="edit"><h2><span id="edit-title">Template data</span><button class="small" id="revert" hidden>Go back to the preset</button></h2><div id="auto" hidden><span></span><div></div></div><iframe id="editor" src="/graphics?item" title="Template data"></iframe></section>
 <div id="right">
-    <section class="panel"><h2><span>Preview</span><span id="cued-name"></span></h2><div id="cued"><div class="screen"><iframe src="/onair?preview" title="Preview of the selected item"></iframe><p></p></div></div></section>
+    <section class="panel"><h2><span>Preview</span><span id="cued-name"></span></h2><div id="cued"><div class="screen"><iframe src="/onair?preview&play" title="Preview of the selected item"></iframe><p></p></div></div></section>
     <section class="panel"><h2>Outputs</h2><div class="outs" id="outs"></div></section>
 </div>
 <div id="look" aria-hidden="true"><h3><span></span><small></small></h3><div class="screen"><iframe src="/onair?preview" title="What it looks like" tabindex="-1"></iframe><p></p></div></div>
@@ -115,7 +116,7 @@
     const byId = id => document.getElementById(id);
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const folded = new Set();
-    let state = null, shelf = {presets: [], designs: {}}, heard = Date.now(), tab = 'presets', dragging = '', editing = '', said = 0;
+    let state = null, shelf = {presets: [], designs: {}}, heard = Date.now(), tab = 'presets', dragging = '', editing = '', said = 0, shownCue = null, armed = '', tapped = {}, taken = 0;
 
     async function api(path, body) {
         const stop = new AbortController(), limit = setTimeout(() => stop.abort(), 15000);
@@ -135,18 +136,19 @@
     async function press(path) { const d = await api(path, {}); say(d.success ? '' : d.error); await refresh(); }
 
     /* ── Pictures ────────────────────────────────────────────────────────── */
-    byId('outs').innerHTML = [1, 2].map(n => `<div><h3>Screen ${n}<span class="tag" hidden>On air</span></h3><div class="screen" id="out${n}"><iframe src="/onair?preview" title="On air on screen ${n}"></iframe><p></p></div></div>`).join('');
-    const drawn = new Map(), send = (box, graphic) => box.querySelector('iframe').contentWindow.postMessage({graphic, loop: !box.closest('#outs'), view: box.view || [0, 0, 1920]}, location.origin);
-    function draw(box, graphic, empty) {
+    byId('outs').innerHTML = [1, 2].map(n => `<div><h3>Screen ${n}<span class="tag" hidden>On air</span></h3><div class="screen" id="out${n}"><iframe src="/onair${n}?mirror" title="On air on screen ${n}"></iframe><p></p></div></div>`).join('');
+    const drawn = new Map(), send = (box, graphic, act) => box.querySelector('iframe').contentWindow.postMessage({graphic, act, loop: !box.closest('#outs'), view: box.view || [0, 0, 1920]}, location.origin);
+    /* act is how it gets there on a screen that moves. The outputs follow the air by themselves */
+    function draw(box, graphic, empty, act) {
         const next = JSON.stringify(graphic || null);
         box.querySelector('p').textContent = graphic ? '' : empty;
         if (drawn.get(box) === next) return;
         drawn.set(box, next);
-        send(box, graphic || null);
+        send(box, graphic || null, act);
     }
     addEventListener('message', e => {
         if (e.origin !== location.origin) return;
-        if (e.data === 'slab ready') for (const [box, last] of drawn) if (box.querySelector('iframe').contentWindow === e.source) send(box, JSON.parse(last));
+        if (e.data === 'slab ready') for (const [box, last] of drawn) if (box.querySelector('iframe').contentWindow === e.source) send(box, JSON.parse(last), 'still');
         if (e.data === 'editor ready') { editing = ''; openEditor(); }
         if (e.data === 'item saved') refresh();
     });
@@ -161,6 +163,8 @@
     const every = () => state.sections.flatMap(s => s.items);
     function paint() {
         let take = 0;
+        const held = every().find(i => i.id === armed);
+        if (!held || held.on || held.why || state.cue !== armed) armed = '';           // it went on, or something else was selected
         const wide = matchMedia('(max-width:1300px)').matches ? 5 : 6;       // the content column is left out on a narrow screen
         const html = state.sections.map((s, at) => {
             const shut = folded.has(s.id) && !s.items.some(i => i.id === state.cue);
@@ -171,9 +175,9 @@
                 + s.items.map((i, k) => {
                     take++;
                     if (shut) return '';
-                    const state_of = i.on ? 'On air' : i.why ? "Can't show" : i.done ? 'Done' : '';
-                    return `<tr class="item${i.id === state.cue ? ' cue' : ''}${i.on ? ' on' : ''}${i.why && !i.on ? ' stuck' : ''}${i.done ? ' done' : ''}" data-id="${i.id}" draggable="true"${i.id === state.cue ? ' aria-current="true"' : ''}>
-                        <td>${String(take).padStart(3, '0')}</td><td class="state">${state_of}</td><td class="kind">${esc(i.design_name)}</td><td title="${esc(i.name)}">${esc(i.name)}${i.changed ? ' *' : ''}${i.manual ? ' <span class="hand">Manual</span>' : ''}</td><td class="words" title="${esc(i.why || i.content)}">${esc(i.why || i.content)}</td><td>${i.screen}</td></tr>`;
+                    const state_of = i.on ? 'On air' : i.why ? "Can't show" : i.id === armed ? 'Ready' : i.done ? 'Done' : '';
+                    return `<tr class="item${i.id === state.cue ? ' cue' : ''}${i.on ? ' on' : ''}${i.why && !i.on ? ' stuck' : ''}${i.id === armed && !i.on ? ' ready' : ''}${i.done ? ' done' : ''}" data-id="${i.id}" draggable="true"${i.id === state.cue ? ' aria-current="true"' : ''}>
+                        <td>${String(take).padStart(3, '0')}</td><td class="state" title="${i.id === armed ? 'Click to put it on air' : 'Double-click to put it on air, or right-click to get it ready'}">${state_of}</td><td class="kind">${esc(i.design_name)}</td><td title="${esc(i.name)}">${esc(i.name)}${i.changed ? ' *' : ''}${i.manual ? ' <span class="hand">Manual</span>' : ''}</td><td class="words" title="${esc(i.why || i.content)}">${esc(i.why || i.content)}</td><td>${i.screen}</td></tr>`;
                 }).join('') + (s.items.length || shut ? '' : `<tr class="empty"><td colspan="${wide}">Nothing here yet. Tap a preset to add it, or drag one in.</td></tr>`);
         }).join('') || `<tr class="empty"><td colspan="${wide}">The rundown is empty. Tap Sections to load the usual ones.</td></tr>`;
         const rows = byId('rows'), busy = dragging || rows.contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
@@ -195,7 +199,10 @@
         byId('cued-name').textContent = cued ? `${cued.name}, screen ${cued.screen}` : '';
         byId('edit-title').textContent = 'Template data' + (cued ? ': ' + cued.name + (cued.changed ? ' (changed for this rundown only)' : '') : '');
         byId('revert').hidden = !(cued && cued.changed);
-        draw(document.querySelector('#cued .screen'), cued && cued.graphic, cued ? cued.why || 'Nobody is up yet. This fills in during the game.' : 'Add a graphic to the rundown');
+        const other = shownCue !== null && shownCue !== state.cue;
+        shownCue = state.cue;
+        if (other) drawn.delete(document.querySelector('#cued .screen'));
+        draw(document.querySelector('#cued .screen'), cued && cued.graphic, cued ? cued.why || 'Nobody is up yet. This fills in during the game.' : 'Add a graphic to the rundown', other ? 'in' : 'still');
         state.screens.forEach((s, i) => { const box = byId('out' + (i + 1)); draw(box, s.graphic, 'Clear'); box.parentNode.querySelector('.tag').hidden = !s.on; });
         const auto = state.auto, box = byId('auto');
         box.hidden = !auto;
@@ -217,12 +224,34 @@
     }
     byId('rows').onclick = e => {
         const what = e.target.dataset.do, row = e.target.closest('tr'), id = row.dataset.id, section = row.dataset.section;
-        if (id) return e.target.tagName !== 'INPUT' && edit({do: 'cue', id});
+        if (id) return e.target.tagName !== 'INPUT' && (e.target.closest('.state') ? tap(id) : edit({do: 'cue', id}));
         if (!section || !what) return;
         const s = state.sections.find(x => x.id === section);
         if (what === 'fold') { if (!folded.delete(section)) folded.add(section); return paint(); }
         if (what === 'drop') return (!s.items.length || confirm(`Delete ${s.name} and the ${s.items.length} item${s.items.length === 1 ? '' : 's'} in it? Your presets are not deleted.`)) && edit({do: 'remove-section', id: section});
         edit({do: 'move-section', id: section, by: what === 'up' ? -1 : 1});
+    };
+    /* The State column. One tap selects, a second one straight after puts it on air, and so does one tap when it is ready */
+    async function air(id) {
+        armed = ''; tapped = {}; taken = Date.now();
+        await press('/api/rundown/take?item=' + encodeURIComponent(id));
+    }
+    function tap(id) {
+        const now = Date.now();
+        if (now - taken < 600) return;                      // the end of a double-click that has already put it on
+        if (id === armed || tapped.id === id && now - tapped.at < 450) return air(id);
+        tapped = {id, at: now};
+        edit({do: 'cue', id});
+    }
+    byId('rows').oncontextmenu = async e => {
+        const cell = e.target.closest('.state'), id = cell && cell.closest('tr').dataset.id;
+        if (!id) return;
+        e.preventDefault();
+        if (armed === id) { armed = ''; return paint(); }
+        const d = await edit({do: 'cue', id}), item = every().find(i => i.id === id);
+        if (!d.success || !item || item.on) return;
+        if (item.why) return say(`${item.name}: ${item.why}`);
+        armed = id; paint();
     };
     byId('acts').onclick = e => {
         const what = e.target.dataset.act, id = state && state.cue, item = id && every().find(i => i.id === id);

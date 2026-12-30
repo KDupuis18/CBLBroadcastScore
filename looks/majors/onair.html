@@ -74,7 +74,7 @@
 <script src="/wipe.js"></script>
 <script>
     const byId = id => document.getElementById(id), stage = byId('stage'), air = byId('air');
-    const preview = location.search.includes('preview');
+    const play = location.search.includes('play'), preview = !play && location.search.includes('preview'), mirror = location.search.includes('mirror');       // play: a small screen that moves the way the real one does
     const wait = ms => new Promise(done => setTimeout(done, ms));
 
     /* The preview on the Graphics page is this same page, zoomed in on [x, y, width] */
@@ -596,7 +596,7 @@
         for (;;) {
             const stop = new AbortController(), limit = setTimeout(() => stop.abort(), 3000);
             try {
-                const state = await (await fetch('/api/onair' + (location.pathname.endsWith('2') ? '?screen=2' : ''), {signal: stop.signal, cache: 'no-store'})).json();
+                const state = await (await fetch('/api/onair' + (location.pathname.endsWith('2') ? '?screen=2' : '?screen=1') + (mirror ? '&mirror' : ''), {signal: stop.signal, cache: 'no-store'})).json();
                 heard = Date.now();
                 if (look !== undefined && state.brand !== look) return location.reload();         // another look or logo was chosen
                 look = state.brand;
@@ -618,8 +618,37 @@
     }
     const askClub = () => fetch('/brand/club', {cache: 'no-store'}).then(r => r.json()).then(c => { club = c; byId('film-tint').hidden = !c.tint; byId('film-tint').style.background = c.tint; if (c.tint) { stage.style.setProperty('--navy', c.dark); stage.style.setProperty('--pale', '#dcdfe5'); stage.style.setProperty('--sky', light(c.colour) ? '#4a5160' : c.colour); } }).catch(() => {});
     const font = Promise.all([askClub(), document.fonts ? Promise.race([Promise.all(['800 30px Majors', '900 30px Majors', 'italic 900 30px Majors'].map(f => document.fonts.load(f))), wait(2000)]) : 0]);
-    if (preview) {
-        document.body.classList.add('preview');
+    /* Put g up as it ends up, with nothing moving */
+    async function hold(g, current) {
+        const drawn = g && await ready(g);
+        if (!current()) return;
+        cut();
+        want = g;
+        if (!g) return;
+        stage.classList.add('cut');
+        change(drawn);
+        shown = g;
+        stage.getBoundingClientRect();
+        stage.classList.remove('cut');
+        for (const a of stage.getAnimations({subtree: true})) try { a.finish(); } catch (e) { /* one that never ends */ }
+    }
+    /* What a small screen is told: come on, go off (and then show what is loaded again), hold still, or follow along */
+    async function perform({graphic: g, act, view: part}, current) {
+        await font;
+        if (!current()) return;
+        if (part) { view = part; size(); }
+        if (g) { thread(g); wipe.meet(g); }
+        if (act === 'still') return hold(g, current);
+        if (act === 'in') cut();
+        want = act === 'out' ? null : g;
+        settle();
+        if (act !== 'out') return;
+        while (busy) await wait(100);
+        await wait(700);
+        if (current() && g) hold(g, current);
+    }
+    if (preview || play) {
+        document.body.classList.toggle('preview', preview);
         let turn = 0;
         addEventListener('message', async e => {
             if (e.origin === location.origin && e.data && e.data.wipe) {                     // try its wipe
@@ -635,6 +664,7 @@
             }
             if (e.origin !== location.origin || !e.data || e.data.graphic === undefined) return;
             const mine = ++turn;
+            if (play) return perform(e.data, () => mine === turn);
             await font;
             const g = e.data.graphic && await ready(e.data.graphic);
             if (mine !== turn) return;

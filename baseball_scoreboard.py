@@ -16,6 +16,7 @@ import json
 import logging
 import random
 import shutil
+import socket
 import subprocess
 import time
 from datetime import datetime, timedelta
@@ -7028,6 +7029,8 @@ def on_air_state():
     safely('The weather', weather.refresh)     # only asks now and then, so a forecast is never hours old when it is wanted
     screen = asked_screen()
     state, live = on_air(screen), slabs.live(screen)
+    if 'mirror' in request.args:                # the rundown's small screens, which nobody at home sees
+        return jsonify({**state, 'brand': broadcast_stamp()})
     _page_seen[f'screen {screen}'] = time.time()
     up = state['on'] and live
     safely('Sponsor time', lambda: sponsor_time.seen(f'screen {screen}', sponsor_file(live['slab']) if up else '', graphics.DESIGNS[live['slab']['design']][0] if up else '', report_game()))
@@ -7810,6 +7813,8 @@ def rundown_button(action):
             if not running_order.step(1 if action == 'next' else -1):
                 raise ValueError('That is the end of the rundown' if action == 'next' else 'That is the top of the rundown')
             return {'cue': running_order.cue()}
+        if request.args.get('item'):                # from the rundown page: that one, whatever is selected
+            running_order.set_cue(request.args['item'])
         cue = running_order.cue()
         if not cue:
             raise ValueError('The rundown is empty')
@@ -9270,6 +9275,7 @@ if __name__ == '__main__':
         schedule_sheet.refresh(schedule_link())
         for kind in ('batting', 'pitching'):
             career_ready(kind)
+        socket.getfqdn = lambda name='': name or 'localhost'       # the server only asks so it can say its own name, and a Mac with no internet waits a minute for the answer
         app.run(host='0.0.0.0', port=PORT, threaded=True)
     except Exception as e:
         print("\n" + "=" * 50)

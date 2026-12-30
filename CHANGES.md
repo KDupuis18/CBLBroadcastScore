@@ -2,6 +2,13 @@
 
 The newest version comes first, and its number is the one the scoreboard shows. New things add one to the second number (1.2), and a release with only fixes adds a third (1.1.1).
 
+## 1.5 (December 30, 2026)
+
+- The small screens on the Graphics page and in the rundown play the real animations
+- In the rundown, right-click the State column to get a graphic ready, then click to put it on air, or just double-click it
+- Choose the player of the game right beside the graphic, on the Graphics page or in the rundown
+- It opens quickly on a Mac with poor internet
+
 ## 1.4 (December 30, 2026)
 
 - Go back to the last version from Settings, or by right-clicking the baseball icon

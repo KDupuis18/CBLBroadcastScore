@@ -315,6 +315,8 @@ Press **Save image** and post it yourself; nothing is sent anywhere. You can cha
 
 `http://localhost:5000/rundown` lines up the graphics for a show in sections, such as Pre-show and Post-show. Tap a preset or a blank template on the left to add it after the selected item, or drag it in. The selected item is previewed at the right, above what is on each screen now, and its choices are below the running order.
 
+- In the **State** column, right-click an item to get it ready, then click it to put it on air. Or double-click it to put it straight on. On an iPad, double-tap it.
+- **Outputs** shows exactly what each screen is doing, animations included. **Preview** plays the selected item before it goes on.
 - **Take** puts the selected item on air, on the screen it is set to. **Next** and **Last** only move the selection. Tick **Move on after each take** to run a section with one button.
 - An item follows its preset. Changing it in the rundown changes only that item, marked with a *, until **Go back to the preset** is pressed.
 - **Live link / Manual**, above the selected item's settings, chooses where the graphic gets its words. **Live link** fills in from the CBL and the scoreboard. **Manual** starts with what live data says now and lets you type over every field, change the photos and logos, and pick the colours. A manual item says **Manual** in the running order and never changes by itself, so check it before the next game. The Graphics page has the same switch.

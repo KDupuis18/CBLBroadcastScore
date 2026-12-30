@@ -3190,6 +3190,19 @@ def test_changing_an_item_leaves_its_preset_alone(plan):
     assert plan.look()['cued']['graphic']['headline'] == 'New words'            # and it follows the preset again
 
 
+def test_a_double_click_takes_that_item(plan, monkeypatch):
+    items = [i for s in plan.get('/api/rundown').get_json()['sections'] for i in s['items'] if not i['why']]
+    first, other = items[0]['id'], items[-1]['id']
+    plan.post('/api/rundown/edit', json={'do': 'cue', 'id': first})
+    assert plan.post('/api/rundown/take?item=' + other).get_json()['success']
+    assert [i['id'] for s in plan.get('/api/rundown').get_json()['sections'] for i in s['items'] if i['on']] == [other]
+    assert not plan.post('/api/rundown/take?item=gone').get_json()['success']
+    sb._page_seen.clear()
+    assert plan.get('/api/onair?screen=1&mirror').get_json()['on'] and not sb._page_seen      # the rundown's small screens don't count as vMix's
+    plan.get('/api/onair?screen=1')
+    assert 'screen 1' in sb._page_seen
+
+
 def test_rundown_order_and_restart(plan, tmp_path):
     import rundown
     at = ids(plan)
