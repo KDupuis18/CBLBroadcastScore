@@ -118,17 +118,20 @@ def warm(players):
 
 
 # The CBL's rosters don't list head coaches. These are right as of December 2026, and a name typed for a team is used in place of its one here.
-# since is the first season. started is for someone who took over during one, and owner goes in front of the job
+# since is the first season. started is for someone who took over during one, and owner goes in front of the job.
+# record is their regular season wins and losses before the season in year. The CBL has every full season from FULL_SEASONS on, so those add themselves.
+# There is none for London or Hamilton, as nobody has published the losses or the partial season
+FULL_SEASONS = 2026
 COACHES = {
-    'BARRIEBAYCATS': {'name': 'Josh Matlow'},
-    'BRANTFORDREDSOX': {'name': 'Terry Smith', 'since': 2025, 'owner': 'Team owner'},
+    'BARRIEBAYCATS': {'name': 'Josh Matlow', 'since': 2021, 'record': '112-85', 'year': 2026},
+    'BRANTFORDREDSOX': {'name': 'Terry Smith', 'since': 2025, 'owner': 'Team owner', 'record': '12-30', 'year': 2026},
     'CHATHAMKENTBARNSTORMERS': {'name': 'Dom Dinelle', 'since': 2026, 'owner': 'Team co-owner'},
     'GUELPHROYALS': {'name': 'Brian Sewell', 'since': 2027},
     'HAMILTONCARDINALS': {'name': 'Luis Bernardo', 'since': 2025, 'started': 'July 2025'},
-    'KITCHENERPANTHERS': {'name': 'Shanif Hirani', 'since': 2026, 'started': 'August 2026'},
+    'KITCHENERPANTHERS': {'name': 'Shanif Hirani', 'since': 2026, 'started': 'August 2026', 'record': '6-8', 'year': 2027},
     'LONDONMAJORS': {'name': 'Roop Chanderdat', 'since': 2007, 'owner': 'Team co-owner'},
     'TORONTOMAPLELEAFS': {'name': 'Andrew White', 'since': 2027},
-    'WELLANDJACKFISH': {'name': 'Brian Essery', 'since': 2019},
+    'WELLANDJACKFISH': {'name': 'Brian Essery', 'since': 2019, 'record': '159-75', 'year': 2026},
 }
 
 

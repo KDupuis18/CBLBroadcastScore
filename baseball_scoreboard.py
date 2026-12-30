@@ -5806,6 +5806,26 @@ def known_coach(team_name):
     saved, known = slabs.coach(team_name), people.COACHES.get(_match_team(team_name, CBL_TEAM_NAMES), {})
     return known if plain(saved['name'] or known.get('name')) == plain(known.get('name')) else {}
 
+def coach_before(team_name, saved, known, since, year):
+    """A coach's (wins, losses) before this season: what was typed or comes with the scoreboard, then each full season since from the CBL.
+    None when some of it isn't known, so a part is never shown as the whole."""
+    if saved['record'] and saved['year'] <= year:
+        total, first = wins_losses(saved['record']), saved['year']
+    elif known.get('record') and known['year'] <= year:
+        total, first = wins_losses(known['record']), known['year']
+    elif people.FULL_SEASONS <= since < year and not known.get('started'):
+        total, first = (0, 0), since
+    else:
+        return None
+    for past in range(first, year):
+        if past < people.FULL_SEASONS:
+            return None
+        row = league.team(SUPABASE_SEASON.replace(str(year), str(past)), _match_team(team_name, CBL_TEAM_NAMES) or _norm_team_id(team_name), finished=True)
+        if row.get('wins') is None:
+            return None
+        total = total[0] + row['wins'], total[1] + (row.get('losses') or 0)
+    return total
+
 def coach_words(team_name, role=''):
     """(name, line 1, line 2) for a head coach. The record is everything before this season plus this season as it goes."""
     saved, year = slabs.coach(team_name), int(season_year(SUPABASE_SEASON))
@@ -5818,14 +5838,14 @@ def coach_words(team_name, role=''):
         line = f"{job} SINCE {known['started'].upper()}" if known.get('started') and not saved['since'] else f"{ordinal(people.seasons(since, year))} SEASON AS {job}"
     if known.get('owner'):
         line = f"{known['owner'].upper()}, {line}"
-    before = saved['record'] if saved['year'] == year else ''
-    won, lost = (sum(x) for x in zip(wins_losses(before), wins_losses(team_record(team_name))))
-    partway = known.get('started') and since == year and not before          # the season's record isn't all theirs
-    if not won + lost or partway:
+    now = wins_losses(team_record(team_name))
+    before = coach_before(team_name, saved, known, since, year)
+    if known.get('started') and since == year and not saved['record']:
+        return name, line, ''               # the season's record isn't all theirs
+    won, lost = (sum(x) for x in zip(before or (0, 0), now))
+    if not won + lost:
         return name, line, ''
-    pct = strip_leading_zero(f'{won / (won + lost):.3f}')
-    career = before or since == year
-    return name, line, ('' if career else 'THIS SEASON: ') + f'{won}-{lost} ({pct})'
+    return name, line, f"{'ALL-TIME' if before else 'THIS SEASON'}: {won}-{lost} ({strip_leading_zero(f'{won / (won + lost):.3f}')})"
 
 def coach_graphic(slab):
     team_name = both_teams()[slab['side']]
@@ -5843,7 +5863,9 @@ def coaches_now():
     for side in ('away', 'home'):
         team_name = game_state[side]['name']
         saved, known = slabs.coach(team_name), known_coach(team_name)
-        out[side] = {**saved, 'since': saved['since'] or '', 'record': saved['record'] if saved['year'] == year else '', 'team': team_name, 'season': year,
+        before = coach_before(team_name, saved, known, saved['since'] or known.get('since', 0), year)
+        before = '-'.join(map(str, before)) if before else ''
+        out[side] = {**saved, 'since': saved['since'] or '', 'record': before if saved['record'] else '', 'found_record': before, 'team': team_name, 'season': year,
                      'found': known.get('name') or people.manager(team_name, SUPABASE_SEASON), 'found_since': known.get('since', '')}
     return out
 
