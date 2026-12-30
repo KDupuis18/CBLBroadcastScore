@@ -5058,16 +5058,17 @@ def test_a_walk_off_that_was_waiting_goes_on_after_a_restart(client, saves, monk
     monkeypatch.setattr(sb, 'INNING_DELAY', .1)
     play(client, 'resume', resume=True)
     assert wait_for(lambda: sb.game_state['game_final']) and sb.game_state['home']['score']['R'] == 3
+    assert not sb.game_state['walk_off']
 
 
 @pytest.mark.parametrize('press, sent, over', [('next-batter', {}, False), ('manual-inning', {'inning': 9, 'top': False}, False), ('change-inning', {}, True)])
 def test_the_scorer_can_decide_before_the_walk_off_does(client, monkeypatch, press, sent, over):
-    monkeypatch.setattr(sb, 'INNING_DELAY', .1)
+    monkeypatch.setattr(sb, 'INNING_DELAY', .5)         # long enough for a slow computer to press first
     late(client)
     play(client, 'hit', type='hr'), play(client, press, **sent)
     for _ in range(2):
         assert sb._advance is None and not sb.game_state['walk_off'] and sb.game_state['game_final'] is over
-        time.sleep(.2)
+        time.sleep(.6)
 
 
 def test_seven_innings(client):

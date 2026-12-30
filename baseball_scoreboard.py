@@ -3310,6 +3310,7 @@ def api_change_inning():
 
 def end_half_inning():
     """Change sides, or end the game when the home team leads after the top of the last inning or later."""
+    game_state['walk_off'] = False          # nothing is waiting any more
     if (game_state['top_inning'] and game_state['inning'] >= regulation()
             and game_state['home']['score']['R'] > game_state['away']['score']['R']):
         finish_game()
