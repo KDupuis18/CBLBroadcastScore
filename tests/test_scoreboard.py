@@ -3299,6 +3299,44 @@ def test_a_double_click_takes_that_item(plan, monkeypatch):
     assert 'screen 1' in sb._page_seen
 
 
+def test_what_a_control_panel_shows(plan):
+    look = lambda: sb.app.test_client().get('/api/panel').get_json()
+    d = look()
+    assert d['cue'] == 'Alpha' and d['presets'] == [] and not d['screen_1']['on'] and d['break'] == '' and d['inning'] == 'Top 1' and d['outs'] == 0
+    seen = dict(sb._page_seen)
+    assert plan.press('take')['success']
+    d = look()
+    assert d['screen_1'] == {'on': True, 'name': 'Alpha'} and len(d['presets']) == 1 and not d['screen_2']['on']
+    assert sb._page_seen == seen
+    sb.app.test_client().get('/api/roll-break')
+    d = look()
+    assert d['presets'] == [] and not d['bug'] and not d['screen_1']['on']
+
+
+def test_the_dashboard_panel_has_every_graphic(slabs):
+    import xml.etree.ElementTree as ET
+    import dashboard
+    made = slabs.post('/api/graphics/presets', json={'name': 'Tom & "Jo" <b>\'s', 'slab': {'design': 'matchup'}}).get_json()['preset']['id']
+    presets = sb.slabs.all()['presets']
+    for size, most in (('touch', 20), ('mouse', 60)):
+        r = slabs.get(f'/api/dashboard-panel?size={size}&address=10.0.0.7";x')
+        assert f'Scoreboard {size}.grid' in r.headers['Content-Disposition']
+        root = ET.fromstring(r.data)
+        assert root.find('meta/params/param').get('value') == '10.0.0.7x' and "GIVEN = '10.0.0.7x'" in root.find('meta/api').text and '%(' not in root.find('meta/api').text
+        ids = [b.get('id') for b in root.iter('button') if (b.get('id') or '').startswith('p-')]
+        assert sorted(ids) == sorted('p-' + p['id'] for p in presets) and 'p-' + made in ids
+        assert all(len(list(tab.iter('button'))) <= most for tab in root.find('tab'))
+        for b in root.iter('button'):               # each presses an address the scoreboard has
+            path = re.fullmatch(r"press\('(/api/[^']+)'\);", b.find('task').text)[1]
+            assert slabs.get(path + ('&' if '?' in path else '?') + 'panel=1').status_code == 200, path
+    assert slabs.get('/api/slab/show?preset=nothing').status_code == 400
+    assert 'no preset' in slabs.get('/api/slab/show?preset=nothing&panel=1').get_json()['error']
+    page = open(os.path.join(ROOT, 'graphics.html'), encoding='utf-8').read()
+    for title, designs in dashboard.WHEN:           # sorted like the On air tab
+        assert title in page and all(f"'{d}'" in page.split('const WHEN')[1][:900] for d in designs)
+    assert slabs.get('/api/address').get_json()['address']
+
+
 def test_rundown_order_and_restart(plan, tmp_path):
     import rundown
     at = ids(plan)

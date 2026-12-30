@@ -66,6 +66,7 @@ import updates
 import wipes
 from live_stats import AB_RESULTS, NON_AB_RESULTS, bare, merge_batter, merge_pitcher, own_lines, plain, rebuild_log, split_name
 import cbl_feed
+import dashboard
 import disk
 from lineup_photo import LineupPhotoError, read_lineup
 from team_library import ASSET_KINDS, TeamLibrary, first_asset, name_key
@@ -7778,6 +7779,42 @@ def rundown_state():
     usual = [{'id': s['id'], 'name': s['name'], 'count': len(s['items'])} for s in plan['usual']]
     return {**plan, 'usual': usual, 'cued': cued, 'auto': auto, 'screens': [{'on': s['on'], 'graphic': s['graphic'] if s['on'] else None} for s in screens],
             'note': _rundown_note['text'] if time.time() - _rundown_note['at'] < 8 else ''}
+
+@app.route('/api/panel')
+def control_panel():
+    """What a control panel such as Ross DashBoard shows, asked for once a second. Small and flat, and it only looks: nothing here counts as a page or vMix being open."""
+    f, presets = scoreboard_fields(), {p['id']: p['name'] for p in slabs.all()['presets']}
+    out = {'away': f['away_abbr'], 'home': f['home_abbr'], 'away_runs': f['away_runs'], 'home_runs': f['home_runs'], 'balls': f['balls'], 'strikes': f['strikes'], 'outs': f['outs'],
+           'inning': 'Final' if f['game_final'] else f"{'Top' if f['is_top'] else 'Bot'} {f['inning']}", 'bug': slabs.bug()['on'], 'presets': []}
+    for n in graphics.SCREENS:
+        loaded, up = slabs.live(n) or {}, n in slabs.on_air
+        out[f'screen_{n}'] = {'on': up, 'name': presets.get(loaded.get('preset')) or (graphics.DESIGNS[loaded['slab']['design']][0] if loaded else '')}
+        if up and loaded.get('preset'):
+            out['presets'].append(loaded['preset'])
+    items = [i for s in running_order.all()['sections'] for i in s['items']]
+    cue = next((i for i in items if i['id'] == running_order.all()['cue']), None)
+    out['cue'] = safely('The panel', lambda: rundown_item(cue, {p['id']: p for p in slabs.all()['presets']})['name'], '') if cue else ''
+    left = safely('The time left in the break', break_left)
+    out['break'] = '' if not left or left['seconds'] is None else '{}:{:02}'.format(*divmod(round(left['seconds']), 60))
+    return jsonify(out)
+
+@app.route('/api/address')
+def own_address():
+    return jsonify({'address': pc_address()})
+
+@app.route('/api/dashboard-panel')
+def dashboard_panel():
+    """The Ross DashBoard panel with tonight's graphics on it. ?size=touch or mouse, ?address= is this PC as DashBoard will reach it."""
+    size = 'mouse' if request.args.get('size') == 'mouse' else 'touch'
+    made = dashboard.panel(sorted(slabs.all()['presets'], key=lambda p: not p['every_game']), request.args.get('address') or 'localhost', PORT, size)
+    return send_file(io.BytesIO(made), mimetype='application/xml', as_attachment=True, download_name=f'Scoreboard {size}.grid', max_age=0)
+
+@app.after_request
+def panel_hears_why(response):
+    """DashBoard only passes on the words of an answer that went well, and the panel has to say why a button did nothing."""
+    if response.status_code == 400 and 'panel' in request.args:
+        response.status_code = 200
+    return response
 
 @app.route('/rundown')
 def rundown_page():

@@ -129,7 +129,7 @@
 <body>
 <div class="offline" id="offline" role="alert" hidden>No connection to the scoreboard. Nothing you tap will go on air.</div>
 <header><h1>Graphics</h1><span style="display:flex; flex-wrap:wrap; gap:0 18px;"><a href="/rundown">Rundown</a><a href="/social">Social posts</a><a href="/assets">League assets</a><a href="/gameday">Game day</a><a href="/">Scoreboard</a><a href="/help">Help</a></span></header>
-<nav class="tabs" id="tabs"><a href="#air">On air<i hidden><span>something is on air</span></i></a><a href="#make">Make or edit</a><a href="#bug-setup">Scorebug and wipes</a><a href="#sponsors">Sponsors</a><a href="#stream-deck">Stream Deck</a></nav>
+<nav class="tabs" id="tabs"><a href="#air">On air<i hidden><span>something is on air</span></i></a><a href="#make">Make or edit</a><a href="#bug-setup">Scorebug and wipes</a><a href="#sponsors">Sponsors</a><a href="#stream-deck">Stream Deck, DashBoard</a></nav>
 <p class="msg note" id="list-msg" role="status"></p>
 <main>
 <div class="pane split" data-pane="air">
@@ -254,6 +254,15 @@
     </section>
 </div>
 <div class="pane" data-pane="stream-deck">
+    <section><h2>Ross DashBoard</h2>
+        <p class="note">Makes a control panel with a button for every graphic, the scorebug and the rundown. Open the file in DashBoard. The PC's address can be changed at the top of the panel. Download it again after adding or renaming a graphic.</p>
+        <div class="row" style="display:flex; flex-wrap:wrap; gap:10px; align-items:end;">
+            <label><span class="lab">DashBoard runs on</span><select id="ross-where"><option value="localhost">This PC</option><option value="">Another computer</option></select></label>
+            <label id="ross-ip" hidden><span class="lab">This PC's address</span><input id="ross-address" autocomplete="off" spellcheck="false"></label>
+            <label><span class="lab">Buttons for</span><select id="ross-size"><option value="touch">Touchscreen</option><option value="mouse">Mouse</option></select></label>
+            <button class="go" id="ross-get">Download the panel</button>
+        </div>
+    </section>
     <section><h2>Stream Deck</h2>
         <p class="note">Add a Website action, paste an address and tick "GET request in background". Press once to show, again to hide. If the Stream Deck is on another PC, change localhost to this PC's address.</p>
         <div class="deck" id="deck"></div>
@@ -809,6 +818,11 @@
         const html = links.map(([name, url]) => `<label><span class="lab">${esc(name)}</span><input readonly value="${esc(url)}"></label>`).join('');
         if (byId('deck').shown !== html) byId('deck').innerHTML = byId('deck').shown = html;
     }
+    byId('ross-where').onchange = async () => {
+        byId('ross-ip').hidden = !!byId('ross-where').value;
+        if (!byId('ross-ip').hidden && !byId('ross-address').value) byId('ross-address').value = (await api('/api/address')).address || '';
+    };
+    byId('ross-get').onclick = () => { location.href = '/api/dashboard-panel?' + new URLSearchParams({size: byId('ross-size').value, address: byId('ross-where').value || byId('ross-address').value.trim()}); };
     byId('deck').onclick = e => { if (e.target.select) e.target.select(); };
     byId('send').onclick = async () => {
         const d = await api('/api/graphics/live', {slab: draft});

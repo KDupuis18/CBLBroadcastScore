@@ -345,6 +345,15 @@ Press **Save image** and post it yourself; nothing is sent anywhere. You can cha
 
 **Two graphics at once:** add `http://localhost:5000/onair2` as a second Web Browser input on another overlay, and set one of the two presets to **Screen 2**. Its Stream Deck address stays the same. Whichever overlay is higher in vMix covers the other where they overlap.
 
+**Ross DashBoard:** the Stream Deck tab of the Graphics page also makes a control panel for DashBoard, Ross Video's free program for Windows and Mac. Choose whether DashBoard runs on this PC or another computer, and touchscreen or mouse buttons, then open the downloaded file in DashBoard.
+
+- The address of the scoreboard PC is at the top of the panel. Type another one and press Enter to change it. It turns green and says **Connected** when the scoreboard answers.
+- Every graphic has a button that puts it on, and takes it off when pressed again. It is red while the graphic is on air. **Take**, **Next** and **Last** work the rundown, and the scorebug, both screens and **Roll break** have their own buttons.
+- The score, what is on each screen and the time left in an ad break are along the top. If a graphic can't be shown, the reason comes up at the top right.
+- Download it again after adding, renaming or deleting a graphic.
+
+It uses the same port as the iPad, so another computer has to be on the same network. The panel was checked with DashBoard's kind of script, but not yet in DashBoard itself.
+
 **Stream Deck:** add a Website action, paste an address from the Stream Deck tab of the Graphics page and tick "GET request in background".
 
 | Address | Does |
