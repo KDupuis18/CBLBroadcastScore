@@ -7477,6 +7477,9 @@ def test_all_time_coaching_records(slabs, monkeypatch):
     seasons['2027 Summer']['LONDONMAJORS'] = (30, 18)
     monkeypatch.setattr(sb, 'SUPABASE_SEASON', '2028 Summer')
     assert says('London Majors') == 'ALL-TIME: 482-319 (.602)' and sb.coaches_now()['home']['record'] == '480-318'
+    # The operator can have this season alone, and saved graphics from before there was a choice are all-time
+    look = lambda **slab: preview(slabs, 'coach', side='home', **slab)['graphic']['line2']
+    assert look(source='season') == 'THIS SEASON: 2-1 (.667)' and look() == look(source='career') == 'ALL-TIME: 482-319 (.602)'
     # The CBL not answering never makes a part look like the whole
     seasons.clear()
     assert says('Barrie Baycats') == 'THIS SEASON: 2-1 (.667)'

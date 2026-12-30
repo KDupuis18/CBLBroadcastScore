@@ -5826,8 +5826,8 @@ def coach_before(team_name, saved, known, since, year):
         total = total[0] + row['wins'], total[1] + (row.get('losses') or 0)
     return total
 
-def coach_words(team_name, role=''):
-    """(name, line 1, line 2) for a head coach. The record is everything before this season plus this season as it goes."""
+def coach_words(team_name, role='', source='career'):
+    """(name, line 1, line 2) for a head coach. The record is everything before this season plus this season as it goes, or this season alone."""
     saved, year = slabs.coach(team_name), int(season_year(SUPABASE_SEASON))
     known = known_coach(team_name)
     name = saved['name'] or known.get('name') or people.manager(team_name, SUPABASE_SEASON)
@@ -5839,7 +5839,7 @@ def coach_words(team_name, role=''):
     if known.get('owner'):
         line = f"{known['owner'].upper()}, {line}"
     now = wins_losses(team_record(team_name))
-    before = coach_before(team_name, saved, known, since, year)
+    before = coach_before(team_name, saved, known, since, year) if source == 'career' else None
     if known.get('started') and since == year and not saved['record']:
         return name, line, ''               # the season's record isn't all theirs
     won, lost = (sum(x) for x in zip(before or (0, 0), now))
@@ -5849,7 +5849,7 @@ def coach_words(team_name, role=''):
 
 def coach_graphic(slab):
     team_name = both_teams()[slab['side']]
-    name, line1, line2 = coach_words(team_name, slab['text']['role'])
+    name, line1, line2 = coach_words(team_name, slab['text']['role'], slab['source'])
     if not name:
         raise NothingToShow(f'Type the name of the {team_name} head coach')
     first, last = split_name(name)

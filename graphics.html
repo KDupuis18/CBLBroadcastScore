@@ -519,7 +519,7 @@
         if (['lineup', 'defense', 'coach', 'bar', 'guest'].includes(draft.design)) html += `<label><span class="lab">${draft.design === 'guest' ? 'Logo' : 'Team'}</span><select data-pick="side">${opt('away', 'Away team', draft.side)}${opt('home', 'Home team', draft.side)}${['bar', 'guest'].includes(draft.design) ? opt('league', 'The CBL', draft.side) : ''}</select></label>`;
         if (draft.design === 'coach') {
             const c = (state.coaches || {})[draft.side] || {}, box = (k, label, hint) => `<label><span class="lab">${label}</span><input data-coach="${k}" maxlength="60" autocomplete="off" value="${esc(c[k])}" placeholder="${esc(hint)}"></label>`;
-            html += box('name', `${esc(c.team)} head coach`, c.found || 'Name') + box('since', 'First season as head coach', c.found_since || 'Year') + box('record', `Record before ${c.season}`, c.found_record || 'Wins-losses');
+            html += `<label><span class="lab">Record to show</span><select data-pick="source">${opt('career', 'All-time', draft.source)}${opt('season', 'This season', draft.source)}</select></label>` + box('name', `${esc(c.team)} head coach`, c.found || 'Name') + box('since', 'First season as head coach', c.found_since || 'Year') + box('record', `Record before ${c.season}`, c.found_record || 'Wins-losses');
         }
         if (pair()) html += draft.people.map((p, i) => {
             const list = rosters[p.team] || [], side = i ? 'Right' : 'Left';

@@ -2,6 +2,10 @@
 
 The newest version comes first, and its number is the one the scoreboard shows. New things add one to the second number (1.2), and a release with only fixes adds a third (1.1.1).
 
+## 1.12 (December 30, 2026)
+
+- New: choose all-time or this season for the record on the head coach lower third
+
 ## 1.11 (December 30, 2026)
 
 - New: the head coaches of all nine CBL teams are filled in for the head coach lower third, with how long they have been there. Type a name to change one

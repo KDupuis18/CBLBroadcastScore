@@ -278,6 +278,8 @@ def _clean(spec):
         if design in ('lineup', 'defense', 'coach', 'bar', 'guest'):
             sides = ('home', 'away', 'league') if design in ('bar', 'guest') else ('home', 'away')
             out['side'] = spec.get('side') if spec.get('side') in sides else 'home'
+        if design == 'coach':
+            out['source'] = 'season' if spec.get('source') == 'season' else 'career'
         if design == 'sting':
             out['source'] = 'back' if spec.get('source') == 'back' else 'out'
         if design == 'photo':
