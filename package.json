@@ -1,0 +1,19 @@
+{
+  "name": "crew-comms",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Phone-based party line for broadcast crew",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22.9"
+  },
+  "dependencies": {
+    "livekit-client": "^2.26.3",
+    "livekit-server-sdk": "^2.21.0"
+  }
+}

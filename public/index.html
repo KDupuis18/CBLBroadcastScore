@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101418">
+  <title>Crew Comms</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <form id="join">
+    <h1>Crew Comms</h1>
+    <label>Name or position
+      <input id="name" maxlength="30" autocomplete="off" placeholder="Replay – Sam" required>
+    </label>
+    <label>Crew passcode
+      <input id="passcode" type="password" autocomplete="off" autocapitalize="none" required>
+    </label>
+    <button id="join-button">Join</button>
+    <p id="join-error" class="error" role="alert"></p>
+    <p class="hint">Use earbuds to prevent echo. Allow the microphone when asked.</p>
+  </form>
+
+  <main id="comms" hidden>
+    <header>
+      <strong id="status" role="status">Connecting…</strong>
+      <button id="leave" type="button">Leave</button>
+    </header>
+
+    <button id="enable-sound" class="warning" type="button" hidden>Tap to turn on sound</button>
+    <p id="notice" class="warning" role="alert" hidden></p>
+
+    <section>
+      <h2>On the line (<span id="count">0</span>)</h2>
+      <ul id="crew"></ul>
+    </section>
+
+    <footer>
+      <div id="modes" role="group" aria-label="Talk mode">
+        <button type="button" data-mode="ptt" aria-pressed="true">Push to talk</button>
+        <button type="button" data-mode="open" aria-pressed="false">Open mic</button>
+      </div>
+      <button id="talk" type="button" disabled>Hold to talk</button>
+    </footer>
+  </main>
+
+  <div id="audio" hidden></div>
+  <script src="/livekit-client.js"></script>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>
