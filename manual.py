@@ -84,6 +84,8 @@ FIELDS = {
                 *_rows(4, 'Umpire', ('pill', 'Base'), ('name', 'Name'))],
     'leaders': [_group('Words', ('head1', 'Title, first line'), ('head2', 'Title, second line'), ('heading', 'Small heading'), ('tab', 'Small tab')), LOOK,
                 *_rows(5, 'Player', ('name', 'Name'), ('value', 'Number'), ('icon', 'Logo', PICTURE))],
+    **{k: [_group('Words', ('head1', 'Title, first line'), ('head2', 'Title, second line'), ('heading', 'Small heading'), ('tab', 'Small tab')), LOOK,
+           *_rows(5, 'Row', ('cat', 'Stat'), ('name', middle), ('num', 'Number'), ('best', 'Picked out', TICK))] for k, middle in (('average', 'Beside it, such as CBL .265'), ('teamleaders', 'Name'))},
     'schedule': [_group('Words', ('title', 'Title'), ('heading', 'Dates'), ('city', 'City'), ('nick', 'Team')), LOOK,
                  *_rows(7, 'Day', ('dow', 'Day'), ('day', 'Date'), ('name', 'Game, such as vs Cardinals'), ('time', 'Time or result'), ('info', 'Place'), ('tag', 'Theme night'),
                         ('home', 'Home game', TICK), ('icon', 'Logo', PICTURE))],
@@ -99,7 +101,7 @@ FIELDS = {
     'count_corner': [_group('Words', ('caption', 'Words beside the clock'), ('time', 'Count down to, such as 7:05 PM'), ('big', 'Or your own words'), ('colour', 'Colour', COLOUR))],
     'count_bar': [_group('Words', ('caption', 'Words beside the clock'), ('time', 'Count down to, such as 7:05 PM'), ('big', 'Or your own words'), ('line', 'Middle'), ('presented', 'Beside the sponsor'), ('colour', 'Colour', COLOUR))],
     'versus': [_group('Words', ('title', 'Title'), ('heading', 'Small heading')), *_sides('City', 'Team'), _group('Behind it', ('colour', 'Colour', COLOUR)),
-               *_rows(7, 'Stat', ('label', 'Stat'), ('away', 'Left'), ('home', 'Right'), ('away_best', 'Left leads', TICK), ('home_best', 'Right leads', TICK))],
+               *_rows(7, 'Stat', ('label', 'Stat'), ('away', 'Left'), ('home', 'Right'), ('avg', 'CBL average'), ('away_best', 'Left leads', TICK), ('home_best', 'Right leads', TICK))],
     'keys': [_group('Words', ('title', 'Title')), *(_side(s, 'City', 'Team', *((f'{s}{n}', f'Key {n}') for n in (1, 2, 3))) for s in ('away', 'home')), _group('Behind it', ('colour', 'Colour', COLOUR))],
     'scoring': [_group('Words', ('title', 'Title'), ('heading', 'Small heading')), _group('Behind it', ('colour', 'Colour', COLOUR)),
                 *_rows(16, 'Play', ('half', 'Inning, such as Bot 3'), ('name', 'Player'), ('how', 'What they did'), ('score', 'Score, such as CKB 3-1'), ('colour', 'Colour', COLOUR))],
@@ -219,7 +221,7 @@ def build(design, typed):
         used = max((n + 1 for n in range(INNINGS) if out['innings'][n]), default=1)
         out.update({k: out[k][:used] for k in ('innings', 'away_runs', 'home_runs')})
     elif 'rows' in out and design not in SET_ROWS:
-        main = 'name' if design in ('umpires', 'leaders', 'standings', 'scoring') else 'value'
+        main = 'name' if design in ('umpires', 'leaders', 'standings', 'scoring', 'teamleaders') else 'num' if design == 'average' else 'value'
         out['rows'] = [{'text': r['text']} if r.get('text') else {k: v for k, v in r.items() if k != 'text'} for r in out['rows'] if r[main] or r.get('text')]
     if design == 'schedule':
         for r in out['rows']:

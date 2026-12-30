@@ -5626,7 +5626,7 @@ def draw_graphic(slab):
                'matchup': matchup_graphic, 'lineup': lineup_graphic, 'defense': defense_graphic, 'coach': coach_graphic, 'bar': bar_graphic, 'bumper': bumper_graphic, 'standings': standings_graphic,
                'soon': soon_graphic, 'guest': guest_graphic, 'name': name_graphic, 'count_corner': count_graphic, 'count_bar': count_graphic, 'versus': versus_graphic, 'keys': keys_graphic, 'series': series_graphic, 'week': week_graphic, 'schedule': schedule_graphic, 'event': event_graphic, 'crew': crew_graphic,
                'due': due_graphic, 'change': change_graphic, 'star': star_graphic, 'linescore': linescore_graphic, 'warming': warming_graphic, 'weather': weather_graphic,
-               'umpires': umpires_graphic, 'leaders': leaders_graphic, 'summary': summary_graphic, 'scoring': scoring_graphic, 'around': around_graphic, 'tape': tape_graphic, 'signoff': signoff_graphic, 'brb': brb_graphic, 'tickets': tickets_graphic, 'photo': photo_graphic, 'bracket': bracket_graphic}[design](slab)
+               'umpires': umpires_graphic, 'leaders': leaders_graphic, 'average': average_graphic, 'teamleaders': team_leaders_graphic, 'summary': summary_graphic, 'scoring': scoring_graphic, 'around': around_graphic, 'tape': tape_graphic, 'signoff': signoff_graphic, 'brb': brb_graphic, 'tickets': tickets_graphic, 'photo': photo_graphic, 'bracket': bracket_graphic}[design](slab)
     graphic.update(design=design, sponsor=sponsor_picture(slab))
     return graphic
 
@@ -5996,30 +5996,182 @@ def keys_graphic(slab):
         raise NothingToShow('Type at least one key for a team')
     return out
 
+TEAM_ROWS = (('Record', 'Record'), ('Last 10', 'Last 10'), ('Runs a game', 'Runs per Game'), ('AVG', 'Batting Average'), ('HR', 'Home Runs'), ('SB', 'Stolen Bases'), ('ERA', 'ERA'))
+PLAYER_ROWS = {'bat': (('AVG', 'Batting Average'), ('OBP', 'On-Base'), ('SLG', 'Slugging'), ('OPS', 'OPS'), ('HR', 'Home Runs'), ('RBI', 'RBI'), ('SB', 'Stolen Bases')),
+               'pitch': (('ERA', 'ERA'), ('WHIP', 'WHIP'), ('IP', 'Innings'), ('K', 'Strikeouts'), ('BB', 'Walks'))}
+
+def team_line(team_name, source):
+    line = team_stat_line(team_name, source)
+    games = sum(wins_losses(line.get('Record') or ''))
+    if games and line.get('Runs') is not None:
+        line['Runs a game'] = f"{line['Runs'] / games:.1f}"
+    return line
+
+def cbl_average(role, source):
+    """{pick: (number, wording)} for the whole CBL. A rate is everyone's together. A count, such as home runs, is the average
+    of the players with enough plate appearances or innings, or of the teams."""
+    def words(pick, n):
+        if pick == 'IP':
+            return format_ip(round(n))
+        return strip_leading_zero(f'{n:.3f}') if pick in ('AVG', 'OBP', 'SLG', 'OPS', 'Fielding %') else f'{n:.2f}' if pick in ('ERA', 'WHIP') else f'{n:.1f}'
+    mean = lambda values: sum(values) / len(values)
+    out = {}
+    if role == 'team':
+        season = LAST_SEASON if source == 'last_season' else SUPABASE_SEASON
+        league.refresh(SUPABASE_SEASON)
+        lines = [team_line(t.get('teamName') or '', source) for t in league.table(season, finished=source == 'last_season')]
+        for pick in ('Runs a game', *graphics.AVERAGES['team']):
+            values = [_num(line[pick], float) for line in lines if line.get(pick) not in (None, '')]
+            if values:
+                out[pick] = mean(values)
+        return {k: (v, words(k, v)) for k, v in out.items()}
+    rows, played = season_rows(role, source), Counter()
+    if rows is None:
+        raise NothingToShow('The season numbers have not come in yet')
+    for p in [*rows, *((season_rows('bat', source) or []) if role == 'pitch' else [])]:
+        played[p['teamId']] = max(played[p['teamId']], p.get('season_gp') or 0)
+    if role == 'bat':
+        total = {k: sum(p.get(f'season_{k}') or 0 for p in rows) for k in ('ab', 'h', '2b', '3b', 'hr', 'bb', 'hbp')}
+        ups = lambda p: p['season_ab'] + p['season_bb'] + p['season_hbp']
+        if not total['ab']:
+            return {}
+        out = {'AVG': total['h'] / total['ab'], 'SLG': (total['h'] + total['2b'] + 2 * total['3b'] + 3 * total['hr']) / total['ab'],
+               'OBP': sum(_num(p['season_obp'], float) * ups(p) for p in rows) / sum(map(ups, rows))}
+        out['OPS'] = out['OBP'] + out['SLG']
+        regulars = [p for p in rows if p['season_ab'] and ups(p) >= 3.1 * played[p['teamId']]]
+        counts = {'HR': 'hr', 'RBI': 'rbi', 'SB': 'sb', 'H': 'h', '2B': '2b', '3B': '3b', 'R': 'runs', 'BB': 'bb'}
+    else:
+        outs = {id(p): cbl_feed.outs_from_ip(p.get('season_ip') or 0) for p in rows}
+        if not sum(outs.values()):
+            return {}
+        out = {pick: sum((p.get(key) or 0) * outs[id(p)] for p in rows) / sum(outs.values()) for pick, key in (('ERA', 'season_era'), ('WHIP', 'season_whip'))}
+        regulars = [p for p in rows if outs[id(p)] and outs[id(p)] >= 3 * played[p['teamId']]]
+        counts = {'K': 'k', 'BB': 'bb'}
+        if regulars:
+            out['IP'] = mean([outs[id(p)] for p in regulars])
+    if regulars:
+        out.update({pick: mean([p.get(f'season_{key}') or 0 for p in regulars]) for pick, key in counts.items()})
+    return {k: (v, words(k, v)) for k, v in out.items()}
+
+def past_average(role, pick, value, usual):
+    """1 if a number is better than the average as it is written, -1 if worse, 0 if the same or there is no telling."""
+    if pick == 'IP':
+        a, b = cbl_feed.outs_from_ip(value), cbl_feed.outs_from_ip(usual)
+    else:
+        a, b = _num(value, float), _num(usual, float)
+    fewer = pick in ('ERA', 'WHIP', 'Errors', 'Runs allowed') or role == 'pitch' and pick == 'BB'
+    return ((a > b) - (a < b)) * (-1 if fewer else 1)
+
+def bats_or_pitches(name, source):
+    """What a player does more of, from at-bats and outs recorded."""
+    bat = {'type': 'player', 'design': 'versus', 'team': '', 'name': name, 'number': '', 'position': '', 'role': 'bat'}
+    ab = _num(slab_values(bat, source, slab_subject(bat)).get('AB'), float)
+    arm = {**bat, 'role': 'pitch'}
+    return 'pitch' if cbl_feed.outs_from_ip(slab_values(arm, source, slab_subject(arm)).get('IP') or 0) > ab else 'bat'
+
+def one_or_two_graphic(slab):
+    """One team or player against the CBL average, or two players with the average between them."""
+    show, source, text = slab['show'], slab['source'], slab['text']
+    year = season_year(LAST_SEASON if source == 'last_season' else SUPABASE_SEASON)
+    if show in ('home', 'away'):
+        role, team_name = 'team', both_teams()[show]
+        on = [(team_name, split_team(team_name), team_line(team_name, source))]
+    else:
+        if show == 'players':
+            people = [(p['team'], p['name']) for p in slab['people'] if p['name']]
+            roles = {bats_or_pitches(name, source) for _, name in people}
+            if len(roles) > 1:
+                raise NothingToShow('Choose two batters or two pitchers')
+            role = roles.pop()
+        else:
+            people, role = [('', '@' + show)], 'bat' if show == 'batter' else 'pitch'
+        on = []
+        for team_name, name in people:
+            one = {'type': 'player', 'design': 'versus', 'team': team_name, 'name': name, 'number': '', 'position': '', 'role': role}
+            found = slab_subject(one)
+            name = (found[2] or {}).get('name') or ''
+            if not name:
+                raise NothingToShow('There is nobody to show yet')
+            on.append((found[0], split_name(name), slab_values(one, source, found)))
+        for _, who, line in on:
+            if all(line.get(pick) in (None, '', NO_STAT) for pick, _ in PLAYER_ROWS[role]):
+                raise NothingToShow(f"The CBL has no {year} numbers for {' '.join(who)}")
+    usual = cbl_average(role, source)
+    out = {'title': text['title'] or 'Compared to the CBL', 'heading': f'{year} Season', 'colour': on_air_colour(on[0][0]), 'rows': [], 'key': [show, source, *(' '.join(who) for _, who, _ in on)]}
+    for side, (team_name, who, _) in zip(('away', 'home'), on):
+        out.update(side_card(side, team_name, *who))
+        out[f'{side}_logo'] = circle_logo(team_name)
+    if len(on) < 2:
+        out.update(home_first='CBL', home_last='Average', home_logo='/brand/art/cbl.webp' if look_has('dark_logos', False) else '/brand/league', home_colour='#35363f')
+    for pick, label in TEAM_ROWS if role == 'team' else PLAYER_ROWS[role]:
+        values = [line.get(pick) for _, _, line in on]
+        if pick not in usual or any(v in (None, '', NO_STAT) for v in values):
+            continue
+        left, average = str(values[0]), usual[pick][1]
+        right = str(values[1]) if len(on) > 1 else average
+        ahead = past_average(role, pick, left, right)
+        out['rows'].append({'label': label, 'away': left, 'home': right, 'away_best': ahead > 0, 'home_best': len(on) > 1 and ahead < 0, 'avg': average if len(on) > 1 else ''})
+    if not out['rows']:
+        raise NothingToShow(f'The CBL has no {year} numbers for that yet')
+    return out
+
+def average_graphic(slab):
+    """One player or team, with the CBL average beside each number. The ones better than average are picked out."""
+    role, line = graphics.role_of(slab), slab['lines'][0]
+    source = line.get('source') or 'season'
+    subject = slab_subject(slab)
+    name = subject[0] if role == 'team' else (subject[2] or {}).get('name') or ''
+    if not name:
+        raise NothingToShow('There is nobody to show yet')
+    values, usual, rows = slab_values(slab, source, subject), cbl_average(role, source), []
+    for pick in line.get('stats') or graphics.AVERAGES[role][:5]:
+        value = values.get(pick)
+        if pick not in usual or value in (None, '', NO_STAT):
+            continue
+        rows.append({'cat': graphics.CATALOG[role][source][pick] or pick, 'name': f'CBL {usual[pick][1]}', 'num': str(value), 'best': past_average(role, pick, value, usual[pick][1]) > 0})
+    if not rows:
+        raise NothingToShow(f'The CBL has no {season_year(LAST_SEASON if source == "last_season" else SUPABASE_SEASON)} numbers for {name} yet')
+    first, last = split_team(name) if role == 'team' else split_name(name)
+    return {'colour': on_air_colour(subject[0]), 'head1': first, 'head2': last, 'league': False, 'logo': circle_logo(subject[0]), 'heading': slab['header'] or 'Compared to the CBL average',
+            'tab': source_titles()[source], 'rows': rows, 'key': [name, source, *(r['cat'] for r in rows)]}
+
+def team_leaders_graphic(slab):
+    """One team's best in five stats. Anyone tied with them is counted after the name."""
+    team, rows = both_teams()[slab['side']], []
+    for pick in graphics.TEAM_LEADERS[slab['stat']]:
+        found = leaders(pick, slab['source'], team)
+        if found:
+            tied = sum(f[1] == found[0][1] for f in found) - 1
+            rows.append({'cat': pick, 'name': found[0][2] + (f' +{tied}' if tied else ''), 'num': found[0][1], 'best': True})
+    if not rows:
+        raise NothingToShow(f"There are no {season_year(SUPABASE_SEASON if slab['source'] == 'season' else LAST_SEASON)} numbers yet")
+    return {'colour': on_air_colour(team), 'head1': split_team(team)[1] or team, 'head2': 'Leaders', 'league': False, 'logo': circle_logo(team),
+            'heading': f"{'Batting' if slab['stat'] == 'bat' else 'Pitching'}, {source_titles()[slab['source']]}", 'tab': '', 'rows': rows, 'key': [team, slab['stat'], slab['source']]}
+
 def versus_graphic(slab):
     """Both teams' numbers side by side, with the better one picked out."""
+    if slab['show'] not in ('both', 'average'):
+        return one_or_two_graphic(slab)
     names, text = both_teams(), slab['text']
     season = LAST_SEASON if slab['source'] == 'last_season' else SUPABASE_SEASON
-    out = {'title': text['title'] or 'Team Comparison', 'heading': f'{season_year(season)} Season', 'colour': on_air_colour(names['home']), 'rows': [], 'key': [season, *names.values()]}
+    usual = cbl_average('team', slab['source']) if slab['show'] == 'average' else {}
+    out = {'title': text['title'] or ('Compared to the CBL' if usual else 'Team Comparison'), 'heading': f'{season_year(season)} Season', 'colour': on_air_colour(names['home']), 'rows': [], 'key': [season, *names.values()]}
     lines = {}
     for side, team_name in names.items():
         out.update(side_card(side, team_name, *split_team(team_name)))
         out[f'{side}_logo'] = circle_logo(team_name)
-        line = lines[side] = team_stat_line(team_name, slab['source'])
-        games = sum(wins_losses(line.get('Record') or ''))
-        if games and line.get('Runs') is not None:
-            line['Runs a game'] = f"{line['Runs'] / games:.1f}"
+        lines[side] = team_line(team_name, slab['source'])
     def worth(value):
         if '-' in str(value):
             won, lost = wins_losses(value)
             return won / ((won + lost) or 1)
         return float(value)
-    for pick, label in (('Record', 'Record'), ('Last 10', 'Last 10'), ('Runs a game', 'Runs per Game'), ('AVG', 'Batting Average'), ('HR', 'Home Runs'), ('SB', 'Stolen Bases'), ('ERA', 'ERA')):
+    for pick, label in TEAM_ROWS:
         away, home = lines['away'].get(pick), lines['home'].get(pick)
         if away in (None, '') or home in (None, ''):
             continue
         ahead = (worth(away) - worth(home)) * (-1 if pick == 'ERA' else 1)
-        out['rows'].append({'label': label, 'away': str(away), 'home': str(home), 'away_best': ahead > 0, 'home_best': ahead < 0})
+        out['rows'].append({'label': label, 'away': str(away), 'home': str(home), 'away_best': ahead > 0, 'home_best': ahead < 0, 'avg': usual[pick][1] if pick in usual else ''})
     if not out['rows']:
         raise NothingToShow(f'The CBL has no {season_year(season)} team stats yet')
     return out
@@ -7772,7 +7924,7 @@ def graphics_options():
                     'full_screen': [d for d in graphics.FULL_SCREEN if d not in graphics.MOVING], 'views': graphic_views(), 'bug_shape': look_has('bug', [1070, 200]), 'bug_plays': look_has('plays', []), 'bug_corner': look_has('corner', False), 'bug_place': bug_place(), 'wipes': [{'id': w['id'], 'name': w['name']} for w in own_wipe_first()],
                     **{way: setting(load_config(), way) for way in ('wipe_in', 'wipe_out', 'wipe_player', 'wipe_break', 'break_sound')}, 'roll_ads': ad_breaks.data['roll'], 'program': vmix_config['program'], 'manual': {k: manual.form(k) for k in graphics.DESIGNS},
                     'catalog': {role: {src: list(picks) for src, picks in sources.items()} for role, sources in graphics.CATALOG.items()},
-                    'leaders': {k: title for k, (title, _) in graphics.LEADERS.items()},
+                    'averages': graphics.AVERAGES, 'leaders': {k: title for k, (title, _) in graphics.LEADERS.items()},
                     'years': {'season': season_year(SUPABASE_SEASON), 'last_season': season_year(LAST_SEASON)}})
 
 @app.route('/api/graphics/players')

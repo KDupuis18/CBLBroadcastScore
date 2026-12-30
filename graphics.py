@@ -63,7 +63,7 @@ DESIGNS = {
     'name': ('Single name lower third', ('name', 'line'), ''),
     'count_corner': ('First pitch countdown, top corner', ('title', 'time'), 'pre-show'),
     'count_bar': ('First pitch countdown, along the bottom', ('title', 'time', 'line'), 'pre-show'),
-    'versus': ('Team comparison full screen', ('title',), 'player-lower-third'),
+    'versus': ('Team or player comparison full screen', ('title',), 'player-lower-third'),
     'keys': ('Keys to the game full screen', ('title', *(f'{side}{n}' for side in ('away', 'home') for n in (1, 2, 3))), 'player-lower-third'),
     'around': ('Around the CBL full screen', ('title',), 'player-lower-third'),
     'tape': ('Tale of the tape full screen', ('title',), 'player-lower-third'),
@@ -88,6 +88,8 @@ DESIGNS = {
     'player': ('Player full screen', (), 'player-lower-third'),
     'umpires': ('Umpires slab', ('heading',), 'player-lower-third'),
     'leaders': ('Leaders slab', (), 'player-lower-third'),
+    'average': ('Compared to the CBL average slab', (), 'player-lower-third'),
+    'teamleaders': ('Team leaders slab', (), 'player-lower-third'),
     'schedule': ('Upcoming schedule full screen', ('title',), 'player-lower-third'),
     'scoring': ('Scoring summary full screen', ('title', 'heading'), 'player-lower-third'),
     'summary': ('Game summary full screen', ('heading', 'note'), 'player-lower-third'),
@@ -102,7 +104,7 @@ VIEWS = {
     'warming': (200, 800, 1540, 270), 'player': (160, 90, 1600, 940), 'summary': (160, 90, 1600, 900), 'scoring': (160, 90, 1600, 900), 'schedule': (90, 100, 1740, 880),
     'defense': (110, 665, 1700, 380), 'coach': (160, 850, 1600, 200), 'bar': (195, 850, 1530, 200), 'standings': (160, 90, 1600, 900),
     'record': (200, 670, 1540, 390), 'replay': (1190, 16, 710, 160), 'ticker': (0, 900, 1920, 180),
-    'name': (540, 865, 840, 182), 'count_corner': (1190, 16, 710, 160), 'count_bar': (0, 900, 1920, 180), 'bumper': (0, 580, 900, 500), 'soon': (0, 0, 1920, 1080), 'guest': (160, 850, 1600, 200), 'versus': (160, 90, 1600, 900), 'keys': (160, 90, 1600, 900), 'around': (160, 90, 1600, 900), 'tape': (160, 90, 1600, 900), 'signoff': (160, 90, 1600, 900), 'brb': (160, 90, 1600, 900), 'tickets': (160, 90, 1600, 900), 'photo': (160, 90, 1600, 900), 'bracket': (160, 90, 1600, 900), 'umpires': (83, 508, 510, 528), 'leaders': (83, 508, 510, 528),
+    'name': (540, 865, 840, 182), 'count_corner': (1190, 16, 710, 160), 'count_bar': (0, 900, 1920, 180), 'bumper': (0, 580, 900, 500), 'soon': (0, 0, 1920, 1080), 'guest': (160, 850, 1600, 200), 'versus': (160, 90, 1600, 900), 'keys': (160, 90, 1600, 900), 'around': (160, 90, 1600, 900), 'tape': (160, 90, 1600, 900), 'signoff': (160, 90, 1600, 900), 'brb': (160, 90, 1600, 900), 'tickets': (160, 90, 1600, 900), 'photo': (160, 90, 1600, 900), 'bracket': (160, 90, 1600, 900), 'umpires': (83, 508, 510, 528), 'leaders': (83, 508, 510, 528), 'average': (83, 508, 510, 528), 'teamleaders': (83, 508, 510, 528),
 }
 # These can have the looping background video behind them, in place of the camera
 FULL_SCREEN = ('soon', 'standings', 'versus', 'keys', 'player', 'schedule', 'summary', 'scoring', 'lineup', 'pitchers', 'week', 'around', 'tape', 'signoff', 'bracket', 'tickets', 'photo', 'brb', 'opener', 'sting')
@@ -112,13 +114,18 @@ NOT_THE_GAME = ('soon', 'schedule', 'standings', 'around', 'bracket', 'week', 'e
 AROUND_GAMES = 6            # the most that fit
 STANDINGS_ROWS = 12         # the CBL has nine teams; this leaves room for more
 SCREENS = (1, 2)            # each is its own page and its own vMix input, so two graphics can be up together
-ONE_SUBJECT = ('slab', 'text_slab', 'stats', 'info', 'player', 'record', 'atbats')
-MOST_STATS = {'stats': 4, 'player': 4, 'record': 1}
+ONE_SUBJECT = ('slab', 'text_slab', 'stats', 'info', 'player', 'record', 'atbats', 'average')
+MOST_STATS = {'stats': 4, 'player': 4, 'record': 1, 'average': 5}
+# What has a CBL average to be held against. The first five are used if none are picked
+AVERAGES = {'bat': ('AVG', 'OPS', 'HR', 'RBI', 'SB', 'OBP', 'SLG', 'H', '2B', '3B', 'R', 'BB'), 'pitch': ('ERA', 'WHIP', 'K', 'BB', 'IP'),
+            'team': ('AVG', 'HR', 'SB', 'ERA', 'WHIP', 'OPS', 'Runs', 'Runs allowed', 'Pitching K', 'Errors', 'Fielding %')}
+COMPARE = ('both', 'average', 'home', 'away', 'batter', 'pitcher', 'players')       # who is on the comparison full screen
 # What the leaders slab can rank: {pick: (title, 'bat' or 'pitch')}
 LEADERS = {'HR': ('Home Run', 'bat'), 'RBI': ('RBI', 'bat'), 'AVG': ('Batting Average', 'bat'), 'H': ('Hit', 'bat'), 'R': ('Run', 'bat'),
            '2B': ('Double', 'bat'), '3B': ('Triple', 'bat'), 'SB': ('Stolen Base', 'bat'), 'BB': ('Walk', 'bat'), 'OBP': ('On-Base', 'bat'),
            'SLG': ('Slugging', 'bat'), 'OPS': ('OPS', 'bat'), 'W': ('Win', 'pitch'), 'ERA': ('ERA', 'pitch'), 'K': ('Strikeout', 'pitch'),
            'SV': ('Save', 'pitch'), 'IP': ('Innings', 'pitch'), 'WHIP': ('WHIP', 'pitch')}
+TEAM_LEADERS = {'bat': ('AVG', 'HR', 'RBI', 'R', 'SB'), 'pitch': ('ERA', 'W', 'K', 'SV', 'IP')}
 LEADERS_OF = ('league', 'home', 'away')
 
 # These follow the game, so they work every night without editing
@@ -175,6 +182,10 @@ READY_MADE = [
         'design': 'record', 'type': 'player', 'name': '@batter',
         'lines': [{'kind': 'stats', 'source': 'season', 'stats': ['HR']}]}},
     {'id': 'team-comparison', 'name': 'Team comparison', 'slab': {'design': 'versus'}},
+    {'id': 'compared', 'name': 'Teams and the CBL average', 'slab': {'design': 'versus', 'show': 'average'}},
+    {'id': 'batter-average', 'name': 'Batter and the CBL average', 'slab': {'design': 'average', 'type': 'player', 'name': '@batter'}},
+    {'id': 'leaders-home', 'name': 'Home team leaders', 'slab': {'design': 'teamleaders', 'side': 'home'}},
+    {'id': 'leaders-away', 'name': 'Away team leaders', 'slab': {'design': 'teamleaders', 'side': 'away'}},
     {'id': 'keys', 'name': 'Keys to the game', 'slab': {'design': 'keys'}},
     {'id': 'series', 'name': 'Series matchup', 'slab': {'design': 'series'}},
     {'id': 'around', 'name': 'Around the CBL', 'slab': {'design': 'around'}},
@@ -221,6 +232,11 @@ def _clean_words(spec):
     return {**out, 'manual': manual.clean(out['design'], spec['manual'])}
 
 
+def _people(spec):
+    people = [p if isinstance(p, dict) else {} for p in spec.get('people') or []]
+    return [{'team': _text(p.get('team')), 'name': _text(p.get('name'))} for p in (people + [{}, {}])[:2]]
+
+
 def _clean(spec):
     spec = spec if isinstance(spec, dict) else {}
     design = spec.get('design') or 'slab'
@@ -233,6 +249,16 @@ def _clean(spec):
         out = {'design': design, 'screen': screen, 'sponsor': sponsor, 'text': {k: _text(typed.get(k)) for k in DESIGNS[design][1]}}
         if design in ('pitchers', 'standings', 'versus', 'bracket'):
             out['source'] = 'last_season' if spec.get('source') == 'last_season' else 'season'
+        if design == 'versus':
+            out['show'] = spec.get('show') if spec.get('show') in COMPARE else 'both'
+            if out['show'] == 'players':
+                out['people'] = _people(spec)
+                if not any(p['name'] for p in out['people']):
+                    raise ValueError('Choose a player')
+        if design == 'teamleaders':
+            out['source'] = 'last_season' if spec.get('source') == 'last_season' else 'season'
+            out['stat'] = 'pitch' if spec.get('stat') == 'pitch' else 'bat'
+            out['side'] = 'away' if spec.get('side') == 'away' else 'home'
         if design == 'ticker':
             out['source'] = 'words' if spec.get('source') == 'words' else 'scores'
         if design == 'around':
@@ -259,9 +285,8 @@ def _clean(spec):
         if design in ('event', 'photo'):
             out['image'] = os.path.basename(_text(spec.get('image')))
         if design == 'week':
-            people = [p if isinstance(p, dict) else {} for p in spec.get('people') or []][:2]
-            out['people'] = [{'team': _text(p.get('team')), 'name': _text(p.get('name'))} for p in people]
-            if len(people) < 2 or not all(p['name'] for p in out['people']):
+            out['people'] = _people(spec)
+            if not all(p['name'] for p in out['people']):
                 raise ValueError('Choose both players')
         return out
     kind = spec.get('type')
@@ -296,11 +321,11 @@ def _clean(spec):
             out['lines'].append({'kind': 'text', 'text': _text(line.get('text'))})
             continue
         source = line.get('source') or 'season'
-        if source not in CATALOG[role] or design == 'record' and source == 'auto':
+        if source not in CATALOG[role] or design == 'record' and source == 'auto' or design == 'average' and source not in ('season', 'last_season'):
             raise ValueError('Those stats are not available here')
         stats = line.get('stats') if isinstance(line.get('stats'), list) else []
         most = MOST_STATS.get(design, STATS_PER_LINE)
-        if len(stats) > most or any(s not in CATALOG[role][source] for s in stats):
+        if len(stats) > most or any(s not in (AVERAGES[role] if design == 'average' else CATALOG[role][source]) for s in stats):
             raise ValueError('Pick one stat' if most == 1 else f'Pick up to {most} stats for each line')
         out['lines'].append({'kind': 'stats', 'source': source, 'stats': list(dict.fromkeys(stats))})
     if design == 'player':

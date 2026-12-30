@@ -1397,5 +1397,87 @@
   "title": "We'll Be Right Back",
   "line": "",
   "network_logo": ""
+ },
+ "average": {
+  "colour": "#890000",
+  "head1": "First",
+  "head2": "Last",
+  "heading": "Compared to the CBL average",
+  "league": false,
+  "logo": "@home",
+  "rows": [
+   {
+    "best": true,
+    "cat": "AVG",
+    "name": "CBL .268",
+    "num": ".312"
+   },
+   {
+    "best": true,
+    "cat": "OPS",
+    "name": "CBL .762",
+    "num": ".901"
+   },
+   {
+    "best": true,
+    "cat": "HR",
+    "name": "CBL 4.1",
+    "num": "9"
+   },
+   {
+    "best": true,
+    "cat": "RBI",
+    "name": "CBL 22.4",
+    "num": "31"
+   },
+   {
+    "best": false,
+    "cat": "SB",
+    "name": "CBL 6.0",
+    "num": "2"
+   }
+  ],
+  "tab": "2026 Season"
+ },
+ "teamleaders": {
+  "colour": "#890000",
+  "head1": "Barnstormers",
+  "head2": "Leaders",
+  "heading": "Batting, 2026 Season",
+  "league": false,
+  "logo": "@home",
+  "rows": [
+   {
+    "best": true,
+    "cat": "AVG",
+    "name": "First Last",
+    "num": ".341"
+   },
+   {
+    "best": true,
+    "cat": "HR",
+    "name": "First Last",
+    "num": "15"
+   },
+   {
+    "best": true,
+    "cat": "RBI",
+    "name": "First Last +1",
+    "num": "44"
+   },
+   {
+    "best": true,
+    "cat": "R",
+    "name": "First Last",
+    "num": "39"
+   },
+   {
+    "best": true,
+    "cat": "SB",
+    "name": "First Last",
+    "num": "21"
+   }
+  ],
+  "tab": ""
  }
 }

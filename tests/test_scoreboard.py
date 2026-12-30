@@ -2174,7 +2174,7 @@ def test_on_air_page_ids_are_unique():
     import graphics
     ids = re.findall(r'\bid="([^"]+)"', open(os.path.join(os.path.dirname(sb.__file__), 'onair.html'), encoding='utf-8').read())
     assert len(ids) == len(set(ids))
-    assert {'air-' + d for d in graphics.DESIGNS if d not in ('text_slab', 'weather', 'umpires', 'leaders')} | {'air-list'}      # these share a drawing <= set(ids)
+    assert {'air-' + d for d in graphics.DESIGNS if d not in ('text_slab', 'weather', 'umpires', 'leaders', 'average', 'teamleaders')} | {'air-list'}      # these share a drawing <= set(ids)
 
 
 def test_matchup_logo_loses_its_clear_border(slabs, monkeypatch, tmp_path):
@@ -3739,6 +3739,62 @@ def test_interview_and_keys(slabs):
     assert preview(slabs, 'keys')['why'] == 'Type at least one key for a team'
     g = preview(slabs, 'keys', text={'home2': 'Throw strikes'})['graphic']
     assert (g['home1'], g['home2'], g['away1']) == ('Throw strikes', '', '')
+
+
+def test_compared_to_the_cbl(slabs, monkeypatch):
+    def bat(name, ab, h, hr, obp, team='LONDONMAJORS', gp=10):
+        return {'fullName': name, 'teamId': team, 'teamName': 'London Majors', 'season_gp': gp, 'season_ab': ab, 'season_h': h, 'season_hr': hr, 'season_obp': obp, 'season_avg': f'{h / ab:.3f}'[1:],
+                'season_slg': f'{(h + 3 * hr) / ab:.3f}'.lstrip('0'), 'season_ops': '.900', **dict.fromkeys(('season_bb', 'season_hbp', 'season_2b', 'season_3b', 'season_rbi', 'season_runs', 'season_sb'), 0)}
+    bats = [bat('A One', 40, 16, 6, '.400'), bat('B Two', 40, 8, 2, '.200'), bat('C Three', 20, 1, 0, '.050')]                     # C Three doesn't have enough to count
+    arm = lambda name, era, ip, k: {'fullName': name, 'teamId': 'LONDONMAJORS', 'teamName': 'London Majors', 'season_era': era, 'season_whip': 1.0, 'season_ip': ip, 'season_k': k, 'season_bb': 4, 'season_w': 2}
+    arms = [arm('P One', 2.0, '30.0', 20), arm('P Two', 5.0, '10.0', 10), arm('P Three', 9.0, '0.2', 1)]
+    setup_game(slabs)
+    monkeypatch.setattr(sb, '_batting_season_loaded', False)
+    one = {'design': 'average', 'type': 'player', 'team': 'London Majors', 'name': 'A One', 'role': 'bat'}
+    assert shown(slabs, **one)['why']
+    monkeypatch.setattr(sb, '_batting_season_loaded', True)
+    monkeypatch.setattr(sb, '_pitching_season_cache_loaded', True)
+    monkeypatch.setattr(sb, '_batting_cache_full', {p['fullName'].lower(): p for p in bats})
+    monkeypatch.setattr(sb, '_pitching_season_cache_full', {p['fullName'].lower(): p for p in arms})
+    usual = {k: v[1] for k, v in sb.cbl_average('bat', 'season').items()}
+    assert (usual['AVG'], usual['OBP'], usual['SLG'], usual['HR']) == ('.250', '.250', '.490', '4.0')
+    usual = {k: v[1] for k, v in sb.cbl_average('pitch', 'season').items()}
+    assert (usual['ERA'], usual['K'], usual['IP']) == ('2.85', '15.0', '20.0')
+    # The slab: what is picked, and better than average picked out
+    line = lambda *stats, source='season': [{'kind': 'stats', 'source': source, 'stats': list(stats)}]
+    g = shown(slabs, **one, lines=line('AVG', 'HR'))['graphic']
+    assert [(r['cat'], r['name'], r['num'], r['best']) for r in g['rows']] == [('AVG', 'CBL .250', '.400', True), ('HR', 'CBL 4.0', '6', True)] and g['head2'] == 'One'
+    g = shown(slabs, **{**one, 'name': 'P Two', 'role': 'pitch'}, lines=line('ERA'))['graphic']
+    assert [(r['num'], r['best']) for r in g['rows']] == [('5.00', False)]                    # a higher ERA is worse
+    assert len(shown(slabs, **one)['graphic']['rows']) == 5
+    for bad in (line('AVG', source='career'), line('G')):
+        assert not slabs.post('/api/graphics/preview', json={'slab': {**one, 'lines': bad}}).get_json()['success']
+    # The full screen: one player, or two with the average between them
+    pair = lambda *names: shown(slabs, design='versus', show='players', people=[{'team': 'London Majors', 'name': n} for n in names])
+    g = pair('A One')['graphic']
+    assert (g['away_last'], g['home_last']) == ('One', 'Average') and {r['label']: (r['away'], r['home'], r['away_best'], r['avg']) for r in g['rows']}['Batting Average'] == ('.400', '.250', True, '')
+    g = pair('A One', 'B Two')['graphic']
+    assert g['home_last'] == 'Two' and {r['label']: (r['home'], r['avg'], r['home_best']) for r in g['rows']}['Home Runs'] == ('2', '4.0', False)
+    assert pair('P One')['graphic']['rows'][0]['label'] == 'ERA' and 'two batters' in pair('A One', 'P One')['why']
+    assert not slabs.post('/api/graphics/preview', json={'slab': {'design': 'versus', 'show': 'players'}}).get_json()['success']
+    # A team's best in each
+    for p, hr in zip(bats, (6, 6, 0)):
+        p['season_hr'] = hr
+    g = shown(slabs, design='teamleaders', side='away')['graphic']
+    assert [(r['cat'], r['name'], r['num']) for r in g['rows']] == [('AVG', 'A One', '.400'), ('HR', 'A One +1', '6')]
+    assert [r['cat'] for r in shown(slabs, design='teamleaders', side='away', stat='pitch')['graphic']['rows']] == ['ERA', 'W', 'K', 'IP']
+    assert 'no' in shown(slabs, design='teamleaders', side='home')['why']
+
+
+def test_teams_compared_to_the_cbl(slabs, monkeypatch):
+    setup_game(slabs)
+    lines = {'London Majors': {'Record': '30-10', 'Runs': 240, 'AVG': '.300', 'ERA': '4.00'}, 'Barnstormers': {'Record': '10-30', 'Runs': 160, 'AVG': '.250', 'ERA': '6.00'}, 'Third': {'Record': '20-20', 'Runs': 80, 'AVG': '.260', 'ERA': '5.00'}}
+    monkeypatch.setattr(sb, 'team_stat_line', lambda name, source: dict(next(v for k, v in lines.items() if k in name)))
+    monkeypatch.setattr(sb.league, 'table', lambda season, finished=False: [{'teamName': n} for n in lines])
+    rows = lambda **kw: {r['label']: (r['away'], r['home'], r['avg'], r['away_best'] - r['home_best']) for r in preview(slabs, 'versus', **kw)['graphic']['rows']}
+    assert rows()['ERA'] == ('4.00', '6.00', '', 1)
+    assert rows(show='average') == {'Record': ('30-10', '10-30', '', 1), 'Runs per Game': ('6.0', '4.0', '4.0', 1), 'Batting Average': ('.300', '.250', '.270', 1), 'ERA': ('4.00', '6.00', '5.00', 1)}
+    assert rows(show='home') == {'Runs per Game': ('4.0', '4.0', '', 0), 'Batting Average': ('.250', '.270', '', 0), 'ERA': ('6.00', '5.00', '', 0)}
 
 
 def test_team_comparison(slabs, monkeypatch):

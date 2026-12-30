@@ -2,6 +2,12 @@
 
 The newest version comes first, and its number is the one the scoreboard shows. New things add one to the second number (1.2), and a release with only fixes adds a third (1.1.1).
 
+## 1.10 (December 30, 2026)
+
+- New: compare teams or players to the CBL average. The comparison full screen can show both teams, one team, the current batter or pitcher, or any one or two players
+- New: a slab with one player or team and the CBL average beside each stat
+- New: a team leaders slab, with the best in five batting or pitching stats
+
 ## 1.9 (December 30, 2026)
 
 - New: a break roll-out. Your team's wipe stops on its logo, turns into your broadcast's logo, holds and goes to black, with sound effects. Then vMix cuts to the ads by itself. Press Break roll-out on the Graphics page
