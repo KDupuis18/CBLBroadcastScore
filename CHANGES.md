@@ -2,6 +2,13 @@
 
 The newest version comes first, and its number is the one the scoreboard shows. New things add one to the second number (1.2), and a release with only fixes adds a third (1.1.1).
 
+## 1.4 (December 30, 2026)
+
+- Go back to the last version from Settings, or by right-clicking the baseball icon
+- An update that does not open puts the last version back by itself
+- Report a problem or suggest a feature from the More menu
+- It opens on Python 3.11 again, and one part that will not install no longer stops the rest
+
 ## 1.3.1 (December 30, 2026)
 
 - A large pop-up says when a new update is available, with Update now and Update later

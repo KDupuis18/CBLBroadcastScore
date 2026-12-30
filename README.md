@@ -16,11 +16,17 @@ irm https://raw.githubusercontent.com/kdupuis18/cblbroadcastscore/ready-for-air/
 
 **Two versions:** everyone gets the `ready-for-air` branch, which only moves when a version has been tried and approved. Work in progress is on `claude/dreamy-cerf-4k551v`. To try that on a spare PC, tick **Settings > Try new versions before they are ready for air**. Untick it to stop; that PC then stays as it is until the ready version catches up. Version numbers come from the top heading of `CHANGES.md`: before a release, add a heading with the next number, the date and a line for each thing people will notice. To release what has been tried, from a copy with nothing else in it: `git push origin origin/claude/dreamy-cerf-4k551v:refs/heads/ready-for-air`.
 
-This needs a copy installed with the line above. Pasting the line again, with the scoreboard stopped, also updates it.
+**Going back:** **Settings > Go back to version…** puts back the version this PC had before its latest update, and so does **Go back to the last version** when you right-click the baseball icon, for when the page itself won't open. An update that doesn't open at all goes back by itself. The version it left isn't offered again until a newer one is out or someone presses **Check for updates**. If someone changed the scoreboard's own files on the PC, it stops and leaves them alone.
+
+**Tests:** GitHub runs every test on Windows and on Macs each time work is pushed (`.github/workflows/tests.yml`). It also opens the scoreboard, updates it, breaks an update on purpose and goes back. Release only when they are green.
+
+**Problems and ideas:** **More > Report a problem or idea** makes a text file to download, copy or email, and keeps it in `problem_reports/` on this PC. A problem includes the score, the pre-game check, the end of the log and which settings are filled in. Passwords, keys, email addresses and links are taken out. Emailing uses the Gmail account from the sponsor report settings.
+
+Updating and going back need a copy installed with the line above. Pasting the line again, with the scoreboard stopped, also updates it.
 
 ## Start
 
-Needs Python from python.org, 3.11 or newer. Use 3.14 for now: on 3.15 everything works except removing headshot backgrounds.
+Needs Python from python.org, 3.11 or newer. Use 3.14 on Windows and 3.13 on a Mac. On 3.15, and on 3.14 with an older Mac, everything works except removing headshot backgrounds.
 
 Double-click **Start Scoreboard (Windows)** or **Start Scoreboard (Mac)** in this folder. The first time, it installs what it needs from the internet. The window it opens can be closed once it says the scoreboard is on.
 
