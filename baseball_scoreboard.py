@@ -9164,15 +9164,9 @@ def update_install():
 
 PROBLEMS = os.path.join(BESIDE, 'problem_reports')
 
-@app.route('/api/problem')
-def problem_state():
-    """Whether one can be emailed from here, and where the last one went."""
-    cfg = load_config()
-    return jsonify({'email': bool(cfg.get('report_email_from') and cfg.get('report_email_password')), 'to': cfg.get('problem_email_to') or ''})
-
 @app.route('/api/problem', methods=['POST'])
 def problem_report():
-    """Keep a problem or an idea as a file, and email it if there is an address."""
+    """Keep a problem or an idea as a file, and send it."""
     if from_elsewhere():
         return jsonify({'success': False, 'error': 'Open the scoreboard to report something'}), 403
     data, cfg = request.json or {}, load_config()
@@ -9191,16 +9185,8 @@ def problem_report():
         return jsonify({'success': False, 'error': str(e)})
     except OSError as e:
         return jsonify({'success': False, 'error': f'It could not be saved: {e.strerror or e}'})
-    said, to = '', str(data.get('to') or '').strip()
-    if to:
-        try:
-            to = ', '.join(delivery.addresses(to))
-            reports_out._email(f"Scoreboard {problem.KINDS[data['kind']].lower()}: {str(data['words']).strip().splitlines()[0][:80]}", text, to=to)
-            said = f'Emailed to {to}.' if not reports_out.errors['email'] else reports_out.errors['email']
-            save_config({'problem_email_to': to})
-        except ValueError as e:
-            said = str(e)
-    return jsonify({'success': True, 'file': file, 'text': text, 'said': said})
+    sent = safely('Reports', lambda: problem.send(PROBLEMS, file, data['kind'], data['words'], data.get('name'), setting(cfg, 'team_name'), text), False)
+    return jsonify({'success': True, 'file': file, 'text': text, 'sent': sent})
 
 @app.route('/api/problem/<name>')
 def problem_file(name):
@@ -9274,7 +9260,7 @@ if __name__ == '__main__':
         # error console would let anyone on the network run code on this PC
         find_unfinished_game()
         follow_league_season()
-        for watch in (_watch_vmix, _keep_stats_filled, _watch_reports, updates.watch):
+        for watch in (_watch_vmix, _keep_stats_filled, _watch_reports, updates.watch, lambda: problem.watch(PROBLEMS)):
             threading.Thread(target=watch, daemon=True).start()
         os.makedirs(ad_breaks.default, exist_ok=True)
         threading.Thread(target=_watch_ads, daemon=True).start()

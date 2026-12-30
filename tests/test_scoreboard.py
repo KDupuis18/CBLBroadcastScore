@@ -39,6 +39,9 @@ def fake_get(url, params=None, **kw):
     raise requests.ConnectionError('offline')
 fake_get.vmix_ok, fake_get.vmix_says = True, '<vmix><streaming>False</streaming></vmix>'
 requests.get = fake_get
+def fake_post(url, *a, **k):               # a test never sends a report
+    raise requests.ConnectionError('offline')
+requests.post = fake_post
 
 import baseball_scoreboard as sb
 import delivery
@@ -1199,7 +1202,7 @@ def test_traded_player_gets_the_whole_season():
 
 
 def test_only_the_schedule_uses_a_google_sheet(client):
-    users = [f for f in os.listdir(ROOT) if f.endswith('.py') and 'docs.google' in open(os.path.join(ROOT, f), encoding='utf-8').read()]
+    users = [f for f in os.listdir(ROOT) if f.endswith('.py') and 'spreadsheets/d' in open(os.path.join(ROOT, f), encoding='utf-8').read()]
     assert users == ['schedule_sheet.py']
 
 
@@ -6197,7 +6200,7 @@ def test_one_part_that_will_not_install_does_not_stop_the_rest(monkeypatch, tmp_
 def test_reporting_a_problem(client, monkeypatch, tmp_path):
     import problem
     monkeypatch.setattr(sb, 'PROBLEMS', str(tmp_path / 'reports'))
-    sb.save_config({'gemini_api_key': 'secret-value-one', 'report_email_from': 'tv@example.com', 'report_email_password': 'abcdabcdabcdabcd', 'network_name': 'Private words'})
+    sb.save_config({'gemini_api_key': 'secret-value-one', 'report_email_from': 'tv@example.com', 'report_email_password': 'abcdabcdabcdabcd', 'network_name': 'Private words', 'team_name': 'Test Nine'})
     log = os.path.join(os.path.dirname(sb.__file__), 'scoreboard.log')
     with open(log, 'w', encoding='utf-8') as f:
         f.write('Boom at ' + os.path.expanduser('~') + '/Scoreboard\nsecret-value-one\nGET https://x.test/a?key=hush&b=1\npassword: hunter22\nask someone@example.com\nAIzaSyA1234567890abc\n')
@@ -6214,15 +6217,25 @@ def test_reporting_a_problem(client, monkeypatch, tmp_path):
         assert 'A bigger clock' in idea['text'] and 'log' not in idea['text']
         assert not ask(words='  ')['success'] and not ask(kind='other')['success']
         assert client.post('/api/problem', json={}, headers={'Sec-Fetch-Site': 'cross-site'}).status_code == 403
-        sent = []
-        monkeypatch.setattr(sb.reports_out, '_email', lambda subject, text, **k: sent.append((subject, k['to'])))
-        assert ask(to='me@example.com')['said'] == 'Emailed to me@example.com.' and sent == [('Scoreboard problem: It stopped', 'me@example.com')]
-        assert client.get('/api/problem').get_json() == {'email': True, 'to': 'me@example.com'}
-        bad = ask(to='nobody')
-        assert bad['success'] and 'not an email' in bad['said']                      # it is kept either way
+        assert not d['sent'] and list(problem.send_waiting(sb.PROBLEMS)) == [d['file'], idea['file']]      # no internet: they wait
+        taken = []
+        number = problem.BOXES['words'].removeprefix('entry.')
+        says = types.SimpleNamespace(ok=True, url=problem.FORM, text=f'FB_PUBLIC_LOAD_DATA_ = [[{number}]]')
+        box = {v: k for k, v in problem.BOXES.items()}
+        monkeypatch.setattr(problem.requests, 'post', lambda url, data, **k: taken.append({box[b]: v for b, v in data.items()}) or says)
+        assert len(problem.send_waiting(sb.PROBLEMS)) == 2                           # the form showed its questions again, so they are kept
+        says.text, says.url = 'closed', problem.FORM.replace('formResponse', 'closedform')
+        assert len(problem.send_waiting(sb.PROBLEMS)) == 2
+        says.text, says.url = 'FB_PUBLIC_LOAD_DATA_ = [] Your response has been recorded', problem.FORM
+        taken.clear()
+        assert problem.send_waiting(sb.PROBLEMS) == {} and problem.send_waiting(sb.PROBLEMS) == {}
+        assert [(r['type'], r['words'], r['name']) for r in taken] == [('Problem', 'It stopped', 'Sam'), ('Feature idea', 'A bigger clock', '')]      # each one once
+        assert 'Boom at ~' in taken[0]['details'] and taken[0]['team'] == 'Test Nine'
+        problem.send(sb.PROBLEMS, 'problem-1.txt', 'problem', 'Long', '', 'T', 'start' + 'x' * 90000 + 'end')
+        assert len(taken[-1]['details']) <= 50000 and taken[-1]['details'].startswith('start') and taken[-1]['details'].endswith('end')
     finally:
         os.remove(log)
-        sb.save_config({k: '' for k in ('gemini_api_key', 'report_email_from', 'report_email_password', 'network_name', 'problem_email_to')})
+        sb.save_config({k: '' for k in ('gemini_api_key', 'report_email_from', 'report_email_password', 'network_name', 'team_name')})
     assert problem.end_of('nowhere').startswith('There is no log')
 
 

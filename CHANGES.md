@@ -6,7 +6,7 @@ The newest version comes first, and its number is the one the scoreboard shows. 
 
 - Go back to the last version from Settings, or by right-clicking the baseball icon
 - An update that does not open puts the last version back by itself
-- Report a problem or suggest a feature from the More menu
+- Send a problem or a feature idea from the More menu
 - It opens on Python 3.11 again, and one part that will not install no longer stops the rest
 
 ## 1.3.1 (December 30, 2026)

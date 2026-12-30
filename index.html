@@ -2146,35 +2146,34 @@
     const wrong = what => { wentWrong.push(new Date().toLocaleTimeString() + ' ' + what); wentWrong.splice(0, wentWrong.length - 20); };
     addEventListener('error', e => { if (e.message) wrong(`${e.message} (${(e.filename || '').split('/').pop()}:${e.lineno})`); });
     addEventListener('unhandledrejection', e => wrong(String(e.reason && e.reason.stack || e.reason)));
-    async function report() {
+    function report() {
         closeMenus();
         if (byId('report-box')) return;
-        const mail = await api('/api/problem'), box = document.createElement('div');
+        const box = document.createElement('div');
         box.id = 'report-box'; box.className = 'resume-back';
         box.innerHTML = `<form class="resume-box big" role="dialog" aria-modal="true" aria-labelledby="report-title">
             <h2 id="report-title">Report a problem or idea</h2>
             <div class="kinds"><label><input type="radio" name="kind" value="problem" checked> Something went wrong</label><label><input type="radio" name="kind" value="idea"> I’d like a new feature</label></div>
             <label class="set-label" for="report-words" id="report-ask"></label><textarea class="set-input" id="report-words" rows="5" maxlength="5000"></textarea>
             <label class="set-label" for="report-name" style="margin-top:10px;">Your name (optional)</label><input class="set-input" id="report-name" maxlength="80">
-            ${mail.email ? `<label class="set-label" for="report-to" style="margin-top:10px;">Email it to (optional)</label><input class="set-input" id="report-to" value="${esc(mail.to)}" autocapitalize="off">` : ''}
             <p class="note" id="report-say" role="status" style="margin-top:10px;"></p>
-            <div class="btns"><button class="btn go">Save report</button><button class="btn" type="button" onclick="byId('report-box').remove()">Cancel</button></div></form>`;
+            <div class="btns"><button class="btn go">Send report</button><button class="btn" type="button" onclick="byId('report-box').remove()">Cancel</button></div></form>`;
         document.body.appendChild(box);
         const form = box.firstElementChild, say = (text, bad) => { byId('report-say').textContent = text; byId('report-say').className = 'note' + (bad ? ' bad' : ''); };
         const ask = () => {
             const idea = form.kind.value === 'idea';
             byId('report-ask').textContent = idea ? 'What should it do, and when would you use it?' : 'What happened, and what did you press just before?';
-            say(idea ? '' : 'Adds the score, the pre-game check, the log and which settings are filled in. Passwords, keys and email addresses are left out.');
+            say('It goes to the person who makes the scoreboard, with your team and version.' + (idea ? '' : ' A problem also sends the score, the pre-game check, the log and which settings are filled in. Passwords, keys and email addresses are left out.'));
         };
         form.onchange = ask; ask(); byId('report-words').focus();
         form.onsubmit = async e => {
             e.preventDefault();
             const go = form.querySelector('.go');
-            go.disabled = true;
-            const d = await api('/api/problem', {kind: form.kind.value, words: byId('report-words').value, name: byId('report-name').value, to: mail.email ? byId('report-to').value : '', errors: wentWrong});
+            go.disabled = true; say('Sending…');
+            const d = await api('/api/problem', {kind: form.kind.value, words: byId('report-words').value, name: byId('report-name').value, errors: wentWrong});
             go.disabled = false;
             if (!d.success) return say(d.error, true);
-            form.innerHTML = `<h2>Report saved</h2><p>${esc(d.said || 'Send it to whoever looks after the scoreboard.')}</p><p class="note" style="margin-top:8px;">It is also in the problem_reports folder on the scoreboard’s computer, as ${esc(d.file)}.</p>
+            form.innerHTML = `<h2>${d.sent ? 'Report sent' : 'Report saved'}</h2><p>${d.sent ? 'Thank you.' : 'It could not be sent, so it goes by itself when the internet is back.'}</p><p class="note" style="margin-top:8px;">It is also in the problem_reports folder on the scoreboard’s computer, as ${esc(d.file)}.</p>
                 <textarea class="set-input" id="report-text" rows="8" readonly style="margin-top:12px;font-size:13px;"></textarea>
                 <div class="btns"><button class="btn go" type="button">Copy it</button><a class="btn" href="/api/problem/${esc(d.file)}" download>Download</a><button class="btn" type="button" onclick="byId('report-box').remove()">Done</button></div>`;
             const text = byId('report-text');

@@ -165,10 +165,9 @@ class Delivery:
         self.retry()
         return ', and '.join(done)
 
-    def _email(self, subject, text, name='', pdf=b'', to=''):
-        """to is for something that isn't a report, which goes to that address instead."""
-        s = {**self._settings(), **({'report_email_to': to} if to else {})}
-        if not all(s.get(k) for k in ('report_email_from', 'report_email_password', 'report_email_to')):
+    def _email(self, subject, text, name='', pdf=b''):
+        s = self._settings()
+        if not self.on()[1]:
             raise ValueError('Fill in the email boxes in Settings first')
         message = EmailMessage()
         try:

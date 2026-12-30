@@ -20,7 +20,7 @@ irm https://raw.githubusercontent.com/kdupuis18/cblbroadcastscore/ready-for-air/
 
 **Tests:** GitHub runs every test on Windows and on Macs each time work is pushed (`.github/workflows/tests.yml`). It also opens the scoreboard, updates it, breaks an update on purpose and goes back. Release only when they are green.
 
-**Problems and ideas:** **More > Report a problem or idea** makes a text file to download, copy or email, and keeps it in `problem_reports/` on this PC. A problem includes the score, the pre-game check, the end of the log and which settings are filled in. Passwords, keys, email addresses and links are taken out. Emailing uses the Gmail account from the sponsor report settings.
+**Problems and ideas:** **More > Report a problem or idea** goes to a Google Form that only the scoreboard's maker can read, and a copy is kept in `problem_reports/` on this PC. Without the internet it goes later by itself. A problem includes the score, the pre-game check, the end of the log and which settings are filled in. Passwords, keys, email addresses and links are taken out.
 
 Updating and going back need a copy installed with the line above. Pasting the line again, with the scoreboard stopped, also updates it.
 
