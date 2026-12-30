@@ -51,7 +51,7 @@ class Headshots:
             return source
         label = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-') or 'player'
         digest = hashlib.sha1((source + version).encode()).hexdigest()[:10]
-        done = os.path.join(self.root, f'{label}-{digest}-{'action' if whole else BOX}.png')
+        done = os.path.join(self.root, f'{label}-{digest}-{"action" if whole else BOX}.png')
         if os.path.isfile(done):
             return done
         with self._lock:

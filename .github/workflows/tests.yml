@@ -1,0 +1,36 @@
+# Runs every test on the kinds of computer the scoreboard is used on. Release only when these are green.
+name: Tests
+on:
+  push:
+    branches: [ready-for-air, 'claude/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: Windows, on: windows-latest, python: '3.14'}
+          - {name: Windows with the oldest Python, on: windows-latest, python: '3.11'}
+          - {name: Mac, on: macos-latest, python: '3.13'}
+          - {name: Mac with an Intel chip, on: macos-15-intel, python: '3.13'}
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: '${{ matrix.python }}'}
+      - name: Install what it needs
+        run: python -m pip install -r requirements.txt pytest pytest-github-actions-annotate-failures
+      - name: Open the scoreboard
+        run: python tests/opens.py
+      - name: Run the tests
+        if: always()
+        run: python -m pytest -q tests
