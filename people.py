@@ -117,6 +117,26 @@ def warm(players):
             return
 
 
+# The CBL's rosters don't list head coaches. These are right as of December 2026, and a name typed for a team is used in place of its one here.
+# since is the first season. started is for someone who took over during one, and owner goes in front of the job
+COACHES = {
+    'BARRIEBAYCATS': {'name': 'Josh Matlow'},
+    'BRANTFORDREDSOX': {'name': 'Terry Smith', 'since': 2025, 'owner': 'Team owner'},
+    'CHATHAMKENTBARNSTORMERS': {'name': 'Dom Dinelle', 'since': 2026, 'owner': 'Team co-owner'},
+    'GUELPHROYALS': {'name': 'Brian Sewell', 'since': 2027},
+    'HAMILTONCARDINALS': {'name': 'Luis Bernardo', 'since': 2025, 'started': 'July 2025'},
+    'KITCHENERPANTHERS': {'name': 'Shanif Hirani', 'since': 2026, 'started': 'August 2026'},
+    'LONDONMAJORS': {'name': 'Roop Chanderdat', 'since': 2007, 'owner': 'Team co-owner'},
+    'TORONTOMAPLELEAFS': {'name': 'Andrew White', 'since': 2027},
+    'WELLANDJACKFISH': {'name': 'Brian Essery', 'since': 2019},
+}
+
+
+def seasons(since, year):
+    """How many seasons someone who started in one year has had, counting this one. The league cancelled 2020."""
+    return year - since + 1 - (since <= 2020 < year)
+
+
 def manager(team, season):
     """The team's manager on this season's CBL roster, or '' when it lists none or more than one."""
     rows = _cached(('managers',), lambda: [p for p in cbl_feed.league('players', 'players') if p.get('position') == 'MG'], [])

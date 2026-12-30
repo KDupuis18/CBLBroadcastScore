@@ -3557,6 +3557,7 @@ def test_defensive_lineup_graphic(slabs):
 
 def test_head_coach_graphic(slabs, monkeypatch):
     found = {}
+    monkeypatch.setattr(sb.people, 'COACHES', {})
     monkeypatch.setattr(sb.people, 'manager', lambda team, season: found.get(team, ''))
     monkeypatch.setattr(sb, 'team_record', lambda name: '14-33' if name == 'Barnstormers' else '')
     setup_game(slabs, home={'name': 'Barnstormers'}, away={'name': 'London Majors'})
@@ -7425,3 +7426,33 @@ def test_safari_draws_the_scorebug_shadow_in_its_place():
     inside = re.search(r'<foreignObject.*?</foreignObject>', page, re.S).group()
     rules = ''.join(re.findall(r'\.lifts? \{[^}]*\}', page))
     assert inside.count('class="lift"') == 4 and 'grid-area' in rules and not re.search(r'position:|transform:|opacity:|left:|top:', inside + rules)
+
+
+def test_head_coaches_that_come_with_the_scoreboard(slabs, monkeypatch):
+    monkeypatch.setattr(sb.people, 'manager', lambda team, season: '')
+    monkeypatch.setattr(sb, 'team_record', lambda name: '')
+    monkeypatch.setattr(sb, 'SUPABASE_SEASON', '2027 Summer')
+    assert set(sb.people.COACHES) == set(sb.CBL_TEAM_NAMES)
+    says = {name: sb.coach_words(name)[:2] for name, _ in sb.CBL_TEAM_NAMES.values()}
+    assert says['Welland Jackfish'] == ('Brian Essery', '8th SEASON AS JACKFISH HEAD COACH')          # 2020 wasn't played
+    assert says['London Majors'] == ('Roop Chanderdat', 'TEAM CO-OWNER, 20th SEASON AS MAJORS HEAD COACH')
+    assert says['Chatham-Kent Barnstormers'][1] == 'TEAM CO-OWNER, 2nd SEASON AS BARNSTORMERS HEAD COACH'
+    assert says['Brantford Red Sox'][1] == 'TEAM OWNER, 3rd SEASON AS RED SOX HEAD COACH'
+    assert says['Barrie Baycats'] == ('Josh Matlow', 'BAYCATS HEAD COACH')
+    assert says['Kitchener Panthers'][1] == 'PANTHERS HEAD COACH SINCE AUGUST 2026' and says['Hamilton Cardinals'][1] == 'CARDINALS HEAD COACH SINCE JULY 2025'
+    assert says['Toronto Maple Leafs'][1].startswith('1st SEASON') and says['Guelph Royals'][1].startswith('1st SEASON')
+    # What is typed wins, and a new name brings nothing over from the old one
+    setup_game(slabs, home={'name': 'London Majors'}, away={'name': 'Kitchener Panthers'})
+    save = lambda **c: slabs.post('/api/graphics/coach', json=c).get_json()['coaches']
+    assert save(side='home', name='', since='', record='500-300')['home']['found'] == 'Roop Chanderdat'
+    assert sb.coach_words('London Majors') == ('Roop Chanderdat', 'TEAM CO-OWNER, 20th SEASON AS MAJORS HEAD COACH', '500-300 (.625)')
+    save(side='home', name='Pat Skipper', since='2027')
+    assert sb.coach_words('London Majors')[:2] == ('Pat Skipper', '1st SEASON AS MAJORS HEAD COACH')
+    save(side='away', name='', since='2026')
+    assert sb.coach_words('Kitchener Panthers')[1] == '2nd SEASON AS PANTHERS HEAD COACH'
+    # Someone who took over partway isn't given the whole season's record
+    monkeypatch.setattr(sb, 'team_record', lambda name: '16-32')
+    save(side='away', name='', since='')
+    assert sb.coach_words('Kitchener Panthers')[2] == 'THIS SEASON: 16-32 (.333)'
+    monkeypatch.setattr(sb, 'SUPABASE_SEASON', '2026 Summer')
+    assert sb.coach_words('Kitchener Panthers') == ('Shanif Hirani', 'PANTHERS HEAD COACH SINCE AUGUST 2026', '')

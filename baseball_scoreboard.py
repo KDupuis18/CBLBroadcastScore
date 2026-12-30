@@ -5801,18 +5801,30 @@ def wins_losses(text):
     won, _, lost = str(text or '').partition('-')
     return (int(won), int(lost)) if won.isdecimal() and lost.isdecimal() else (0, 0)
 
+def known_coach(team_name):
+    """The head coach who comes with the scoreboard, unless someone else was typed for the team."""
+    saved, known = slabs.coach(team_name), people.COACHES.get(_match_team(team_name, CBL_TEAM_NAMES), {})
+    return known if plain(saved['name'] or known.get('name')) == plain(known.get('name')) else {}
+
 def coach_words(team_name, role=''):
     """(name, line 1, line 2) for a head coach. The record is everything before this season plus this season as it goes."""
     saved, year = slabs.coach(team_name), int(season_year(SUPABASE_SEASON))
-    name = saved['name'] or people.manager(team_name, SUPABASE_SEASON)
+    known = known_coach(team_name)
+    name = saved['name'] or known.get('name') or people.manager(team_name, SUPABASE_SEASON)
     job = f"{split_team(team_name)[1]} {role or 'Head Coach'}".upper()
-    line = f"{ordinal(year - saved['since'] + 1)} SEASON AS {job}" if 0 < saved['since'] <= year else job
+    since = saved['since'] or known.get('since', 0)
+    line = job
+    if 0 < since <= year:
+        line = f"{job} SINCE {known['started'].upper()}" if known.get('started') and not saved['since'] else f"{ordinal(people.seasons(since, year))} SEASON AS {job}"
+    if known.get('owner'):
+        line = f"{known['owner'].upper()}, {line}"
     before = saved['record'] if saved['year'] == year else ''
     won, lost = (sum(x) for x in zip(wins_losses(before), wins_losses(team_record(team_name))))
-    if not won + lost:
+    partway = known.get('started') and since == year and not before          # the season's record isn't all theirs
+    if not won + lost or partway:
         return name, line, ''
     pct = strip_leading_zero(f'{won / (won + lost):.3f}')
-    career = before or saved['since'] == year
+    career = before or since == year
     return name, line, ('' if career else 'THIS SEASON: ') + f'{won}-{lost} ({pct})'
 
 def coach_graphic(slab):
@@ -5830,9 +5842,9 @@ def coaches_now():
     out = {}
     for side in ('away', 'home'):
         team_name = game_state[side]['name']
-        saved = slabs.coach(team_name)
+        saved, known = slabs.coach(team_name), known_coach(team_name)
         out[side] = {**saved, 'since': saved['since'] or '', 'record': saved['record'] if saved['year'] == year else '', 'team': team_name, 'season': year,
-                     'found': people.manager(team_name, SUPABASE_SEASON)}
+                     'found': known.get('name') or people.manager(team_name, SUPABASE_SEASON), 'found_since': known.get('since', '')}
     return out
 
 @app.route('/api/graphics/coach', methods=['POST'])

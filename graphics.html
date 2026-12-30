@@ -348,7 +348,7 @@
         event: 'Leave the headline blank to use the next home game from your schedule sheet.', crew: 'Names and roles come from Game setup. A second line that starts with @ gets the Instagram mark.',
         lineup: 'The batting order and fielders come from Game setup. Each player goes to the position they are listed at.',
         defense: 'Outfield, then infield, then the battery and DH, eight seconds each. Then it goes off by itself. Uses whoever is in the game now, at the position they are listed at.',
-        coach: 'The coach is remembered for each team. The record adds this season to what you type; with nothing typed it shows this season only.',
+        coach: 'The head coaches of all nine CBL teams are filled in. Type a name to change one, and it is remembered for that team. The record adds this season to what you type; with nothing typed it shows this season only.',
         bumper: 'The sponsor’s logo in the bottom left corner, in the home team’s colours. Choose the sponsor slot above.',
         bar: 'One line about a team or the league. Type it below.',
         standings: 'From the CBL, with tonight\'s two teams picked out in their colours.',
@@ -519,7 +519,7 @@
         if (['lineup', 'defense', 'coach', 'bar', 'guest'].includes(draft.design)) html += `<label><span class="lab">${draft.design === 'guest' ? 'Logo' : 'Team'}</span><select data-pick="side">${opt('away', 'Away team', draft.side)}${opt('home', 'Home team', draft.side)}${['bar', 'guest'].includes(draft.design) ? opt('league', 'The CBL', draft.side) : ''}</select></label>`;
         if (draft.design === 'coach') {
             const c = (state.coaches || {})[draft.side] || {}, box = (k, label, hint) => `<label><span class="lab">${label}</span><input data-coach="${k}" maxlength="60" autocomplete="off" value="${esc(c[k])}" placeholder="${esc(hint)}"></label>`;
-            html += box('name', `${esc(c.team)} head coach`, c.found || 'Name') + box('since', 'First season as head coach', 'Year') + box('record', `Record before ${c.season}`, 'Wins-losses');
+            html += box('name', `${esc(c.team)} head coach`, c.found || 'Name') + box('since', 'First season as head coach', c.found_since || 'Year') + box('record', `Record before ${c.season}`, 'Wins-losses');
         }
         if (pair()) html += draft.people.map((p, i) => {
             const list = rosters[p.team] || [], side = i ? 'Right' : 'Left';

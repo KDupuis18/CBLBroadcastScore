@@ -138,7 +138,7 @@
     const sponsor = (src, x, y, w, h, after = 800, r = 30) => src ? reveal(after, 'bot', x, y, w, h, box('cloth chalk leaf', 0, 0, w, h, `<img src="${safe(src)}" style="${at(w * .08, h * .12, w * .84, h * .76)}">`, round(r))) : '';
     const whole = g => [g.first_name, g.last_name].filter(Boolean).join(' ');
     /* STARTING LINEUP as Starting Lineup */
-    const calm = s => /[a-z]/.test(s || '') ? s : String(s || '').toLowerCase().replace(/(^|[\s-])([a-z])/g, (_, a, b) => a + b.toUpperCase());
+    const calm = s => /[a-z]/.test((s || '').replace(/\d(st|nd|rd|th)\b/g, '')) ? s : String(s || '').toLowerCase().replace(/(^|[\s-])([a-z])/g, (_, a, b) => a + b.toUpperCase());
     const city = (x, y, w, seen = .2) => `<div class="city" style="${at(x, y, w, w * .5625)}opacity:${seen}"></div>`;
 
     /* A lower third. With the scorebug in the bottom corner it fits beside it. */

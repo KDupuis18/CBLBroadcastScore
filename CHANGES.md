@@ -2,6 +2,11 @@
 
 The newest version comes first, and its number is the one the scoreboard shows. New things add one to the second number (1.2), and a release with only fixes adds a third (1.1.1).
 
+## 1.11 (December 30, 2026)
+
+- New: the head coaches of all nine CBL teams are filled in for the head coach lower third, with how long they have been there. Type a name to change one
+- Fixed: a head coach's season count no longer includes 2020, when the league didn't play
+
 ## 1.10.2 (December 30, 2026)
 
 - Fixed: in Safari, on an iPhone, iPad or Mac, the Barnstormers scorebug had a faint box behind it. vMix and OBS never showed it
