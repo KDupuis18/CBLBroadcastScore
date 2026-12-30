@@ -6,6 +6,7 @@ The newest version comes first, and its number is the one the scoreboard shows. 
 
 - A baseball icon starts the scoreboard: look for Scoreboard on the desktop or in the Start menu, or the first file in its folder
 - Setup asks whether you use vMix or OBS. With OBS, everything that only works with vMix is hidden
+- Ad breaks work in OBS: the scoreboard plays the ads itself, counts them and shows the time left
 - The small screens on the Graphics page and in the rundown play the real animations
 - In the rundown, right-click the State column to get a graphic ready, then click to put it on air, or just double-click it
 - When a game goes final, a pop-up on the scoring page suggests the player of the game from the home team. Keep it or pick someone else

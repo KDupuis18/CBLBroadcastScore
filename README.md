@@ -96,7 +96,7 @@ Logos, backgrounds, headshots and videos are uploaded on the **Teams** tab and c
 
 - **Pre-game check** marks each thing green, yellow (worth a look) or red (needs fixing): lineups, starters, names not on the CBL roster, headshots, logos, CBL stats, vMix, the scorebug and graphics pages, sponsor logos, auto-save, disk space and the last backup.
 - **Highlights** lists each half inning, run, home run and strikeout as you score it. **Mark this moment** adds anything else; for a Stream Deck button use `/api/highlights/mark?text=Great%20catch`. Undo takes a play back out but leaves marks. **Copy chapters** gives you YouTube chapters to paste into the video's description. Times count from the start of the stream, which fills in when vMix starts streaming while the scoreboard is running; otherwise press **Stream started now** or type the time. Copy the chapters before pressing New Game.
-- **Ad breaks** fills a vMix List with the ads for each commercial break and counts what was played. See below.
+- **Ad breaks** fills a vMix List, or a page in OBS, with the ads for each commercial break and counts what was played. See below.
 - **Sponsor report** adds up how often and how long each logo was on the Graphics screens and the scorebug, by game and season, and saves as a spreadsheet. Practice games are left out, and logos placed straight into vMix can't be counted.
 - **Playoffs** follows the CBL's playoff games. In one, the Matchup and Series matchup graphics show the round and where the series stands, and **Playoff series** (`/api/scorebug/series`) slides the wins out of the scorebug for 8 seconds. The full-screen **Playoff bracket** is a ready-made preset. From 2027 it follows the six-team format: a best of 3 first round, byes to the semifinals for the top two, best of 7 after that, and no reseeding (1st plays the winner of 3rd and 6th, 2nd the winner of 4th and 5th). Change a round's name or length here. If the CBL hasn't listed tonight's game, choose **Is a playoff game**.
 - **Backup** saves presets, rundown, sponsors, teams, logos, uploaded headshots, saved games and settings in one file. Load it on another PC or Mac running the scoreboard to carry on there. Loading backs up that computer first, into `backups/`, and is refused during a game. Keys are never in the file; type them again in Settings.
@@ -107,7 +107,7 @@ Logos, backgrounds, headshots and videos are uploaded on the **Teams** tab and c
 2. Type each ad's sponsor and how many times it was sold per game. A sponsor owed five 15s and six 30s has two videos, one with 5 and one with 6. Leave Per game blank for anything that can fill spare time, such as team promos.
    - **Dates** can be single days (`May 15+23, June 6`) or a span (`until July 10`, `June 1 to July 10`). Blank is every game.
    - A sold ad whose video isn't in the folder stays on the page as **No video**.
-3. In vMix, add an empty **List** input for the ads and choose it on the page. Tick **Fill the List by itself**. Everything already in that List is replaced, so don't choose one you fill by hand.
+3. In vMix, add an empty **List** input for the ads and choose it on the page. Tick **Load each break by itself**. For OBS, see **OBS instead of vMix**. Everything already in that List is replaced, so don't choose one you fill by hand.
 
 There is a pre-show break, one after each half inning, and one after the game. Bot 2 and Bot 4 start out as **No break**; that can be changed for any half inning and applies to every game. The pre-show ads go into the List once Game setup is saved. After the first pitch of each half inning the next break goes in, ready for your usual button and stinger, and the last one goes in when the game is final. The List is never changed while it is on screen.
 
@@ -301,7 +301,11 @@ Scoring, the scorebug, every graphic, the Stream Deck addresses, the rundown, so
 1. Add three **Browser** sources, 1920 x 1080, above the cameras: `http://localhost:5000/scorebug`, `/onair1` and `/onair2`. Leave "Shutdown source when not visible" and "Refresh browser when scene becomes active" unticked. To use them in several scenes, put them in one scene and add that scene to the others.
 2. Choose **OBS** under **Settings > Broadcast program**, or on the last step of the setup page. That hides everything that only works with vMix, stops sending to vMix, and has home runs and strikeouts play in the scorebug. Choosing **vMix** brings it all back with its settings kept.
 
-What only works with vMix: ad breaks (filling the List, counting ads and the break countdown), titles made in vMix that read the data sources, and noticing by itself when the stream starts.
+3. For ad breaks, make a scene called Ads with one **Browser** source in it, 1920 x 1080: `http://localhost:5000/ads`. Tick **Control audio via OBS**, and leave the same two boxes unticked. On **Game day > Ad breaks**, tick **Load each break by itself**.
+
+OBS has no List, so the scoreboard plays the ads itself on that page. They start a second after the Ads scene goes on air, while the logo covers any stinger, and the logo comes back when they are done. Switch to your cameras yourself. An ad you cut away from starts again if you go back to the scene in the same break. The break countdown, what each ad counts for and the sponsor PDF are the same as with vMix. Videos have to be MP4 or MOV with H.264 video, and the page says which ones OBS can't play.
+
+What only works with vMix: titles made in vMix that read the data sources, and noticing by itself when the stream starts.
 
 ## Social posts
 
@@ -385,7 +389,7 @@ Open `http://<this PC's IP>:5000/stats` on their laptop, tablet or monitor. It u
 - Batters' season numbers include today. Pitchers' season numbers are coming into today.
 - Click or tap a player for everything about them: today, this season, every season back to 2010, career, their last five games, how they've done against tonight's opponent this season, age, hometown, awards, and any milestone they are close to. It stops above the countdown, so a break is never covered.
 - How to say a name is in gold beside it, from the CBL. To add or fix one, open the player and type it under **How to say it**. It is kept on this PC for every game. Save it blank to go back to the CBL's.
-- While the ads play, the bottom of the page counts down the time left in the break, and turns red for the last 15 seconds. It follows the vMix List chosen under Ad breaks, whether or not the scoreboard fills it.
+- While the ads play, the bottom of the page counts down the time left in the break, and turns red for the last 15 seconds. It follows the vMix List chosen under Ad breaks, or the ads page in OBS, whether or not the scoreboard fills it.
 - The rest of the time, the space under the lineups shows the next break, how the runs scored, who is close to a milestone, the weather, season series and umpires, and the other CBL scores. As substitutes and relievers are added above, it shows fewer lines so the page still fits.
 - Ad reads come up beside the countdown during the break before them, with the logo and the words, and stay until the first batter is done. An inning sponsor whose bumper hasn't run stays on the screen as a small reminder. Type the names and words, or add other reads, under **Game day > Ad reads**.
 

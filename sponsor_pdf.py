@@ -97,7 +97,7 @@ def write(path, d):
                                                               ('RIGHTPADDING', (1, 0), (1, -1), 0), ('TOPPADDING', (0, 0), (-1, -1), 0), ('BOTTOMPADDING', (0, 0), (-1, -1), 5)]))
     story += [Spacer(1, 8), Table([[_p('Commercial time', bold=True), _p(d['total'], RIGHT, True)]], [WIDE * .7, WIDE * .3], style=[('LINEABOVE', (0, 0), (-1, 0), 1.5, red)])]
 
-    story += [PageBreak(), _p('Ad confirmation', section), _p('Counted from what vMix played on air. Only ads that ran to the end count.', NOTE)]
+    story += [PageBreak(), _p('Ad confirmation', section), _p('Counted from what played on air. Only ads that ran to the end count.', NOTE)]
     if d['ads']:
         story.append(_table(['Ad', 'Owed', 'Time owed', 'Played', 'Time played', 'All played', 'Extra'],
                             [[a['name'], a['owed'] or '-', a['time_owed'], a['played'], a['time_played'], _state(a['owed'], a['played']) if not a['missing'] else _p('No video', RIGHT, True, BAD),

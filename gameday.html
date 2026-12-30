@@ -59,7 +59,7 @@
 <p class="bar" id="offline" role="alert" hidden>The scoreboard isn't answering. This may be out of date.</p>
 <div role="tablist" aria-label="Game day">
     <button role="tab" id="t-check" aria-controls="check">Pre-game check</button><button role="tab" id="t-players" aria-controls="players">New players</button><button role="tab" id="t-plays" aria-controls="plays">Highlights</button>
-    <button role="tab" id="t-ads" aria-controls="ads" data-vmix>Ad breaks</button><button role="tab" id="t-reads" aria-controls="reads">Ad reads</button>
+    <button role="tab" id="t-ads" aria-controls="ads">Ad breaks</button><button role="tab" id="t-reads" aria-controls="reads">Ad reads</button>
     <button role="tab" id="t-sponsors" aria-controls="sponsors">Sponsor report</button><button role="tab" id="t-playoffs" aria-controls="playoffs">Playoffs</button>
     <button role="tab" id="t-backup" aria-controls="backup">Backup</button>
 </div>
@@ -96,14 +96,18 @@
     <section id="ads" role="tabpanel" aria-labelledby="t-ads" hidden>
         <div class="plate row">
             <p id="ad-now" style="flex:1; min-width:260px;" role="status"></p>
-            <label class="row" style="gap:8px;"><input type="checkbox" id="ad-on">Fill the List by itself</label>
-            <label><span class="lab">vMix List</span><select id="ad-list" style="max-width:190px;"></select></label>
+            <label class="row" style="gap:8px;"><input type="checkbox" id="ad-on">Load each break by itself</label>
+            <label data-vmix><span class="lab">vMix List</span><select id="ad-list" style="max-width:190px;"></select></label>
             <label><span class="lab">Longest break</span><input id="ad-longest" type="number" min="15" max="600" step="15" style="width:80px;"></label>
             <label><span class="lab">Pre-show</span><input id="ad-pre" type="number" min="15" max="600" step="15" style="width:80px;"></label>
             <label><span class="lab">Ad read</span><input id="ad-read" type="number" min="0" max="60" step="5" style="width:70px;"></label>
             <button id="ad-load">Load it now</button>
         </div>
         <p class="bad" id="ad-problem" role="alert" hidden></p>
+        <details class="plate" id="ad-obs" hidden><summary style="cursor:pointer; min-height:36px; font-weight:700;">Setting up ad breaks in OBS</summary><ol style="margin:6px 0 0 22px; line-height:1.6;">
+            <li>Make a new scene called Ads, with one <b>Browser</b> source in it, 1920 x 1080: <code id="ad-address"></code></li>
+            <li>Tick <b>Control audio via OBS</b>. Leave “Shutdown source when not visible” and “Refresh browser when scene becomes active” unticked.</li>
+            <li>Tick <b>Load each break by itself</b> above. At the break, switch to the Ads scene and the ads play. Your logo stays up when they are done, until you switch back.</li></ol></details>
         <div class="cols">
             <div class="plate"><h2>Ads</h2><div class="scroll"><table><thead><tr><th>Video</th><th>Sponsor</th><th>Per game</th><th>Dates</th><th class="n">Tonight</th><th>Use</th></tr></thead><tbody id="ad-rows"></tbody></table>
                 <p class="note" id="ad-none"></p></div>
@@ -204,7 +208,7 @@
             const d = await get('/api/ads'), typing = id => document.activeElement === byId(id), plain = x => x.replace(/\.[^.]+$/, '');
             const first = d.coming[0], ready = first && first.name === d.next ? first : null;
             byId('ad-now').innerHTML = d.playing ? `<b>${esc(plain(d.playing.name))}</b>, ${time(d.playing.left)} left<br>${d.playing.next ? `Then ${esc(plain(d.playing.next))}. ` : 'Last one. '}<b>${time(d.playing.total)} left in the break</b>`
-                : `<b>${esc(d.next)}</b>${ready ? `, ${time(ready.seconds)}<br>${d.loaded ? 'Ready in vMix' : !d.vmix ? 'vMix is turned off in Settings' : !d.settings.input ? 'Choose the vMix List that plays your ads' : d.settings.on && !d.set_up ? 'Goes into vMix once Game setup is saved' : 'Not in vMix yet'}` : '<br>This break has played'}`;
+                : `<b>${esc(d.next)}</b>${ready ? `, ${time(ready.seconds)}<br>${d.loaded ? `Ready in ${d.program === 'obs' ? 'OBS' : 'vMix'}` : d.program === 'obs' ? !d.open ? 'The ads page is not open in OBS' : d.settings.on && !d.set_up ? 'Goes into OBS once Game setup is saved' : 'Not loaded yet' : !d.vmix ? 'vMix is turned off in Settings' : !d.settings.input ? 'Choose the vMix List that plays your ads' : d.settings.on && !d.set_up ? 'Goes into vMix once Game setup is saved' : 'Not in vMix yet'}` : '<br>This break has played'}`;
             const short = d.ads.filter(a => a.short).map(a => `${a.sponsor || plain(a.name)} (${a.short})`);
             byId('ad-problem').textContent = [d.error, short.length && `Not enough room tonight for every ad sold: ${short.join(', ')}.`, !short.length && d.extra && `Breaks may run up to ${time(d.settings.longest + d.extra)} so every ad sold fits.`].filter(Boolean).join(' ');
             byId('ad-problem').hidden = !byId('ad-problem').textContent;
@@ -213,7 +217,8 @@
             put('ad-list', `<option value="">Choose</option>` + lists.map(x => `<option${x === d.settings.input ? ' selected' : ''}>${esc(x)}</option>`).join(''));
             byId('ad-problem').classList.toggle('bad', !!(d.error || short.length));
             for (const k of ['longest', 'pre', 'read']) if (!typing('ad-' + k)) byId('ad-' + k).value = d.settings[k];
-            byId('ad-load').disabled = !d.settings.input || !ready || !ready.ads.length || !!d.playing;
+            byId('ad-obs').hidden = d.program !== 'obs'; byId('ad-address').textContent = `http://localhost:${location.port || 80}/ads`;
+            byId('ad-load').disabled = !(d.program === 'obs' ? d.open : d.settings.input) || !ready || !ready.ads.length || !!d.playing;
             byId('ad-folder').textContent = d.settings.folder;
             byId('ad-none').textContent = d.ads.length ? '' : 'No videos yet. Export each ad as its own MP4 or MOV and put it in the folder below.';
             put('ad-rows', d.ads.map(a => `<tr${a.ready ? '' : ' style="opacity:.6"'}><td>${esc(plain(a.name))}<br><span class="note">${a.missing ? '<span class="bad">No video</span>' : a.measured ? time(a.seconds)

@@ -3216,6 +3216,56 @@ def test_the_player_of_the_game_is_asked_for_at_the_end(client):
     client.post('/api/graphics/stars', json={'names': [], 'note': ''})
 
 
+def test_ad_breaks_in_obs(vmix, monkeypatch):
+    c, now = vmix.c, vmix.now
+    monkeypatch.setitem(sb.vmix_config, 'program', 'obs')
+    monkeypatch.setitem(sb.vmix_config, 'enabled', False)
+    monkeypatch.setattr(sb, 'ad_page', {'list': {'key': '', 'names': []}, 'id': '', 'at': 0, 'on_air': False, 'key': '', 'bad': []})
+    state, page = lambda: c.get('/api/ads').get_json(), {'id': 'one', 'key': '', 'names': []}
+    def tell(**k):
+        r = c.get('/api/ads/page', query_string={**page, 'names': json.dumps(page['names']), **k})
+        return r.get_json().get('list')
+    def play(name, seconds, stop=None):
+        i = page['names'].index(name) + 1
+        for s in range(int(stop or seconds) + 1):
+            tell(on_air=1, running=1, index=i, position=s, seconds=seconds)
+            now[0] += 1
+    sb.ad_round()
+    assert 'not open' in state()['error'] and not state()['open'] and not c.post('/api/ads/load', json={}).get_json()['success']
+    c.post('/api/ball')
+    tell()
+    sb.ad_round()
+    assert not state()['loaded'] and not state()['error']
+    page.update(tell())
+    tell()
+    assert state()['loaded'] and len(page['names']) == 3 and vmix.sent == []
+    end_half(c)
+    first, second = page['names'][:2]
+    video = c.get('/ads/video/' + first)
+    assert video.status_code == 200 and c.get('/ads/video/' + first, headers={'Range': 'bytes=0-9'}).status_code == 206
+    assert c.get('/ads/video/..%2Fads.json').status_code == c.get('/ads/video/config.json').status_code == 404
+    play(first, 15)
+    assert state()['playing']['name'] == first and c.get('/api/commentary').get_json()['break']['more'] == 2
+    play(second, 15, stop=5)
+    c.get('/api/ads/page', query_string={'id': 'two', 'names': '[]', 'on_air': 0})                 # the same page in another scene
+    assert state()['playing']['name'] == second
+    was = sb.ad_page['list']
+    sb.ad_round()
+    assert sb.ad_page['list'] == was            # never changed while it is on screen
+    tell(on_air=0)
+    assert [(p['name'], p['full']) for p in state()['done'][0]['plays']] == [(first, True), (second, False)]
+    now[0] += 11
+    c.post('/api/ball')
+    tell(on_air=0)
+    sb.ad_round()
+    assert sb.ad_page['list']['key'] != was['key']
+    tell(bad=json.dumps([first]))
+    sb.ad_round()
+    assert first in state()['error'] and 'H.264' in state()['error']
+    assert c.get('/api/ads/page?id=one&names=what').status_code == 400
+    assert vmix.sent == []
+
+
 def test_obs_hides_what_only_works_with_vmix(client):
     save = lambda **k: client.post('/api/config/save', json=k).get_json()
     groups = lambda: {c['group'] for c in client.get('/api/gameday').get_json()['checks']}

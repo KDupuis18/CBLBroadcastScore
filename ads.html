@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ad breaks for OBS</title>
+<style>
+    * { margin:0; } html, body { height:100%; overflow:hidden; background:#000; }
+    #cover, video { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; } #cover { object-fit:cover; } #logo { position:absolute; left:20%; top:20%; width:60%; height:60%; object-fit:contain; }
+    video { visibility:hidden; } video.up { visibility:visible; }
+    #help { position:absolute; inset:0; display:grid; place-content:center; gap:12px; padding:40px; background:rgb(0 0 0 / .85); color:#fff; font:22px/1.4 system-ui,sans-serif; text-align:center; } #help[hidden] { display:none; }
+</style>
+</head>
+<body>
+<img id="cover" src="/brand/cover.jpg" alt="">
+<img id="logo" src="/brand/logo-light" alt="">
+<video playsinline></video><video playsinline></video>
+<div id="help" hidden><h1>This page plays the ad breaks in OBS</h1><p>Add it as a Browser source, 1920 x 1080, in a scene of its own.<br>The ads start when that scene goes on air.</p></div>
+<script>
+    /* The scoreboard says which videos are next. They play when OBS puts this page's scene on air, and what played is reported back. */
+    const id = Math.random().toString(36).slice(2), START = 1000;                // the cover stays up while a stinger plays
+    let list = {key: '', names: []}, at = 0, live = false, done = true, [front, back] = document.querySelectorAll('video'), bad = new Set(), moved = 0, was = 0, starting;
+    const address = name => '/ads/video/' + encodeURIComponent(name);
+
+    function put(video, i) {
+        video.classList.remove('up'); video.pause();
+        const name = list.names[i];
+        if (!name) { video.removeAttribute('src'); video.load(); return; }
+        if (video.dataset.name !== name || !video.src || video.error) { video.dataset.name = name; video.preload = 'auto'; video.src = address(name); }
+        else video.currentTime = 0;
+    }
+    /* OBS can't open every kind of video, so each one is tried before it is needed */
+    function test(names) {
+        bad = new Set();
+        for (const name of names) {
+            const v = document.createElement('video');
+            v.preload = 'metadata'; v.muted = true;
+            const drop = () => { v.onerror = v.onloadedmetadata = null; v.removeAttribute('src'); v.load(); };
+            v.onerror = () => { if (list.names === names) bad.add(name); drop(); };
+            v.onloadedmetadata = () => { if (!v.videoWidth && list.names === names) bad.add(name); drop(); };
+            v.src = address(name);
+        }
+    }
+    function take(next) {
+        list = next; at = 0; done = !list.names.length;
+        test(list.names); put(front, 0); put(back, 1);
+    }
+    function play() {
+        while (at < list.names.length && bad.has(list.names[at])) step();
+        if (!live || done || at >= list.names.length) return finish();
+        const video = front;
+        moved = Date.now(); was = 0; video.muted = false;
+        video.classList.add('up');
+        video.play().catch(e => { if (e.name === 'NotAllowedError' && live) { video.muted = true; video.play().catch(() => {}); } });
+    }
+    function step() { at++; [front, back] = [back, front]; put(back, at + 1); if (at >= list.names.length) done = true; }
+    function finish() { document.querySelectorAll('video').forEach(v => { v.classList.remove('up'); v.pause(); }); }
+    async function next() {
+        if (!live || done) return;
+        tell();                                     // it reached the end
+        step(); play(); tell();
+    }
+    for (const v of [front, back]) { v.onended = () => { if (v === front) next(); }; v.onerror = () => { if (v.dataset.name && v.src) { bad.add(v.dataset.name); if (v === front && live && !done && v.classList.contains('up')) { step(); play(); } } }; }
+
+    function onAir(up) {
+        if (up === live) return;
+        clearTimeout(starting);
+        if (up) { live = true; starting = setTimeout(() => { play(); tell(); }, START); return tell(); }
+        tell(false);                                // cut away: this one starts again if the scene comes back
+        live = false; finish(); front.currentTime = 0;
+    }
+    addEventListener('obsSourceActiveChanged', e => onAir(e.detail.active));
+    document.getElementById('help').hidden = !!window.obsstudio;
+
+    async function tell(up = live) {
+        if (!window.obsstudio) return;
+        const showing = !done && front.classList.contains('up'), stop = new AbortController(), limit = setTimeout(() => stop.abort(), 4000);
+        const say = {id, key: list.key, names: JSON.stringify(list.names), bad: JSON.stringify([...bad]), index: showing ? at + 1 : 0, position: showing ? front.currentTime.toFixed(2) : 0,
+                     seconds: showing ? (front.duration || 0).toFixed(2) : 0, running: showing && !front.paused && !front.ended ? 1 : 0, on_air: up ? 1 : 0};
+        try {
+            const d = await (await fetch('/api/ads/page?' + new URLSearchParams(say), {cache: 'no-store', signal: stop.signal})).json();
+            if (d.list && d.list.key !== list.key && !live) take(d.list);
+        } catch (e) { /* the scoreboard is closed or starting again. What is loaded still plays */ }
+        clearTimeout(limit);
+    }
+    (async () => {
+        for (;;) {
+            await tell();
+            if (live && !done && front.classList.contains('up')) {          // a video that stops moving must not hold up the show
+                if (front.currentTime !== was) { was = front.currentTime; moved = Date.now(); } else if (Date.now() - moved > 6000) { step(); play(); }
+            }
+            await new Promise(r => setTimeout(r, 1000));
+        }
+    })();
+</script>
+</body>
+</html>

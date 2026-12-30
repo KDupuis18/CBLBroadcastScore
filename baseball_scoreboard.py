@@ -1763,6 +1763,8 @@ def save_config_endpoint():
         return jsonify({'success': False, 'error': f'The settings could not be saved: {e}'})
     if data.get('program') == 'obs' and vmix_config['program'] != 'obs':
         slabs.bug(homeruns=True, strikeouts=True)            # nothing else can play them there
+    if data.get('program', vmix_config['program']) != vmix_config['program']:
+        ad_link.update(loaded=None, now=None, error='', lists=[], try_at=0)
     _apply_config()                     # changes take effect without a restart
     reports_out.retry()
     return jsonify({'success': True})
@@ -8552,8 +8554,67 @@ def _vmix_ask(function='', **values):
         raise ValueError(f'vMix answered with error {reply.status_code}' + (f' to {function}' if function else ''))
     return reply.text
 
+# ── Ad breaks in OBS ──
+# OBS has no List, so the scoreboard plays the ads itself on /ads, a Browser source in a scene of its own. The page says what it is doing
+# in the same terms as a vMix List, so the plan, the countdown and the report don't know the difference.
+ad_page = {'list': {'key': '', 'names': []}, 'id': '', 'at': 0, 'on_air': False, 'key': '', 'bad': []}
+_ad_page_lock = threading.Lock()
+
+def uses_obs():
+    return vmix_config['program'] == 'obs'
+
+def ad_page_open():
+    return time.time() - ad_page['at'] < 5
+
+@app.route('/ads')
+def ads_page():
+    return html_page('ads.html')
+
+@app.route('/ads/video/<path:name>')
+def ad_video(name):
+    if name not in {a['name'] for a in ad_breaks.all() if not a['missing']}:
+        return jsonify({'error': 'Not found'}), 404
+    return send_file(os.path.join(ad_breaks.folder, name), mimetype='video/mp4' if name.lower().endswith(('.mp4', '.mov', '.m4v')) else None, conditional=True, max_age=0)
+
+@app.route('/api/ads/page')
+def ads_page_says():
+    """What the ads page in OBS is doing, in reply to which it hears what to play next."""
+    if not uses_obs():
+        return jsonify({'list': {'key': '', 'names': []}})
+    said, now = request.args, time.time()
+    with _ad_page_lock:
+        up = said.get('on_air') == '1'
+        # Two scenes may each have the page. The one on air is the one that counts
+        if said.get('id') == ad_page['id'] or not ad_page_open() or up and not ad_page['on_air']:
+            known = {a['name'] for a in ad_breaks.all()}
+            listed = lambda key: [x for x in json.loads(said.get(key) or '[]') if x in known]
+            try:
+                names, bad, index = listed('names'), listed('bad'), int(said.get('index') or 0)
+                there = {'items': names, 'paths': [os.path.join(ad_breaks.folder, x) for x in names], 'index': index, 'name': names[index - 1] if 0 < index <= len(names) else '',
+                         'running': said.get('running') == '1', 'on_air': up, 'position': float(said.get('position') or 0), 'seconds': float(said.get('seconds') or 0)}
+            except (ValueError, TypeError):
+                return jsonify({'error': 'Not understood'}), 400
+            ad_page.update(id=said.get('id'), at=now, on_air=up, key=said.get('key', ''), bad=bad)
+            ad_link.update(now=there, seen=now)
+            ad_breaks.watch(there, ad_game(), next_break())
+        return jsonify({'list': ad_page['list']})
+
+def obs_list():
+    """(no Lists, what the ads page is doing), like read_vmix. Says so when the page isn't open."""
+    if not ad_page_open():
+        with _ad_page_lock:
+            ad_breaks.watch(None, ad_game(), next_break())
+            ad_page['on_air'] = False
+        ad_link.update(now=None, error='The ads page is not open in OBS' if ad_breaks.data['on'] else '')
+        return [], None
+    ad_link['error'] = f"OBS can't play {', '.join(ad_page['bad'])}. Save it again as an MP4 with H.264 video." if ad_page['bad'] else ''
+    return [], ad_link['now']
+
 def load_break(names):
     """Swap what is in the vMix List for these ads, and look that they are really there."""
+    if uses_obs():
+        ad_page['list'] = {'key': uuid.uuid4().hex, 'names': names}
+        return
     to = ad_breaks.data['input']
     _vmix_ask('ListRemoveAll', Input=to)
     for name in names:
@@ -8566,9 +8627,14 @@ def load_break(names):
 
 def ad_round():
     """Once a second: see what the List is playing, and put the next break in it when it is free."""
-    lists, there = ads.read_vmix(_vmix_ask(), ad_breaks.data['input'])
-    ad_link.update(lists=lists, now=there, seen=time.time())
-    ad_breaks.watch(there, ad_game(), next_break())
+    if uses_obs():
+        _, there = obs_list()
+        if not there:
+            return
+    else:
+        lists, there = ads.read_vmix(_vmix_ask(), ad_breaks.data['input'])
+        ad_link.update(lists=lists, now=there, seen=time.time())
+        ad_breaks.watch(there, ad_game(), next_break())
     if not there:
         ad_link['error'] = f"There is no List called {ad_breaks.data['input']} in vMix" if ad_breaks.data['input'] else ''
         return
@@ -8585,14 +8651,15 @@ def ad_round():
         return
     ad_link.update(asked=False, try_at=time.time() + 10)
     load_break(list(names))
-    ad_link.update(loaded=wanted, error='')
+    ad_link.update(loaded=wanted, **({} if uses_obs() else {'error': ''}))
 
 ADS_EVERY = 1                   # seconds
 
 def _watch_ads():
     while True:
         try:
-            if vmix_config['enabled'] and (ad_breaks.data['input'] or time.time() - _page_seen.get('ads', 0) < 10):
+            wanted = time.time() - _page_seen.get('ads', 0) < 10
+            if uses_obs() and (wanted or ad_breaks.data['on'] or ad_page_open()) or vmix_config['enabled'] and (ad_breaks.data['input'] or wanted):
                 ad_round()
         except http_requests.RequestException:
             ad_link.update(error='vMix is not answering', now=None)
@@ -8627,9 +8694,9 @@ def ads_state():
         playing = {'name': now['name'], 'left': left, 'next': after[0] if after else '', 'total': left + sum(seconds.get(x, 0) for x in after)}
     edits = ad_breaks.edits(p['game']['id'])
     names = p['coming'].get(p['n'])
-    return jsonify({'settings': {**{k: ad_breaks.data[k] for k in ('on', 'input', 'longest', 'pre', 'read')}, 'folder': ad_breaks.folder}, 'lists': ad_link['lists'], 'vmix': vmix_config['enabled'],
+    return jsonify({'settings': {**{k: ad_breaks.data[k] for k in ('on', 'input', 'longest', 'pre', 'read')}, 'folder': ad_breaks.folder}, 'lists': ad_link['lists'], 'vmix': vmix_config['enabled'], 'program': vmix_config['program'], 'open': ad_page_open(),
                     'error': ad_link['error'], 'playing': playing, 'set_up': setup_state()['complete'], 'extra': p['extra'], 'next': break_name(p['n']), 'begun': p['begun'],
-                    'loaded': bool(names) and ad_link['loaded'] == (p['game']['id'], p['n'], tuple(names)),
+                    'loaded': bool(names) and ad_link['loaded'] == (p['game']['id'], p['n'], tuple(names)) and (not uses_obs() or ad_page_open() and ad_page['key'] == ad_page['list']['key']),
                     'ads': [{**a, 'ready': a['name'] in ready, 'full': full[a['name']], 'cut': cut[a['name']], 'short': p['short'].get(a['name'], 0)} for a in ad_breaks.all()],
                     'done': [{'n': n, 'name': break_name(n), 'plays': plays} for n, plays in sorted(done.items())],
                     'coming': [{'n': n, 'name': break_name(n), 'ads': names, 'again': p['again'][n], 'read': p['reads'].get(n, 0), 'read_for': [r['name'] for r in all_reads().get(n, [])] if p['reads'].get(n) else [], 'edited': n in edits, 'seconds': sum(seconds.get(x, 0) for x in names)} for n, names in p['coming'].items()],
@@ -8654,10 +8721,12 @@ def change_ads(what):
                 return ad_breaks.skip(data['n'], bool(data['skip']))
             ad_breaks.edit(game_state['game_id'], data['n'], names)
         else:
-            if not ad_breaks.data['input']:
+            if uses_obs() and not ad_page_open():
+                raise ValueError('The ads page is not open in OBS')
+            if not uses_obs() and not ad_breaks.data['input']:
                 raise ValueError('Choose the List first')
             if ad_link['now'] and ad_link['now']['on_air']:
-                raise ValueError('That List is on screen now')
+                raise ValueError('The ads are on screen now')
             ad_link['asked'] = True
     return _slab_reply(change)
 
@@ -9114,9 +9183,9 @@ def run_checks(out):
     check('Sponsors', 'Sponsor slots', 'look' if empty else 'good', f'No logo in {some(empty)}' if empty else '')
     blank = [k for s in slots if s['id'] == 'inning' for k, v in s['innings'].items() if not v and k != 'extra']
     check('Sponsors', 'Inning sponsors', 'look' if blank else 'good', '' if not blank else 'None yet' if len(blank) == 9 else f"No logo for inning{'s' if len(blank) > 1 else ''} {', '.join(blank)}")
-    if ad_breaks.data['on'] and program == 'vMix':
+    if ad_breaks.data['on']:
         p = ad_plan()
-        wrong = [ad_link['error']] if ad_link['error'] else [] if ad_breaks.data['input'] else ['No vMix List chosen']
+        wrong = [ad_link['error']] if ad_link['error'] else [] if ad_breaks.data['input'] or uses_obs() else ['No vMix List chosen']
         wrong += [f"No room for {sum(p['short'].values())} of the ads sold"] if p['short'] else []
         check('Sponsors', 'Ad breaks', 'bad' if wrong else 'good' if p['ready'] else 'look', '; '.join(wrong) or ('' if p['ready'] else 'No ads to play today'))
     check('Sponsors', 'Sponsor PDF', 'good' if importlib.util.find_spec('reportlab') else 'bad', '' if importlib.util.find_spec('reportlab') else 'On this PC run: python -m pip install reportlab')

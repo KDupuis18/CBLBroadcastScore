@@ -26,10 +26,17 @@ assert not network.in_use(network.PORT), 'A scoreboard was already open'
 if shortcuts.WINDOWS:
     os.startfile(shortcuts.top())
 else:
+    if os.environ.get('GITHUB_ACTIONS'):                # Terminal starts afresh, and would find another Python there, without the scoreboard's parts
+        for name in ('.zprofile', '.bash_profile'):
+            with open(os.path.join(os.path.expanduser('~'), name), 'a', encoding='utf-8') as f:
+                f.write(f'\nexport PATH="{os.path.dirname(sys.executable)}:$PATH"\n')
     subprocess.check_call(['open', shortcuts.top()])
 until = time.time() + 90
 while not network.is_scoreboard(network.PORT):
     if time.time() > until:
+        if shortcuts.MAC:
+            subprocess.call("ps ax -o pid,command | grep -i 'terminal\\|launcher\\|scoreboard' | grep -v grep; zsh -lc 'which -a python3'; tail -40 scoreboard.log", shell=True, cwd=shortcuts.HERE)
+            subprocess.call(['osascript', '-e', 'tell application "Terminal" to get contents of every window'], timeout=20)
         raise SystemExit('The shortcut did not start the scoreboard')
     time.sleep(1)
 print('ok: the shortcut starts the scoreboard')
