@@ -9263,6 +9263,14 @@ def update_words(u):
         return f"{what} {'did not open on this PC, so the last one was put back' if u['failed'] else 'is on hold, because this PC went back from it'}. Check for updates offers it again"
     return f"Could not check: {u['error']}" if u['error'] else 'Up to date' if u['checked'] else 'Not checked yet'
 
+@app.route('/versions')
+def versions_page():
+    return html_page('versions.html')
+
+@app.route('/api/versions')
+def versions():
+    return jsonify({'now': updates.VERSION, 'versions': updates.history()})
+
 @app.route('/api/update')
 def update_state():
     u = updates.state()

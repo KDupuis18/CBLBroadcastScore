@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Versions</title>
+<link href="/fonts/fonts.css" rel="stylesheet">
+<style>
+    * { box-sizing:border-box; margin:0; } body { background:#07090b; color:#f1f5f7; font:18px/1.5 'Barlow Condensed',system-ui,sans-serif; padding:20px; }
+    header, main { max-width:900px; margin:0 auto; } header { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; } h1 { font-size:26px; }
+    a { color:inherit; display:inline-flex; align-items:center; min-height:44px; }
+    section { background:#12181d; border:1px solid #2b363d; padding:16px 18px; margin-bottom:10px; } section.here { border-color:#2f8f3f; }
+    h2 { font-size:21px; display:flex; flex-wrap:wrap; gap:4px 12px; align-items:baseline; } h2 span { font-size:17px; font-weight:400; color:#a9b6bd; } h2 b { font-size:15px; background:#247a33; color:#fff; padding:1px 10px; }
+    ul { margin:8px 0 0 20px; } li { margin-bottom:4px; }
+</style>
+</head>
+<body>
+<header><h1>Versions</h1><a href="/">Scoreboard</a></header>
+<main id="list"><p>Loading…</p></main>
+<script>
+    const list = document.getElementById('list'), make = (tag, text) => Object.assign(document.createElement(tag), {textContent: text || ''});
+    fetch('/api/versions').then(r => r.json()).then(d => {
+        list.replaceChildren(...d.versions.map(v => {
+            const box = make('section'), head = make('h2', 'Version ' + v.version), lines = make('ul');
+            if (v.date) head.append(make('span', 'Released ' + v.date));
+            if (v.state) head.append(make('b', v.state));
+            box.classList.toggle('here', v.version === d.now);
+            lines.append(...v.new.map(n => make('li', n)));
+            box.append(head, lines);
+            return box;
+        }));
+    }).catch(() => { list.replaceChildren(make('p', 'The scoreboard did not answer. Open this page again.')); });
+</script>
+</body>
+</html>

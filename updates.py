@@ -42,7 +42,8 @@ def _read_notes():
 
 
 # Read once, so an update that is in but not started yet doesn't change what this says it is
-_mine = (_read_notes() or [('', '', [])])[0]
+_all = _read_notes()
+_mine = (_all or [('', '', [])])[0]
 VERSION = _mine[0]
 _order = lambda version: [int(n) for n in version.split('.') if n]
 
@@ -50,6 +51,12 @@ _order = lambda version: [int(n) for n in version.split('.') if n]
 def about():
     """The version running now, its date and what was new in it."""
     return dict(zip(('version', 'date', 'new'), _mine))
+
+
+def history():
+    """Every version, newest first, starting with any that are out but not on this PC yet."""
+    out = [{'version': v, 'date': d, 'new': n, 'state': 'Ready to install'} for v, d, n in _state.get('newer', [])]
+    return out + [{'version': v, 'date': d, 'new': n, 'state': 'On this PC' if v == VERSION else ''} for v, d, n in _all]
 
 
 def _git(*args, wait=60):
@@ -219,7 +226,7 @@ def check(again=False):
                 titles, notes = [], ''
             newer = [n for n in _notes(notes) if _order(n[0]) > _order(VERSION)]
             news = [line for n in newer for line in n[2]] or titles
-            _state.update(count=len(titles), news=news[:8], more=max(0, len(news) - 8), next=newer[0][0] if newer else '', error='')
+            _state.update(count=len(titles), news=news[:8], more=max(0, len(news) - 8), next=newer[0][0] if newer else '', next_date=newer[0][1] if newer else '', newer=newer, error='')
         except Failed as e:
             _state['error'] = str(e)
         _state['checked'] = time.time()
@@ -227,7 +234,7 @@ def check(again=False):
 
 
 def state():
-    return {**_state, 'one_click': from_git() and bool(os.environ.get('SCOREBOARD_ICON')), 'ask': bool(_state['count']) and _this() not in _later}
+    return {**{k: v for k, v in _state.items() if k != 'newer'}, 'one_click': from_git() and bool(os.environ.get('SCOREBOARD_ICON')), 'ask': bool(_state['count']) and _this() not in _later}
 
 
 def _this():

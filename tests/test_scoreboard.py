@@ -6232,6 +6232,7 @@ def test_versions(client, tmp_path, monkeypatch):
     import subprocess
     import updates
     top = updates._read_notes()[0]
+    assert all(date and new for _, date, new in updates._read_notes())               # every version has its release date
     assert top[0] == updates.VERSION and top[1] and top[2]                           # the real file is written the way it is read
     git = lambda where, *args: subprocess.run(['git', '-C', str(where), '-c', 'user.name=t', '-c', 'user.email=t@example.com', *args], check=True, capture_output=True)
     source, here = tmp_path / 'source', tmp_path / 'here'
@@ -6254,7 +6255,11 @@ def test_versions(client, tmp_path, monkeypatch):
     release('## 1.10 (June 1, 2027)\n- Ten\n- Ten more\n\n## 1.9.1\n- Fix\n' + nine, 'c')
     u = check()
     assert (u['next'], u['news'], u['words']) == ('1.10', ['Ten', 'Ten more', 'Fix'], 'Version 1.10 is ready')      # every version it missed, and 10 is after 9
-    assert client.get('/api/state').get_json()['update']['next'] == '1.10'
+    assert client.get('/api/state').get_json()['update']['next'] == '1.10' and u['next_date'] == 'June 1, 2027' and 'newer' not in u
+    monkeypatch.setattr(updates, '_all', updates._read_notes())
+    d = client.get('/api/versions').get_json()
+    assert [(v['version'], v['date'], v['state']) for v in d['versions']] == [('1.10', 'June 1, 2027', 'Ready to install'), ('1.9.1', '', 'Ready to install'), ('1.9', 'May 1, 2027', 'On this PC')]
+    assert client.get('/versions').status_code == 200
 
 
 def a_copy_with_updates(tmp_path, monkeypatch):

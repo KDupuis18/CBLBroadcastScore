@@ -5,6 +5,8 @@ The newest version comes first, and its number is the one the scoreboard shows. 
 ## 1.6 (December 30, 2026)
 
 - A control panel for Ross DashBoard, with a button for every graphic, the scorebug and the rundown. Download it from Graphics > Stream Deck, for a touchscreen or a mouse, on this PC or another one
+- Every version and its release date is listed under Settings > All versions, and the update pop-up shows the date
+- Fixed: screen 2 on the Graphics page went away when it was cleared, and could cut off its message. It now stays on the page
 
 ## 1.5 (December 30, 2026)
 

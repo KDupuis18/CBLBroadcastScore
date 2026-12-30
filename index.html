@@ -834,6 +834,7 @@
         <select class="set-input gap" id="cfg-program" onchange="saveSettings()"><option value="vmix">vMix</option><option value="obs">OBS, which hides everything that only works with vMix</option></select>
         <a class="add-btn" href="/setup" style="display:block;text-align:center;text-decoration:none;">Broadcast name, logo and graphic look</a>
         <details class="note" id="version" style="margin-top:12px;" hidden><summary style="min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;"><b></b><span style="text-decoration:underline;">What’s new</span></summary><ul style="margin:0 0 8px 18px;"></ul></details>
+        <a class="add-btn" href="/versions" style="display:block;text-align:center;text-decoration:none;margin-top:8px;">All versions and their dates</a>
         <button class="add-btn" onclick="checkUpdates(this)" style="width:100%;margin-top:8px;">Check for updates</button>
         <button class="add-btn" id="go-back" onclick="goBack(this)" style="width:100%;margin-top:8px;" hidden></button>
         <p class="note" id="update-words" role="status"></p>
@@ -1465,7 +1466,7 @@
             byId('cfg-program').value = cfg.program === 'obs' ? 'obs' : 'vmix';
             api('/api/update').then(u => { byId('update-early').checked = !!u.early; const b = byId('go-back'); b.hidden = !u.back; b.dataset.to = /^\d/.test(u.back) ? `version ${u.back}` : u.back; b.textContent = `Go back to ${b.dataset.to}`; if (u.words) byId('update-words').textContent = u.words;
                 const v = byId('version'); v.hidden = !u.version; if (!u.version) return;
-                v.querySelector('b').textContent = `Version ${u.version}${u.date ? `, ${u.date}` : ''}`; v.querySelector('ul').innerHTML = u.new.map(n => `<li>${esc(n)}</li>`).join(''); });
+                v.querySelector('b').textContent = `Version ${u.version}${u.date ? `, released ${u.date}` : ''}`; v.querySelector('ul').innerHTML = u.new.map(n => `<li>${esc(n)}</li>`).join(''); });
             set('cfg-cbl-stats-url', cfg.cbl_stats_url);
             set('cfg-vmix-host',   cfg.vmix_host || '127.0.0.1');
             set('cfg-vmix-port',   cfg.vmix_port || 8088);
@@ -2160,7 +2161,7 @@
         if (!u.count) { box.remove(); return; }
         box.innerHTML = `<div class="resume-box big" role="dialog" aria-modal="true" aria-labelledby="update-title" tabindex="-1">
             <h2 id="update-title">New update available</h2>
-            ${u.next ? `<p class="score">Version ${esc(u.next)}</p>` : ''}
+            ${u.next ? `<p class="score">Version ${esc(u.next)}</p>${u.next_date ? `<p class="note">Released ${esc(u.next_date)}</p>` : ''}` : ''}
             <ul>${u.news.map(n => `<li>${esc(n)}</li>`).join('')}${u.more ? `<li>and ${u.more} more</li>` : ''}</ul>
             <p class="note" id="update-say" role="status">${u.one_click ? 'The scoreboard closes and opens again, which takes about a minute. Graphics on air go off. Your teams, settings and saved games are kept.' : 'To get it, stop the scoreboard and paste the install line again.'}</p>
             <div class="btns">${u.one_click ? '<button class="btn go" onclick="installUpdate()">Update now</button>' : ''}<button class="btn" onclick="updateLater()">Update later</button></div>

@@ -140,7 +140,7 @@
             <label class="tick film" hidden><input type="checkbox"> Background video</label>
             <button class="try-wipe" hidden>Preview the wipe</button>
         </div>
-        <div class="now" data-screen="2" hidden><h2>Screen 2<span class="tag" hidden>On air</span></h2><p class="note name"></p><div class="slab" id="now2"><iframe src="/onair?preview&play" title="Loaded on screen 2"></iframe><p class="note"></p></div>
+        <div class="now" data-screen="2"><h2>Screen 2<span class="tag" hidden>On air</span></h2><p class="note name"></p><div class="slab" id="now2"><iframe src="/onair?preview&play" title="Loaded on screen 2"></iframe><p class="note"></p></div>
             <div class="auto" hidden><p class="note" role="status"></p><div class="chips"></div></div>
             <div class="save"><button class="air go">Show</button><button class="alter">Edit</button><button class="clear">Clear</button></div>
             <label class="tick film" hidden><input type="checkbox"> Background video</label>
@@ -313,10 +313,11 @@
         played[id] = {on, who};
         if (was && was.on !== on) drawn[id] = undefined;
         box.querySelector('p').textContent = graphic ? '' : empty;
+        let view = options.views[graphic ? graphic.design : design || 'slab'];
+        if (!graphic && view[2] > view[3] * 5) view = options.views.slab;         // too thin a strip for the words saying why it is empty
+        box.style.aspectRatio = graphic || design ? view[2] + '/' + view[3] : '4/1';
         if (drawn[id] === next) return;
         drawn[id] = next;
-        const view = options.views[graphic ? graphic.design : design || 'slab'];
-        box.style.aspectRatio = view[2] + '/' + view[3];
         box.querySelector('iframe').contentWindow.postMessage({...message(graphic, id), act}, location.origin);
     }
     /* A preview that finishes loading after its slab was sent gets it again */
@@ -645,15 +646,14 @@
         const loaded = {};
         state.screens.forEach(({live, air}, i) => {
             const pane = document.querySelector(`.now[data-screen="${i + 1}"]`), button = pane.querySelector('.air');
-            pane.hidden = i > 0 && !live;           // the second screen only takes up room when it is in use
-            slab('now' + (i + 1), air.graphic, live ? air.why : 'Nothing loaded', live ? live.slab.design : 'slab', air.on);
+            slab('now' + (i + 1), air.graphic, live ? air.why : 'Nothing loaded', live ? live.slab.design : i ? '' : 'slab', air.on);
             pane.querySelector('.tag').hidden = !air.on;
             button.textContent = air.on ? 'Hide' : 'Show';
             button.classList.toggle('go', !air.on);
             button.disabled = !air.graphic;
             const preset = live && state.presets.find(p => p.id === live.preset);
             if (preset) loaded[preset.id] = air.on ? 'on air' : 'loaded';
-            pane.querySelector('.name').textContent = !live ? 'Tap a graphic to load it. Show puts it on air.' : preset ? preset.name : 'Not saved as a preset: ' + subject(live.slab);
+            pane.querySelector('.name').textContent = !live ? i ? 'Tap a graphic marked Screen 2 to load it here. To move any other one here, press Edit and change its screen.' : 'Tap a graphic to load it. Show puts it on air.' : preset ? preset.name : 'Not saved as a preset: ' + subject(live.slab);
             pane.querySelector('.clear').disabled = pane.querySelector('.alter').disabled = !live;
             pane.querySelector('.film').hidden = !live || !options.full_screen.includes(live.slab.design);
             pane.querySelector('.try-wipe').hidden = !(air.graphic && (air.graphic.wipes && air.graphic.wipes.in || air.graphic.wipe && air.graphic.wipe.photos.length));
