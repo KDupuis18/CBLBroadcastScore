@@ -2,6 +2,7 @@
 reaches outside turned off. gateway.py starts one for each visitor: python visitor.py FOLDER PORT HOME AWAY INNING"""
 import os
 import re
+import shutil
 import sys
 import threading
 import time
@@ -66,9 +67,18 @@ def season_with_numbers(season, today):
     return season if today >= date(year, 6, 1) else season.replace(str(year), str(year - 1))
 
 
+def close_with(gateway):
+    """If the gateway is stopped, its scoreboards don't stay behind."""
+    while os.getppid() == gateway:
+        time.sleep(2)
+    shutil.rmtree(os.getcwd(), ignore_errors=True)
+    os._exit(0)
+
+
 def main(folder, port, home, away, inning):
     sys.path.insert(0, folder)
     os.chdir(folder)
+    threading.Thread(target=close_with, args=(os.getppid(),), daemon=True).start()
     stay_home()
     import baseball_scoreboard as sb
     from flask import jsonify
