@@ -49,7 +49,7 @@ import league
 import people
 import manual
 import other_leagues
-from network import PORT, in_use, pc_address
+from network import PORT, in_use, online, pc_address
 import playoffs
 import problem
 import qr
@@ -5581,9 +5581,9 @@ def build_graphic(slab):
     except Exception as e:
         complain(f"The {graphics.DESIGNS[slab['design']][0]} graphic", e)
         raise CouldNotDraw('Something is wrong with that graphic. The scoreboard window has the details') from e
-    if slab.get('video'):
+    if slab.get('video') or slab['design'] in graphics.MOVING:
         graphic.update(video=f"/brand/film.webm?v={brand.chosen(load_config().get('look'))}", cover=False)
-    if slab['design'] in graphics.FULL_SCREEN:
+    if slab['design'] in graphics.FULL_SCREEN and slab['design'] not in graphics.MOVING:
         add_wipes(slab, graphic)
     return graphic
 
@@ -5620,7 +5620,7 @@ def draw_graphic(slab):
         settled, choice = settle_auto(slab)
         if choice and choice['source'] == 'info':
             return {**slab_graphic({**settled, 'design': 'info'}), 'design': 'info', 'sponsor': sponsor_picture(slab), 'choice': choice}
-    graphic = {'slab': slab_graphic, 'text_slab': slab_graphic, 'stats': slab_graphic, 'info': slab_graphic, 'player': player_graphic, 'record': record_graphic, 'replay': replay_graphic, 'ticker': ticker_graphic, 'pitchers': pitchers_graphic,
+    graphic = {'slab': slab_graphic, 'text_slab': slab_graphic, 'stats': slab_graphic, 'info': slab_graphic, 'player': player_graphic, 'record': record_graphic, 'atbats': at_bats_graphic, 'opener': opener_graphic, 'sting': sting_graphic, 'replay': replay_graphic, 'ticker': ticker_graphic, 'pitchers': pitchers_graphic,
                'matchup': matchup_graphic, 'lineup': lineup_graphic, 'defense': defense_graphic, 'coach': coach_graphic, 'bar': bar_graphic, 'bumper': bumper_graphic, 'standings': standings_graphic,
                'soon': soon_graphic, 'guest': guest_graphic, 'name': name_graphic, 'count_corner': count_graphic, 'count_bar': count_graphic, 'versus': versus_graphic, 'keys': keys_graphic, 'series': series_graphic, 'week': week_graphic, 'schedule': schedule_graphic, 'event': event_graphic, 'crew': crew_graphic,
                'due': due_graphic, 'change': change_graphic, 'star': star_graphic, 'linescore': linescore_graphic, 'warming': warming_graphic, 'weather': weather_graphic,
@@ -5678,6 +5678,30 @@ def slab_graphic(slab):
         out['choice'] = {k: choice[k] for k in ('who', 'role', 'source', 'why', 'kind', 'stats', 'label', 'panel', 'batter')}
         out['key'].append(choice['source'])
     return out
+
+def tonight_or_today():
+    start = weather.first_pitch_time(setup_state()['first_pitch'])
+    return 'Today' if start and start.hour < 17 else 'Tonight'
+
+AT_BATS = 4                     # the most that fit; the latest ones
+WHAT_HAPPENED = {**STAT_LABELS_FULL, 'GO': 'Groundout', 'FO': 'Flyout', 'ROE': 'Error', 'SAC': 'Sacrifice', 'FC': "Fielder's Choice", 'HBP': 'Hit By Pitch'}
+
+def at_bats_graphic(slab):
+    """What a batter has done each time up in this game: the inning and the result, with the day's line above them."""
+    p, in_game = slab_subject(slab)[2:]
+    out = slab_graphic({**slab, 'lines': []})
+    if not in_game:
+        raise NothingToShow(f"{slab['name']} is not in this game's lineup")
+    log = p.get('at_bat_log') or []
+    if not log and not p.get('plate_appearances') and not p.get('at_bats'):
+        raise NothingToShow(f"{p.get('name')} has not batted yet")
+    did, line = today_line(p, 'bat')
+    first, _, rest = line.partition(', ')
+    if log:
+        rows = [{'label': ordinal(e['inning']), 'value': WHAT_HAPPENED.get(e['result'], e['result'])} for e in log[-AT_BATS:]]
+    else:                                       # their day was typed in, so there are only the totals
+        rows = [{'label': k, 'value': str(v)} for k, v in did[:AT_BATS]]
+    return {**out, 'heading': 'At-Bats', 'tab': f"{tonight_or_today()}: {first.replace('-', ' for ')}" + (f', {rest}' if rest else ''), 'rows': rows, 'key': [out['team'], p.get('name')]}
 
 FULL_NAMES = {'AVG': 'Batting Average', 'HR': 'Home Runs', 'RBI': 'Runs Batted In', 'OBP': 'On-Base Pct', 'SLG': 'Slugging', 'H': 'Hits', '2B': 'Doubles',
               '3B': 'Triples', 'R': 'Runs', 'SB': 'Stolen Bases', 'BB': 'Walks', 'AB': 'At-Bats', 'G': 'Games', 'W-L': 'Win-Loss', 'K': 'Strikeouts',
@@ -6072,6 +6096,20 @@ def coming_games(home=False):
     today = datetime.strptime(league.game_day(), '%Y-%m-%d').date()
     return [g for g in team_schedule(our_team()) if not g['score'] and not g['off'] and (g['home'] or not home)
             and (g['day'] > today or g['day'] == today and not _game_started())]
+
+def opener_graphic(slab):
+    """Starts the broadcast: one team, the other, then the two together. It goes off by itself."""
+    m, now = matchup_graphic({**slab, 'text': {**slab['text'], 'city': ''}}), playoff_now()
+    return {**{k: v for k, v in m.items() if k != 'network_logo'}, 'title': slab['text']['title'] or (now['label'] if now else f"{tonight_or_today()} on {broadcast()['name']}"),
+            'between': 'at', 'colour': m['home_colour']}
+
+def sting_graphic(slab):
+    """Into a break, or back from one. The one into it stays until the break is rolled, so the camera isn't seen again."""
+    back, text = slab['source'] == 'back', slab['text']
+    out = {'title': text['title'] or ('Welcome Back' if back else "We'll Be Right Back"), 'line': text['line'], 'colour': on_air_colour(club_name()), 'network_logo': network_logo(), 'tag': ''}
+    with contextlib.suppress(NothingToShow):                # before the game there is no score, only the broadcast's logo
+        out.update({k: v for k, v in score_so_far().items() if k != 'network_logo'}, network_logo='')
+    return {**out, 'key': [slab['source']]}
 
 def signoff_graphic(slab):
     """Good night: the score, our next home game, and where to find us."""
@@ -6930,6 +6968,19 @@ DEFENSE_GROUPS = (('lf', 'cf', 'rf'), ('3b', 'ss', '2b', '1b'), ('c', 'p', 'dh')
 DEFENSE_SECONDS = 8                     # for each group; the same as EACH_GROUP in onair.html
 _defense_up = {}                        # screen -> (which lineup, when it went up)
 
+GOES_OFF = {'opener': 12, 'sting': 6}   # seconds, with the background video coming on. The parts are timed in opener.js
+_moving_up = {}                         # screen -> (what is up, when it went up)
+
+def moving_done(screen, graphic, slab):
+    """Whether the show open, or the bumper back from a break, has played through and should go off by itself."""
+    if screen not in slabs.on_air or not graphic or graphic['design'] not in GOES_OFF or slab.get('source') == 'out':
+        _moving_up.pop(screen, None)
+        return False
+    now = time.monotonic()
+    if _moving_up.get(screen, (None,))[0] != graphic['key']:
+        _moving_up[screen] = (graphic['key'], now)
+    return now - _moving_up[screen][1] > GOES_OFF[graphic['design']]
+
 def defense_done(screen, graphic):
     """Whether the defensive lineup has shown every group and should go off by itself."""
     if screen not in slabs.on_air or not graphic or graphic['design'] != 'defense':
@@ -6971,8 +7022,9 @@ def on_air(screen=1):
         graphic = {**kept} if kept and was == live and screen in slabs.on_air else None
     except NothingToShow as e:
         why = str(e)
-    if not graphic or defense_done(screen, graphic):
+    if not graphic or defense_done(screen, graphic) or moving_done(screen, graphic, live['slab']):
         slabs.on_air.discard(screen)
+        _moving_up.pop(screen, None)
         _defense_up.pop(screen, None)
     choice = graphic.pop('choice', None) if graphic else None
     if choice and screen in slabs.on_air:
@@ -7117,6 +7169,10 @@ def player_wipe(team_name, out):
 @app.route('/wipe.js')
 def wipe_script():
     return send_file(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'wipe.js'), mimetype='text/javascript', max_age=0)
+
+@app.route('/opener.js')
+def opener_script():
+    return send_file(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'opener.js'), mimetype='text/javascript', max_age=0)
 
 @app.route('/wipe-texture.webp')
 def wipe_texture():
@@ -7427,8 +7483,8 @@ def start_break():
         hide_bug()
         later(BUG_LEAVES, due_in)
     def due_in():
-        if 'brb' in designs_up():
-            return                                      # it has who is due up on it
+        if designs_up().intersection(('brb', 'sting')):
+            return                                      # due up is on one, and would cover the other
         preset = next((p['id'] for p in slabs.all()['presets'] if p['slab']['design'] == 'due'), '')
         _break['due'] = slabs.show(preset, None if preset else {'design': 'due'})
         slabs.on_air.add(_break['due'])
@@ -7436,11 +7492,11 @@ def start_break():
         later(max(BREAK_DELAY, STRIKEOUT_TIME if playing else 0), bug_out)
 
 def end_break():
-    """Play is under way again, or the third out was undone: due up and Be right back go, and the scorebug is back."""
+    """Play is under way again, or the third out was undone: due up, Be right back and the bumpers go, and the scorebug is back."""
     with _break_lock:
         cancel_break()
         for screen in list(slabs.on_air):
-            if ((slabs.live(screen) or {}).get('slab') or {}).get('design') == 'brb':
+            if ((slabs.live(screen) or {}).get('slab') or {}).get('design') in ('brb', 'sting'):
                 slabs.on_air.discard(screen)
         if _break['due'] and ((slabs.live(_break['due']) or {}).get('slab') or {}).get('design') == 'due':
             slabs.on_air.discard(_break['due'])
@@ -7605,7 +7661,7 @@ def graphics_options():
     return jsonify({'teams': playing + sorted(names - set(playing)), 'playing': playing,
                     'designs': {k: {'name': name, 'text': list(text), 'sponsor': slot, 'most': graphics.MOST_STATS.get(k, graphics.STATS_PER_LINE)}
                                 for k, (name, text, slot) in graphics.DESIGNS.items()},
-                    'full_screen': graphics.FULL_SCREEN, 'views': graphic_views(), 'bug_shape': look_has('bug', [1070, 200]), 'bug_plays': look_has('plays', []), 'bug_corner': look_has('corner', False), 'bug_place': bug_place(), 'wipes': [{'id': w['id'], 'name': w['name']} for w in own_wipe_first()],
+                    'full_screen': [d for d in graphics.FULL_SCREEN if d not in graphics.MOVING], 'views': graphic_views(), 'bug_shape': look_has('bug', [1070, 200]), 'bug_plays': look_has('plays', []), 'bug_corner': look_has('corner', False), 'bug_place': bug_place(), 'wipes': [{'id': w['id'], 'name': w['name']} for w in own_wipe_first()],
                     **{way: setting(load_config(), way) for way in ('wipe_in', 'wipe_out', 'wipe_player')}, 'manual': {k: manual.form(k) for k in graphics.DESIGNS},
                     'catalog': {role: {src: list(picks) for src, picks in sources.items()} for role, sources in graphics.CATALOG.items()},
                     'leaders': {k: title for k, (title, _) in graphics.LEADERS.items()},
@@ -7831,10 +7887,17 @@ def dashboard_art(team):
         _panel_art[team] = made_from, dashboard.art(club['colour'], logo, city, texture)
     return Response(_panel_art[team][1], mimetype='image/jpeg', headers={'Cache-Control': 'no-cache'})
 
+def remember_dashboard():
+    """From here on the pre-game check looks for the panel."""
+    _dashboard['given'] = True
+    if not load_config().get('dashboard'):
+        safely('Remembering the DashBoard panel', lambda: save_config({'dashboard': True}))
+
 @app.route('/api/dashboard-panel')
 def dashboard_panel():
     """The Ross DashBoard panel with tonight's graphics on it. ?size=touch or mouse, ?address= is this PC as DashBoard will reach it."""
     size = 'mouse' if request.args.get('size') == 'mouse' else 'touch'
+    remember_dashboard()
     made = dashboard.panel(sorted(slabs.all()['presets'], key=lambda p: not p['every_game']), request.args.get('address') or 'localhost', PORT, size,
                            panel_teams(), request.args.get('team'), graphics.FULL_SCREEN)
     return send_file(io.BytesIO(made), mimetype='application/xml', as_attachment=True, download_name=f'Scoreboard {size}.grid', max_age=0)
@@ -9164,6 +9227,26 @@ def keep_new_player():
     return _slab_reply(change)
 
 # ── Before the game ──
+_scoring_from = {}              # another device's address -> when it last asked for the game
+_dashboard = {'at': 0, 'given': False}      # when a DashBoard panel last asked, and whether one was downloaded
+_online = {'at': 0, 'is': None}
+
+@app.before_request
+def who_is_asking():
+    if request.path == '/api/state' and request.remote_addr not in ('127.0.0.1', '::1', None, request.host.rpartition(':')[0]):
+        _scoring_from[request.remote_addr] = time.time()
+    elif request.path == '/api/panel':
+        _dashboard['at'] = time.time()
+
+def internet():
+    """Whether this PC is online, None until it is known. Looked at in the background, no more than every 15 seconds."""
+    def look():
+        _online['is'] = online()
+    if time.time() - _online['at'] > 15:
+        _online['at'] = time.time()
+        threading.Thread(target=look, daemon=True).start()
+    return _online['is']
+
 def pre_game_checks():
     """[{group, name, state, detail}]. state is good, look (worth a look) or bad."""
     out = []
@@ -9245,7 +9328,16 @@ def run_checks(out):
     for page, name in (('scorebug', 'Scorebug page'), ('screen 1', 'Graphics screen 1'), ('screen 2', 'Graphics screen 2')):
         is_open = time.time() - _page_seen.get(page, 0) < 5
         check(program, name, 'good' if is_open else 'bad' if page != 'screen 2' else 'look', '' if is_open else f'Not open in {program}')
+    elsewhere_too = [a for a, at in list(_scoring_from.items()) if time.time() - at < 10]
+    check('Devices', 'iPad', 'good' if elsewhere_too else 'look', 'Connected' if elsewhere_too else f'No iPad or phone has the scoreboard open. The address is http://{pc_address()}:{PORT}')
+    if _dashboard['given'] or _dashboard['at'] or load_config().get('dashboard'):
+        heard = time.time() - _dashboard['at'] < 5
+        check('Devices', 'DashBoard panel', 'good' if heard else 'look', 'Connected' if heard else f'Not connected. Open the panel in DashBoard with this address: {pc_address()}:{PORT}')
     slots = sponsors.all()
+    pictures = [(s['name'], s['logo']) for s in slots if s['id'] != 'inning'] + [(f'inning {k}', v) for s in slots if s['id'] == 'inning' for k, v in s['innings'].items()]
+    gone = [name for name, path in pictures if path and not path.startswith('http') and not os.path.isfile(path)]
+    if gone:
+        check('Sponsors', 'Logo files', 'bad', f'The picture is gone for {some(gone)}. Upload it again on the Graphics page')
     empty = [s['name'] for s in slots if s['id'] not in ('inning', 'foul-balls') and not s['logo']]         # nothing plays without a foul ball sponsor, so that isn't missing
     check('Sponsors', 'Sponsor slots', 'look' if empty else 'good', f'No logo in {some(empty)}' if empty else '')
     blank = [k for s in slots if s['id'] == 'inning' for k, v in s['innings'].items() if not v and k != 'extra']
@@ -9255,6 +9347,9 @@ def run_checks(out):
         wrong = [ad_link['error']] if ad_link['error'] else [] if ad_breaks.data['input'] or uses_obs() else ['No vMix List chosen']
         wrong += [f"No room for {sum(p['short'].values())} of the ads sold"] if p['short'] else []
         check('Sponsors', 'Ad breaks', 'bad' if wrong else 'good' if p['ready'] else 'look', '; '.join(wrong) or ('' if p['ready'] else 'No ads to play today'))
+        lost, unread = ([a['name'] for a in ad_breaks.all() if not a['off'] and test(a)] for test in (lambda a: a['missing'], lambda a: not a['missing'] and not a['seconds']))
+        if lost or unread:
+            check('Sponsors', 'Ad videos', 'bad' if lost else 'look', '. '.join(filter(None, [f'Not in the ads folder: {some(lost)}' if lost else '', f'No length found for {some(unread)}, so play them once to check' if unread else ''])))
     check('Sponsors', 'Sponsor PDF', 'good' if importlib.util.find_spec('reportlab') else 'bad', '' if importlib.util.find_spec('reportlab') else 'On this PC run: python -m pip install reportlab')
     if any(reports_out.on()):
         wrong = reports_out.state()['error']
@@ -9263,6 +9358,9 @@ def run_checks(out):
         except ValueError as e:
             wrong = wrong or str(e)
         check('Sponsors', 'Report delivery', 'bad' if wrong else 'good', wrong)
+    reached = internet()
+    if reached is not None:
+        check('This PC', 'Internet', 'good' if reached else 'bad', '' if reached else 'This PC is not online. Scoring and graphics still work, but nothing new comes from the CBL')
     check('This PC', 'Auto-save', 'bad' if autosave_error else 'good', autosave_error)
     check('This PC', 'Files', 'bad' if disk.problems else 'good', '; '.join(f'{name}: {why}' for name, why in list(disk.problems.items())))
     u = updates.state()

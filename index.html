@@ -834,7 +834,6 @@
         <select class="set-input gap" id="cfg-program" onchange="saveSettings()"><option value="vmix">vMix</option><option value="obs">OBS, which hides everything that only works with vMix</option></select>
         <a class="add-btn" href="/setup" style="display:block;text-align:center;text-decoration:none;">Broadcast name, logo and graphic look</a>
         <details class="note" id="version" style="margin-top:12px;" hidden><summary style="min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;"><b></b><span style="text-decoration:underline;">What’s new</span></summary><ul style="margin:0 0 8px 18px;"></ul></details>
-        <a class="add-btn" href="/versions" style="display:block;text-align:center;text-decoration:none;margin-top:8px;">All versions and their dates</a>
         <button class="add-btn" onclick="checkUpdates(this)" style="width:100%;margin-top:8px;">Check for updates</button>
         <button class="add-btn" id="go-back" onclick="goBack(this)" style="width:100%;margin-top:8px;" hidden></button>
         <p class="note" id="update-words" role="status"></p>
@@ -979,6 +978,7 @@
 
     <button onclick="saveSettings()" style="width:100%;padding:13px;border-radius:9px;border:none;background:var(--raised);color:var(--link);font-size:15px;font-weight:700;cursor:pointer;">Save Settings</button>
     <div id="settings-saved" style="text-align:center;color:var(--good);font-size:13px;font-weight:700;margin-top:10px;display:none;">Saved!</div>
+    <p class="note" style="text-align:center;margin-top:28px;"><a href="/versions" style="color:var(--muted);display:inline-block;padding:12px;">All versions</a></p>
 </div><!-- /settings-tab -->
 
 <!-- ══ MILESTONE POPUP ═══════════════════════════════════════════════════ -->

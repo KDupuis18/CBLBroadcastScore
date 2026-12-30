@@ -659,7 +659,7 @@
   "rows": [
    {
     "label": "Feels like",
-    "value": "26\u00b0"
+    "value": "26°"
    },
    {
     "label": "Wind",
@@ -671,7 +671,7 @@
    }
   ],
   "tab": "Environment Canada",
-  "temp": "24\u00b0"
+  "temp": "24°"
  },
  "week": {
   "away_colour": "#890000",
@@ -1328,15 +1328,74 @@
   "bye": "Stay with us",
   "p1_name": "First Last",
   "p1_number": "4",
-  "p1_line": "#4 CF\u2003.347, 9 HR, 32 RBI",
+  "p1_line": "#4 CF .347, 9 HR, 32 RBI",
   "p1_shot": "",
   "p2_name": "First Last",
   "p2_number": "7",
-  "p2_line": "#7 SS\u2003.373, 3 HR, 33 RBI",
+  "p2_line": "#7 SS .373, 3 HR, 33 RBI",
   "p2_shot": "",
   "p3_name": "First Last",
   "p3_number": "10",
-  "p3_line": "#10 1B\u2003.293, 8 HR, 36 RBI",
+  "p3_line": "#10 1B .293, 8 HR, 36 RBI",
   "p3_shot": ""
+ },
+ "atbats": {
+  "colour": "#890000",
+  "first_name": "First",
+  "heading": "At-Bats",
+  "headshot": "",
+  "last_name": "Last",
+  "logo": "@home",
+  "number": "4",
+  "position": "CF",
+  "rows": [
+   {
+    "label": "1st",
+    "value": "Single"
+   },
+   {
+    "label": "3rd",
+    "value": "Strikeout"
+   },
+   {
+    "label": "5th",
+    "value": "Double"
+   }
+  ],
+  "tab": "Tonight: 2 for 3, 2B, RBI",
+  "team": "Chatham-Kent Barnstormers",
+  "type": "player"
+ },
+ "opener": {
+  "away_colour": "#11133c",
+  "away_first": "Barrie",
+  "away_last": "Baycats",
+  "away_logo": "@away",
+  "away_record": "",
+  "date": "Thursday, December 24th, 2026",
+  "home_colour": "#890000",
+  "home_first": "Chatham-Kent",
+  "home_last": "Barnstormers",
+  "home_logo": "@home",
+  "home_record": "",
+  "venue": "Fergie Jenkins Field",
+  "title": "Tonight on Barnstormers TV",
+  "between": "at",
+  "colour": "#890000"
+ },
+ "sting": {
+  "away_colour": "#12123c",
+  "home_colour": "#890000",
+  "away_logo": "@away",
+  "home_logo": "@home",
+  "tag": "Mid 6th",
+  "colour": "#890000",
+  "away_nick": "Baycats",
+  "home_nick": "Barnstormers",
+  "away_R": "4",
+  "home_R": "6",
+  "title": "We'll Be Right Back",
+  "line": "",
+  "network_logo": ""
  }
 }

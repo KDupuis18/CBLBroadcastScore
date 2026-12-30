@@ -125,7 +125,7 @@
     #reel video { position:absolute; inset:0; width:1920px; height:1080px; object-fit:cover; } #reel i { position:absolute; inset:0; }
     #ident { position:absolute; left:410px; top:356px; width:1100px; height:368px; opacity:0; transition:opacity .22s; filter:drop-shadow(0 10px 14px rgba(0,0,0,.7)); }
     #film.in:not(.busy) #ident { opacity:1; transition:none; } #film.in #ident { animation:ident 1.5s cubic-bezier(.16,1,.3,1) .15s both; }
-    .preview #film #ident { opacity:0; }
+    .preview #film #ident { display:none; }
     @keyframes ident { from { transform:translateX(-60px) scale(1.1); } to { transform:none; } }
     /* The colours of the network, the same on every graphic, the scorebug and the replay wipe */
     #stage { --red:linear-gradient(#b30a0a, #890000 50%, #4d0000); --gold:linear-gradient(#ecd3a0, #d0ad73 45%, #8a6c3c); }
@@ -1636,8 +1636,10 @@
         <g class="cap left"><rect x="0" y="1026" width="12" height="54" fill="url(#g-end)"/><rect x="0" y="1026" width="12" height="54" fill="url(#g-grain)" opacity="1"/><rect x="9" y="1026" width="3" height="54" fill="url(#g-gold)"/></g><g class="cap right"><rect x="1908" y="1026" width="12" height="54" fill="url(#g-end)"/><rect x="1908" y="1026" width="12" height="54" fill="url(#g-grain)" opacity="1"/><rect x="1908" y="1026" width="3" height="54" fill="url(#g-gold)"/></g>
     </svg>
 </div>
+<div class="g" id="air-opener"></div>
 </div>
 <script src="/wipe.js"></script>
+<script src="/opener.js"></script>
 <script>
     const byId = id => document.getElementById(id), stage = byId('stage');
     const play = location.search.includes('play'), preview = !play && location.search.includes('preview'), mirror = location.search.includes('mirror');       // play: a small screen that moves the way the real one does
@@ -1676,7 +1678,7 @@
         const el = typeof id === 'string' ? byId(id) : id;
         if (src) { if (el.getAttribute('href') !== src) el.setAttribute('href', src); } else el.removeAttribute('href');
     }
-    const box = g => byId('air-' + (g.design === 'text_slab' || g.design === 'weather' ? 'slab' : g.bug ? 'break' : g.design === 'umpires' || g.design === 'leaders' ? 'list' : g.design === 'name' ? 'crew' : g.design));
+    const box = g => byId('air-' + (g.design === 'text_slab' || g.design === 'weather' ? 'slab' : g.bug ? 'break' : g.design === 'umpires' || g.design === 'leaders' ? 'list' : g.design === 'name' ? 'crew' : g.design === 'atbats' ? 'stats' : g.design === 'sting' ? 'opener' : g.design));
     const colour = (name, hex) => {
         stage.style.setProperty('--' + name, hex || '#35506b');
         stage.style.setProperty(name === 'c' ? '--on' : '--on-' + name, light(hex) ? '#242432' : '#fff');
@@ -1685,6 +1687,7 @@
         const el = box(g), d = {...g};
         colour('c', g.colour); colour('away', g.away_colour); colour('home', g.home_colour); colour('left', g.left_colour); colour('right', g.right_colour); colour('edge', g.colour2);
         if (el.id === 'air-slab') return fillSlab(g);
+        if (el.id === 'air-opener') return openingIn(el, opening(g, colour => ['op-steel', `background-color:${colour || '#35506b'};color:${light(colour) ? '#242432' : '#fff'};`]));
         (g.rows || []).forEach((r, i) => { for (const k in r) d[k + i] = r[k]; });
         if (el.id === 'air-crew') { d.wide2 = g.name2 && g.sponsor; d.narrow2 = g.name2 && !g.sponsor; }
         if (g.design === 'linescore') innings(el, g, d);

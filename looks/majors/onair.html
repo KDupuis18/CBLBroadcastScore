@@ -72,6 +72,7 @@
 <div class="g" id="air"></div>
 </div>
 <script src="/wipe.js"></script>
+<script src="/opener.js"></script>
 <script>
     const byId = id => document.getElementById(id), stage = byId('stage'), air = byId('air');
     const play = location.search.includes('play'), preview = !play && location.search.includes('preview'), mirror = location.search.includes('mirror');       // play: a small screen that moves the way the real one does
@@ -342,6 +343,8 @@
             const tall = g.caption ? 640 : 716;
             return full(g, g.title, '', reveal(600, 'top', 24, 158, 1544, tall, img(g.back_image, 0, 0, 1544, tall, 'object-fit:cover;') + img(g.image, 0, 0, 1544, tall, `object-fit:${g.crop ? 'cover' : 'contain'};`), 'overflow:hidden;' + (g.back_image ? '' : 'background:rgba(0,8,37,.6);')) + reveal(900, '', 24, 812, 1544, 70, say(g.caption, 0, 0, 1544, 52, 'mid')));
         },
+        opener: g => opening(g, STAGE),
+        sting: g => opening(g, STAGE),
         brb(g) {
             return full(g, g.title, '', scoreLines(g) + reveal(900, '', 24, 580, 760, 290, img(g.network_logo, 160, 0, 440, 186, '', 'shadow') + say(g.line, 10, 216, 740, 44, 'mid')) +
                 reveal(800, 'top', 808, 190, 760, 680, box('', 0, 0, 760, 680, g.due_title ? box('bar', 0, 0, 754, 64, say(g.due_title, 20, 12, 714, 38, 'wide up mid')) + `<div style="${at(0, 64, 754, 610)}overflow:hidden">${ghost(g.due_logo, 250, 40, 620, .1)}</div>` +
@@ -352,6 +355,7 @@
                 nextGame(g));
         }
     };
+    const STAGE = colour => ['panel ' + (own(colour) ? 'strip' : skin(colour, 'x')[0]), own(colour) ? '' : paint(colour)];          // what the show open's cards are made of
     /* A key that is too long for one line goes on two, as even as they can be */
     const pen = document.createElement('canvas').getContext('2d');
     function twoLines(text, x, h, w, size) {
@@ -361,7 +365,7 @@
         const [a, b] = words.slice(1).map((_, i) => [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')]).reduce((best, c) => Math.max(...c.map(wide)) < Math.max(...best.map(wide)) ? c : best);
         return say(a, x, h / 2 - size - 3, w, size, 'up') + say(b, x, h / 2 + 5, w, size, 'up');
     }
-    const SAME = {text_slab: 'slab', weather: 'slab', umpires: 'list', leaders: 'list', name: 'crew', guest: 'coach'};
+    const SAME = {atbats: 'stats', text_slab: 'slab', weather: 'slab', umpires: 'list', leaders: 'list', name: 'crew', guest: 'coach'};
 
     /* What changed is changed in place, so a new number on air doesn't open the graphic again */
     function morph(was, now) {

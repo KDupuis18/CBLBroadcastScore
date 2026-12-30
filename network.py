@@ -33,3 +33,14 @@ def pc_address():
             return s.getsockname()[0]
         except OSError:
             return 'localhost'
+
+
+def online():
+    """Whether anything outside the building answers. Nothing is sent."""
+    for host in ('cbl.ca', 'github.com', 'www.google.com'):
+        try:
+            socket.create_connection((host, 443), timeout=4).close()
+            return True
+        except OSError:
+            continue
+    return False

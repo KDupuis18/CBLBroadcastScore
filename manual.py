@@ -54,6 +54,7 @@ def _record(spot, title):
 FIELDS = {
     'slab': SLAB, 'text_slab': SLAB,
     'stats': [_group('Words', ('tab', 'Small tab')), PLAYER, LOOK, *_stats(4)],
+    'atbats': [_group('Words', ('heading', 'Header'), ('tab', 'Small tab')), PLAYER, LOOK, *_rows(4, 'At-bat', ('label', 'Inning'), ('value', 'What happened'))],
     'info': [PLAYER, LOOK, _group('Words', ('line1', 'Line 1'), ('line2', 'Line 2'))],
     'record': [_group('Words', ('heading', 'Which record'), ('value', 'Number'), ('label', 'Stat')), PLAYER, LOOK],
     'replay': [_group('Words', ('word', 'Word'), ('colour', 'Colour', COLOUR))],
@@ -120,6 +121,11 @@ FIELDS = {
             _group('Due up', ('due_title', 'Heading'), ('due_logo', 'Logo', PICTURE), ('due_colour', 'Colour', COLOUR), ('bye', 'Words with no heading')),
             *(_group(f'Batter {n}', (f'p{n}_name', 'Name'), (f'p{n}_number', 'Number'), (f'p{n}_line', 'Line'), (f'p{n}_shot', 'Photo', PICTURE)) for n in (1, 2, 3)),
             _group('Behind it', ('colour', 'Colour', COLOUR))],
+    'opener': [_group('Words', ('title', 'Title'), ('venue', 'Stadium'), ('date', 'Date'), ('between', 'Between the teams')),
+               *(_side(s, 'City', 'Team', (f'{s}_record', 'Record')) for s in ('away', 'home')), _group('Behind it', ('colour', 'Colour', COLOUR))],
+    'sting': [_group('Words', ('title', 'Title'), ('tag', 'Inning'), ('line', 'Line at the bottom'), ('network_logo', 'Network logo, when there is no score', PICTURE)),
+              *(_group('Away team' if s == 'away' else 'Home team', (f'{s}_nick', 'Team'), (f'{s}_R', 'Runs'), (f'{s}_logo', 'Logo', PICTURE), (f'{s}_colour', 'Colour', COLOUR)) for s in ('away', 'home')),
+              _group('Behind it', ('colour', 'Colour', COLOUR))],
     'signoff': [_group('Words', ('title', 'Title'), ('network_logo', 'Network logo', PICTURE), ('tag', 'Final or inning'), ('link', 'Web address'), ('handle', 'Social handle')),
                 *(_group('Away team' if s == 'away' else 'Home team', (f'{s}_nick', 'Team'), (f'{s}_R', 'Runs'), (f'{s}_won', 'Won', TICK), (f'{s}_logo', 'Logo', PICTURE), (f'{s}_colour', 'Colour', COLOUR))
                   for s in ('away', 'home')),

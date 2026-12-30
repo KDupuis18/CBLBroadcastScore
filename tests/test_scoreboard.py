@@ -44,6 +44,7 @@ def fake_post(url, *a, **k):               # a test never sends a report
 requests.post = fake_post
 
 import baseball_scoreboard as sb
+sb.online = lambda: True                    # a test never looks for the internet
 import delivery
 import launcher
 import live_stats
@@ -2334,7 +2335,7 @@ def test_player_of_the_game(slabs):
 def test_every_game_graphics_and_extras(slabs):
     import graphics
     main = lambda: [p['id'] for p in slabs.get('/api/graphics').get_json()['presets'] if p['every_game']]
-    ready = ['starting-soon', 'matchup', 'lineup-away', 'lineup-home', 'defense-away', 'defense-home', 'pitchers', 'pitcher', 'crew', 'batter', 'due-up', 'be-right-back', 'pitching-change',
+    ready = ['starting-soon', 'show-open', 'matchup', 'lineup-away', 'lineup-home', 'defense-away', 'defense-home', 'pitchers', 'pitcher', 'crew', 'batter', 'at-bats', 'due-up', 'be-right-back', 'to-break', 'from-break', 'pitching-change',
              'warming-up', 'linescore', 'player-of-the-game', 'umpires', 'game-summary', 'scoring-summary', 'schedule', 'sponsor-bumper', 'interview', 'anthem', 'countdown-corner', 'countdown-bar', 'replay', 'sign-off']
     assert main() == ready
     save = lambda **over: slabs.post('/api/graphics/presets', json={'id': 'series', 'name': 'Series', 'slab': {'design': 'series'}, **over})
@@ -3266,6 +3267,27 @@ def test_ad_breaks_in_obs(vmix, monkeypatch):
     assert vmix.sent == []
 
 
+def test_pre_game_check_of_what_is_connected(slabs, tmp_path, monkeypatch):
+    look = lambda: {c['name']: c for c in slabs.get('/api/gameday').get_json()['checks']}
+    monkeypatch.setattr(sb, '_scoring_from', {})
+    monkeypatch.setattr(sb, '_dashboard', {'at': 0, 'given': False})
+    slabs.get('/api/state')                                     # this PC's own page isn't the iPad
+    assert look()['iPad']['state'] == 'look' and 'DashBoard panel' not in look()
+    slabs.get('/api/state', environ_base={'REMOTE_ADDR': '192.168.1.40'})
+    assert look()['iPad']['state'] == 'good'
+    assert slabs.get('/api/dashboard-panel?address=192.168.1.20').status_code == 200
+    assert sb.load_config()['dashboard'] and look()['DashBoard panel']['state'] == 'look'
+    slabs.get('/api/panel')
+    assert look()['DashBoard panel']['state'] == 'good'
+    for reached, state in ((True, 'good'), (False, 'bad')):
+        monkeypatch.setattr(sb, 'internet', lambda reached=reached: reached)
+        assert look()['Internet']['state'] == state
+    monkeypatch.setattr(sb, 'internet', lambda: None)           # not known yet
+    assert 'Internet' not in look() and 'Logo files' not in look()
+    monkeypatch.setattr(sb.sponsors, 'all', lambda inning=1: [{'id': 'a', 'name': 'Pre-show', 'logo': str(tmp_path / 'gone.png')}])
+    assert look()['Logo files']['state'] == 'bad' and 'Pre-show' in look()['Logo files']['detail']
+
+
 def test_obs_hides_what_only_works_with_vmix(client):
     save = lambda **k: client.post('/api/config/save', json=k).get_json()
     groups = lambda: {c['group'] for c in client.get('/api/gameday').get_json()['checks']}
@@ -3398,7 +3420,7 @@ def test_rundown_order_and_restart(plan, tmp_path):
 def test_usual_sections_and_renaming(plan, tmp_path):
     import rundown
     usual = lambda: [(u['name'], u['count']) for u in plan.look()['usual']]
-    assert usual() == [('Pre-show', 11), ('Post-show', 8)]
+    assert usual() == [('Pre-show', 12), ('Post-show', 8)]
     alpha = ids(plan)['Alpha']
     plan.do('change', id=alpha, name='Opening')
     assert plan.cued() == 'Opening' and not plan.look()['cued']['changed']
@@ -7160,6 +7182,60 @@ def test_due_up_leaves_be_right_back_alone(slabs, monkeypatch):
         assert sb.designs_up() == {'brb'} and not sb.slabs.bug()['on']
         sb.end_break()
         assert not sb.slabs.on_air and sb.slabs.bug()['on']
+
+
+def test_show_open_and_bumpers(slabs, monkeypatch):
+    monkeypatch.setattr(sb, 'DOUBLE_TAP', 0)
+    monkeypatch.setattr(sb, '_moving_up', {})
+    clock = [100.0]
+    monkeypatch.setattr(sb.time, 'monotonic', lambda: clock[0])
+    setup_game(slabs)
+    # Before the first pitch there is no score to show
+    g = shown(slabs, design='sting')['graphic']
+    assert g['title'] == "We'll Be Right Back" and 'away_R' not in g and g['network_logo'] and not g['tag']
+    slabs.post('/api/ball')
+    g = shown(slabs, design='sting', source='back', wipe_in='classic', text={'line': 'Now batting'})['graphic']
+    assert (g['title'], g['away_R'], g['tag'], g['line']) == ('Welcome Back', '0', 'Top 1st', 'Now batting')
+    assert g['video'] and not g.get('wipes')
+    for start, words in (('19:05', 'Tonight on '), ('13:05', 'Today on ')):
+        monkeypatch.setattr(sb, 'setup_state', lambda real=sb.setup_state, start=start: {**real(), 'first_pitch': start})
+        assert shown(slabs, design='opener')['graphic']['title'].startswith(words)
+    assert shown(slabs, design='opener')['graphic']['away_last']
+    # The open and the bumper back go off by themselves, and the one into a break waits for the break or the next pitch
+    up = lambda: slabs.get('/api/onair').get_json()['on']
+    for preset, lasts in (('show-open', 12), ('from-break', 6), ('to-break', 0)):
+        assert slabs.get('/api/slab/show?preset=' + preset).get_json()['success'] and up()
+        clock[0] += (lasts or 600) - 1
+        assert up()
+        clock[0] += 2
+        assert up() == (not lasts)
+    slabs.post('/api/strike')
+    assert not up()
+    # Shown a second time, it plays all the way through again
+    assert slabs.get('/api/slab/show?preset=from-break').get_json()['success'] and up()
+    clock[0] += 5
+    assert up()
+    script = slabs.get('/opener.js').get_data(as_text=True)
+    assert 'opening' in script
+    for page in ('onair.html', 'looks/league/onair.html', 'looks/majors/onair.html'):
+        with open(page, encoding='utf-8') as f:
+            assert '<script src="/opener.js">' in f.read()
+
+
+def test_at_bats_graphic(slabs, monkeypatch):
+    monkeypatch.setattr(sb, 'DOUBLE_TAP', 0)
+    setup_game(slabs)
+    monkeypatch.setattr(sb, 'setup_state', lambda real=sb.setup_state: {**real(), 'first_pitch': '19:05'})
+    ask = lambda **over: shown(slabs, design='atbats', type='player', **over)
+    slabs.post('/api/ball')
+    assert 'has not batted yet' in ask(name='@batter')['why']
+    assert 'Choose a batter' in slabs.post('/api/graphics/preview', json={'slab': {'design': 'atbats', 'type': 'player', 'name': '@pitcher', 'role': 'pitch'}}).get_json().get('error', '')
+    p = sb.current_batter()[1]
+    p.update(plate_appearances=5, at_bats=4, hits=2)
+    p['at_bat_log'] = [{'result': r, 'inning': i, 'half': 'top', 'is_hit': r in ('1B', '2B'), 'is_ab': r != 'BB'} for i, r in ((1, 'K'), (2, '1B'), (4, 'BB'), (6, '2B'), (8, 'GO'))]
+    g = ask(name='@batter')['graphic']
+    assert [(r['label'], r['value']) for r in g['rows']] == [('2nd', 'Single'), ('4th', 'Walk'), ('6th', 'Double'), ('8th', 'Groundout')]
+    assert g['heading'] == 'At-Bats' and g['tab'].startswith('Tonight: 2 for 4')
 
 
 def test_tickets_graphic(slabs, monkeypatch):

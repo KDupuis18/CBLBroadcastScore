@@ -79,6 +79,7 @@
 <div class="g" id="air"></div>
 </div>
 <script src="/wipe.js"></script>
+<script src="/opener.js"></script>
 <script>
     const byId = id => document.getElementById(id), stage = byId('stage'), air = byId('air');
     const play = location.search.includes('play'), preview = !play && location.search.includes('preview'), mirror = location.search.includes('mirror');       // play: a small screen that moves the way the real one does
@@ -402,6 +403,8 @@
         photo(g) {
             return wide(g, g.title, '', (w, h) => { const tall = h - (g.caption ? 104 : 24), of = `width:${w - 48}px;height:${tall}px;`; return reveal(350, '', 24, 24, w - 48, tall, img(g.back_image, 0, 0, w - 48, tall, 'object-fit:cover;') + img(g.image, 0, 0, w - 48, tall, `object-fit:${g.crop ? 'cover' : 'contain'};`), of + 'border-radius:18px;overflow:hidden;' + (g.back_image ? '' : 'background:rgba(0,0,0,.25);')) + reveal(700, '', 40, h - 70, w - 80, 60, say(g.caption, 0, 0, w - 80, 50, 'mid')); });
         },
+        opener: g => opening(g, STAGE),
+        sting: g => opening(g, STAGE),
         brb(g) {
             return sheet(g, reveal(300, '', 60, 36, 1680, 130, say(g.title, 0, 6, g.sponsor ? 1260 : 1660, 116, 'name')) + sponsor(g.sponsor, 1400, 44, 340, 120, 800, 38) + scoreLines(g) + reveal(700, '', 60, 640, 860, 320, img(g.network_logo, 190, 14, 480, 200, '', 'shadow') + say(g.line, 10, 244, 840, 46, 'mid')) +
                 reveal(250, 'bot', 970, 200, 770, 760, box('cloth leaf', 0, 0, 770, 760, g.due_title ? box('cloth row out-b', 0, 0, 770, 130, ghost(g.due_logo, 440, -110, 360) + say(g.due_title, 150, 32, 590, 72, 'name'), paint(g.due_colour)) + img(g.due_logo, 24, 10, 110, 110, '', 'shadow') : say(g.bye, 30, 340, 710, 76, 'name mid'), 'border-radius:28px;')) +
@@ -424,7 +427,8 @@
         const [a, b] = halves(text, size, w, 700);
         return b ? say(a, x, h / 2 - size * .88 - 4, w, size * .88, cls) + say(b, x, h / 2 + 4, w, size * .88, cls) : say(a, x, (h - size) / 2, w, size, cls);
     }
-    const SAME = {text_slab: 'slab', weather: 'slab', umpires: 'list', leaders: 'list', name: 'crew', guest: 'coach'};
+    const STAGE = colour => ['cloth leaf', paint(colour) + 'border-radius:28px;'];          // what the show open's cards are made of
+    const SAME = {atbats: 'stats', text_slab: 'slab', weather: 'slab', umpires: 'list', leaders: 'list', name: 'crew', guest: 'coach'};
 
     /* What changed is changed in place, so a new number on air doesn't open the graphic again */
     function morph(was, now) {

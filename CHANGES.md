@@ -2,6 +2,15 @@
 
 The newest version comes first, and its number is the one the scoreboard shows. New things add one to the second number (1.2), and a release with only fixes adds a third (1.1.1).
 
+## 1.8 (December 30, 2026)
+
+- New graphic: a show open, with both teams one after the other and then the matchup. It goes off by itself
+- New graphics: bumpers for going to a break and coming back from one, with the score
+- New graphic: a batter's at-bats so far in this game, such as Single, Strikeout, Double
+- The pre-game check now also looks at the iPad, the DashBoard panel, the internet, and sponsor logos and ad videos that have gone missing
+- The manual now covers the DashBoard panel, the versions list and the new graphics
+- The list of all versions moved to the very bottom of Settings
+
 ## 1.7 (December 30, 2026)
 
 - The Ross DashBoard panel has a new design, with the CBL's colours and logo along the top. Pick a team on the panel and it changes to that team's colours, logo and city drawing

@@ -8,7 +8,7 @@ import re
 import xml.etree.ElementTree as ET
 from html import escape
 
-WHEN = (('Before the game', ('soon', 'count_corner', 'count_bar', 'matchup', 'crew', 'umpires', 'name', 'lineup', 'pitchers')),
+WHEN = (('Before the game', ('soon', 'opener', 'count_corner', 'count_bar', 'matchup', 'crew', 'umpires', 'name', 'lineup', 'pitchers')),
         ('During the game', ()),                # and anything not named here
         ('After the game', ('star', 'guest', 'summary', 'scoring', 'signoff')))
 SIZES = {'touch': {'across': 4, 'down': 5, 'side': 260, 'foot': 120, 'text': 20, 'gap': 6}, 'mouse': {'across': 6, 'down': 10, 'side': 190, 'foot': 70, 'text': 14, 'gap': 2}}

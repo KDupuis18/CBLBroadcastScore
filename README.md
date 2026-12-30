@@ -12,7 +12,7 @@ Open **PowerShell** from the Start menu, paste this and press Enter. It installs
 irm https://raw.githubusercontent.com/kdupuis18/cblbroadcastscore/ready-for-air/install.ps1 | iex
 ```
 
-**Updates:** the scoreboard looks for a newer version when it starts and every six hours. When there is one, a **New update available** pop-up says which version it is and lists what is new. **Update now** gets it and opens the scoreboard again. **Update later** leaves a bar across the top, and the pop-up comes back the next time the scoreboard is opened. Teams, settings and saved games are kept. Nothing is said or changed during a game or a practice game. **Settings** shows the version you have, when it was released and what is new in it. **All versions and their dates** there lists every one. **Check for updates** there looks right away, and **Game day > Pre-game check** says if it can't. Update well before first pitch, not right at it.
+**Updates:** the scoreboard looks for a newer version when it starts and every six hours. When there is one, a **New update available** pop-up says which version it is and lists what is new. **Update now** gets it and opens the scoreboard again. **Update later** leaves a bar across the top, and the pop-up comes back the next time the scoreboard is opened. Teams, settings and saved games are kept. Nothing is said or changed during a game or a practice game. **Settings** shows the version you have, when it was released and what is new in it. **All versions**, a small link at the very bottom of Settings, lists every one with its date. **Check for updates** there looks right away, and **Game day > Pre-game check** says if it can't. Update well before first pitch, not right at it.
 
 **Two versions:** everyone gets the `ready-for-air` branch, which only moves when a version has been tried and approved. Work in progress is on `claude/dreamy-cerf-4k551v`. To try that on a spare PC, tick **Settings > Try new versions before they are ready for air**. Untick it to stop; that PC then stays as it is until the ready version catches up. Version numbers come from the top heading of `CHANGES.md`: before a release, add a heading with the next number, the date and a line for each thing people will notice. To release what has been tried, from a copy with nothing else in it: `git push origin origin/claude/dreamy-cerf-4k551v:refs/heads/ready-for-air`.
 
@@ -94,7 +94,7 @@ Logos, backgrounds, headshots and videos are uploaded on the **Teams** tab and c
 
 **Game day** in the top bar opens a page with five tabs.
 
-- **Pre-game check** marks each thing green, yellow (worth a look) or red (needs fixing): lineups, starters, names not on the CBL roster, headshots, logos, CBL stats, vMix, the scorebug and graphics pages, sponsor logos, auto-save, disk space and the last backup.
+- **Pre-game check** marks each thing green, yellow (worth a look) or red (needs fixing): lineups, starters, names not on the CBL roster, headshots, logos, CBL stats, vMix, the scorebug and graphics pages, the iPad, the DashBoard panel if you use one, sponsor logos, ad videos, internet, auto-save, disk space and the last backup.
 - **Highlights** lists each half inning, run, home run and strikeout as you score it. **Mark this moment** adds anything else; for a Stream Deck button use `/api/highlights/mark?text=Great%20catch`. Undo takes a play back out but leaves marks. **Copy chapters** gives you YouTube chapters to paste into the video's description. Times count from the start of the stream, which fills in when vMix starts streaming while the scoreboard is running; otherwise press **Stream started now** or type the time. Copy the chapters before pressing New Game.
 - **Ad breaks** fills a vMix List, or a page in OBS, with the ads for each commercial break and counts what was played. See below.
 - **Sponsor report** adds up how often and how long each logo was on the Graphics screens and the scorebug, by game and season, and saves as a spreadsheet. Practice games are left out, and logos placed straight into vMix can't be counted.
@@ -181,6 +181,7 @@ These two replace the old `linescore.html` and `warming-up.html` pages, and the 
 | Player or team slab | Whoever is batting or pitching, or anyone you pick, with their stats |
 | Slab with your own words | The player or team; you type the lines |
 | Player stats lower third | Four stats for the batter, pitcher or anyone you pick |
+| At-bats lower third | What the batter has done each time up in this game, such as Single, Strikeout, Double, with the inning under each and their day so far above. Up to the last four |
 | Current batter | Picks its own four stats for each batter. See **Current batter** below |
 | Player info lower third | Height, weight and hometown from the CBL. It won't show for a player the CBL has none for |
 | Starting pitchers | Both starters from Game setup, with ERA, IP, K, BB, WHIP and GS |
@@ -201,6 +202,8 @@ These two replace the old `linescore.html` and `warming-up.html` pages, and the 
 | Around the CBL full screen | The other CBL games today, with scores and innings that keep up, or every result from the last day games were played. Up to six games. One preset for each |
 | Tale of the tape full screen | Whoever is batting against whoever is pitching: photos, height and weight if the CBL has both, season numbers, and what each has done today. Last season's numbers stand in until this season has some |
 | Be right back full screen | The score, the inning, the next three batters with what they have done today, and the inning sponsor. For a break with no ads, an injury or a camera problem. Due up stays off while it is on, and the next pitch takes it off by itself |
+| Show open | One team, the other, then the two together with the ballpark and date, over the moving background. It lasts about 12 seconds and goes off by itself |
+| Break bumper | **Going to break** says We'll Be Right Back with the score, and stays up until the break is rolled. **Back from break** says Welcome Back and goes off by itself after about 6 seconds. The next pitch takes either one off |
 | Tickets full screen | A QR code that opens your ticket link from Settings, with your next home game beside it. Type another web address and the code changes with it. You can add a price or an offer. Leave it up for at least 15 seconds so people have time to scan it, and scan it yourself once before a game |
 | Photo full screen | Nothing: upload any picture and type a caption. **Show the whole photo** puts a soft copy behind one that is a different shape, and **Fill the frame** trims the edges. Save each photo as its own preset |
 | Sign-off full screen | Thanks for Watching, the score, your next home game with its theme night, and the ticket address. Type your social handle once and save it with the preset |

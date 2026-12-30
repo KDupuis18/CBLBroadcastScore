@@ -47,6 +47,7 @@ DESIGNS = {
     'text_slab': ('Slab with your own words', (), ''),
     'stats': ('Player stats lower third', (), 'player-lower-third'),
     'info': ('Player info lower third', (), 'player-lower-third'),
+    'atbats': ("A batter's at-bats so far lower third", (), 'player-lower-third'),
     'pitchers': ('Starting pitchers', ('title',), ''),
     'matchup': ('Matchup', ('title', 'venue', 'city', 'date'), ''),
     'series': ('Series matchup', ('title', 'line1', 'line2', 'line3', 'line4'), ''),
@@ -69,6 +70,8 @@ DESIGNS = {
     'bracket': ('Playoff bracket full screen', ('title',), 'player-lower-third'),
     'signoff': ('Sign-off full screen', ('title', 'link', 'handle'), 'player-lower-third'),
     'brb': ('Be right back full screen', ('title', 'line'), 'inning'),
+    'opener': ('Show open', ('title', 'venue', 'date'), ''),
+    'sting': ('Break bumper', ('title', 'line'), ''),
     'tickets': ('Tickets full screen', ('title', 'call', 'offer', 'link'), 'player-lower-third'),
     'photo': ('Photo full screen', ('title', 'caption'), 'player-lower-third'),
     'bumper': ('Sponsor bumper', (), 'player-lower-third'),
@@ -93,7 +96,7 @@ DESIGNS = {
 # The part of the 1920 x 1080 screen each graphic fills, for close-up previews: left, top, width, height
 VIEWS = {
     'slab': (83, 608, 510, 428), 'text_slab': (83, 608, 510, 428), 'weather': (83, 608, 510, 428), 'stats': (200, 830, 1540, 240),
-    'info': (200, 830, 1540, 240), 'crew': (340, 865, 1240, 182), 'event': (350, 745, 1224, 300), 'series': (180, 585, 1560, 430),
+    'info': (200, 830, 1540, 240), 'atbats': (200, 830, 1540, 240), 'opener': (0, 0, 1920, 1080), 'sting': (0, 0, 1920, 1080), 'crew': (340, 865, 1240, 182), 'event': (350, 745, 1224, 300), 'series': (180, 585, 1560, 430),
     'matchup': (180, 585, 1560, 465), 'lineup': (0, 30, 1920, 1023), 'pitchers': (180, 60, 1560, 955), 'week': (180, 60, 1560, 955),
     'star': (200, 800, 1540, 270), 'change': (200, 760, 1540, 310), 'due': (50, 790, 1820, 290), 'linescore': (200, 780, 1540, 290),
     'warming': (200, 800, 1540, 270), 'player': (160, 90, 1600, 940), 'summary': (160, 90, 1600, 900), 'scoring': (160, 90, 1600, 900), 'schedule': (90, 100, 1740, 880),
@@ -102,13 +105,14 @@ VIEWS = {
     'name': (540, 865, 840, 182), 'count_corner': (1190, 16, 710, 160), 'count_bar': (0, 900, 1920, 180), 'bumper': (0, 580, 900, 500), 'soon': (0, 0, 1920, 1080), 'guest': (160, 850, 1600, 200), 'versus': (160, 90, 1600, 900), 'keys': (160, 90, 1600, 900), 'around': (160, 90, 1600, 900), 'tape': (160, 90, 1600, 900), 'signoff': (160, 90, 1600, 900), 'brb': (160, 90, 1600, 900), 'tickets': (160, 90, 1600, 900), 'photo': (160, 90, 1600, 900), 'bracket': (160, 90, 1600, 900), 'umpires': (83, 508, 510, 528), 'leaders': (83, 508, 510, 528),
 }
 # These can have the looping background video behind them, in place of the camera
-FULL_SCREEN = ('soon', 'standings', 'versus', 'keys', 'player', 'schedule', 'summary', 'scoring', 'lineup', 'pitchers', 'week', 'around', 'tape', 'signoff', 'bracket', 'tickets', 'photo', 'brb')
+FULL_SCREEN = ('soon', 'standings', 'versus', 'keys', 'player', 'schedule', 'summary', 'scoring', 'lineup', 'pitchers', 'week', 'around', 'tape', 'signoff', 'bracket', 'tickets', 'photo', 'brb', 'opener', 'sting')
+MOVING = ('opener', 'sting')      # always over the background video, which brings them on and off, so no wipes
 # New Game leaves these up. Anything else is about the game that just ended, and would turn into 0-0 on air
 NOT_THE_GAME = ('soon', 'schedule', 'standings', 'around', 'bracket', 'week', 'event', 'weather', 'leaders', 'guest', 'name', 'bar', 'tickets', 'photo')
 AROUND_GAMES = 6            # the most that fit
 STANDINGS_ROWS = 12         # the CBL has nine teams; this leaves room for more
 SCREENS = (1, 2)            # each is its own page and its own vMix input, so two graphics can be up together
-ONE_SUBJECT = ('slab', 'text_slab', 'stats', 'info', 'player', 'record')
+ONE_SUBJECT = ('slab', 'text_slab', 'stats', 'info', 'player', 'record', 'atbats')
 MOST_STATS = {'stats': 4, 'player': 4, 'record': 1}
 # What the leaders slab can rank: {pick: (title, 'bat' or 'pitch')}
 LEADERS = {'HR': ('Home Run', 'bat'), 'RBI': ('RBI', 'bat'), 'AVG': ('Batting Average', 'bat'), 'H': ('Hit', 'bat'), 'R': ('Run', 'bat'),
@@ -120,6 +124,7 @@ LEADERS_OF = ('league', 'home', 'away')
 # These follow the game, so they work every night without editing
 READY_MADE = [
     {'id': 'starting-soon', 'name': 'Starting soon', 'slab': {'design': 'soon'}},
+    {'id': 'show-open', 'name': 'Show open', 'slab': {'design': 'opener'}},
     {'id': 'matchup', 'name': 'Matchup', 'slab': {'design': 'matchup'}},
     {'id': 'lineup-away', 'name': 'Away starting lineup', 'slab': {'design': 'lineup', 'side': 'away'}},
     {'id': 'lineup-home', 'name': 'Home starting lineup', 'slab': {'design': 'lineup', 'side': 'home'}},
@@ -132,9 +137,12 @@ READY_MADE = [
     {'id': 'batter', 'name': 'Current batter', 'slab': {
         'design': 'stats', 'type': 'player', 'name': '@batter',
         'lines': [{'kind': 'stats', 'source': 'auto', 'stats': []}]}},
+    {'id': 'at-bats', 'name': "Batter's at-bats so far", 'slab': {'design': 'atbats', 'type': 'player', 'name': '@batter'}},
     {'id': 'batter-info', 'name': 'Batter info', 'slab': {'design': 'info', 'type': 'player', 'name': '@batter'}},
     {'id': 'due-up', 'name': 'Due up', 'slab': {'design': 'due'}},
     {'id': 'be-right-back', 'name': 'Be right back', 'slab': {'design': 'brb'}},
+    {'id': 'to-break', 'name': 'Bumper: going to break', 'slab': {'design': 'sting'}},
+    {'id': 'from-break', 'name': 'Bumper: back from break', 'slab': {'design': 'sting', 'source': 'back'}},
     {'id': 'pitching-change', 'name': 'Pitching change', 'slab': {'design': 'change'}},
     {'id': 'warming-up', 'name': 'Warming up', 'slab': {'design': 'warming'}},
     {'id': 'linescore', 'name': 'Linescore', 'slab': {'design': 'linescore'}},
@@ -179,7 +187,7 @@ READY_MADE = [
     {'id': 'event', 'name': 'Next home game', 'slab': {'design': 'event'}},
 ]
 # Used every game, so these are buttons on the Graphics page. The rest are in its Extra graphics list.
-EVERY_GAME = ('starting-soon', 'countdown-corner', 'countdown-bar', 'anthem', 'interview', 'sponsor-bumper', 'matchup', 'lineup-away', 'lineup-home', 'defense-away', 'defense-home', 'pitchers', 'pitcher', 'crew', 'batter', 'replay', 'due-up', 'be-right-back', 'linescore', 'warming-up', 'pitching-change', 'umpires', 'player-of-the-game', 'game-summary', 'scoring-summary', 'schedule', 'sign-off')
+EVERY_GAME = ('starting-soon', 'show-open', 'to-break', 'from-break', 'at-bats', 'countdown-corner', 'countdown-bar', 'anthem', 'interview', 'sponsor-bumper', 'matchup', 'lineup-away', 'lineup-home', 'defense-away', 'defense-home', 'pitchers', 'pitcher', 'crew', 'batter', 'replay', 'due-up', 'be-right-back', 'linescore', 'warming-up', 'pitching-change', 'umpires', 'player-of-the-game', 'game-summary', 'scoring-summary', 'schedule', 'sign-off')
 
 
 def _text(value, limit=80):
@@ -189,7 +197,7 @@ def _text(value, limit=80):
 def clean(spec):
     """A slab with only the parts we know. Raises ValueError with a message for the operator."""
     out = _clean_words(spec)
-    if out['design'] in FULL_SCREEN:
+    if out['design'] in FULL_SCREEN and out['design'] not in MOVING:
         out.update({way: spec[way] for way in ('wipe_in', 'wipe_out') if wipe_fits(out['design'], way, spec.get(way))})
         if spec.get('video'):
             out['video'] = True
@@ -244,6 +252,8 @@ def _clean(spec):
         if design in ('lineup', 'defense', 'coach', 'bar', 'guest'):
             sides = ('home', 'away', 'league') if design in ('bar', 'guest') else ('home', 'away')
             out['side'] = spec.get('side') if spec.get('side') in sides else 'home'
+        if design == 'sting':
+            out['source'] = 'back' if spec.get('source') == 'back' else 'out'
         if design == 'photo':
             out['source'] = 'fill' if spec.get('source') == 'fill' else 'whole'
         if design in ('event', 'photo'):
@@ -255,7 +265,7 @@ def _clean(spec):
                 raise ValueError('Choose both players')
         return out
     kind = spec.get('type')
-    if design in ('stats', 'info', 'player', 'record') and kind != 'player':
+    if design in ('stats', 'info', 'player', 'record', 'atbats') and kind != 'player':
         raise ValueError('Choose a player')
     if kind not in FOLLOW:
         raise ValueError('Choose a player or a team')
@@ -269,6 +279,8 @@ def _clean(spec):
         role = {'@batter': 'bat', '@pitcher': 'pitch'}.get(name, spec.get('role'))
         if role not in ('bat', 'pitch'):
             raise ValueError('Choose batting or pitching stats')
+        if design == 'atbats' and role != 'bat':
+            raise ValueError('Choose a batter')
         out.update(name=name, role=role, number=_text(spec.get('number'), 4), position=_text(spec.get('position'), 6))
         if name.startswith('@'):
             out.update(team='', number='', position='')
