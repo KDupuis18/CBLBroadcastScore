@@ -5,7 +5,9 @@
       "name": "Maple City",
       "primary": "#2d4c23",
       "secondary": "#f4ae1a",
-      "files": {"logo": "maple-city-logo.png", "wordmark": "maple-city-wordmark.png"}
+      "files": {"logo": "maple-city-logo.png", "wordmark": "maple-city-wordmark.png"},
+      "faded": "wordmark",
+      "stacked": "maple-city-stacked.png"
     }
   ]
 }

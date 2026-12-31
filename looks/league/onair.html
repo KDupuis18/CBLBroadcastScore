@@ -129,7 +129,17 @@
     /* Nothing inside goes past the edges of the shape it is on */
     const mask = (x, y, w, h, radius, inside) => `<div style="${at(x, y, w, h)}border-radius:${radius};overflow:hidden">${inside}</div>`;
     const round = r => `border-radius:${Math.max(9, Math.round(r * .46))}px;`;
-    const ghost = (src, x, y, size, seen = .15) => img(src, x, y, size, size, `opacity:${seen * 1.25};`, 'print');
+    /* A special jersey can have a wordmark for wherever its logo would be faint. It is wide, so it gets a wide space around the same middle */
+    const faded = src => { const m = /[?&]faded=([^&]+)/.exec(src || ''); return m ? decodeURIComponent(m[1]) : ''; };
+    const spread = (x, y, w, h) => [x - w * .25, y + h / 2 - w * .25, w * 1.5, w * .5];
+    /* All of the wordmark inside its panel, and above the head when there is a photo in front of it */
+    function within(el) {
+        const p = el.parentElement, W = p.offsetWidth, w = Math.min(el.offsetWidth, W * .94), h = w / 3, middle = el.offsetTop + el.offsetHeight / 2;
+        const shot = [...p.querySelectorAll('img')].some(i => i.style.objectPosition.includes('bottom')) && p.offsetHeight > W * .9;
+        const x = Math.max(W * .03, Math.min(el.offsetLeft, W * .97 - w));
+        Object.assign(el.style, {left: x + 'px', top: (shot ? W * .04 : middle - h / 2) + 'px', width: w + 'px', height: h + 'px'});
+    }
+    const ghost = (src, x, y, size, seen = .15) => img(faded(src) || src, ...(faded(src) ? spread(x, y, size, size) : [x, y, size, size]), `opacity:${seen * 1.25};`, 'print').replace('<img ', faded(src) ? '<img onload="within(this)" ' : '<img ');
     const pill = (text, x, y, most, after = 900, cls = 'red', right = false) => text ? `<div class="rv" style="--d:${after}ms;${right ? 'right:' + (1920 - x) : 'left:' + x}px;top:${y}px;max-width:${most}px;height:44px"><div class="cloth ${cls} pill flow f">${safe(text)}</div></div>` : '';
     const midPill = (text, x, y, w, after = 900, cls = 'red', h = 44) => text ? `<div class="rv" style="--d:${after}ms;${at(x, y, w, h)}"><div class="cloth ${cls} pill flow f" style="margin:0 auto;width:fit-content;max-width:100%;${h === 44 ? '' : `height:${h}px;line-height:${h}px;font-size:${Math.round(h * .68)}px;border-radius:${Math.round(h / 5)}px;padding:0 ${Math.round(h * .55)}px;`}">${safe(text)}</div></div>` : '';
     /* Red tabs side by side */

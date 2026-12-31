@@ -1683,6 +1683,23 @@
         const el = typeof id === 'string' ? byId(id) : id;
         if (src) { if (el.getAttribute('href') !== src) el.setAttribute('href', src); } else el.removeAttribute('href');
     }
+    /* A special jersey can have a wordmark for wherever its logo would be faint. It is wide, so it gets a wide space around the same middle */
+    const faded = src => { const m = /[?&]faded=([^&]+)/.exec(src || ''); return m ? decodeURIComponent(m[1]) : ''; };
+    const spread = (x, y, w, h) => [x - w * .25, y + h / 2 - w * .25, w * 1.5, w * .5];
+    /* All of the wordmark inside its panel, and above the head when there is a photo in front of it */
+    function within(el, at) {
+        let [x, y, w, h] = spread(...at);
+        const clip = /#([\w-]+)/.exec(el.parentNode.getAttribute('clip-path') || ''), edge = clip && byId(clip[1]) && byId(clip[1]).querySelector('rect');
+        if (!edge) return [x, y, w, h];
+        const [X, Y, W] = ['x', 'y', 'width'].map(k => +edge.getAttribute(k) || 0), middle = y + h / 2;
+        w = Math.min(w, W * .94); h = w / 3; x = Math.max(X + W * .03, Math.min(x, X + W * .97 - w));
+        return [x, el.parentNode.querySelector('[data-i$=_shot]') ? Y + W * .04 : middle - h / 2, w, h];
+    }
+    function faint(el, src) {
+        const script = faded(src), was = el.dataset.at || (el.dataset.at = ['x', 'y', 'width', 'height'].map(k => el.getAttribute(k)).join()), at = was.split(',').map(Number);
+        (script ? within(el, at) : at).forEach((v, i) => el.setAttribute(['x', 'y', 'width', 'height'][i], v));
+        picture(el, script || src);
+    }
     const box = g => byId('air-' + (g.design === 'text_slab' || g.design === 'weather' ? 'slab' : g.bug ? 'break' : ['umpires', 'leaders', 'average', 'teamleaders'].includes(g.design) ? 'list' : g.design === 'name' ? 'crew' : g.design === 'atbats' ? 'stats' : g.design === 'sting' ? 'opener' : g.design));
     const colour = (name, hex) => {
         stage.style.setProperty('--' + name, hex || '#35506b');
@@ -1703,7 +1720,7 @@
         el.classList.toggle('no-sponsor', !g.sponsor); el.classList.toggle('no-image', !g.image); el.classList.toggle('solo', el.id === 'air-crew' && !g.name2);
         el.querySelectorAll('[data-if]').forEach(x => x.style.display = d[x.dataset.if] ? '' : 'none');
         el.querySelectorAll('[data-unless]').forEach(x => x.style.display = d[x.dataset.unless] ? 'none' : '');
-        el.querySelectorAll('[data-i]').forEach(x => picture(x, d[x.dataset.i]));
+        el.querySelectorAll('[data-i]').forEach(x => x.hasAttribute('opacity') ? faint(x, d[x.dataset.i]) : picture(x, d[x.dataset.i]));
         el.querySelectorAll('[data-t]').forEach(x => put(x, d[x.dataset.t]));
         el.querySelectorAll('[data-tab]').forEach(tab => tab.setAttribute('width', Math.min(tab.dataset.max || 320, el.querySelector(`[data-t=${tab.dataset.tab}]`).getComputedTextLength() + (el.id === 'air-list' ? 23 : 45))));
         if (el.id === 'air-crew') crew(el, g);

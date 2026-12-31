@@ -127,6 +127,12 @@
         return !first;
     }
     const broken = new Set();
+    /* A special jersey can have a wordmark for wherever its logo would be faint. It is wide, so it gets a wide space around the same middle */
+    const faded = src => { const m = /[?&]faded=([^&]+)/.exec(src || ''); return m ? decodeURIComponent(m[1]) : ''; };
+    const spread = (x, y, w, h) => [x - w * .25, y + h / 2 - w * .25, w * 1.5, w * .5];
+    const boxed = (src, x, y, size) => (faded(src) ? spread(x, y, size, size) : [x, y, size, size]);
+    function faint(el, src) { [el.style.left, el.style.top, el.style.width, el.style.height] = faded(src) ? [84, 7, 194, 65].map(v => v + 'px') : ['', '', '', '']; picture(el, faded(src) || src); }
+    const css = (src, x, y, size) => { const [l, t, w, h] = boxed(src, x, y, size); return `left:${l}px;top:${t}px;width:${w}px;height:${h}px;`; };
     function picture(el, src) {
         const ok = src && !broken.has(src);
         if (ok && el.getAttribute('src') !== src) { el.onerror = () => { broken.add(src); setTimeout(() => broken.delete(src), 30000); }; el.src = src; }
@@ -148,7 +154,7 @@
         return `<div id="play" style="color:${own ? '#fff' : ink(team.colour)};--two:${own ? '#fff' : safe(second)};animation:top-in 650ms cubic-bezier(.65,0,.35,1) both, top-out 600ms cubic-bezier(.65,0,.35,1) ${close}ms forwards">${back}${inside(own)}</div>`;
     }
     const logo = (src, cls, css) => src ? `<img class="${cls}" src="${safe(src)}" style="${css}">` : '';
-    const ghost = (team, at) => `<div style="inset:0;${anim('zoom', at, 900)}">${logo(team.logo, 'behind', '')}</div>`;
+    const ghost = (team, at) => `<div style="inset:0;${anim('zoom', at, 900)}">${logo(faded(team.logo) || team.logo, 'behind', css(team.logo, 73, -20, 280))}</div>`;
     const plate = (src, css) => src ? `<div class="card" style="${css}"><img src="${safe(src)}"></div>` : '';
     const DRAW = {
         hr(h, g, team, t) {
@@ -244,7 +250,7 @@
             return `<div class="cbl" style="height:96px">${one(g.away, 8)}${one(g.home, 326)}<img src="/brand/art/cbl.webp" style="left:163px;top:49px;width:100px;height:34px">${cell(g.status, 'left:158px;top:14px;width:110px;font-size:25px;text-align:center')}</div>`;
         },
         due(g) {
-            return `<div style="height:166px;background:${safe(g.colour)};color:${ink(g.colour)}">${logo(g.logo, '', 'left:250px;top:-10px;width:190px;height:190px;opacity:.2')}${cell('DUE UP', 'left:12px;top:9px;width:300px;font-size:27px', 'wide')}` +
+            return `<div style="height:166px;background:${safe(g.colour)};color:${ink(g.colour)}">${logo(faded(g.logo) || g.logo, '', css(g.logo, 250, -10, 190) + 'opacity:.2')}${cell('DUE UP', 'left:12px;top:9px;width:300px;font-size:27px', 'wide')}` +
                 g.batters.map((b, i) => `<div style="left:0;top:${43 + i * 39}px;width:426px;height:38px;border-top:1px solid rgba(255,255,255,.35)">${cell(b.order, 'left:12px;top:7px;width:28px;font-size:24px', 'wide')}${cell(b.name.toUpperCase(), 'left:46px;top:7px;width:220px;font-size:27px')}${cell(b.line, 'left:270px;top:9px;width:146px;font-size:22px;text-align:right')}</div>`).join('') + '</div>';
         },
         line(g) {
@@ -289,7 +295,7 @@
         for (const side of ['away', 'home']) {
             const t = g[side], row = byId(side), at = c => row.querySelector('.' + c), before = +at('runs').said, runs = homer && homer.side === side ? homer.runs : t.runs;
             row.style.background = t.colour; row.style.color = ink(t.colour);
-            picture(at('ghost'), t.logo); picture(at('logo'), t.logo);
+            faint(at('ghost'), t.logo); picture(at('logo'), t.logo);
             put(at('abbr'), t.abbr);
             /* A run zooms the number and lights the team's row. A correction downwards just changes it. */
             if (put(at('runs'), runs) && runs > before) { zoomIn(at('runs')); at('flash').animate([{opacity: .55}, {opacity: 0}], {duration: 700, easing: 'ease-out'}); }

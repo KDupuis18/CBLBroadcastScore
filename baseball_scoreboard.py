@@ -3885,6 +3885,8 @@ def action_photos(team_name, name):
 def vmix_logo(team_name):
     """The team's logo as something vMix can load: the uploaded file on disk, or the CBL's web address."""
     asset = first_asset(team_library.find(team_name), 'logo')
+    if asset and asset.get('faded'):
+        _faded[asset['path']] = asset['faded']
     return asset['path'] if asset else get_team_assets(team_name)['logo']
 
 def due_up_fields():
@@ -5384,7 +5386,12 @@ SLAB_COLOURS = {'#c8102e': '#890000'}
 
 def web_picture(source):
     """A picture on this PC, or on the web, as an address a browser can load."""
-    return source if not source or source.startswith(('http://', 'https://')) else '/api/graphics/picture?path=' + quote(source, safe='')
+    if not source or source.startswith(('http://', 'https://')):
+        return source
+    # The pages look for the second part wherever they draw a logo faintly
+    return '/api/graphics/picture?path=' + quote(source, safe='') + (f'&faded={quote(_faded[source], safe="")}' if source in _faded else '')
+
+_faded = {}                     # logo file -> the picture that goes faintly behind the words in its place
 
 GRAPHIC_IMAGES = os.path.join(BESIDE, 'graphic_images')
 
@@ -5413,6 +5420,8 @@ def circle_logo(team_name, source=''):
         return ''
     stamp = os.path.getmtime(source) if os.path.isfile(source) else ''
     path = os.path.join(GRAPHIC_IMAGES, f'logo-{hashlib.sha1(f"{source} {stamp}".encode()).hexdigest()[:12]}.png')
+    if source in _faded:
+        _faded[path] = _faded[source]
     if os.path.isfile(path):
         return web_picture(path)
     if time.time() > _circle_logos.get(path, 0):
@@ -7763,7 +7772,7 @@ def scorebug_state():
     for side in ('away', 'home'):
         team = f[f'{side}_team']
         out[side] = {'colour': on_air_colour(team), 'logo': bug_logo(team), 'abbr': f[f'{side}_abbr'], 'runs': f[f'{side}_runs'], 'name': '', 'stat': '',
-                     'colour2': get_team_assets(team)['secondary'] or '#242432', 'wordmark': wordmark(team), 'special': special_logo(team), 'city': split_team(team)[0], 'nickname': split_team(team)[1] or team}
+                     'colour2': get_team_assets(team)['secondary'] or '#242432', 'wordmark': wordmark(team), 'special': special_logo(team), 'stacked': (first_asset(team_library.find(team), 'logo') or {}).get('stacked', ''), 'city': split_team(team)[0], 'nickname': split_team(team)[1] or team}
     if f['batter']:
         out[batting].update(name=f"{f['batter_order']}. {split_name(f['batter'])[1]}", stat=f['batter_stat'])
     if f['pitcher']:

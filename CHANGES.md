@@ -7,7 +7,7 @@ The newest version comes first, and its number is the one the scoreboard shows. 
 - Early in the season, team comparisons, leaders, starting pitchers and other season graphics use last season's numbers until there are enough from this one. The season is always written on the graphic
 - The first time two teams meet, the team comparison uses last season's numbers, however late in the season it is
 - The series matchup shows who won last season's series when the teams haven't met yet this season
-- Chatham-Kent's Maple City jersey comes with the scoreboard. Choose it under Jersey in Game setup, with nothing to upload
+- Chatham-Kent's Maple City jersey comes with the scoreboard. Choose it under Jersey in Game setup, with nothing to upload. The leaf is the logo, and the Maple City script is faded behind the words
 - Numbers from has a new choice, Automatic. Choose a season there to always use that one
 
 ## 1.12.3 (December 31, 2026)

@@ -46,13 +46,15 @@ def _supplied():
 
 
 def supplied_looks(name):
-    """(jerseys, their files) that come with the scoreboard for this team."""
+    """(jerseys, their files) that come with the scoreboard for this team. A logo's `faded` is what goes faintly
+    behind the words on a graphic in its place."""
     looks, assets, key = [], [], name_key(name)
     # "Barnstormers" on its own is enough
     for x in next((v for k, v in _supplied().items() if len(key) > 5 and k.endswith(key)), []):
         looks.append({**{k: x[k] for k in ('id', 'name', 'primary', 'secondary')}, 'supplied': True})
         assets += [{'id': f"{x['id']}-{kind}", 'kind': kind, 'file': file, 'label': x['name'], 'look': x['id'], 'supplied': True,
-                    'url': f'/jerseys/{file}', 'path': os.path.join(JERSEYS, file)} for kind, file in x['files'].items()]
+                    'faded': f"/jerseys/{x['files'][x['faded']]}" if kind == 'logo' and x.get('faded') else '',
+                    'stacked': f"/jerseys/{x['stacked']}" if kind == 'logo' and x.get('stacked') else '', 'url': f'/jerseys/{file}', 'path': os.path.join(JERSEYS, file)} for kind, file in x['files'].items()]
     return looks, assets
 
 

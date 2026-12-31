@@ -110,7 +110,17 @@
         const [cls, style] = art === 'cbl' ? ['cbl', ''] : skin(colour, art);
         return reveal(after, `panel ${dir} ${cls}`, x, y, w, h, (own(colour) && art !== 'cbl' ? tint() : '') + inside, style + css);
     }
-    const ghost = (src, x, y, size, seen = .16) => img(src, x, y, size, size, `opacity:${seen};`);
+    /* A special jersey can have a wordmark for wherever its logo would be faint. It is wide, so it gets a wide space around the same middle */
+    const faded = src => { const m = /[?&]faded=([^&]+)/.exec(src || ''); return m ? decodeURIComponent(m[1]) : ''; };
+    const spread = (x, y, w, h) => [x - w * .25, y + h / 2 - w * .25, w * 1.5, w * .5];
+    /* All of the wordmark inside its panel, and above the head when there is a photo in front of it */
+    function within(el) {
+        const p = el.parentElement, W = p.offsetWidth, w = Math.min(el.offsetWidth, W * .94), h = w / 3, middle = el.offsetTop + el.offsetHeight / 2;
+        const shot = [...p.querySelectorAll('img')].some(i => i.style.objectPosition.includes('bottom')) && p.offsetHeight > W * .9;
+        const x = Math.max(W * .03, Math.min(el.offsetLeft, W * .97 - w));
+        Object.assign(el.style, {left: x + 'px', top: (shot ? W * .04 : middle - h / 2) + 'px', width: w + 'px', height: h + 'px'});
+    }
+    const ghost = (src, x, y, size, seen = .16) => { const script = seen <= .5 && faded(src); return img(script || src, ...(script ? spread(x, y, size, size) : [x, y, size, size]), `opacity:${seen};`).replace('<img ', script ? '<img onload="within(this)" ' : '<img '); };
     const tab = (text, x, y, after = 1000, most = 520, right = false) => text ? `<div class="rv bot" style="--d:${after}ms;${right ? 'right:' + (1920 - x) : 'left:' + x}px;top:${y}px;height:50px;max-width:${most}px"><div class="tab flow f up">${safe(text)}</div></div>` : '';
     const whole = g => [g.first_name, g.last_name].filter(Boolean).join(' ');
 

@@ -147,6 +147,11 @@
         return !first;
     }
     const broken = new Set();
+    /* A special jersey can have a wordmark for wherever its logo would be faint. It is wide, so it gets a wide space around the same middle */
+    const faded = src => { const m = /[?&]faded=([^&]+)/.exec(src || ''); return m ? decodeURIComponent(m[1]) : ''; };
+    const spread = (x, y, w, h) => [x - w * .25, y + h / 2 - w * .25, w * 1.5, w * .5];
+    const boxed = (src, x, y, size) => (faded(src) ? spread(x, y, size, size) : [x, y, size, size]);
+    function faint(el, src) { [el.style.left, el.style.top, el.style.width, el.style.height] = faded(src) ? [108, -2, 258, 86].map(v => v + 'px') : ['', '', '', '']; picture(el, faded(src) || src); }
     function picture(el, src) {
         const ok = src && !broken.has(src);
         if (ok && el.getAttribute('src') !== src) { el.onerror = () => { broken.add(src); setTimeout(() => broken.delete(src), 30000); }; el.src = src; }
@@ -181,7 +186,7 @@
     /* The team's cloth over the whole scorebug, and nothing past its edges */
     function panel(team, inside, close, brand, brandAt = 0) {
         const sponsor = brand ? `<div class="cloth chalk" style="${at(424, 0, 184, 176)}border-radius:16px 0 0 16px/50% 0 0 50%;box-shadow:0 0 14px rgba(0,0,0,.42);${anim('across', brandAt, 500)}"><img src="${safe(brand)}" style="${at(26, 34, 138, 108)}"></div>` : '';
-        return `<div id="play" style="animation:open 600ms cubic-bezier(.65,0,.35,1) both, shut 600ms cubic-bezier(.65,0,.35,1) ${close}ms forwards"><div class="floor cloth" style="${paint(team.colour)}">${team.logo ? `<img class="print" src="${safe(team.logo)}" style="${at(230, -150, 470, 470)}opacity:.2;${anim('drift', 0, 16000, 'linear')}">` : ''}${sponsor}</div><div style="inset:0;border-radius:18px;overflow:hidden">${inside}</div></div>`;
+        return `<div id="play" style="animation:open 600ms cubic-bezier(.65,0,.35,1) both, shut 600ms cubic-bezier(.65,0,.35,1) ${close}ms forwards"><div class="floor cloth" style="${paint(team.colour)}">${team.logo ? `<img class="print" src="${safe(faded(team.logo) || team.logo)}" style="${at(...(faded(team.logo) ? [176, 14, 420, 140] : [230, -150, 470, 470]))}opacity:.2;${anim('drift', 0, 16000, 'linear')}">` : ''}${sponsor}</div><div style="inset:0;border-radius:18px;overflow:hidden">${inside}</div></div>`;
     }
     const DRAW = {
         hr(h, g, team, t) {
@@ -259,7 +264,7 @@
     const tile = (t, y, h, inside) => `<div class="cloth" style="${at(10, y, 172, h)}border-radius:9px;overflow:hidden;${paint(t.colour)}">${words(t.abbr, 72, (h - 38) / 2, 92, 38, 'name')}</div>${logo(t.logo, 17, y + 5, 54, h - 10)}${inside}`;
     const DROPS = {
         games: g => `<div class="cloth" style="height:138px">${['away', 'home'].map((s, i) => tile(g[s], 10 + i * 61, 56, words(g[s].runs, 188, 14 + i * 61, 66, 50, 'big mid'))).join('')}<div style="${at(262, 20, 2, 98)}background:rgba(255,255,255,.2)"></div>${words(g.status, 272, 52, 100, 34, 'mid thin')}</div>`,
-        due: g => `<div class="cloth" style="height:176px;${paint(g.colour)}">${g.logo ? `<img src="${safe(g.logo)}" style="${at(190, -20, 220, 220)}opacity:.16">` : ''}<div class="cloth red" style="${at(0, 0, 382, 44)}">${words('Due Up', 22, 7, 300, 31, 'name')}</div>` +
+        due: g => `<div class="cloth" style="height:176px;${paint(g.colour)}">${g.logo ? `<img src="${safe(faded(g.logo) || g.logo)}" style="${at(...boxed(g.logo, 190, -20, 220))}opacity:.16">` : ''}<div class="cloth red" style="${at(0, 0, 382, 44)}">${words('Due Up', 22, 7, 300, 31, 'name')}</div>` +
             g.batters.map((b, i) => words(b.order, 14, 55 + i * 39, 34, 30, 'big mid') + words(b.name, 58, 55 + i * 39, 176, 31) + words(b.line, 240, 58 + i * 39, 124, 25, 'thin end')).join('') + '</div>',
         line: g => `<div class="cloth" style="height:166px">${[['H', 186], ['E', 250], ['LOB', 314]].map(([k, x]) => words(k, x, 10, 60, 25, 'mid thin', 'opacity:.7')).join('')}${['away', 'home'].map((s, i) => tile(g[s], 38 + i * 61, 56, [['H', 186], ['E', 250], ['LOB', 314]].map(([k, x]) => words(g[s][k], x, 44 + i * 61, 60, 46, 'big mid')).join(''))).join('')}</div>`
     };
@@ -317,7 +322,7 @@
         for (const side of ['away', 'home']) {
             const t = g[side], row = byId(side), at = c => row.querySelector('.' + c), before = +at('runs').said, runs = homer && homer.side === side ? homer.runs : t.runs;
             row.style.cssText = paint(t.colour);
-            picture(at('ghost'), t.logo); if (picture(at('logo'), t.logo)) plated(at('logo'));
+            faint(at('ghost'), t.logo); if (picture(at('logo'), t.logo)) plated(at('logo'));
             put(at('abbr'), t.abbr);
             /* A run zooms the number and lights the team's row. A correction downwards just changes it. */
             if (put(at('runs'), runs) && runs > before) { zoomIn(at('runs')); at('flash').animate([{opacity: .55}, {opacity: 0}], {duration: 700, easing: 'ease-out'}); }

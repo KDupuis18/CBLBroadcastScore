@@ -168,6 +168,15 @@
         if (!ok) el.removeAttribute('href');
         return ok;
     }
+    /* A special jersey can have a wordmark for wherever its logo would be faint. It is wide, so it gets a wide space around the same middle */
+    const faded = src => { const m = /[?&]faded=([^&]+)/.exec(src || ''); return m ? decodeURIComponent(m[1]) : ''; };
+    const spread = (x, y, w, h) => [x - w * .25, y + h / 2 - w * .25, w * 1.5, w * .5];
+    const SCRIPT = {'away-ghost': [158, 90, 98, 98], 'home-ghost': [263, 90, 98, 98]};       // behind the score, with the words stacked
+    function faint(id, src, stacked) {
+        const el = byId(id), script = stacked || faded(src), was = el.dataset.at || (el.dataset.at = ['x', 'y', 'width', 'height'].map(k => el.getAttribute(k)).join()), at = was.split(',').map(Number);
+        (script ? stacked ? SCRIPT[id] : spread(...at) : at).forEach((v, i) => el.setAttribute(['x', 'y', 'width', 'height'][i], v));
+        picture(id, script || src);
+    }
     const show = (id, yes) => yes ? byId(id).removeAttribute('display') : byId(id).setAttribute('display', 'none');
 
     /* ── Home runs and strikeouts ─────────────────────────────────────────────────────────── */
@@ -315,7 +324,7 @@
         const write = (id, text) => { byId(id).style.display = ''; byId(id).said = undefined; put(id, text.toUpperCase()); };
         const own = team.nickname === 'Barnstormers' && !team.special;
         const homer = h.kind === 'hr', foul = h.kind === 'f', all = homer || h.kind === 'm';
-        show('hr-back', own); show('hr-front', own); show('hr-plain', !own); picture('hr-ghost', own ? '' : team.logo);
+        show('hr-back', own); show('hr-front', own); show('hr-plain', !own); faint('hr-ghost', own ? '' : team.logo);
         byId('hr-nickname').setAttribute('x', all ? 406.5 : 602); byId('hr-nickname').dataset.w = all ? 610 : 258;
         const script = picture('hr-wordmark', homer && team.wordmark);
         const [times, down] = OVERSIZE[team.wordmark] || [1, 0], tall = 102 * times;
@@ -406,7 +415,8 @@
     const DRAW = {
         due(team, rows, cap) {
             const ink = band(rows, team.colour, 85, 109), tall = 107.6 / 3;
-            emblem(rows, {x: 860, y: 40, width: 200, height: 200, href: team.logo, opacity: .16});
+            const [x, y, width, height] = faded(team.logo) ? spread(860, 40, 200, 200) : [860, 40, 200, 200];
+            emblem(rows, {x, y, width, height, href: faded(team.logo) || team.logo, opacity: .16});
             team.batters.forEach((b, i) => {
                 const y = 85.7 + i * tall;
                 if (i) draw('rect', {x: 748, y: y - .75, width: ROWS, height: 1.5, fill: ink, opacity: .28}, rows);
@@ -493,7 +503,7 @@
             const t = g[side], ink = light(t.colour) ? '#1b1c1e' : '#fff', before = +byId(side + '-runs').said, runs = homer && hr.side === side ? hr.runs : t.runs;
             byId(side + '-colour').setAttribute('fill', t.colour);
             byId(side + '-runs').setAttribute('fill', ink); byId(side + '-abbr').setAttribute('fill', ink);
-            picture(side + '-ghost', t.logo);
+            faint(side + '-ghost', t.logo, t.stacked);
             put(side + '-abbr', picture(side + '-logo', t.logo) ? '' : t.abbr);
             /* A run pops the number and lights the team's box. A correction downwards just changes it. */
             if (put(side + '-runs', runs) && runs > before) {
