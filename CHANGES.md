@@ -9,6 +9,7 @@ The newest version comes first, and its number is the one the scoreboard shows. 
 - The series matchup shows who won last season's series when the teams haven't met yet this season
 - Chatham-Kent's Maple City jersey comes with the scoreboard. Choose it under Jersey in Game setup, with nothing to upload. The leaf is the logo, and the Maple City script is faded behind the words, with the tree rings behind the score on the scorebug
 - Barnstormers TV look: the scorebug opens outwards from the middle like the other graphics, and closes the same way. The lower thirds are a little smaller
+- The wipes are smoother: the CBL's and every team's now run at 60 frames a second in OBS and on full screen graphics. In OBS, choose 60 under Settings > Video > Common FPS Values. If you use a wipe as a stinger, download it again from League assets
 - Numbers from has a new choice, Automatic. Choose a season there to always use that one
 
 ## 1.12.3 (December 31, 2026)
