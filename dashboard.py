@@ -30,6 +30,7 @@ var base = function () {
 };
 var read = function (reply) {
     if (reply === null || reply === undefined) { return null; }
+    if (/^\[B@/.test(String(reply))) { reply = new java.lang.String(reply, 'UTF-8'); }
     try { return JSON.parse(String(reply)); } catch (e) { return typeof reply === 'object' && String(reply) === '[object Object]' ? reply : null; }
 };
 var words = function (id, text) { if (painted['w' + id] !== text) { painted['w' + id] = text; ogscript.rename(id, text); } };
@@ -103,7 +104,8 @@ var look = function () {
     var from = base();
     ogscript.asyncHTTP(from + '/api/panel?t=' + asked, 'GET', 'text/plain', '', function (reply) {
         var d = read(reply);
-        if (!d || !d.presets || from !== base()) { return; }
+        if (from !== base()) { return; }
+        if (!d || !d.presets) { tell('Could not read the scoreboard: ' + String(reply).substring(0, 60)); return; }
         heard = new Date().getTime();
         words('status', 'Connected'); colour('status', '%(ready)s');
         picture();

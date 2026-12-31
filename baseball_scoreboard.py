@@ -8232,9 +8232,10 @@ def rundown_state():
     return {**plan, 'usual': usual, 'cued': cued, 'auto': auto, 'screens': [{'on': s['on'], 'graphic': s['graphic'] if s['on'] else None} for s in screens],
             'note': _rundown_note['text'] if time.time() - _rundown_note['at'] < 8 else ''}
 
-@app.route('/api/panel')
+@app.route('/api/panel', methods=['GET', 'POST'])
 def control_panel():
-    """What a control panel such as Ross DashBoard shows, asked for once a second. Small and flat, and it only looks: nothing here counts as a page or vMix being open."""
+    """What a control panel such as Ross DashBoard shows, asked for once a second. Small and flat, and it only looks: nothing here counts as a page or vMix being open.
+    DashBoard asks for a GET, but Java sends it as a POST because it comes with a place for data."""
     f, presets = scoreboard_fields(), {p['id']: p['name'] for p in slabs.all()['presets']}
     out = {'away': f['away_abbr'], 'home': f['home_abbr'], 'away_runs': f['away_runs'], 'home_runs': f['home_runs'], 'balls': f['balls'], 'strikes': f['strikes'], 'outs': f['outs'],
            'inning': 'Final' if f['game_final'] else f"{'Top' if f['is_top'] else 'Bot'} {f['inning']}", 'bug': slabs.bug()['on'], 'presets': []}
@@ -8303,6 +8304,8 @@ def panel_hears_why(response):
     """DashBoard only passes on the words of an answer that went well, and the panel has to say why a button did nothing."""
     if response.status_code == 400 and 'panel' in request.args:
         response.status_code = 200
+    if response.mimetype == 'application/json' and ('panel' in request.args or request.path == '/api/panel'):
+        response.mimetype = 'text/plain'            # it can hand over anything else as bytes, not words
     return response
 
 @app.route('/rundown')

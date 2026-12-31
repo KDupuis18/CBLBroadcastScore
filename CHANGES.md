@@ -2,6 +2,10 @@
 
 The newest version comes first, and its number is the one the scoreboard shows. Fixes and small additions, such as one new button, change the third number (1.11.2). Major changes change the second (1.12).
 
+## 1.12.3 (December 31, 2026)
+
+- Fixed: the Ross DashBoard panel said Not connected and left out the players and the score, though its buttons worked
+
 ## 1.12.2 (December 31, 2026)
 
 - New: **Players** on the Graphics page puts up anyone in either lineup, not only whoever is batting or pitching. Choose season stats, today or a full screen. The Ross DashBoard panel has the same list on its own tab, so download the panel again to get it

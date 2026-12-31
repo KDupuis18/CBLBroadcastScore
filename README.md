@@ -368,7 +368,7 @@ Press **Save image** and post it yourself; nothing is sent anywhere. You can cha
 - The **Players** tab has both batting orders and pitchers, filled in from the lineups and changed by substitutions. Choose **Season stats**, **Today** or **Full screen** and a screen, then press a player. Press again to take them off.
 - Download it again after adding, renaming or deleting a graphic.
 
-It uses the same port as the iPad, so another computer has to be on the same network. The panel was checked with DashBoard's kind of script, but not yet in DashBoard itself.
+It uses the same port as the iPad, so another computer has to be on the same network. If DashBoard is on the same computer as the scoreboard, use `localhost` as the address: it never changes, whatever network the computer is on.
 
 **Stream Deck:** add a Website action, paste an address from the Stream Deck tab of the Graphics page and tick "GET request in background".
 

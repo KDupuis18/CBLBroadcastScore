@@ -3324,7 +3324,8 @@ def test_a_double_click_takes_that_item(plan, monkeypatch):
 
 
 def test_what_a_control_panel_shows(plan):
-    look = lambda: sb.app.test_client().get('/api/panel').get_json()
+    look = lambda: json.loads(sb.app.test_client().post('/api/panel').data)        # a POST is what DashBoard really sends
+    assert sb.app.test_client().get('/api/panel').mimetype == 'text/plain'
     d = look()
     assert d['cue'] == 'Alpha' and d['presets'] == [] and not d['screen_1']['on'] and d['break'] == '' and d['inning'] == 'Top 1' and d['outs'] == 0
     seen = dict(sb._page_seen)
@@ -3352,6 +3353,7 @@ def test_the_dashboard_panel_has_every_graphic(slabs):
         assert all(len(list(tab.iter('button'))) <= most for tab in root.find('tab') if tab.get('id') != 'players')
         spots = [b for b in root.iter('button') if b.get('id').startswith('pl-')]
         assert len(spots) == 20 and spots[0].find('task').text == "player('away', '1');"
+        assert slabs.post('/api/slab/hide?panel=1').status_code == 200
         for b in root.iter('button'):               # each presses an address the scoreboard has
             if b.get('id').startswith(('pl-', 'as-', 'to-')):
                 continue
@@ -3363,7 +3365,7 @@ def test_the_dashboard_panel_has_every_graphic(slabs):
             assert set(json.loads(re.search(rf'var {name} = (.*);', script)[1])) <= there
         assert set(re.findall(r"(?:words|colour)\('([\w-]+)',", script)) <= there
     assert slabs.get('/api/slab/show?preset=nothing').status_code == 400
-    assert 'no preset' in slabs.get('/api/slab/show?preset=nothing&panel=1').get_json()['error']
+    assert 'no preset' in json.loads(slabs.get('/api/slab/show?preset=nothing&panel=1').data)['error']
     page = open(os.path.join(ROOT, 'graphics.html'), encoding='utf-8').read()
     for title, designs in dashboard.WHEN:           # sorted like the On air tab
         assert title in page and all(f"'{d}'" in page.split('const WHEN')[1][:900] for d in designs)
@@ -3384,7 +3386,7 @@ def test_any_player_can_go_up(slabs):
     shown = lambda side, spot: next(p for p in state()['players'][side]['players'] if p['spot'] == spot)
     assert press('load/home/3').get_json() == {'success': True, 'on': False} and shown('home', '3')['on'] == 'loaded'
     assert press('toggle/home/3').get_json()['on'] and shown('home', '3') == {**shown('home', '3'), 'on': 'air', 'show': 'stats'}
-    assert slabs.get('/api/panel').get_json()['screen_1'] == {'on': True, 'name': 'Home Batter3'}
+    assert json.loads(slabs.get('/api/panel').data)['screen_1'] == {'on': True, 'name': 'Home Batter3'}
     # Another view of the same player takes its place, and the other screen is on its own
     assert press('toggle/home/3?as=full').get_json()['on'] and shown('home', '3')['show'] == 'full'
     assert press('toggle/away/P?screen=2').get_json()['on'] and sb.slabs.on_air == {1, 2} and shown('away', 'P')['on'] == 'air'
