@@ -20,6 +20,7 @@ import socket
 import subprocess
 import time
 from datetime import datetime, timedelta
+import unicodedata
 import uuid
 import xml.etree.ElementTree as ET
 import threading
@@ -2640,6 +2641,12 @@ def add_foul():
 def record_hit():
     lengths = {'single': 1, 'double': 2, 'triple': 3, 'hr': 4}
     bases = lengths[one_of((request.json or {}).get('type'), lengths, 'hit')]
+    # The DashBoard panel has a home run button for each team, and the iPad may have scored it already
+    side, last = request.json.get('team'), game_state.get('last_homerun') or {}
+    if side and side != ('away' if game_state['top_inning'] else 'home'):
+        return jsonify({'success': False, 'error': f"{game_state['home' if side == 'home' else 'away']['name']} are not batting"})
+    if side and time.time() - (last.get('at') or 0) < HOMERUN_TIME:
+        return jsonify({'success': False, 'error': f"{last['batter_name'] or 'That'} home run is already scored"})
     save_state_to_history()
     team = batting_team()
     count_pitch(hits_allowed=1)
@@ -6115,7 +6122,7 @@ def soon_graphic(slab):
 
 def keys_graphic(slab):
     names, text = both_teams(), slab['text']
-    out = {'title': text['title'] or 'Keys to the Game', 'colour': on_air_colour(names['home']), 'key': list(names.values())}
+    out = {'title': text['title'] or 'Keys to Success', 'colour': on_air_colour(names['home']), 'key': list(names.values())}
     for side, team_name in names.items():
         out.update(side_card(side, team_name, *split_team(team_name)))
         out[f'{side}_logo'] = circle_logo(team_name)
@@ -6783,7 +6790,28 @@ def event_graphic(slab):
     out['key'] = [out['headline'], out['date']]
     return out
 
+def interview_graphic(slab):
+    """Tonight's featured player and who is talking to them. The player can be typed as a name or a number."""
+    text = slab['text']
+    if not text['name1']:
+        raise NothingToShow('Type the name or number of the featured player')
+    found = find_players(text['name1'])
+    if len(found) > 1 and text['name1'].isdecimal():
+        raise NothingToShow(f"Both teams have a number {text['name1']}. Type the name")
+    out = {'name1': found[0][2]['name'] if len(found) == 1 else text['name1'], 'sub1': text['sub1'] or 'Featured Player'}
+    if text['name2']:
+        job = next((c.get('role') for c in setup_state()['broadcasters'] if (c.get('name') or '').strip().casefold() == text['name2'].casefold()), '')
+        out.update(name2=text['name2'], sub2=text['sub2'] or (job or '').strip() or broadcast()['name'])
+    return {**out, 'key': [out['name1'], text['name2']]}
+
 def crew_graphic(slab):
+    if slab.get('source') == 'interview':
+        return interview_graphic(slab)
+    if slab['text']['name1'] or slab['text']['name2']:
+        out = {k: v for k, v in slab['text'].items() if v}
+        if not slab['text']['name1']:
+            out = {'name1': out['name2'], 'sub1': out.get('sub2', '')}
+        return {**out, 'key': [slab['text']['name1'], slab['text']['name2']]}
     crew = [c for c in setup_state()['broadcasters'][:2] if (c.get('name') or '').strip()]
     if not crew:
         raise NothingToShow('Add the broadcast crew in Game setup')
@@ -7489,6 +7517,7 @@ def slab_button(action):
                 _roll['id'] = 0                         # Clear takes the roll-out off too
             return {'on': False}
         if preset:
+            slabs.say(preset, {k: v for k, v in request.args.items() if k not in ('preset', 'screen', 'panel')})          # what was typed on the DashBoard panel
             screen = slabs.show(preset)
         else:
             screen = asked_screen()
@@ -7512,6 +7541,17 @@ def player_spots():
         arm = team['pitchers'][team['current_pitcher_index']] if team['pitchers'] else {}
         out[side] = [*((str(n), 'bat', p) for n, p in enumerate(order, 1)), ('P', 'pitch', arm)]
     return out
+
+def find_players(typed):
+    """[(side, spot, player)] tonight who a name or a number could mean, best kind of match only."""
+    plain = lambda text: ' '.join(unicodedata.normalize('NFKD', str(text or '')).encode('ascii', 'ignore').decode().casefold().split())
+    wanted, found = plain(typed).lstrip('#'), {}
+    everyone = {(side, plain(p['name'])): (side, spot, p) for side, spots in reversed(player_spots().items()) for spot, _, p in reversed(spots) if p.get('name')}
+    for fits in (lambda name, p: name == wanted, lambda name, p: str(p.get('number') or '') == wanted, lambda name, p: name.split()[-1:] == [wanted], lambda name, p: wanted in name):
+        found = {who: row for who, row in everyone.items() if wanted and fits(who[1], row[2])}
+        if found:
+            break
+    return list(found.values())
 
 def player_slab(side, spot, show, screen):
     """The graphic for one player, whoever is up. show is stats, today or full."""
@@ -7556,7 +7596,13 @@ def player_button(action, side, spot):
     """Any player in the game, by their place in the order, or P for the pitcher. ?as= is stats, today or full, and ?screen= is 1 or 2.
     toggle takes them off when that same graphic is up. What is on air stays there if this one has nothing to show."""
     def press():
-        slab = player_slab(side, spot, request.args.get('as') or 'stats', asked_screen())
+        where = (side, spot)
+        if side == 'any':               # typed: a name or a number
+            found = find_players(spot)
+            if len(found) != 1:
+                raise ValueError(f'More than one player fits {spot}. Type the full name' if found else f'Nobody in tonight\'s lineups fits {spot}')
+            where = found[0][:2]
+        slab = player_slab(*where, request.args.get('as') or 'stats', asked_screen())
         same = lambda live: live and not live['preset'] and {**live['slab'], 'screen': 0} == {**slab, 'screen': 0}
         up = [n for n in tuple(slabs.on_air) if same(slabs.live(n))]
         if action == 'toggle' and up:
@@ -8336,7 +8382,7 @@ def control_panel():
     """What a control panel such as Ross DashBoard shows, asked for once a second. Small and flat, and it only looks: nothing here counts as a page or vMix being open.
     DashBoard asks for a GET, but Java sends it as a POST because it comes with a place for data."""
     f, presets = scoreboard_fields(), {p['id']: p['name'] for p in slabs.all()['presets']}
-    out = {'away': f['away_abbr'], 'home': f['home_abbr'], 'away_runs': f['away_runs'], 'home_runs': f['home_runs'], 'balls': f['balls'], 'strikes': f['strikes'], 'outs': f['outs'],
+    out = {'away': f['away_abbr'], 'home': f['home_abbr'], 'away_runs': f['away_runs'], 'home_runs': f['home_runs'], 'away_errors': f['away_errors'], 'home_errors': f['home_errors'], 'balls': f['balls'], 'strikes': f['strikes'], 'outs': f['outs'],
            'inning': 'Final' if f['game_final'] else f"{'Top' if f['is_top'] else 'Bot'} {f['inning']}", 'bug': slabs.bug()['on'], 'presets': []}
     for n in graphics.SCREENS:
         loaded, up = slabs.live(n) or {}, n in slabs.on_air
@@ -8367,19 +8413,26 @@ def panel_teams():
 _panel_art = {}                 # team -> (what it was made from, the picture)
 
 @app.route('/api/dashboard-art/<team>.jpg')
-def dashboard_art(team):
-    """The strip along the top of the DashBoard panel, for the league or one team. A logo that isn't on this PC yet is left out until it is."""
+@app.route('/api/dashboard-art/<any(back, page):part>/<team>.jpg')
+def dashboard_art(team, part='top'):
+    """The DashBoard panel's pictures, for the league or one team: the strip along the top, what is behind everything, and the cloth behind the buttons.
+    A logo that isn't on this PC yet is left out until it is."""
     club = next((t for t in (dashboard.LEAGUE, *panel_teams()) if t['id'] == team), None)
     if not club:
         return jsonify({'error': 'Not found'}), 404
     here = os.path.join(brand.LOOKS, 'league', 'art')
+    city, texture = (p if os.path.isfile(p) else '' for p in (os.path.join(here, f'city-{team}.webp'), os.path.join(here, 'wear.webp')))
+    if part != 'top':
+        made_from, key = (club['colour'],), (team, part)
+        if _panel_art.get(key, ('',))[0] != made_from:
+            _panel_art[key] = made_from, dashboard.cloth(club['colour']) if part == 'page' else dashboard.backdrop(club['colour'], city, texture)
+        return Response(_panel_art[key][1], mimetype='image/jpeg', headers={'Cache-Control': 'no-cache'})
     logo = os.path.join(here, 'cbl.webp')
     if club is not dashboard.LEAGUE:
         logo = parse_qs(urlparse(safely('A team logo', lambda: bug_logo(club['name']), '')).query).get('path', [''])[0]
     logo = logo if os.path.isfile(logo) else ''
     made_from = (club['colour'], logo, logo and os.path.getmtime(logo))
     if _panel_art.get(team, ('',))[0] != made_from:
-        city, texture = (p if os.path.isfile(p) else '' for p in (os.path.join(here, f'city-{team}.webp'), os.path.join(here, 'wear.webp')))
         _panel_art[team] = made_from, dashboard.art(club['colour'], logo, city, texture)
     return Response(_panel_art[team][1], mimetype='image/jpeg', headers={'Cache-Control': 'no-cache'})
 
@@ -8395,7 +8448,7 @@ def dashboard_panel():
     size = 'mouse' if request.args.get('size') == 'mouse' else 'touch'
     remember_dashboard()
     made = dashboard.panel(sorted(slabs.all()['presets'], key=lambda p: not p['every_game']), request.args.get('address') or 'localhost', PORT, size,
-                           panel_teams(), request.args.get('team'), graphics.FULL_SCREEN)
+                           panel_teams(), request.args.get('team'), graphics.FULL_SCREEN, [p['id'] for p in graphics.READY_MADE])
     return send_file(io.BytesIO(made), mimetype='application/xml', as_attachment=True, download_name=f'Scoreboard {size}.grid', max_age=0)
 
 @app.after_request

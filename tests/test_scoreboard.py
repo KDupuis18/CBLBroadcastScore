@@ -1,3 +1,4 @@
+import atexit
 import contextlib
 import hashlib
 import io
@@ -18,6 +19,7 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 _work = tempfile.mkdtemp()
+atexit.register(shutil.rmtree, _work, ignore_errors=True)
 # config.json is looked for next to the script, so run from a copy
 for f in os.listdir(ROOT):
     if f.endswith(('.py', '.js', '.html')) or f == 'graphic_examples.json':
@@ -3381,21 +3383,25 @@ def test_the_dashboard_panel_has_every_graphic(slabs):
     import dashboard
     made = slabs.post('/api/graphics/presets', json={'name': 'Tom & "Jo" <b>\'s', 'slab': {'design': 'matchup'}}).get_json()['preset']['id']
     presets = sb.slabs.all()['presets']
-    for size, most in (('touch', 20), ('mouse', 60)):
+    for size, most in (('touch', 25), ('mouse', 60)):
         r = slabs.get(f'/api/dashboard-panel?size={size}&address=10.0.0.7";x')
         assert f'Scoreboard {size}.grid' in r.headers['Content-Disposition']
         root = ET.fromstring(r.data)
         assert root.find('meta/params/param').get('value') == '10.0.0.7x' and "GIVEN = '10.0.0.7x/CBL'" in root.find('meta/api').text and '%(' not in root.find('meta/api').text
         ids = [b.get('id') for b in root.iter('button') if (b.get('id') or '').startswith('p-')]
         assert sorted(ids) == sorted('p-' + p['id'] for p in presets) and 'p-' + made in ids
-        assert all(len(list(tab.iter('button'))) <= most for tab in root.find('tab') if tab.get('id') != 'players')
+        assert all(len(list(tab.iter('button'))) <= most for tab in root.find('tab') if tab.get('id') != 'page-players')
         spots = [b for b in root.iter('button') if b.get('id').startswith('pl-')]
         assert len(spots) == 20 and spots[0].find('task').text == "player('away', '1');"
         assert slabs.post('/api/slab/hide?panel=1').status_code == 200
         for b in root.iter('button'):               # each presses an address the scoreboard has
             if b.get('id').startswith(('pl-', 'as-', 'to-')):
                 continue
-            path = re.fullmatch(r"press\('(/api/[^']+)'\);", b.find('task').text)[1]
+            task = b.find('task').text
+            if b.get('id').startswith('s-') or b.get('id') == 'pick-player':
+                assert task.startswith(('score(', 'pickPlayer('))
+                continue
+            path = re.match(r"(?:press|typed)\('(/api/[^']+)'", task)[1]
             assert slabs.get(path + ('&' if '?' in path else '?') + 'panel=1').status_code == 200, path
         script = root.find('meta/api').text                             # everything it recolours is there
         there = {e.get('id') for e in root.iter()}
@@ -3405,9 +3411,53 @@ def test_the_dashboard_panel_has_every_graphic(slabs):
     assert slabs.get('/api/slab/show?preset=nothing').status_code == 400
     assert 'no preset' in json.loads(slabs.get('/api/slab/show?preset=nothing&panel=1').data)['error']
     page = open(os.path.join(ROOT, 'graphics.html'), encoding='utf-8').read()
-    for title, designs in dashboard.WHEN:           # sorted like the On air tab
-        assert title in page and all(f"'{d}'" in page.split('const WHEN')[1][:900] for d in designs)
+    ready = {p['id'] for p in sb.graphics.READY_MADE}
+    assert {id for id, _ in (*dashboard.PRE_SHOW, *dashboard.FILL) if id} | {id for _, ids in dashboard.WHEN for id in ids} <= ready
+    assert all(title in page for title in ('Pre-show', 'During the game', 'After the game'))
     assert slabs.get('/api/address').get_json()['address']
+
+
+def test_the_dashboard_panel_scores_the_game(slabs):
+    import dashboard
+    def press(name):
+        play, data = next((p, d) for n, p, d in dashboard.SCORING if n == name)
+        return json.loads(slabs.post(f'/api/{play}?panel=1', data=data or '{}', content_type='application/json').data)
+    panel = lambda: json.loads(slabs.get('/api/panel').data)
+    count = lambda: (panel()['balls'], panel()['strikes'], panel()['outs'])
+    for name in ('Ball', 'Strike', 'Foul'):
+        press(name)
+    assert count() == (1, 2, 0)
+    press('Away run'), press('Home error')
+    assert panel()['away_runs'] == 1 and panel()['home_errors'] == 1
+    press('Undo'), press('Undo')
+    assert panel()['away_runs'] == 0 and panel()['home_errors'] == 0 and count() == (1, 2, 0)
+    assert 'not batting' in press('Home HR')['error'] and count() == (1, 2, 0)
+    assert press('Away HR')['success'] and panel()['away_runs'] == 1 and sb.game_state['last_homerun']['team'] == 'away'
+    assert 'already scored' in press('Away HR')['error'] and panel()['away_runs'] == 1         # the iPad may have it
+    press('Undo')
+    assert panel()['away_runs'] == 0
+    press('Out')
+    assert count() == (0, 0, 1)
+
+
+def test_words_typed_on_the_dashboard_panel(slabs):
+    get = lambda path: slabs.get(path).get_json()
+    for side in ('away', 'home'):
+        sb.game_state[side].update(name=f'{side.title()} Team', lineup=sb.init_lineup())
+        sb.game_state[side]['lineup'][0].update(name=f'{side.title()} Jos\u00e9 Diaz', number='7', position='SS', season_ab=100, season_hits=30, season_games=30)
+    sb.game_state['home']['lineup'][1].update(name='Sam Reyes', number='12', position='CF', season_ab=100, season_hits=30, season_games=30)
+    up = lambda: next(g['graphic'] for g in [slabs.get('/api/onair').get_json()])
+    assert get('/api/slab/show?preset=full-line&headline=Fireworks+%26+hot+dogs')['success'] and 'Fireworks & hot dogs' in json.dumps(up())
+    slabs.get('/api/slab/hide')
+    assert get('/api/slab/show?preset=full-line')['success'] and 'Fireworks & hot dogs' in json.dumps(up())          # an empty box leaves it
+    assert 'featured player' in get('/api/slab/show?preset=player-interview')['error']
+    assert 'Both teams' in get('/api/slab/show?preset=player-interview&name1=7')['error']
+    assert get('/api/slab/show?preset=player-interview&name1=12&name2=Morgan+Hill')['success']
+    assert (up()['name1'], up()['sub1'], up()['name2']) == ('Sam Reyes', 'Featured Player', 'Morgan Hill') and up()['sub2']
+    slabs.get('/api/slab/hide')
+    assert get('/api/player/show/any/reyes')['success'] and 'Sam Reyes' in json.dumps(up())
+    assert get('/api/player/show/any/home%20jose%20diaz')['success']
+    assert 'More than one' in get('/api/player/show/any/diaz')['error'] and 'Nobody' in get('/api/player/show/any/zzz')['error']
 
 
 def test_any_player_can_go_up(slabs):

@@ -8,12 +8,25 @@ import re
 import xml.etree.ElementTree as ET
 from html import escape
 
-WHEN = (('Before the game', ('soon', 'opener', 'count_corner', 'count_bar', 'matchup', 'crew', 'umpires', 'name', 'lineup', 'pitchers')),
-        ('During the game', ()),                # and anything not named here
-        ('After the game', ('star', 'guest', 'summary', 'scoring', 'signoff')))
-SIZES = {'touch': {'across': 4, 'down': 5, 'side': 260, 'foot': 120, 'text': 20, 'gap': 6}, 'mouse': {'across': 6, 'down': 10, 'side': 190, 'foot': 70, 'text': 14, 'gap': 2}}
+# Where each graphic that comes with the scoreboard goes, by its id. The ones a team saved itself go with the during the game ones, and the rest under More.
+PRE_SHOW = (('starting-soon', 'Starting soon'), ('matchup', 'Matchup'), ('player-interview', 'Player interview'), ('lineup-home', 'Home lineup'), ('lineup-away', 'Away lineup'), ('pitchers', 'Starting pitchers'),
+            ('keys', 'Keys to success'), ('weather', 'Weather'), ('umpires', 'Umpires'), ('anthem', 'Anthem'))
+FILL = (('standings', 'League standings'), ('team-comparison', 'Team comparison'), ('', 'Select a player'), ('coach-home', 'Home coach'), ('coach-away', 'Away coach'), ('full-line', 'Full line'))
+# What is typed on the Pre-show tab: the box, what it is called, how wide it is, and {graphic: the words it fills in}
+TYPED = (('player', 'Player or number', 1, {'player-interview': 'name1'}), ('interviewer', 'Interviewer', 1, {'player-interview': 'name2'}), ('singer', 'Anthem singer', 1, {'anthem': 'name'}),
+         ('words', 'Words for the full line', 3, {'full-line': 'headline'}))
+WHEN = (('During the game', ('batter', 'at-bats', 'pitcher', 'due-up', 'linescore', 'crew', 'defense-home', 'defense-away', 'pitching-change', 'warming-up', 'batter-info', 'record', 'batter-average', 'leaders-home', 'leaders-away',
+                             'replay', 'sponsor-bumper', 'to-break', 'from-break', 'be-right-back')),
+        ('After the game', ('player-of-the-game', 'interview', 'game-summary', 'scoring-summary', 'schedule', 'event', 'tickets', 'sign-off')),
+        ('More', ()))
+# The scoring row: what the iPad's own buttons press, so Undo works on either
+SCORING = (('Ball', 'ball', ''), ('Strike', 'strike', ''), ('Foul', 'foul', ''), ('Out', 'in-play', '{"out": true}'), *((f'{side.title()} {what}', 'team-score', json.dumps({'team': side, 'stat': stat, 'delta': 1}))
+           for what, stat in (('run', 'R'), ('error', 'E')) for side in ('away', 'home')),
+           *((f'{side.title()} HR', 'hit', json.dumps({'type': 'hr', 'team': side})) for side in ('away', 'home')), ('Undo', 'undo', ''))
+SIZES = {'touch': {'across': 5, 'down': 5, 'side': 260, 'foot': 110, 'text': 20, 'gap': 8, 'score': 84}, 'mouse': {'across': 6, 'down': 10, 'side': 190, 'foot': 66, 'text': 14, 'gap': 4, 'score': 50}}
 # The same for every team, so a colour always means the same thing. Red is only ever for what is on air, and a team's own colour goes around the buttons.
 LOWER, FULL, ON, READY = 'bg#2B343C;fg#FFFFFF', 'bg#2C4C6B;fg#FFFFFF', 'bg#E0162B;fg#FFFFFF', 'bg#1E7B34;fg#FFFFFF'
+PLAY = 'bg#4A3F6B;fg#FFFFFF'
 BREAK, QUIET, CHOSEN = 'bg#A8570B;fg#FFFFFF', 'bg#1B2127;fg#C9D3DA', 'bg#E7ECEF;fg#111111'
 LEAGUE = {'id': 'CBL', 'name': 'Canadian Baseball League', 'colour': '#b3141f'}
 HEAD = 92                       # how tall the strip along the top is
@@ -45,6 +58,27 @@ var press = function (path) {
         look();
     });
 };
+/* Scoring sends what the iPad sends, so the same rules and the same Undo apply */
+var score = function (play, data) {
+    tell('');
+    ogscript.asyncHTTP(base() + '/api/' + play + '?panel=1', 'POST', 'application/json', data === '' ? '{}' : data, function (reply) {
+        var d = read(reply);
+        if (!d) { tell('The scoreboard did not answer'); } else if (d.error) { tell(d.error); } else if (d.note) { tell(d.note); }
+        look();
+    });
+};
+/* The boxes on the Pre-show tab. An empty one leaves what the graphic already says */
+var box = function (id) { return String(params.getValue(id, 0)).replace(/^\s+|\s+$/g, ''); };
+var typed = function (path, boxes) {
+    var k, v;
+    for (k in boxes) { v = box(boxes[k]); if (v !== '' && v !== 'null') { path += '&' + k + '=' + encodeURIComponent(v); } }
+    press(path);
+};
+var pickPlayer = function () {
+    var v = box('player');
+    if (v === '' || v === 'null') { tell('Type a name or number under Player first'); return; }
+    press('/api/player/toggle/any/' + encodeURIComponent(v.replace(/[\/#?]/g, '')) + '?as=' + showing + '&screen=' + sendTo);
+};
 /* The Players tab: what to show and on which screen, then a player */
 var player = function (side, spot) { press('/api/player/toggle/' + side + '/' + spot + '?as=' + showing + '&screen=' + sendTo); };
 var choose = function () {
@@ -55,7 +89,7 @@ var choose = function () {
 var pickKind = function (kind) { showing = kind; choose(); };
 var pickScreen = function (n) { sendTo = n; choose(); };
 var people = function (all) {
-    var sides = ['away', 'home'], i, n, t, p, id;
+    var sides = ['away', 'home'], i, n, t, p, id, up = false;
     for (i = 0; i < 2; i++) {
         t = all ? all[sides[i]] : null;
         words('side-' + sides[i], t ? t.team : '');
@@ -63,8 +97,10 @@ var people = function (all) {
             p = t ? t.players[n] : null; id = 'pl-' + sides[i] + '-' + (n === 9 ? 'P' : n + 1);
             words(id, !p || p.name === '' ? (n === 9 ? 'P' : String(n + 1)) : p.spot + '.  ' + (p.number === '' ? '' : '#' + p.number + '  ') + p.name + (p.position === '' || p.spot === 'P' ? '' : '  ' + p.position) + (p.up ? '  (batting)' : ''));
             colour(id, p && p.on === 'air' ? '%(on)s' : '%(lower)s');
+            if (p && p.on === 'air') { up = true; }
         }
     }
+    colour('pick-player', up ? '%(on)s' : '%(lower)s');
 };
 /* The chosen team's colour goes on the strip along the top, the headings and around the buttons */
 var team = function () { return TEAMS[Number(params.getValue('team', 0))] || TEAMS[0]; };
@@ -76,7 +112,10 @@ var dress = function () {
 };
 var picture = function () {
     var url = base() + '/api/dashboard-art/' + team().id + '.jpg';
-    if (pictured !== url) { pictured = url; ogscript.setStyle('head', 'bg-u:' + url + ';bg-fill:crop;bg-align:west'); }
+    if (pictured !== url) { pictured = url; ogscript.setStyle('head', 'bg-u:' + url + ';bg-fill:crop;bg-align:west');
+        ogscript.setStyle('_top', 'bg-u:' + base() + '/api/dashboard-art/back/' + team().id + '.jpg;bg-fill:crop;bg-align:center');
+        for (var i = 0; i < PAGES.length; i++) { ogscript.setStyle(PAGES[i], 'bg-u:' + base() + '/api/dashboard-art/page/' + team().id + '.jpg;bg-fill:tile'); }
+    }
 };
 var remember = function () {
     if (starting) { return; }
@@ -93,7 +132,8 @@ var paint = function (d) {
     }
     people(d.players);
     colour('bug', d.bug ? '%(on)s' : '%(lower)s');
-    words('away', d.away + '   ' + d.away_runs); words('home', d.home + '   ' + d.home_runs);
+    words('s-away-run', d.away + ' run'); words('s-home-run', d.home + ' run'); words('s-away-error', d.away + ' error'); words('s-home-error', d.home + ' error'); words('s-away-hr', d.away + ' HR'); words('s-home-hr', d.home + ' HR');
+    words('away', d.away + '  ' + d.away_runs + '   E' + d.away_errors); words('home', d.home + '  ' + d.home_runs + '   E' + d.home_errors);
     colour('away', d.away_style || '%(quiet)s'); colour('home', d.home_style || '%(quiet)s');
     words('count', d.inning + (d.inning === 'Final' ? '' : '   ' + d.balls + '-' + d.strikes + ', ' + d.outs + ' out'));
     words('cue', d.cue === '' ? 'Nothing selected' : d.cue);
@@ -209,16 +249,71 @@ def art(colour, logo='', city='', texture=''):
     return out.getvalue()
 
 
-def panel(presets, address, port, size='touch', teams=(), team='CBL', full=()):
+def _weave(size, light):
+    """Jersey mesh as a see-through picture: rows of small holes, each with a lit lower edge."""
+    from PIL import Image, ImageDraw
+    tile = Image.new('RGBA', (56, 64), (255, 255, 255, 0))          # drawn at four times the size
+    draw = ImageDraw.Draw(tile)
+    for x, y in ((14, 16), (42, 48)):
+        draw.ellipse((x - 10, y - 6, x + 10, y + 20), fill=(255, 255, 255, light))
+        draw.ellipse((x - 10, y - 13, x + 10, y + 13), fill=(0, 0, 0, light * 3))
+    tile = tile.resize((14, 16), Image.LANCZOS)
+    out = Image.new('RGBA', size)
+    for x in range(0, size[0], 14):
+        for y in range(0, size[1], 16):
+            out.paste(tile, (x, y))
+    return out
+
+
+def _jpeg(picture):
+    out = io.BytesIO()
+    picture.convert('RGB').save(out, 'JPEG', quality=88)
+    return out.getvalue()
+
+
+def cloth(colour):
+    """What the buttons sit on: the team's colour, very dark, as jersey mesh. It is tiled, so its edges meet."""
+    from PIL import Image
+    picture = Image.new('RGBA', (448, 512), _mix(colour, '#14191F', .8))
+    picture.alpha_composite(_weave(picture.size, 22))
+    return _jpeg(picture)
+
+
+def backdrop(colour, city='', texture=''):
+    """Behind the whole panel: brushed and worn in the team's colour, lighter at the top, with its city drawn very faintly."""
+    from PIL import Image
+    size = (1920, 1080)
+    picture = Image.new('RGBA', size, _mix(colour, '#0E1216', .62))
+    fall = Image.linear_gradient('L').resize(size)
+    picture.paste(Image.new('RGBA', size, _mix(colour, '#0B0E11', .93)), (0, 0), fall)
+    grain = Image.effect_noise((size[0] // 24, size[1]), 26).resize(size, Image.BICUBIC)              # long level streaks, like brushed metal
+    for shade, streaks in (('#FFFFFF', grain.point(lambda n: max(0, n - 128) // 2)), ('#000000', grain.point(lambda n: max(0, 128 - n) // 2))):
+        picture.paste(Image.new('RGBA', size, shade), (0, 0), streaks)
+    if city:
+        with Image.open(city) as im:
+            lines = im.convert('RGBA').getchannel('A')
+        lines = lines.crop(lines.getbbox())
+        lines = lines.resize((size[0], lines.height * size[0] // lines.width), Image.LANCZOS)
+        white = Image.new('RGBA', lines.size, '#FFFFFF')
+        white.putalpha(lines.point(lambda a: a * 9 // 100))
+        picture.alpha_composite(white, (0, max(0, size[1] - lines.height)))
+    if texture:
+        with Image.open(texture) as im:
+            picture.alpha_composite(im.convert('RGBA').resize(size))
+    return _jpeg(picture)
+
+
+def panel(presets, address, port, size='touch', teams=(), team='CBL', full=(), ready=()):
     """The file, as bytes. presets are [{id, name, slab}], in the order the buttons go, and full the designs that fill the screen.
-    teams are [{id, name, colour}] to choose from, after the league, and team is the one it starts on."""
+    teams are [{id, name, colour}] to choose from, after the league, and team is the one it starts on. ready are the ids of the ones that come with the scoreboard."""
     fit, port = SIZES.get(size) or SIZES['touch'], int(port)
     side, foot, gap = fit['side'], fit['foot'], fit['gap']
+    own = {p['id'] for p in presets} - set(ready)
     presets = [p for p in presets if re.fullmatch(r'[\w-]+', p['id'])]
     themes = [_theme(t) for t in (LEAGUE, *teams)]
     first = next((i for i, t in enumerate(themes) if t['id'] == team), 0)
     usual = f"size:{fit['text']};font:bold;txt-align:center;"
-    edges, titles = [], []
+    edges, titles, pages = [], [], []
     root = ET.Element('abs', contexttype='opengear', id='_top', keepalive='true', style=f"bg{themes[first]['back']};")
     meta = ET.SubElement(root, 'meta')
     api = ET.SubElement(meta, 'api', id='scoreboard-script', name='Scoreboard')
@@ -228,6 +323,8 @@ def panel(presets, address, port, size='touch', teams=(), team='CBL', full=()):
     choice = ET.SubElement(given, 'param', access='1', constrainttype='INT_CHOICE', name='Team', oid='team', precision='0', type='INT16', value=str(first), strvalue=themes[first]['name'], widget='7')
     for i, t in enumerate(themes):
         ET.SubElement(choice, 'constraint', key=str(i)).text = t['name']
+    for id, name, _, _ in TYPED:
+        ET.SubElement(given, 'param', access='1', maxlength='0', name=name, oid=id, type='STRING', value='', widget='text')
     ET.SubElement(meta, 'ogscript', handles='onload', id='begin', name='Start', targetid='_top').text = 'begin();'
     ET.SubElement(meta, 'ogscript', handles='onchange', id='moved', name='New address', oid='address').text = 'moved();'
     ET.SubElement(meta, 'ogscript', handles='onchange', id='changed', name='New team', oid='team').text = 'changed();'
@@ -261,6 +358,10 @@ def panel(presets, address, port, size='touch', teams=(), team='CBL', full=()):
     for id, name, wide in (('away', '', '1.0'), ('home', '', '1.0'), ('count', 'Check the address above', '1.6'), ('screen-1', 'Screen 1', '2.0'), ('screen-2', 'Screen 2', '2.0'), ('break', '', '.8')):
         label(row, name, id, **{**cell, 'weightx': wide})
     top += 64
+    row = ET.SubElement(ET.SubElement(root, 'table', left='4', top=str(top), right='4', height=str(fit['score'])), 'tr')
+    for name, play, data in SCORING:
+        button(row, name, '', 's-' + name.lower().replace(' ', '-'), QUIET if play == 'undo' else PLAY, f"score('{play}', '{data}');", **cell)
+    top += fit['score'] + 4
     where = {'top': str(top), 'bottom': str(foot + 44)}
 
     def column(name, items, cue=False, **at):
@@ -276,12 +377,47 @@ def panel(presets, address, port, size='touch', teams=(), team='CBL', full=()):
                         ('Other scores', '/api/scorebug/scores', '', LOWER), ('Playoff series', '/api/scorebug/series', '', LOWER)), right='4')
 
     tabs = ET.SubElement(root, 'tab', id='graphics', left=str(side + 10), right=str(side + 10), tabposition='north', tabheight='44', style='size:18;font:bold;', **where)
-    named = {d for _, designs in WHEN for d in designs}
-    for when, designs in WHEN:
-        mine = [p for p in presets if p['slab'].get('design') in designs or not designs and p['slab'].get('design') not in named]
+    byid = {p['id']: p for p in presets}
+
+    def sheet(name, id):
+        pages.append(f'page-{id}')
+        return ET.SubElement(tabs, 'abs', name=name, id=pages[-1])
+
+    def graphic(to, p, name='', words=None, **where):
+        path = f"/api/slab/toggle?preset={p['id']}"
+        does = f"typed('{path}', {json.dumps(words)});" if words else ''
+        button(to, name or p['name'], path, f"p-{p['id']}", FULL if p['slab'].get('design') in full else LOWER, does, **where)
+
+    # Pre-show: what is used every game, then what fills time, then the boxes to type in
+    across = 6
+    table = ET.SubElement(sheet('Pre-show', 'pre'), 'table', left='0', top='0', right='0', bottom='0')
+    thin = {**cell, 'weighty': '0.3', 'colspan': str(across)}
+    for heading, group in (('', PRE_SHOW), ('To fill time', FILL)):
+        if heading:
+            title(ET.SubElement(table, 'tr'), heading, **thin)
+        for start in range(0, len(group), across):
+            tr, line = ET.SubElement(table, 'tr'), group[start:start + across]
+            for id, name in line:
+                if not id:
+                    button(tr, name, '', 'pick-player', LOWER, 'pickPlayer();', **cell)
+                elif id in byid:
+                    graphic(tr, byid[id], name, {fills[id]: box for box, _, _, fills in TYPED if id in fills}, **cell)
+                else:
+                    ET.SubElement(tr, 'blank', **cell)              # it was deleted
+            for _ in range(across - len(line)):
+                ET.SubElement(tr, 'blank', **cell)
+    names, boxes = ET.SubElement(table, 'tr'), ET.SubElement(table, 'tr')
+    for id, name, wide, _ in TYPED:
+        title(names, name, **{**thin, 'colspan': str(wide)})
+        ET.SubElement(boxes, 'param', oid=id, expand='true', style='size:18;', **{**cell, 'weighty': '0.55', 'colspan': str(wide)})
+
+    done = {id for id, _ in (*PRE_SHOW, *FILL)}
+    named = done.union(*(ids for _, ids in WHEN))
+    for when, ids in WHEN:
+        mine = [byid[i] for i in ids if i in byid] + [p for p in presets if when.startswith('During') and p['id'] in own or not ids and p['id'] not in named and p['id'] not in own]
         many = fit['across'] * fit['down']              # more than this is another tab, so the buttons stay a good size
         for n in range(max(1, -(-len(mine) // many))):
-            page = ET.SubElement(tabs, 'abs', name=f'{when} {n + 1}' if len(mine) > many else when, id=f'{when.split()[0].lower()}-{n + 1}')
+            page = sheet(f'{when} {n + 1}' if len(mine) > many else when, f'{when.split()[0].lower()}-{n + 1}')
             if not mine:
                 label(page, 'No graphics here yet', left='10', top='10', right='10', height='60')
                 continue
@@ -289,11 +425,11 @@ def panel(presets, address, port, size='touch', teams=(), team='CBL', full=()):
             for start in range(0, len(here), fit['across']):
                 tr, line = ET.SubElement(table, 'tr'), here[start:start + fit['across']]
                 for p in line:
-                    button(tr, p['name'], f"/api/slab/toggle?preset={p['id']}", f"p-{p['id']}", FULL if p['slab'].get('design') in full else LOWER, **cell)
+                    graphic(tr, p, **cell)
                 for _ in range(fit['across'] - len(line)):
                     ET.SubElement(tr, 'blank', **cell)
 
-    page = ET.SubElement(tabs, 'abs', name='Players', id='players')
+    page = sheet('Players', 'players')
     row = ET.SubElement(ET.SubElement(page, 'table', left='0', top='0', right='0', height='56'), 'tr')
     for name, id, does in (('Season stats', 'as-stats', "pickKind('stats');"), ('Today', 'as-today', "pickKind('today');"), ('Full screen', 'as-full', "pickKind('full');"), ('On screen 1', 'to-1', 'pickScreen(1);'), ('On screen 2', 'to-2', 'pickScreen(2);')):
         button(row, name, '', id, CHOSEN if id in ('as-stats', 'to-1') else LOWER, does, **cell)
@@ -308,9 +444,9 @@ def panel(presets, address, port, size='touch', teams=(), team='CBL', full=()):
             button(row, str(spot), '', f'pl-{side}-{spot}', LOWER, f"player('{side}', '{spot}');", **thin)
 
     # What the colours mean, and why the last button did nothing
-    for name, style, left in (('Lower third or corner', LOWER, 10), ('Full screen', FULL, 190), ('On air', ON, 300)):
+    for name, style, left in (('Lower third or corner', LOWER, 10), ('Full screen', FULL, 190), ('On air', ON, 300), ('Scoring', PLAY, 410)):
         label(root, name, style=f'size:13;{style}', left=str(left), bottom=str(foot + 12), width=str(170 if left == 10 else 100), height='26')
-    label(root, '', 'message', 'size:16;txt-align:west;fg#FFC93C', left='420', right='10', bottom=str(foot + 10), height='30')
+    label(root, '', 'message', 'size:16;txt-align:west;fg#FFC93C', left='530', right='10', bottom=str(foot + 10), height='30')
 
     row = ET.SubElement(ET.SubElement(root, 'table', left='4', right='4', bottom='6', height=str(foot)), 'tr')
     button(row, 'Clear screen 1', '/api/slab/hide?screen=1', **cell)
@@ -319,7 +455,7 @@ def panel(presets, address, port, size='touch', teams=(), team='CBL', full=()):
     button(row, 'Everything off now', '/api/roll-break', style=BREAK, **cell)
 
     values = {'port': port, 'given': f"{address}/{themes[first]['id']}", 'on': ON, 'warn': BREAK, 'lower': LOWER, 'full': FULL, 'quiet': QUIET, 'ready': READY, 'chosen': CHOSEN}
-    lists = {'PRESETS': [p['id'] for p in presets], 'FULL': {p['id']: True for p in presets if p['slab'].get('design') in full}, 'TEAMS': themes, 'EDGES': edges, 'TITLES': titles}
+    lists = {'PRESETS': [p['id'] for p in presets], 'FULL': {p['id']: True for p in presets if p['slab'].get('design') in full}, 'TEAMS': themes, 'EDGES': edges, 'TITLES': titles, 'PAGES': pages}
     api.text = ''.join(f'\nvar {k} = {json.dumps(v)};' for k, v in lists.items()) + re.sub(r'%\((\w+)\)s', lambda m: str(values[m[1]]), SCRIPT)
     ET.indent(root)
     return ET.tostring(root, encoding='UTF-8', xml_declaration=True)

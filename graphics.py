@@ -75,7 +75,7 @@ DESIGNS = {
     'tickets': ('Tickets full screen', ('title', 'call', 'offer', 'link'), 'player-lower-third'),
     'photo': ('Photo full screen', ('title', 'caption'), 'player-lower-third'),
     'bumper': ('Sponsor bumper', (), 'player-lower-third'),
-    'crew': ('Commentary lower third', ('sub1', 'sub2'), 'commentary'),
+    'crew': ('Two-person lower third', ('name1', 'sub1', 'name2', 'sub2'), 'commentary'),
     'due': ('Due up', (), 'player-lower-third'),
     'change': ('Pitching change', (), 'player-lower-third'),
     'star': ('Player of the game', (), 'player-lower-third'),
@@ -188,7 +188,9 @@ READY_MADE = [
     {'id': 'batter-average', 'name': 'Batter and the CBL average', 'slab': {'design': 'average', 'type': 'player', 'name': '@batter'}},
     {'id': 'leaders-home', 'name': 'Home team leaders', 'slab': {'design': 'teamleaders', 'side': 'home'}},
     {'id': 'leaders-away', 'name': 'Away team leaders', 'slab': {'design': 'teamleaders', 'side': 'away'}},
-    {'id': 'keys', 'name': 'Keys to the game', 'slab': {'design': 'keys'}},
+    {'id': 'player-interview', 'name': 'Player interview', 'slab': {'design': 'crew', 'source': 'interview', 'sponsor': ''}},
+    {'id': 'full-line', 'name': 'Full line lower third', 'slab': {'design': 'bar', 'side': 'league'}},
+    {'id': 'keys', 'name': 'Keys to success', 'slab': {'design': 'keys'}},
     {'id': 'series', 'name': 'Series matchup', 'slab': {'design': 'series'}},
     {'id': 'around', 'name': 'Around the CBL', 'slab': {'design': 'around'}},
     {'id': 'around-last', 'name': 'Last CBL results', 'slab': {'design': 'around', 'source': 'last'}},
@@ -280,6 +282,8 @@ def _clean(spec):
         if design in ('lineup', 'defense', 'coach', 'bar', 'guest'):
             sides = ('home', 'away', 'league') if design in ('bar', 'guest') else ('home', 'away')
             out['side'] = spec.get('side') if spec.get('side') in sides else 'home'
+        if design == 'crew':
+            out['source'] = 'interview' if spec.get('source') == 'interview' else 'crew'
         if design == 'coach':
             out['source'] = 'season' if spec.get('source') == 'season' else 'career'
         if design == 'sting':
@@ -538,6 +542,15 @@ class Presets:
                 self._data['presets'].append(found)
             self._write()
             return dict(found)
+
+    def say(self, preset_id, words):
+        """Type words into a saved graphic, such as a name. One it has no place for is ignored."""
+        with self._lock:
+            found = next((p for p in self._data['presets'] if p['id'] == preset_id), None)
+            words = {k: v for k, v in words.items() if found and k in found['slab'].get('text', {})}
+            if words:
+                found['slab'] = clean({**{k: v for k, v in found['slab'].items() if k != 'manual'}, 'text': {**found['slab']['text'], **words}})
+                self._write()
 
     def move(self, preset_id, screen):
         """Which screen a preset goes up on from now on. One that is only loaded moves over, but nothing on air is touched."""

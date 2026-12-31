@@ -365,6 +365,8 @@ Press **Save image** and post it yourself; nothing is sent anywhere. You can cha
 - The address of the scoreboard PC is at the top of the panel. Type another one and press Enter to change it. It turns green and says **Connected** when the scoreboard answers.
 - Every graphic has a button that puts it on, and takes it off when pressed again. It is red while the graphic is on air. **Take**, **Next** and **Last** work the rundown, and the scorebug, both screens, **Break roll-out** and **Everything off now** have their own buttons.
 - The score, what is on each screen and the time left in an ad break are along the top. If a graphic can't be shown, the reason comes up at the top right.
+- **Ball**, **Strike**, **Foul**, **Out**, runs, errors and **Undo** are always near the top. They do what the iPad's buttons do, in the same game, so have one person score each play. **HR** scores a home run for the batter who is up, with everyone on base, and plays the animation. It only works for the team that is batting.
+- The **Pre-show** tab has the pre-game graphics in order and more to fill time. Type in the boxes at the bottom, press Enter, then press the button: **Player** goes with Player interview and Select a player, **Interviewer** with Player interview, **Anthem singer** with Anthem, and the words with **Full line**. An empty box leaves what was there before.
 - The **Players** tab has both batting orders and pitchers, filled in from the lineups and changed by substitutions. Choose **Season stats**, **Today** or **Full screen** and a screen, then press a player. Press again to take them off.
 - Download it again after adding, renaming or deleting a graphic.
 
