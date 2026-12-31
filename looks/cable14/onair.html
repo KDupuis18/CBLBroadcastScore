@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>On air</title>
+<!-- vMix: Add Input > Web Browser, 1920 x 1080, http://localhost:5000/onair
+     The Cable 14 look: silver frames, navy glass and chrome tiles that turn over. The full screens are boards standing on a lit studio floor in front of the ballpark. -->
+<link rel="stylesheet" href="/brand/art/cable.css">
+<style>
+    * { margin:0; box-sizing:border-box; }
+    html, body { background:transparent; overflow:hidden; height:100%; }
+    #stage { position:absolute; left:0; top:0; width:1920px; height:1080px; transform-origin:0 0; color:#fff; font:700 30px/1 Cable,CableMore,'Segoe UI',sans-serif; white-space:nowrap; }
+    #air { text-transform:uppercase; } #air div, #air img { position:absolute; } #air .flow { position:relative; } #air span { display:inline-block; }
+    .mid { text-align:center; } .end { text-align:right; } .thin { font-weight:600; } .big { font-weight:800; } .soft { color:#a9cdf5; } .gold { color:#efc053; }
+    .chrome .soft, .white .soft { color:#4b617f; }
+    img { object-fit:contain; } .shadow { filter:drop-shadow(0 3px 4px rgba(0,0,0,.45)); }
+    .tile { overflow:hidden; } .metal { background:linear-gradient(100deg, #b4c3d6, #edf6fb 22%, #9fb1c9 45%, #dfeaf4 62%, #a3b5cc 80%, #cfdbe8); }
+    /* The end of a frame is lit blue, a steel lip shows under it, and glints lie along its lines */
+    .lit { box-shadow:-3px 0 14px -2px rgba(60,150,255,.75), 3px 0 14px -2px rgba(60,150,255,.75), 0 5px 12px rgba(0,0,0,.45); } .lit::before { border-color:#e9f4ff #6fb8ff #9db4d2 #7cc4ff; }
+    .lip { background:var(--brush, none), linear-gradient(#2c3950 0, #46546d 22%, #aab4c4 42%, #6c788d 62%, #c3cad6 84%, #59657a); clip-path:polygon(0 0, 100% 0, calc(100% - 26px) 100%, 26px 100%); }
+    .glint { animation:glint 7s ease-in-out infinite alternate; z-index:7; } @keyframes glint { from { transform:none; } to { transform:translateX(var(--run)); } }
+    /* The lower thirds are a bluer glass that brightens at the bottom */
+    .lit .navy { background:var(--brush), linear-gradient(#1a4584 0, #133567 10%, #13305f 46%, #0c274e 51%, #0f2a55 74%, #15438c); }
+    .lit .low { background:var(--brush), linear-gradient(#1d3351, #1e3862 40%, #0c284d 47%, #0a203c); }
+    /* A board is a dark steel case: near-black navy with one bright streak above the middle, and grey steel cells */
+    .lean .metal { background:linear-gradient(#0b1a30, #06101f); }
+    .lean .navy, .lean .glow { background:var(--brush), linear-gradient(#142f55 0, #1a3658 12%, #1d3a5b 26%, #284361 34%, #122540 42%, #142239 50%, #0f1a2c 66%, #0c1421); color:#eaf5ff; box-shadow:inset 0 1px #6b7d96, inset 0 -1px #56616f; }
+    .lean .glow { background:linear-gradient(90deg, rgba(46,120,214,.55), transparent 14%, transparent 86%, rgba(46,120,214,.55)), var(--brush), linear-gradient(#1b3a68 0, #234470 30%, #14294a 44%, #0f1f38); }
+    .lean .chrome { background:var(--brush), linear-gradient(105deg, rgba(0,0,0,.16), rgba(255,255,255,.12) 60%), linear-gradient(#dbe2f0 0, #d6dbe6 38%, #c8ccd5 50%, #b9bbc3 78%, #a5a6ae); color:#262a33; box-shadow:inset 2px 2px 0 rgba(255,255,255,.75), inset -2px -2px 0 rgba(70,76,88,.6); }
+    .lean .note { background:var(--brush), linear-gradient(#8fc5fb 0, #dff4fc 9%, #dbe4f6 34%, #c6cee1 60%, #a9b7cd); color:#0e1a30; box-shadow:0 -1px 8px rgba(70,160,255,.7); }
+    .lean .edge::before { border-color:#8f9bb0 #aeb9ca #6f7b90 #aeb9ca; } .lean .head { background:var(--brush), linear-gradient(#1c3658 0, #1b3454 26%, #263f5d 38%, #0c2038 43%, #0e1c31 66%, #101c33); }
+    .cap { background:linear-gradient(90deg, #4c5566, #c9d0db 30%, #f1f4f8 46%, #8d97a8 72%, #3f4858); border-radius:7px 7px 3px 3px / 5px; }
+    .neon { background:var(--c); box-shadow:0 0 12px var(--c); } .neon::after { content:""; position:absolute; inset:1px 0; background:rgba(255,255,255,.45); }
+    .cells .chrome { background:linear-gradient(#fff, #fdfdff 70%, #f0f4fa); box-shadow:inset 0 0 12px 2px rgba(120,134,160,.42); }
+    .cast { box-shadow:0 5px 12px rgba(0,0,0,.45); }
+    .join { background:linear-gradient(#5f7089, #dff6ff 35%, #9fdcf2 60%, #51627c); }
+
+    /* Panes open sideways as polished chrome, then turn over to what they say. Rows and tiles inside follow, and it all turns back and closes together. */
+    .g { inset:0; visibility:hidden; transition:visibility 0s .62s; } .g.on { visibility:visible; transition:none; }
+    .rv { transition:clip-path .32s cubic-bezier(.55,0,.4,1) .24s, transform .4s cubic-bezier(.55,0,.4,1) .1s, opacity .2s linear .3s; clip-path:inset(-14px calc(100% + 14px) -14px -14px); }
+    .rv.top { clip-path:inset(-14px -14px calc(100% + 14px) -14px); } .rv.bot { clip-path:inset(calc(100% + 14px) -14px -14px -14px); }
+    .rv.rise { clip-path:none; transform:translateY(170px); opacity:0; } .rv.pop { clip-path:none; transform:scale(.7); opacity:0; }
+    .rv .rv { transition-delay:0s; transition-duration:.2s; }
+    .on:not(.swap) .rv { clip-path:inset(-14px); transform:none; opacity:1; transition:clip-path .5s cubic-bezier(.5,0,.2,1) var(--d, 0ms), transform .6s cubic-bezier(.2,.9,.3,1) var(--d, 0ms), opacity .25s linear var(--d, 0ms); }
+    .on:not(.swap) .rv.rise, .on:not(.swap) .rv.pop { clip-path:none; }
+    .turn { inset:0; z-index:5; transition:transform .24s cubic-bezier(.4,0,.6,1); } .on:not(.swap) .turn { transform:translateY(-102%); transition:transform .42s cubic-bezier(.4,0,.3,1) calc(var(--d, 0ms) + 380ms); }
+    .spark { opacity:0; } .on:not(.swap) .spark { animation:spark .62s cubic-bezier(.5,0,.2,1) var(--d, 0ms); }
+    @keyframes spark { from { transform:none; opacity:1; } 80% { opacity:1; } to { transform:translateX(var(--run)); opacity:0; } }
+    /* A graphic that opens in the scorebug's place waits for its row to turn to chrome */
+    .quick .rv { transition:clip-path .01s linear .4s; } .on:not(.swap) .quick .rv { transition:clip-path .26s cubic-bezier(.5,0,.3,1) var(--d, 0ms); }
+
+    /* The studio floor comes up from below, and the board stands on it, leaning back a little */
+    .floor { left:0; top:660px; width:1920px; height:420px; transform:translateY(300px); opacity:0; transition:transform .5s cubic-bezier(.5,0,.8,.5) .1s, opacity .3s .3s; } .on .floor { transform:none; opacity:1; transition:transform .75s cubic-bezier(.15,.8,.3,1), opacity .25s; }
+    .lean { transform:perspective(2400px) rotateX(6deg); transform-origin:50% 100%; }
+    .on.swap .floor, .on.swap .stay { clip-path:none; opacity:1; } .on.swap .stay.rv { clip-path:inset(-14px); } .on.swap .stay > .edge > .turn { transform:translateY(-102%); }
+
+    /* Defensive lineup: one group of fielders goes and the next comes */
+    .page { inset:0; } .on .page:not(.now) .rv, .on:not(.swap) .page:not(.now) .rv { clip-path:inset(-14px calc(100% + 14px) -14px -14px); transition:clip-path .28s cubic-bezier(.5,0,.4,1) .22s; } .on:not(.swap) .page:not(.now) .turn { transform:none; transition:transform .24s cubic-bezier(.4,0,.6,1); }
+
+    /* The ticker's words run along this */
+    .lane { overflow:hidden; } #air .lane div { left:0; top:0; font-size:22px; line-height:33px; font-weight:600; white-space:pre; will-change:transform; }
+    #air .lane i { position:static; display:inline-block; width:8px; height:8px; margin:0 26px 3px; background:#efc053; transform:rotate(45deg); }
+
+    /* The background video opens from a line of light across the middle, with the broadcast's logo once, and closes back to it */
+    #film { position:absolute; inset:0; overflow:hidden; visibility:hidden; } #film.in, #film.out { visibility:visible; }
+    #reel { position:absolute; inset:0; background:#071531; } #reel video { position:absolute; inset:0; width:1920px; height:1080px; object-fit:cover; }
+    #ident { position:absolute; left:610px; top:390px; width:700px; height:300px; opacity:0; transition:opacity .22s; filter:drop-shadow(0 0 26px rgba(80,170,255,.8)); }
+    #film.in:not(.busy) #ident { opacity:1; transition:none; } #film.in #ident { animation:ident 1.4s cubic-bezier(.16,1,.3,1) .3s both; }
+    #film b { position:absolute; left:-200px; top:500px; width:2320px; height:80px; background:radial-gradient(closest-side, #fff, rgba(150,220,255,.9) 40%, transparent); opacity:0; }
+    @keyframes ident { from { transform:scale(1.2); } to { transform:none; } }
+    @keyframes film-in { from { clip-path:inset(540px 0); } 25% { clip-path:inset(536px 0); } to { clip-path:inset(0); } } @keyframes film-out { from { clip-path:inset(0); } 80% { clip-path:inset(536px 0); } to { clip-path:inset(540px 0); } }
+    @keyframes flare { 0% { opacity:0; transform:scaleX(0); } 25% { opacity:1; transform:none; } 100% { opacity:0; } } @keyframes flare-out { 0%, 45% { opacity:0; } 80% { opacity:1; transform:none; } 100% { opacity:0; transform:scaleX(0); } }
+    #film.in #reel { animation:film-in .9s cubic-bezier(.65,0,.25,1) both; } #film.in b { animation:flare .9s ease-out both; }
+    #film.out #reel { animation:film-out .8s cubic-bezier(.65,0,.35,1) both; } #film.out b { animation:flare-out .8s linear both; }
+    .cover { opacity:0; transition:opacity .35s .25s; } .on .cover { opacity:1; transition:opacity .35s; }
+    .preview #film #ident, .preview #film b { display:none; }
+    .swap .glint, .g:not(.on) .glint { opacity:0; }
+    .preview *, .cut * { transition:none !important; animation:none !important; }
+    [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<div id="stage">
+<div id="film"><div id="reel"><video muted loop playsinline preload="auto"></video><img id="ident" src="/brand/logo" alt="" onerror="this.hidden = true"></div><b></b></div>
+<div class="g" id="air"></div>
+</div>
+<script src="/wipe.js"></script>
+<script src="/opener.js"></script>
+<script>
+    const byId = id => document.getElementById(id), stage = byId('stage'), air = byId('air');
+    const play = location.search.includes('play'), preview = !play && location.search.includes('preview'), mirror = location.search.includes('mirror');       // play: a small screen that moves the way the real one does
+    const wait = ms => new Promise(done => setTimeout(done, ms));
+
+    /* The preview on the Graphics page is this same page, zoomed in on [x, y, width] */
+    let view = [0, 0, 1920];
+    function size() { stage.style.transform = `scale(${innerWidth / view[2]}) translate(${-view[0]}px,${-view[1]}px)`; }
+    addEventListener('resize', size); size();
+
+    let club = {};                     // the home team: its colour, logo and broadcast
+    const safe = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+    function bright(hex) {
+        const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
+        if (!m) return 0;
+        const [r, g, b] = m.slice(1).map(h => { const c = parseInt(h, 16) / 255; return c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; });
+        return .2126 * r + .7152 * g + .0722 * b;
+    }
+    const paint = colour => `--c:${safe(colour || '#1d3f70')};--t:${bright(colour) > .42 ? '#14253f' : '#fff'};`;
+
+    /* ── Parts ────────────────────────────────────────────────────────────────────────────── */
+    const at = (x, y, w, h) => `left:${x}px;top:${y}px;width:${w}px;height:${h}px;`;
+    const none = v => v === undefined || v === '' || v === null;
+    /* A line of words. Too long for its box, it shrinks to fit. */
+    const say = (text, x, y, w, size, cls = '', css = '') => none(text) ? '' : `<div class="f ${cls}" style="left:${x}px;top:${y}px;width:${w}px;font-size:${size}px;padding:.08em 0;margin-top:-.08em;${css}">${safe(text)}</div>`;
+    /* Words in the middle of a box this tall. The lettering sits high in its line, so it comes down a little. */
+    const line = (text, x, y, w, h, size, cls = 'mid', css = '') => say(text, x, y + (h - size) / 2 + size * .06, w, size, cls, css);
+    const img = (src, x, y, w, h, css = '', cls = '') => src ? `<img src="${safe(src)}" class="${cls}" style="${at(x, y, w, h)}${css}">` : '';
+    const box = (cls, x, y, w, h, inside = '', css = '') => `<div class="${cls}" style="${at(x, y, w, h)}${css}">${inside}</div>`;
+    const tile = (cls, x, y, w, h, inside = '', css = '') => box('tile ' + cls, x, y, w, h, inside, css);
+    /* A box that opens: from the left, or .top, .bot, .rise or .pop. after: ms */
+    const reveal = (after, cls, x, y, w, h, inside, css = '') => box('rv ' + cls, x, y, w, h, inside, `--d:${after}ms;${css}`);
+    /* A silver frame. It opens as chrome with a light running along it, and turns over. */
+    const pane = (after, x, y, w, h, cls, inside, more = '') => reveal(after, more, x, y, w, h, `<div class="edge tile cast ${cls}" style="inset:0">${inside}<div class="sheet turn"></div></div><div class="light spark" style="left:-140px;top:${h / 2 - Math.min(h, 220) * .7}px;width:280px;height:${Math.min(h, 220) * 1.4}px;--run:${w}px"></div>`);
+    /* Glints on a pane's lines. at: [x, y, how far it drifts] */
+    const glints = (...all) => all.map(([x, y, run], i) => `<div class="glint" style="left:${x}px;top:${y - 6}px;width:240px;height:13px;--run:${run}px;animation-delay:${-i * 2.3}s"></div>`).join('');
+    const lip = (after, x, y, w) => reveal(after, '', x, y, w, 14, '<div class="lip" style="inset:0"></div>');
+    const row = (after, x, y, w, h, inside) => reveal(after, 'top', x, y, w, h, inside);
+    /* A team's logo on its colour, a little too big for the tile */
+    const crest = (src, colour, x, y, w, h, big = 1.42) => tile('team', x, y, w, h, img(src, w * .06, h / 2 - Math.min(h * big, w) * .44, w * .88, Math.min(h * big, w) * .88, '', 'shadow'), paint(colour));
+    /* A player's picture on the team's colour, or its logo when there is none */
+    const face = (shot, logo, colour, x, y, w, h) => shot ? tile('team', x, y, w, h, img(shot, 0, h * .04, w, h * .96, 'object-position:bottom;', 'shadow'), paint(colour)) : crest(logo, colour, x, y, w, h, .86);
+    const paid = (src, x, y, w, h) => tile('white', x, y, w, h, img(src, w * .08, h * .1, w * .84, h * .8));
+    /* The broadcast's plate at the left end, and the sponsor's at the right */
+    const plate = (src, x, y, w, h, after, side) => src ? box('join', side === 'left' ? x + w - 2 : x - 10, y + h * .32, 12, h * .36) + pane(after, x, y, w, h, 'white', img(src, w * .06, h * .1, w * .88, h * .8)) : '';
+    const mark = '/brand/logo-light';
+    const whole = g => [g.first_name, g.last_name].filter(Boolean).join(' ');
+    const other = s => s === 'away' ? 'home' : 'away';
+    const joined = (...all) => all.filter(Boolean).join('  •  ');
+    /* Stats side by side, the name over the number */
+    const stats = (rows, x, y, w, h) => { const n = Math.max(1, rows.length), step = w / n; return rows.map((r, i) => 'value' in r ? line(r.label, x + i * step + 6, y + h * .1, step - 12, h * .34, h * .22, 'mid thin soft') + line(r.value, x + i * step + 6, y + h * .42, step - 12, h * .5, h * .42) : line(r.text, x + i * step + 8, y, step - 16, h, h * .26, 'mid thin')).join('') + rows.slice(1).map((_, i) => box('', x + (i + 1) * step, y + h * .16, 1, h * .68, '', 'background:rgba(150,200,255,.28);')).join(''); };
+
+    /* ── Lower thirds ─────────────────────────────────────────────────────────────────────── */
+    const LX = 390, LW = 1140, LB = 1022, LH = 106, BAR = 40;
+    /* A bar on top, the row in the middle, and a bar underneath. draw: (y of the row, width) => html */
+    function lower(g, draw, more = {}) {
+        const h = more.h || LH, top = more.title ? BAR + 3 : 0, foot = more.foot ? BAR + 3 : 0, extra = more.extra ? BAR + 3 : 0, all = 6 + top + h + foot + extra, y = LB - all, w = LW - 6, bar = (cls, at0, text) => tile(cls, 3, at0, w, BAR, line(text, 24, 0, w - 48, BAR, 24, 'mid'));
+        const side = y + 3 + top + (h - 82) / 2;
+        return (more.bare ? '' : plate(mark, LX - 198, side, 190, 82, 160, 'left')) + plate(g.sponsor, LX + LW + 8, side, 190, 82, 260, 'right') +
+            lip(260, LX + 70, LB, LW - 140) + pane(0, LX, y, LW, all, 'metal lit', (top ? bar('sky', 3, more.title) : '') + draw(3 + top, w, h) + (extra ? bar('navy low', 6 + top + h, more.extra) : '') + (foot ? bar('navy low', 6 + top + h + extra, more.foot) : '') + glints([-90, 4 + top + h, 420], [560, all - 2, 380], ...(top ? [[620, 1 + top, -340]] : [])));
+    }
+    /* A player: picture, number, name, then what about them */
+    function person(g, y, h, a, inside, w) {
+        const last = g.last_name || g.first_name, first = g.last_name ? g.first_name : '', n = g.number || g.position ? 72 : 0, x = 3 + 138 + (n ? n + 3 : 0), room = w + 3 - x;
+        return face(g.headshot, g.logo, g.colour, 3, y, 135, h) + (n ? tile('chrome', 141, y, n, h, g.number && g.position ? line(g.number, 4, 14, n - 8, 46, 40, 'mid big') + line(g.position, 4, 62, n - 8, 28, 22, 'mid thin soft') : line(g.number || g.position, 4, 0, n - 8, h, 40, 'mid big')) : '') +
+            tile('navy', x, y, inside ? a : room, h, first ? line(first, 22, 14, (inside ? a : room) - 36, 32, 27, 'thin') + line(last, 21, 46, (inside ? a : room) - 34, 50, 42, 'big') : line(last, 22, 0, (inside ? a : room) - 36, h, 42, 'big')) +
+            (inside ? tile('glow', x + a + 3, y, room - a - 3, h, inside(room - a - 3, h)) : '');
+    }
+    const player = (g, inside, more = {}, a = 350) => lower(g, (y, w, h) => person(g, y, h, a, inside, w), {...more, foot: more.foot || more.tab});
+    const table = g => (w, h) => stats(g.rows || [], 8, 0, w - 16, h);
+    /* Anyone or anything else: a logo on the team's colour, then the words */
+    const words = (g, inside, more = {}) => lower(g, (y, w, h) => { const a = more.logo ? 172 : 0; return (a ? crest(more.logo, more.league ? '#ffffff' : more.colour ?? g.colour, 3, y, a - 3, h, more.league ? .8 : 1.42) : '') + tile('glow', 3 + a, y, w - a, h, inside(30, w - a - 60, h)); }, more);
+
+    /* ── The card on the left. It stands on the line above the scorebug, however tall it is ─── */
+    const CX = 96, CW = 500, CB = 938;
+    /* parts: [height, (y, width) => html] */
+    function card(head, sub, parts, foot, sponsor) {
+        const all = [[104, head], sub && [40, (y, w) => tile('chrome', 3, y, w, 40, line(sub, 14, 0, w - 28, 40, 23, 'mid'))], ...parts, foot && [34, (y, w) => tile('navy', 3, y, w, 34, line(foot, 14, 0, w - 28, 34, 18, 'mid thin soft'))], sponsor && [100, (y, w) => paid(sponsor, 3, y, w, 100)]].filter(Boolean), tall = all.reduce((n, p) => n + p[0] + 3, 3);
+        let y = 3;
+        return pane(0, CX, CB - tall, CW, tall, 'metal', all.map(p => { const html = p[1](y, CW - 6); y += p[0] + 3; return html; }).join(''));
+    }
+    /* Navy words with a chrome number at the end */
+    const pair = (y, w, h, left, right, i, more = {}) => { const v = more.v || 146, size = Math.min(27, h * .5); return row(560 + i * 70, 3, y, w, h, (more.lead || '') + tile('navy', more.x || 0, 0, w - v - 3 - (more.x || 0), h, line(left, 18, 0, w - v - 36 - (more.x || 0), h, size, 'thin') + (more.icon ? img(more.icon, w - v - 116, 6, 44, h - 12) : '') + line(more.extra, w - v - 74, 0, 58, h, 18, 'thin soft end')) + tile(more.lit ? 'sky' : 'chrome', w - v, 0, v, h, line(right, 8, 0, v - 16, h, Math.min(34, h * .62), 'mid big'))); };
+
+    /* ── Full screens ─────────────────────────────────────────────────────────────────────── */
+    const floor = name => `<div class="floor stay" style="background:url(/brand/art/${name}.webp)"></div>`;
+    /* A plate standing at the front of the floor: the broadcast's, and the sponsor's beside it */
+    const plaque = (g, y = 922) => { const one = (src, x, w, h) => pane(700, x, y, w, h, 'white', img(src, w * .07, h * .1, w * .86, h * .8), 'stay'); return g.sponsor ? one(mark, 726, 224, 96) + one(g.sponsor, 970, 224, 96) : one(mark, 842, 236, 96); };
+    /* A board. What is in it is drawn VW x VH and made to fit. */
+    const VW = 1720, VH = 800;
+    function board(g, title, note, inside, more = {}) {
+        const w = more.w || 1480, k = (w - 6) / (more.vw || VW), h = Math.round((more.vh || VH) * k), head = 90, bar = note ? 43 : 0, all = 9 + head + bar + h, y = 892 - all, a = 176, logo = more.logo ?? club.team_logo;
+        return (g.video || more.cover ? '' : floor(more.floor || 'stage')) + `<div class="lean" style="inset:0">` + pane(250, (1920 - w) / 2, y, w, all, 'metal', (logo ? crest(logo, more.colour || (more.league ? '#ffffff' : club.colour), 3, 3, a - 3, head, more.league ? .74 : 1.42) : '') + tile('navy head', logo ? a + 3 : 3, 3, w - 6 - (logo ? a : 0), head, line(title, 30, 0, w - 66 - (logo ? a : 0), head, 56, 'mid big')) +
+            (note ? tile('note', 3, 6 + head, w - 6, 40, line(note, 20, 0, w - 46, 40, 26, 'mid')) : '') + tile(more.cls || 'metal', 3, 6 + head + bar, w - 6, h, `<div style="${at(0, 0, more.vw || VW, more.vh || VH)}transform:scale(${k});transform-origin:0 0">${inside(more.vw || VW, more.vh || VH)}</div>`), 'stay') +
+            /* Steel caps on the ends of the title, and a line of the team's colour along the foot */
+            [-9, w - 7].map(x => reveal(520, 'top stay', (1920 - w) / 2 + x, y - 3, 16, head + 7, '<div class="cap" style="inset:0"></div>')).join('') +
+            reveal(520, 'stay', (1920 - w) / 2 + 6, 893, w - 12, 5, `<div class="neon" style="${at(76, 0, (w - 12) / 2 - 100, 4)}${paint(club.colour)}"></div><div class="neon" style="${at((w - 12) / 2 + 24, 0, (w - 12) / 2 - 100, 4)}${paint(club.colour)}"></div><div style="${at(0, 0, 76, 5)}background:#dfe8f2"></div><div style="${at(w - 88, 0, 76, 5)}background:#dfe8f2"></div>`) + '</div>' + (g.video || more.cover ? '' : plaque(g));
+    }
+    /* A team's bar: logo, name and one line about it on its colour */
+    const teamBar = (g, s, x, y, w, h, note) => crest(g[s + '_logo'], g[s + '_colour'], x, y, h * 1.35, h, 1.2) + tile('team', x + h * 1.35 + 3, y, w - h * 1.35 - 3, h, line(g[s + '_first'], 28, h * .12, w - h * 1.35 - 50 - (note ? 190 : 0), h * .3, h * .24, 'thin') + line(g[s + '_last'] || g[s + '_nick'], 27, g[s + '_first'] ? h * .42 : 0, w - h * 1.35 - 50 - (note ? 190 : 0), g[s + '_first'] ? h * .46 : h, h * .38, 'big') + line(note, w - h * 1.35 - 210, 0, 184, h, h * .34, 'end'), paint(g[s + '_colour']));
+    /* Runs, hits, errors and left on for both teams under their headings */
+    const totals = (g, x, y, w, h, after = 500) => ['away', 'home'].map((s, r) => row(after + r * 120, x, y + r * (h + 3), w, h, crest(g[s + '_logo'], g[s + '_colour'], 0, 0, h * 1.5, h, 1.3) + tile(g[other(s) + '_won'] ? 'navy' : 'glow', h * 1.5 + 3, 0, w - h * 1.5 - 6 - h * 1.35, h, line(g[s + '_nick'], 30, 0, w - h * 2.85 - 60, h, h * .48, 'big')) + tile('chrome', w - h * 1.35, 0, h * 1.35, h, line(g[s + '_R'], 6, 0, h * 1.35 - 12, h, h * .74, 'mid big')))).join('');
+    /* Two people or teams facing each other, with numbers between them */
+    function faceoff(g, title, note, rows, more = {}) {
+        return board(g, title, note, (w, h) => { const a = rows.length ? 500 : (w - 3) / 2, one = (s, x) => reveal(450, 'bot', x, 0, a, h, face(g[s + '_shot'], g[s + '_logo'], g[s + '_colour'], 0, 0, a, h - 173) + (g[s + '_shot'] ? img(g[s + '_logo'], 16, 14, 120, 96, '', 'shadow') : '') + tile('navy', 0, h - 170, a, 170, line([g[s + '_first'], g[s + '_tag']].filter(Boolean).join('  '), 20, 14, a - 40, 40, 34, 'mid thin soft') + line(g[s + '_last'], 20, g[s + '_line'] ? 54 : 62, a - 40, 70, 60, 'mid big') + line(g[s + '_line'], 20, 126, a - 40, 32, 25, 'mid thin'))); const m = w - a * 2 - 6, tall = (h - (rows.length - 1) * 3) / Math.max(1, rows.length), named = rows.some(r => r.label), wide = named ? 218 : (m - 3) / 2, size = Math.min(56, tall * .56);
+            const cell = (val, l, x, v) => tile('chrome', x, 0, v, tall, l ? line(val, 8, tall * .06, v - 16, tall * .6, Math.min(50, tall * .5), 'mid big') + line(l, 8, tall * .64, v - 16, tall * .28, Math.min(22, tall * .22), 'mid thin soft') : line(val, 8, 0, v - 16, tall, size, 'mid big'));
+            return one('away', 0) + one('home', w - a) + rows.map((r, i) => row(600 + i * 70, a + 3, i * (tall + 3), m, tall, cell(r.away, r.away_label, 0, wide) + (named ? tile('navy', wide + 3, 0, m - wide * 2 - 6, tall, line(r.label, 10, 0, m - wide * 2 - 26, tall, Math.min(32, tall * .34), 'mid thin')) : '') + cell(r.home, r.home_label, m - wide, wide))).join(''); }, more);
+    }
+    /* Our next home game */
+    const nextGame = (g, x, y, w, h) => reveal(600, 'bot', x, y, w, h, g.next_name ? tile('sky', 0, 0, w, 78, line(g.next_title, 20, 0, w - 40, 78, 38)) + tile('white', 0, 81, w, h - 81 - 340, img(g.next_logo, w / 2 - 190, 18, 380, h - 457)) + tile('navy', 0, h - 337, w, 337, [[g.next_name, 62, 'mid big'], [g.next_date, 38, 'mid'], [g.next_time, 38, 'mid thin soft'], [g.next_info, 28, 'mid thin']].map(([t, size, cls], i) => line(t, 30, [16, 106, 168, 238][i], w - 60, 70, size, cls)).join('')) : tile('glow', 0, 0, w, h, line(g.bye || 'See you next season', 30, 0, w - 60, h, 52)));
+
+    const DRAW = {
+        /* The batter's or pitcher's line, in the scorebug's own place */
+        stats(g) {
+            const Y = 972, H = 54, home = g.side !== 'away', x0 = home ? 6 : 214, cw = 584, solo = g.type === 'team', n = solo || !g.number ? 0 : 53, name = solo ? 230 : 178, w = cw - n - name - 3, x1 = x0 + n + name + 3;
+            const teamAt = home ? 605 : 6, letters = tile('team', teamAt + (home ? 0 : 103), 4, 90, 48, line(g.abbr, 3, 0, 84, 48, 34), paint(g.colour)), logo = crest(g.logo, g.colour, teamAt + (home ? 94 : 0), 4, 100, 48, 1.56);
+            const flat = (inside, x, w, d) => reveal(d, '', x, Y - 5, w, 64, `<div class="edge tile metal cast" style="left:0;top:5px;width:${w}px;height:54px">${inside}</div>`), last = g.last_name || g.first_name, first = g.last_name ? g.first_name : '';
+            return `<div class="quick" style="inset:0">` + flat(tile('white', 4, 4, 128, 48, img(mark, 6, 2, 116, 44)), 411, 136, 200) + (g.sponsor ? flat(paid(g.sponsor, 3, 4, 150, 48), 1362, 156, 480) : '') +
+                flat(tile('', x0, 4, cw, 48, (n ? tile('chrome', 0, 0, 50, 48, line(g.number, 3, 0, 44, 48, 27, 'mid big')) : '') + tile('navy', n, 0, name, 48, first ? line(first, 13, 3, name - 20, 19, 17, 'thin') + line(last, 13, 21, name - 20, 26, 23, 'big') : line(last, 13, 0, name - 20, 48, 24, 'big')) + tile('glow', x1 - x0, 0, w, 48, stats(g.rows || [], 6, 0, w - 12, 48)) + '<div class="sheet turn"></div>', '--d:140ms;') + letters + logo, 552, 802, 220) + '</div>' +
+                (g.heading || g.tab ? reveal(780, 'bot', 552 + x0 - 3, Y - 35, cw + 6, 34, `<div class="sky edge" style="inset:0">${line(joined(g.heading, g.tab), 14, 0, cw - 22, 34, 18, 'mid thin')}</div>`) : '');
+        },
+        info(g) {
+            const rows = g.rows || [], says = [g.line1, g.line2].filter(Boolean);
+            return player(g, (w, h) => says.length > 1 ? line(says[0], 24, 14, w - 48, 38, 28, 'thin') + line(says[1], 24, 54, w - 48, 38, 28, 'thin') : twoLines(says[0], 24, h, w - 48, 32, 'thin'), {title: g.team, foot: rows.length ? joined(...rows.map(r => r.text || `${r.label} ${r.value}`), g.tab) : g.tab});
+        },
+        warming: g => player(g, table(g), {title: g.title, tab: g.tab}),
+        change: g => player(g, table(g), {title: joined(g.title, g.tab), extra: g.replaces, foot: g.stands}),
+        star(g) {
+            if (g.one || !g.two) return player({...g, first_name: g.a_first, last_name: g.a_last, headshot: g.a_shot}, table(g), {title: g.title, tab: g.tab});
+            return lower(g, (y, w, h) => { const half = (w - 3) / 2; return ['a', 'b'].map((s, i) => { const x = 3 + i * (half + 3); return face(g[s + '_shot'], g.logo, g.colour, x, y, 132, h) + tile('glow', x + 135, y, half - 135, h, line(g[s + '_name'], 20, 14, half - 170, 46, 36, 'big') + line(g[s + '_line'], 20, 62, half - 170, 30, 24, 'thin soft')); }).join(''); }, {title: g.title, foot: g.tab});
+        },
+        /* One big number beside the player */
+        record: g => player(g, (w, h) => tile('chrome', 0, 0, 176, h, line(g.value, 10, 0, 156, h, 66, 'mid big')) + line(g.label, 200, 12, w - 220, 46, 34, 'left') + twoLines(g.heading, 200, 40, w - 220, 23, 'thin soft', 58), {title: g.team, tab: g.tab}, 320),
+        /* ── Names, and words with a logo ── */
+        coach: g => words(g, (x, w, h) => line(whole(g), x, g.line1 ? 12 : 0, w, g.line1 ? 52 : h, 44, 'big') + line(g.line1, x, 64, w, 30, 25, 'thin soft'), {logo: g.league ? '/brand/art/cbl.webp' : g.logo, league: g.league, title: g.team, foot: g.line2}),
+        bar: g => words(g, (x, w, h) => twoLines(g.headline, x, h, w, 40), {logo: g.league ? '/brand/art/cbl.webp' : g.logo, league: g.league}),
+        crew(g) {
+            const who = [1, 2, 3].filter(n => g['name' + n]);
+            return lower(g, (y, w, h) => { const c = (w - (who.length - 1) * 3) / Math.max(1, who.length); return who.map((n, i) => tile('glow', 3 + i * (c + 3), y, c, h, line(g['name' + n], 20, g['sub' + n] ? 14 : 0, c - 40, g['sub' + n] ? 48 : h, who.length > 2 ? 36 : 42, 'mid big') + line(g['sub' + n], 20, 62, c - 40, 30, 25, 'mid thin soft'))).join(''); }, {title: g.title});
+        },
+        event: g => words(g, (x, w, h) => { const two = [g.date, g.details].filter(Boolean).join(', '); return line(g.headline, x, two ? 12 : 0, w, two ? 50 : h, 42, 'big') + line(two, x, 64, w, 30, 25, 'thin soft'); }, {logo: club.team_logo, colour: club.colour, foot: g.link}),
+        /* ── The card on the left ── */
+        slab(g) {
+            const sky = g.design === 'weather', rows = g.rows || [], tall = rows.length > 6 ? 46 : 54, n = !sky && (g.number || g.position) ? 74 : 0;
+            const head = (y, w) => sky ? tile('glow', 3, y, 137, 104, img(g.icon, 14, 6, 108, 92, '', 'shadow')) + tile('navy', 143, y, w - 140, 104, line(g.temp, 24, 8, w - 180, 58, 54, 'big') + line(g.condition, 25, 68, w - 180, 28, 23, 'thin soft'))
+                : face(g.headshot, g.logo, g.colour, 3, y, 121, 104) + tile('navy', 127, y, w - 124 - (n ? n + 3 : 0), 104, line(g.last_name && g.first_name, 16, 16, w - 156 - n, 30, 25, 'thin') + (g.first_name && g.last_name ? line(g.last_name, 15, 46, w - 154 - n, 46, 39, 'big') : line(g.last_name || g.first_name, 16, 0, w - 154 - n, 104, 36, 'big'))) + (n ? tile('chrome', w + 3 - n, y, n, 104, g.number && g.position ? line(g.number, 4, 14, n - 8, 44, 38, 'mid big') + line(g.position, 4, 60, n - 8, 28, 21, 'mid thin soft') : line(g.number || g.position, 4, 0, n - 8, 104, 38, 'mid big')) : '');
+            return card(head, g.heading, rows.map((r, i) => [tall, (y, w) => 'value' in r ? pair(y, w, tall, r.label, r.value, i, {icon: r.icon, extra: r.extra, v: 170}) : row(560 + i * 70, 3, y, w, tall, tile('navy', 0, 0, w, tall, line(r.text, 18, 0, w - 36, tall, 25, 'mid thin')))]), g.tab, g.sponsor);
+        },
+        list(g) {
+            const rows = g.rows || [], logo = g.league ? '/brand/art/cbl.webp' : g.logo, tall = Math.min(54, 470 / Math.max(1, rows.length)), best = g.design === 'leaders';
+            return card((y, w) => crest(logo, g.league ? '#ffffff' : g.colour, 3, y, 137, 104, g.league ? .7 : 1.1) + tile('navy', 143, y, w - 140, 104, line(g.head1, 20, 14, w - 180, 34, 28, 'thin') + line(g.head2, 19, 48, w - 178, 44, 39, 'big')), g.heading,
+                rows.map((r, i) => [tall, (y, w) => best ? pair(y, w, tall, r.name, r.value, i, {x: 126, v: 122, lead: tile('chrome', 0, 0, 48, tall, line(i + 1, 4, 0, 40, tall, 26, 'mid big')) + tile('white', 51, 0, 72, tall, img(r.icon, 6, 4, 60, tall - 8))})
+                    : r.cat ? pair(y, w, tall, r.name, r.num, i, {x: 106, v: 132, lit: g.design === 'average' && r.best, lead: tile('glow', 0, 0, 103, tall, line(r.cat, 6, 0, 91, tall, 22, 'mid thin'))})
+                    : row(560 + i * 70, 3, y, w, tall, tile('navy', 0, 0, w - 183, tall, line(r.name, 18, 0, w - 216, tall, 26, 'thin')) + tile('chrome', w - 180, 0, 180, tall, line(r.pill, 8, 0, 164, tall, 22)))]), g.tab, g.sponsor);
+        },
+        /* ── Two teams across the bottom ── */
+        between(g, more) {
+            const half = (s, x, w, h, y) => { const home = s === 'home', a = 170; return crest(g[s + '_logo'], g[s + '_colour'], home ? x + w - a : x, y, a, h) + tile('navy', home ? x : x + a + 3, y, w - a - 3, h, line(joined(g[s + '_first'], g[s + '_line'] || g[s + '_record']), 20, 16, w - a - 43, 34, 27, 'thin' + (home ? ' end' : '')) + line(g[s + '_last'], 20, 48, w - a - 43, 48, 42, 'big' + (home ? ' end' : ''))); };
+            return lower(g, (y, w, h) => half('away', 3, (w - 3) / 2, h, y) + half('home', 3 + (w + 3) / 2, (w - 3) / 2, h, y), more);
+        },
+        matchup: g => DRAW.between(g, {title: g.round || [g.venue, g.city].filter(Boolean).join(', '), foot: joined(g.date, g.time)}),
+        series(g) {
+            const lines = [1, 2, 3, 4].map(n => g['line' + n]).filter(Boolean);
+            return DRAW.between(g, {title: g.title, extra: lines.length > 1 ? joined(...lines.slice(0, Math.ceil(lines.length / 2))) : '', foot: joined(...lines.slice(lines.length > 1 ? Math.ceil(lines.length / 2) : 0))});
+        },
+        /* ── Small ones ── */
+        bumper: g => pane(0, 96, 640, 620, 298, 'metal', g.sponsor ? paid(g.sponsor, 3, 3, 614, 228) + tile('sky', 3, 234, 614, 61, img(club.logo, 170, 10, 274, 41)) : paid(mark, 3, 3, 614, 292)),
+        corner(g, draw) { const s = g.sponsor ? 173 : 0, w = 306 + s, x = 1826 - w; return pane(0, x, 64, w, 92, 'metal', (s ? paid(g.sponsor, 3, 3, 170, 86) : '') + draw(3 + s, 300, 86)); },
+        replay: g => DRAW.corner(g, (x, w, h) => tile('glow', x, 3, w, h, line(g.word, 20, 0, w - 40, h, 46, 'mid big'))),
+        count_corner: g => DRAW.corner(g, (x, w, h) => tile('sky', x, 3, w, 28, line(g.caption, 10, 0, w - 20, 28, 18, 'mid thin', 'visibility:var(--caption);')) + tile('glow', x, 34, w, h - 31, `<div class="clock big" style="${at(10, 2, w - 20, 52)}"></div>`)),
+        /* Low enough to run under the scorebug */
+        ticker: g => pane(0, 60, 1040, 1800, 36, 'metal', tile('sky', 3, 3, 240, 30, line(g.title, 12, 0, 216, 30, 20)) + tile('navy', 246, 3, 1551 - (g.sponsor ? 163 : 0), 30, `<div class="lane" style="inset:0"></div>`) + (g.sponsor ? tile('white', 1637, 3, 160, 30, img(g.sponsor, 14, 3, 132, 24)) : '')),
+        count_bar(g) {
+            const s = g.sponsor ? 263 : 0, w = 1500, h = 106;
+            return pane(0, 210, 908, w, h + 6, 'metal', crest(club.team_logo, club.colour, 3, 3, 160, h) + tile('sky', 166, 3, 330, 36, line(g.caption, 10, 0, 310, 36, 22, 'mid', 'visibility:var(--caption);')) + tile('glow', 166, 42, 330, h - 39, `<div class="clock big" style="${at(10, 3, 310, h - 45)}"></div>`) + tile('navy', 499, 3, w - 502 - s, h, twoLines(g.line, 30, h, w - 562 - s, 38)) +
+                (s ? tile('white', w - s, 3, 260, h, line(g.presented, 12, 8, 236, 18, 14, 'mid thin soft') + img(g.sponsor, 20, g.presented ? 30 : 12, 220, g.presented ? 68 : 82)) : ''));
+        },
+        /* ── Batters, fielders and the score by inning ── */
+        due(g) {
+            const team = [1, 2, 3].filter(n => g[`p${n}_last`]), bug = !!g.bug, d = bug ? 1900 : 0, x = bug ? 700 : 210, w = bug ? 1160 : 1500, h = 126, y = LB - h - 6 - BAR - 3, s = g.sponsor ? 203 : 0, a = 150, cell = (w - 6 - a - 3 - s - (team.length - 1) * 3) / Math.max(1, team.length);
+            const heads = ['R', 'H', 'E', 'LOB'], lined = bug ? pane(0, 60, LB - 181, 620, 181, 'metal', tile('white', 3, 3, 110, 45, img(mark, 8, 6, 94, 33)) + tile('sky', 116, 3, 225, 45, line(g.bug_title, 8, 0, 209, 45, 19)) + heads.map((k, i) => tile('sky', 344 + i * 68.25, 3, 68.25, 45, line(k, 2, 0, 64, 45, 23, 'mid gold'))).join('') + ['away', 'home'].map((t, r) => crest(g[t + '_logo'], g[t + '_colour'], 3, 51 + r * 65, 110, 62) + tile('navy', 116, 51 + r * 65, 225, 62, line(g[t + '_nick'], 14, 0, 202, 62, 28, 'big')) + heads.map((k, i) => tile('chrome', 344 + i * 68.25, 51 + r * 65, 65.25, 62, line(g[`${t}_${k}`], 2, 0, 61, 62, 36, 'mid big'))).join('')).join('')) : '';
+            return lined + pane(d, x, y, w, h + 6 + BAR + 3, 'metal', tile('sky', 3, 3, w - 6, BAR, line(joined(g.title, g.tab), 24, 0, w - 54, BAR, 24)) + crest(g.logo, g.colour, 3, 6 + BAR, a, h, 1.15) + (s ? paid(g.sponsor, w - s, 6 + BAR, 200, h) : '') +
+                team.map((n, i) => { const p = k => g[`p${n}_${k}`], m = p('shot') ? 112 : p('number') ? 66 : 0, cx = 6 + a + i * (cell + 3), tw = cell - m - 32; return row(d + 560 + i * 110, cx, 6 + BAR, cell, h, (p('shot') ? face(p('shot'), '', g.colour, 0, 0, m, h) : m ? tile('chrome', 0, 0, m, h, line(p('number'), 4, 0, m - 8, h, 36, 'mid big')) : '') + tile('navy', m ? m + 3 : 0, 0, cell - (m ? m + 3 : 0), h, line([p('shot') && p('number') && '#' + p('number'), p('position'), p('first')].filter(Boolean).join('  '), 16, 14, tw, 30, 21, 'thin soft') + line(p('last'), 15, 42, tw, 44, 35, 'big') + line(p('line'), 16, 88, tw, 26, 20, 'thin'))); }).join(''));
+        },
+        defense(g) {
+            const pages = [['lf', 'cf', 'rf'], ['3b', 'ss', '2b', '1b'], ['c', 'p', 'dh']], cw = 268, ch = 286;
+            return floor('field') + pages.map((spots, n) => { const who = spots.filter(s => g[`f${s}_last`]), gap = who.length > 3 ? 62 : 120, x0 = 960 - (who.length * cw + (who.length - 1) * gap) / 2; return `<div class="page">${pane(200, 560, 560, 800, 78, 'metal', tile('white', 3, 3, 170, 72, img(mark, 14, 12, 142, 48)) + tile('navy', 176, 3, 480, 72, line(g['title' + (n + 1)], 20, 0, 440, 72, 38, 'mid big')) + crest(g.logo, g.colour, 659, 3, 138, 72))}` +
+                who.map((s, i) => { const p = k => g[`f${s}_${k}`], y = 676 + (who.length > 2 && i > 0 && i < who.length - 1 ? -10 : 14); return pane(450 + i * 110, x0 + i * (cw + gap), y, cw, ch, 'metal', face(p('shot'), g.logo, g.colour, 3, 3, cw - 6, 196) + tile('sky', 3, 202, 66, 81, line(p('position'), 4, 0, 58, 81, 28, 'mid big')) + tile('white', 72, 202, cw - 75, 81, line([p('number') && '#' + p('number'), p('first')].filter(Boolean).join(' '), 12, 10, cw - 98, 28, 22, 'thin') + line(p('last'), 12, 38, cw - 98, 34, 28, 'big'))); }).join('') + '</div>'; }).join('') + plate(g.sponsor, 1380, 558, 190, 82, 900, 'right');
+        },
+        linescore(g) {
+            const n = Math.max(9, (g.innings || []).length), w = 1500, x = 210, a = 156, name = 330, tot = 92, x1 = 3 + a + 3 + name + 3, x2 = w - 3 - tot * 4 - 9, step = (x2 - x1 - 3) / n, hh = 46, h = 74, y = LB - hh - h * 2 - 12, heads = ['R', 'H', 'E', 'LOB'];
+            return lip(300, x + 40, LB, w - 80) + pane(0, x, y, w, hh + h * 2 + 12, 'metal lit', glints([a + 200, 5 + hh, 300], [a + 330, 8 + hh + h, -260], [-80, hh + h * 2 + 9, 500]) + tile('white', 3, 3, a, hh, img(mark, 14, 6, a - 28, hh - 12)) + tile('sky', 6 + a, 3, name, hh, line(g.title, 14, 0, name - 28, hh, 25)) + tile('sky', x1, 3, x2 - x1 - 3, hh, (g.innings || []).map((k, i) => line(k, i * step, 0, step, hh, 23, 'mid thin')).join('')) + heads.map((k, i) => tile('sky', x2 + i * (tot + 3), 3, tot, hh, line(k, 4, 0, tot - 8, hh, 27, 'mid gold'))).join('') +
+                ['away', 'home'].map((s, r) => { const top = 6 + hh + r * (h + 3); return row(480 + r * 130, 0, top, w - 3, h, '<div class="cells" style="inset:0">' + crest(g[s + '_logo'], g[s + '_colour'], 3, 0, a, h) + tile('navy', 6 + a, 0, name, h, line(g[s + '_nick'], 22, 0, name - 40, h, 38, 'big')) + tile('glow', x1, 0, x2 - x1 - 3, h, (g[s + '_runs'] || []).map((v, i) => (g.batting === s && i === g.now ? tile('chrome', i * step + 2, 8, step - 4, h - 16, line(v, 0, 0, step - 4, h - 16, 34)) : line(v, i * step, 0, step, h, 34, 'mid thin'))).join('')) + heads.map((k, i) => tile('chrome', x2 + i * (tot + 3), 0, tot, h, line(g[`${s}_${k}`], 4, 0, tot - 8, h, 46, 'mid big'))).join('') + '</div>'); }).join('')) + (g.sponsor ? pane(700, x + w - 226, y - 100, 220, 92, 'metal', paid(g.sponsor, 3, 3, 214, 86)) : '');
+        },
+        /* ── Full screens ── */
+        pitchers: g => faceoff(g, g.title, g.note, g.rows || []),
+        week: g => faceoff(g, [g.title1, g.title2].filter(Boolean).join(' '), '', []),
+        tape: g => faceoff(g, g.title, g.heading, g.rows || []),
+        lineup(g) {
+            const rows = [...(g.rows || []).map((r, i) => ({...r, order: i + 1})), ...(g.fp_last ? [{order: g.fp_number, name: [g.fp_first, g.fp_last].filter(Boolean).join(' '), position: 'P', arm: true}] : [])], tall = (VH - (rows.length - 1) * 3) / Math.max(1, rows.length);
+            return board(g, [g.head1, g.head2].filter(Boolean).join(' '), g.team, w => rows.map((r, i) => row(620 + i * 70, 0, i * (tall + 3), w, tall, tile('chrome', 0, 0, 110, tall, line(r.order, 6, 0, 98, tall, 42, 'mid big')) + tile(r.arm ? 'glow' : 'navy', 113, 0, w - 246, tall, line(r.name, 44, 0, w - 400, tall, 42, 'left') + line(r.arm ? '' : r.number && '#' + r.number, w - 356, 0, 90, tall, 26, 'end thin soft')) + tile('chrome', w - 130, 0, 130, tall, line(r.position, 6, 0, 118, tall, 42, 'mid big')))).join(''), {logo: g.logo, colour: g.colour, w: 980, vw: 1080});
+        },
+        standings(g) {
+            const cols = [['record', 'W-L', 170], ['pct', 'PCT', 150], ['back', 'GB', 130], ['last10', 'L10', 140], ['streak', 'STRK', 150]], rows = g.rows || [], hh = 48, tall = (VH - hh - rows.length * 3) / Math.max(1, rows.length), x0 = VW - cols.reduce((n, c) => n + c[2] + 3, 0) + 3, spots = cols.map((c, i) => x0 + cols.slice(0, i).reduce((n, c) => n + c[2] + 3, 0)), size = Math.min(40, tall * .5);
+            return board(g, g.title, g.heading, () => tile('sky', 0, 0, x0 - 3, hh) + cols.map((c, i) => tile('sky', spots[i], 0, c[2], hh, line(c[1], 4, 0, c[2] - 8, hh, 27, 'mid gold'))).join('') + rows.map((r, i) => { const ours = r.away || r.home; return row(600 + i * 60, 0, hh + 3 + i * (tall + 3), VW, tall, tile('chrome', 0, 0, 90, tall, line(String(r.rank).replace('.', ''), 4, 0, 82, tall, size, 'mid big')) + crest(r.icon, r.colour, 93, 0, 130, tall, 1.3) + tile(ours ? 'team' : 'navy', 226, 0, x0 - 229, tall, line(r.name, 30, 0, x0 - 289, tall, size, ours ? 'big' : 'thin'), ours ? paint(r.colour) : '') + cols.map(([k, , cw], n) => tile(n ? 'navy' : 'chrome', spots[n], 0, cw, tall, line(r[k], 6, 0, cw - 12, tall, size, n ? 'mid thin' : 'mid big'))).join('')); }).join(''));
+        },
+        player(g) {
+            const rows = g.rows || [], a = 560, foot = g.mark_note ? 46 : 0, tall = Math.min(265, (VH - foot - (rows.length - 1) * 3) / Math.max(1, rows.length)), full = rows.length * (tall + 3) - 3 >= VH - foot - 4, size = Math.min(50, tall * .42);
+            return board(g, [whole(g), joined(g.number && '#' + g.number, g.position)].filter(Boolean).join('   '), joined(g.title, g.tab), w => reveal(450, 'bot', 0, 0, a, VH, face(g.headshot, g.logo, g.colour, 0, 0, a, VH)) + (full ? '' : tile('navy', a + 3, 0, w - a - 3, VH)) + rows.map((r, i) => row(600 + i * 80, a + 3, i * (tall + 3), w - a - 3, tall, tile('navy', 0, 0, r.text ? w - a - 3 : w - a - 309, tall, line(r.label || r.text, 40, 0, w - a - (r.text ? 80 : 390), tall, size, 'thin')) + (r.text ? '' : tile(r.mark ? 'sky' : 'chrome', w - a - 306, 0, 303, tall, line(r.value, 12, 0, 279, tall, Math.min(80, tall * .6), 'mid big'))))).join('') + (foot ? tile('sky', a + 3, VH - foot + 3, w - a - 3, foot - 3, line(g.mark_note, 20, 0, w - a - 43, foot - 3, 24, 'mid thin')) : ''), {logo: g.logo, colour: g.colour});
+        },
+        summary(g) {
+            const heads = ['R', 'H', 'E', 'LOB'], tot = 150, x2 = VW - tot * 4 - 9, hh = 46, h = 104, top = hh + 3 + (h + 3) * 2, half = (VW - 3) / 2;
+            const side = (s, x) => { const bats = [0, 1, 2].filter(i => g[`${s}_bat${i}`]), has = g[s + '_last'], shot = g[s + '_shot'], l = shot ? 206 : 0, up = g.note ? 52 : 0, H = VH - top - up, a = has ? 190 : 0, tall = (H - a) / Math.max(3, bats.length); return !has && !bats.length ? tile('navy', x, top, half, H) : reveal(750, 'top', x, top, half, H, (has ? (shot ? face(shot, g[s + '_logo'], g[s + '_colour'], 0, 0, l - 3, a - 3) : '') + tile('glow', l, 0, half - l, a - 3, line(g[s + '_caption'], 26, 20, half - l - 50, 34, 27, 'thin soft') + line([g[s + '_first'], g[s + '_last']].filter(Boolean).join(' '), 25, 56, half - l - 50, 60, 46, 'big') + line([g[s + '_line0'], g[s + '_line1']].filter(Boolean).join(', '), 26, 118, half - l - 50, 34, 27, 'thin') + (s === 'left' ? line(g.save, 26, 152, half - l - 50, 30, 23, 'thin soft') : '')) : '') +
+                tile('navy', 0, a, half, H - a, bats.map((b, i) => line(g[`${s}_bat${b}`], 26, i * tall, 330, tall, 32, 'left') + line(g[`${s}_did${b}`], 370, i * tall, half - 396, tall, 28, 'end thin soft')).join(''))); };
+            return board(g, joined(g.title, g.tag), g.heading, () => tile('sky', 0, 0, x2 - 3, hh) + heads.map((k, i) => tile('sky', x2 + i * (tot + 3), 0, tot, hh, line(k, 4, 0, tot - 8, hh, 28, 'mid gold'))).join('') + ['away', 'home'].map((s, r) => row(560 + r * 120, 0, hh + 3 + r * (h + 3), VW, h, crest(g[s + '_logo'], g[s + '_colour'], 0, 0, 170, h) + tile(g[other(s) + '_won'] ? 'navy' : 'glow', 173, 0, x2 - 176, h, line(g[s + '_name'], 34, 0, x2 - 240, h, 48, 'big')) + heads.map((k, i) => tile('chrome', x2 + i * (tot + 3), 0, tot, h, line(g[`${s}_${k}`], 4, 0, tot - 8, h, 62, 'mid big'))).join(''))).join('') + side('left', 0) + side('right', half + 3) + (g.note ? tile('sky', 0, VH - 49, VW, 49, line(g.note, 20, 0, VW - 40, 49, 26, 'mid thin')) : ''));
+        },
+        schedule(g) {
+            const rows = g.rows || [], w = (VW - (rows.length - 1) * 3) / Math.max(1, rows.length);
+            return board(g, `${g.nick || ''} ${g.title || ''}`.trim(), g.heading, () => rows.map((r, i) => reveal(550 + i * 70, 'top', i * (w + 3), 0, w, VH, tile(r.home ? 'sky' : 'chrome', 0, 0, w, 170, line(r.dow, 10, 18, w - 20, 44, 32, 'mid thin') + line(r.day, 10, 58, w - 20, 100, 88, 'mid big')) + (r.game ? tile('white', 0, 173, w, 226, img(r.icon, 20, 14, w - 40, 198)) + tile(r.home ? 'glow' : 'navy', 0, 402, w, VH - 402, line(r.name, 12, 24, w - 24, 50, 34, 'mid big') + line(r.time, 12, 86, w - 24, 44, 31, 'mid thin') + line(r.info, 12, 138, w - 24, 40, 24, 'mid thin soft') + (r.tag ? tile('sky', 16, 220, w - 32, 56, line(r.tag, 10, 0, w - 52, 56, 26)) : '')) : tile('navy', 0, 173, w, VH - 173, line('No game', 12, 90, w - 24, 50, 26, 'mid thin soft'))))).join(''));
+        },
+        soon(g) {
+            const half = (s, x) => pane(450, x, 170, 440, 640, 'metal', crest(g[s + '_logo'], g[s + '_colour'], 3, 3, 434, 434, .86) + tile('navy', 3, 440, 434, 197, line(g[s + '_first'], 20, 26, 394, 40, 32, 'mid thin soft') + line(g[s + '_last'], 20, 68, 394, 64, 50, 'mid big') + line(g[s + '_record'], 20, 138, 394, 36, 28, 'mid thin'))), h = g.sponsor ? 780 : 720;
+            return (g.cover ? '<div class="cover" style="inset:0;background:url(/brand/cover.jpg) center/cover"></div>' : '') + (g.video ? '' : floor('stage')) + '<div class="lean" style="inset:0">' + half('away', 160) + half('home', 1320) +
+                pane(250, 620, 60, 680, h, 'metal', tile('navy', 3, 3, 674, 96, line(g.title, 20, 0, 634, 96, 58, 'mid big')) + tile('white', 3, 102, 674, 190, img(mark, 110, 26, 454, 138)) + tile('sky', 3, 295, 674, 54, line(g.caption, 20, 0, 634, 54, 30, 'mid', 'visibility:var(--caption);')) + tile('glow', 3, 352, 674, 200, `<div class="clock big" style="${at(20, 14, 634, 172)}"></div>`) + tile('navy', 3, 555, 674, h - 558 - (g.sponsor ? 103 : 0), line(g.note, 20, 18, 634, 50, 36) + line(g.place, 20, 70, 634, 40, 27, 'mid thin soft')) + (g.sponsor ? paid(g.sponsor, 3, h - 103, 674, 100) : '')) + '</div>';
+        },
+        versus(g) {
+            const rows = g.rows || [], a = 120, top = a + 3, tall = (VH - top - (rows.length - 1) * 3) / Math.max(1, rows.length), size = Math.min(54, tall * .6), v = 520;
+            return board(g, g.title, g.heading, w => teamBar(g, 'away', 0, 0, (w - 3) / 2, a) + teamBar(g, 'home', (w + 3) / 2, 0, (w - 3) / 2, a) + rows.map((r, i) => { return row(600 + i * 70, 0, top + i * (tall + 3), w, tall, tile(r.away_best ? 'sky' : 'chrome', 0, 0, v, tall, line(r.away, 20, 0, v - 40, tall, size, 'mid big')) + tile('navy', v + 3, 0, w - v * 2 - 6, tall, r.avg ? line(r.label, 16, tall * .08, w - v * 2 - 38, tall * .48, Math.min(31, tall * .38), 'mid thin') + line('CBL average ' + r.avg, 16, tall * .52, w - v * 2 - 38, tall * .4, Math.min(22, tall * .27), 'mid thin soft') : line(r.label, 16, 0, w - v * 2 - 38, tall, Math.min(34, tall * .42), 'mid thin')) + tile(r.home_best ? 'sky' : 'chrome', w - v, 0, v, tall, line(r.home, 20, 0, v - 40, tall, size, 'mid big'))); }).join(''), {logo: '/brand/art/cbl.webp', league: true});
+        },
+        keys(g) {
+            const sides = ['away', 'home'].filter(s => [1, 2, 3].some(n => g[s + n])), a = 130;
+            return board(g, g.title, '', W => sides.map((s, i) => { const w = sides.length < 2 ? W : (W - 3) / 2, x = i * (w + 3), n = [1, 2, 3].filter(n => g[s + n]), tall = (VH - a - 3 - 6) / 3; return teamBar(g, s, x, 0, w, a) + [0, 1, 2].map(k => row(650 + k * 140, x, a + 3 + k * (tall + 3), w, tall, n[k] ? tile('chrome', 0, 0, 120, tall, line(n[k], 4, 0, 112, tall, 78, 'mid big')) + tile('navy', 123, 0, w - 123, tall, twoLines(g[s + n[k]], 34, tall, w - 191, 40, 'thin')) : tile('navy', 0, 0, w, tall))).join(''); }).join(''), {logo: '/brand/art/cbl.webp', league: true});
+        },
+        around(g) {
+            const rows = g.rows || [], n = rows.length, across = n > 2 ? 2 : 1, down = Math.ceil(n / across);
+            return board(g, g.title, g.heading, (W, H) => { const w = across > 1 ? (W - 60) / 2 : 1100, h = Math.min(300, (H - 20) / Math.max(1, down) - 20), y0 = (H - down * (h + 20) + 20) / 2, bar = Math.min(46, h * .2), th = (h - bar - 12) / 2;
+                return rows.map((r, i) => { const alone = across === 1 || i === n - 1 && n % 2, x = alone ? (W - w) / 2 : 20 + i % 2 * (w + 20); return reveal(550 + i * 100, '', x, y0 + Math.floor(i / across) * (h + 20), w, h, `<div class="edge tile metal" style="inset:0">` + ['away', 'home'].map((s, k) => crest(r[s + '_logo'], r[s + '_colour'], 3, 3 + k * (th + 3), 150, th) + tile(r[other(s) + '_won'] ? 'navy' : 'glow', 156, 3 + k * (th + 3), w - 156 - 143, th, line(r[s], 24, 0, w - 347, th, Math.min(40, th * .5), 'big')) + tile('chrome', w - 140, 3 + k * (th + 3), 137, th, line(r[s + '_score'], 6, 0, 125, th, Math.min(60, th * .68), 'mid big'))).join('') + tile('sky', 3, 9 + th * 2, w - 6, bar, line(r.status, 16, 0, w - 38, bar, bar * .56)) + '</div>'); }).join(''); }, {logo: '/brand/art/cbl.webp', league: true, cls: 'navy'});
+        },
+        scoring(g) {
+            const rows = g.rows || [], cols = rows.length > 8 ? 2 : 1, down = Math.ceil(rows.length / cols), tall = Math.min(130, (VH - (down - 1) * 3) / Math.max(1, down)), w = (VW - (cols - 1) * 3) / cols, size = Math.min(cols > 1 ? 28 : 38, tall * .46), a = cols > 1 ? 104 : 150, v = cols > 1 ? 120 : 190;
+            return board(g, g.title, g.heading, () => rows.map((r, i) => row(550 + i * 55, Math.floor(i / down) * (w + 3), (i % down) * (tall + 3), w, tall, tile('team', 0, 0, a, tall, line(r.half, 6, 0, a - 12, tall, size), paint(r.colour)) + tile('navy', a + 3, 0, w - a - v - 6, tall, `<div style="${at(24, 0, w - a - v - 54, tall)}display:flex;align-items:center;gap:${size * .6}px"><div class="flow f" style="font-size:${size}px;min-width:0;max-width:${r.how ? 56 : 100}%">${safe(r.name)}</div><div class="flow f thin soft" style="font-size:${size * .74}px;min-width:0;flex:1">${safe(r.how)}</div></div>`) + tile('chrome', w - v, 0, v, tall, line(r.score, 6, 0, v - 12, tall, size, 'mid big')))).join(''), {cls: 'navy'});
+        },
+        bracket(g) {
+            const rounds = [], W = VW, H = VH;
+            (g.rows || []).forEach((r, i) => (rounds[Math.min(4, Math.max(1, Math.round(Number(r.round)) || 1)) - 1] ||= []).push([r, i]));
+            const cols = Array.from(rounds, x => x || []), across = W / (cols.length || 1), most = Math.max(1, ...cols.map(c => c.length)), cw = Math.min(500, across - 64), rh = Math.min(84, 640 / most / 2 - 12), spot = [];
+            for (let c = cols.length - 1; c >= 0; c--) cols[c].forEach(([, i], n) => { const up = cols[c + 1]; spot[i] = up && cols[c].length < up.length ? spot[up[n][1]] : 90 + 690 * (n + .5) / cols[c].length; });
+            const pale = 'background:linear-gradient(90deg, #cfe2f7, #8fb4dc);', lines = cols.slice(0, -1).flatMap((col, c) => col.map(([, i], n) => { const up = cols[c + 1], to = up[col.length > up.length ? Math.floor(n * up.length / col.length) : n]; if (!to) return ''; const x = across * (c + .5) + cw / 2, x2 = across * (c + 1.5) - cw / 2, m = (x + x2) / 2, a = spot[i], b = spot[to[1]]; return box('', x, a - 2, m - x, 4, '', pale) + box('', m - 2, Math.min(a, b) - 2, 4, Math.abs(a - b) + 4, '', pale) + box('', m, b - 2, x2 - m, 4, '', pale); })).join('');
+            const half = (r, s, y) => { const v = rh * .9; return r[s] ? crest(r[s + '_logo'], r[s + '_colour'], 3, y, rh * 1.3, rh) + tile(r[other(s) + '_won'] ? 'navy' : 'glow', 6 + rh * 1.3, y, cw - 12 - rh * 1.3 - v, rh, line(r[s], 16, r[s + '_line'] ? rh * .1 : 0, cw - rh * 1.3 - v - 40, r[s + '_line'] ? rh * .54 : rh, rh * .36, 'big') + line(r[s + '_line'], 16, rh * .6, cw - rh * 1.3 - v - 40, rh * .3, rh * .22, 'thin soft')) + tile('chrome', cw - 3 - v, y, v, rh, line(r[s + '_wins'], 4, 0, v - 8, rh, rh * .6, 'mid big')) : tile('navy', 3, y, cw - 6, rh, line('To be decided', 20, 0, cw - 46, rh, rh * .3, 'thin soft')); };
+            return board(g, g.title, '', () => reveal(600, '', 0, 0, W, H, lines) + cols.map((col, c) => reveal(500 + c * 160, 'top', across * (c + .5) - cw / 2, 18, cw, 50, `<div class="sky edge" style="inset:0">${line(g['head' + (c + 1)], 14, 0, cw - 28, 50, 25)}</div>`) + col.map(([r, i], n) => reveal(560 + c * 200 + n * 80, '', across * (c + .5) - cw / 2, spot[i] - rh - 4.5, cw, rh * 2 + 9, `<div class="edge tile metal" style="inset:0">${half(r, 'away', 3)}${half(r, 'home', rh + 6)}</div>`)).join('')).join(''), {logo: '/brand/art/cbl.webp', league: true, cls: 'navy'});
+        },
+        tickets: g => board(g, g.title, '', (w, h) => { const a = 940; return reveal(500, 'bot', 0, 0, a, h, tile('white', 0, 0, a, h - 243, img(g.code_image, a / 2 - 250, 28, 500, 500)) + tile('sky', 0, h - 240, a, 100, line(g.call, 20, 0, a - 40, 100, 50, 'mid big')) + tile('navy', 0, h - 137, a, 137, line(g.link, 20, g.offer ? 16 : 0, a - 40, g.offer ? 56 : 137, 40) + line(g.offer, 20, 76, a - 40, 44, 30, 'mid thin soft'))) + nextGame(g, a + 3, 0, w - a - 3, h); }),
+        photo: g => board(g, g.title, g.caption, (w, h) => reveal(500, '', 0, 0, w, h, tile('navy', 0, 0, w, h, img(g.back_image, 0, 0, w, h, 'object-fit:cover;') + img(g.image, 0, 0, w, h, `object-fit:${g.crop ? 'cover' : 'contain'};`)))),
+        opener: g => opening(g, STAGE),
+        sting: g => opening(g, STAGE),
+        brb(g) {
+            const a = 900;
+            return board(g, joined(g.title, g.tag), g.line, (w, h) => totals(g, 0, 0, a, 190) + tile('white', 0, 386, a, h - 386, img(mark, 150, 60, a - 300, h - 506)) + reveal(600, 'bot', a + 3, 0, w - a - 3, h, g.due_title ? crest(g.due_logo, g.due_colour, 0, 0, 180, 110) + tile('sky', 183, 0, w - a - 186, 110, line(g.due_title, 24, 0, w - a - 234, 110, 48, 'mid big')) + [1, 2, 3].map((n, i) => { const p = k => g[`p${n}_${k}`], tall = (h - 113 - 6) / 3, y = 113 + i * (tall + 3), m = 180, tw = w - a - 186; return p('name') ? (p('shot') ? face(p('shot'), '', g.due_colour, 0, y, m, tall) : tile('chrome', 0, y, m, tall, line(p('number'), 8, 0, m - 16, tall, 76, 'mid big'))) + tile('navy', 183, y, tw, tall, line(p('name'), 30, tall * .2, tw - 60, tall * .36, 44, 'big') + line(p('line'), 30, tall * .56, tw - 60, tall * .24, 29, 'thin soft')) : tile('navy', 0, y, w - a - 3, tall); }).join('') : tile('glow', 0, 0, w - a - 3, h, line(g.bye, 30, 0, w - a - 63, h, 56, 'mid big'))));
+        },
+        signoff(g) {
+            const a = 900;
+            return board(g, joined(g.title, g.tag), '', (w, h) => totals(g, 0, 0, a, 190) + tile('white', 0, 386, a, h - (g.link || g.handle ? 523 : 386), img(mark, 150, 30, a - 300, h - (g.link || g.handle ? 583 : 446))) + (!g.link && !g.handle ? '' : tile('navy', 0, h - 134, a, 134, line(g.link, 20, g.handle ? 14 : 0, a - 40, g.handle ? 54 : 134, 38) + line(g.handle, 20, 72, a - 40, 44, 30, 'mid thin soft'))) + nextGame(g, a + 3, 0, w - a - 3, h));
+        }
+    };
+    /* Words that are too long for one line go on two, as even as they can be */
+    const pen = document.createElement('canvas').getContext('2d');
+    function halves(text, size, w, weight = 700) {
+        pen.font = `${weight} ${size}px Cable`;
+        const wide = s => pen.measureText(s.toUpperCase()).width, words = String(text || '').split(' ');
+        if (wide(text || '') <= w || words.length < 2) return [text];
+        return words.slice(1).map((_, i) => [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')]).reduce((best, c) => Math.max(...c.map(wide)) < Math.max(...best.map(wide)) ? c : best);
+    }
+    /* In the middle of a box h tall */
+    function twoLines(text, x, h, w, size, cls = '', y = 0) {
+        const [a, b] = halves(text, size, w), small = size * .82;
+        return none(text) ? '' : b ? line(a, x, y + h / 2 - small * 1.16, w, small * 1.1, small, cls) + line(b, x, y + h / 2 + small * .06, w, small * 1.1, small, cls) : line(a, x, y, w, h, size, cls);
+    }
+    const STAGE = colour => ['team edge', paint(colour)];          // what the show open's cards are made of
+    const SAME = {atbats: 'stats', text_slab: 'slab', weather: 'slab', umpires: 'list', leaders: 'list', average: 'list', teamleaders: 'list', name: 'crew', guest: 'coach'};
+
+    /* What changed is changed in place, so a new number on air doesn't open the graphic again */
+    function morph(was, now) {
+        if (was.classList.contains('lane') && now.classList.contains('lane')) return was.setAttribute('style', now.getAttribute('style'));      // its words are on the move
+        if (was.tagName !== now.tagName || was.children.length !== now.children.length) return was.replaceWith(now);
+        for (const name of ['class', 'style', 'src', 'data-size', 'data-middle']) {
+            if (name === 'class' && was.classList.contains('page') && now.classList.contains('page')) continue;
+            const v = now.getAttribute(name);
+            if (v === null) was.removeAttribute(name); else if (was.getAttribute(name) !== v) was.setAttribute(name, v);
+        }
+        if (!was.children.length) { if (was.textContent !== now.textContent) was.textContent = now.textContent; return; }
+        const next = [...now.children];
+        [...was.children].forEach((x, i) => morph(x, next[i]));
+    }
+    function fit() {
+        const all = [...air.querySelectorAll('.f')];
+        all.forEach(t => { t.dataset.size ??= t.style.fontSize; t.style.fontSize = t.dataset.size; });
+        const wide = all.map(t => [t.clientWidth, t.scrollWidth, parseFloat(getComputedStyle(t).fontSize), t]);
+        for (const [room, need, now, t] of wide) if (need > room + 1 && room) {
+            t.style.fontSize = now * room / need + 'px';
+            if (t.style.top) t.style.lineHeight = now + 'px';          // still in the middle of its line
+        }
+    }
+    function fill(g) {
+        if (!club.logo) askClub();                     // its logo was still on its way when this page opened
+        const fresh = document.createElement('div');
+        fresh.innerHTML = (DRAW[SAME[g.design] || g.design] || DRAW.bar)(g);
+        if (air.children.length !== fresh.children.length) air.replaceChildren(...fresh.children);
+        else { const next = [...fresh.children]; [...air.children].forEach((x, i) => morph(x, next[i])); }
+        fit();
+        if (g.design === 'ticker') air.querySelector('.lane').items = g.items;
+        if (['soon', 'count_corner', 'count_bar'].includes(g.design)) clock(g); else clearInterval(ticking);
+        if (g.design === 'defense' && !air.querySelector('.page.now')) showGroup(fullGroups(g)[0] || 0);
+    }
+
+    /* The defensive lineup shows its groups of fielders in turn, then the scoreboard takes it off. A group with nobody in it is passed over. */
+    const EACH_GROUP = 8000;
+    let turning;
+    const fullGroups = g => [['lf', 'cf', 'rf'], ['3b', 'ss', '2b', '1b'], ['c', 'p', 'dh']].map((spots, i) => spots.some(s => g[`f${s}_last`]) ? i : -1).filter(i => i >= 0);
+    const showGroup = n => air.querySelectorAll('.page').forEach((x, i) => x.classList.toggle('now', i === n));
+    function groups(g, loop) {
+        clearInterval(turning);
+        ticker(g);
+        if (g.design !== 'defense') return;
+        const all = fullGroups(g);
+        let i = 0;
+        showGroup(all[0]);
+        turning = setInterval(() => {
+            if (!air.classList.contains('on') || !loop && i === all.length - 1) return clearInterval(turning);
+            i = (i + 1) % all.length;
+            showGroup(all[i]);
+        }, EACH_GROUP);
+    }
+
+    /* The ticker. The words cross once, then the next time around follows right behind, with whatever it is meant to say by then */
+    const TICKER_SPEED = 140;           // pixels a second
+    let passing;
+    function ticker(g) {
+        clearTimeout(passing);
+        const lane = document.querySelector('.lane');
+        if (lane) lane.replaceChildren();
+        if (g.design !== 'ticker') return;
+        const pass = from => {
+            if (!lane.isConnected || !lane.closest('.on')) return lane.replaceChildren();
+            const words = document.createElement('div');
+            for (const text of lane.items) words.append(text, document.createElement('i'));
+            lane.append(words);
+            const room = lane.clientWidth, long = words.offsetWidth, start = from ?? room;
+            words.animate([{transform: `translateX(${start}px)`}, {transform: `translateX(${-long}px)`}], {duration: (start + long) / TICKER_SPEED * 1000, fill: 'both'}).onfinish = () => words.remove();
+            passing = setTimeout(pass, Math.max(200, (start + long - room) / TICKER_SPEED * 1000));
+        };
+        passing = setTimeout(pass, preview ? 0 : 600, preview ? 0 : undefined);
+    }
+
+    /* How wide words are in the clock's lettering, for each pixel of its height */
+    const wordy = text => { pen.font = '800 100px Cable'; return Math.max(1, pen.measureText(text.toUpperCase()).width / 100); };
+
+    /* Counting down to a moment. Each digit has its own place, so the clock doesn't shiver as they change */
+    let ticking, ahead = 0;            // ahead: the scoreboard's clock less this one, in seconds
+    function clock(g) {
+        clearInterval(ticking);
+        const t = air.querySelector('.clock');
+        let said;
+        const tick = () => {
+            const left = g.until ? Math.ceil(g.until - Date.now() / 1000 - ahead) : 0, two = n => String(n).padStart(2, '0');
+            const text = left > 0 ? (left >= 3600 ? Math.floor(left / 3600) + ':' + two(Math.floor(left / 60) % 60) : Math.floor(left / 60)) + ':' + two(left % 60) : g.big || '';
+            if (text === said) return;
+            said = text;
+            air.style.setProperty('--caption', left > 0 || !g.until ? 'visible' : 'hidden');
+            const digits = /^[\d:]+$/.test(text), units = [...text].reduce((n, c) => n + (c === ':' ? .3 : .67), 0), size = Math.min(t.clientHeight * 1.12, (t.clientWidth - (digits ? 24 : 60)) / (digits ? units : wordy(text)));
+            t.style.cssText += `;font-size:${size}px;line-height:${t.clientHeight}px;text-align:center;letter-spacing:0;`;
+            t.innerHTML = digits ? [...text].map(c => `<span style="display:inline-block;width:${c === ':' ? .3 : .67}em">${c}</span>`).join('') : safe(text);
+            if (left <= 0) clearInterval(ticking);
+        };
+        tick();
+        if (g.until) ticking = setInterval(tick, 100);
+    }
+
+    /* Have the pictures in hand before it opens. One that won't load is left out. */
+    const loaded = {}, loading = {};
+    function load(src) {
+        if (!src || loaded[src]) return src;
+        loading[src] = loading[src] || new Promise(done => {
+            const image = new Image();
+            image.onload = () => { loaded[src] = image; done(); };
+            image.onerror = () => { done(); setTimeout(() => delete loading[src], 5000); };       // try again later
+            image.src = src;
+        });
+        return Promise.race([wait(1500), loading[src]]).then(() => loaded[src] ? src : '');
+    }
+    async function ready(g) {
+        await Promise.all((g.rows || []).flatMap(r => [load(r.icon), load(r.away_logo), load(r.home_logo)]));
+        const names = Object.keys(g).filter(k => /(^|_)(logo|headshot|sponsor|image|shot|icon)$/.test(k));
+        const found = await Promise.all(names.map(k => load(g[k])));
+        return {...g, ...Object.fromEntries(names.map((k, i) => [k, found[i]]))};
+    }
+
+    /* The background video goes up before the graphic and comes down after it. It stays up between two graphics that both have it. */
+    const film = byId('film'), reel = film.querySelector('video');
+    let resting;
+    function thread(g) { if (g && g.video && reel.getAttribute('src') !== g.video) reel.src = g.video; }
+    function roll(g) {
+        clearTimeout(resting);
+        if (!g || !g.video) {
+            if (!film.classList.contains('in')) return;
+            film.className = preview || stage.classList.contains('cut') ? '' : 'out busy';
+            resting = setTimeout(() => { film.className = ''; reel.pause(); }, 820);
+            return;
+        }
+        thread(g);
+        reel.play().catch(() => {});            // a page that isn't allowed to play it still has its first picture
+        if (!film.classList.contains('in')) film.className = '';         // its logo opens it, even after a graphic without a video
+        film.classList.add('in');
+    }
+
+    /* A different graphic, player, team or choice of stats goes out and comes back in. New numbers just change. */
+    const who = g => JSON.stringify([g.design, g.key]);
+    let want = null, shown = null, busy = false;
+    const wipe = makeWipe(stage, '800 100px/1 Cable,sans-serif');
+    /* Under a wipe: what was up is gone, and g is up if there is one */
+    function change(g) {
+        document.querySelectorAll('.g.on').forEach(x => x.classList.remove('on'));
+        roll(g);
+        if (!g) return;
+        film.classList.add('busy');
+        fill(g);
+        air.classList.add('on');
+        groups(g);
+    }
+    const sameBoard = (a, b) => a.design === 'lineup' && b.design === 'lineup' && a.sponsor === b.sponsor && !a.video === !b.video;
+    async function settle() {
+        if (busy) return;
+        busy = true;
+        try {
+            for (;;) {
+                const next = want;
+                wipe.from(shown, next);
+                if (next && (!shown || who(next) !== who(shown)) && !wipe.near(next)) { await wait(40); continue; }
+                if (shown && next && who(next) !== who(shown) && sameBoard(next, shown)) {
+                    const g = await ready(next), el = air;                // the old names stay until the new pictures are here
+                    if (!shown || !want || who(want) !== who(next)) continue;
+                    el.classList.add('swap');
+                    await wait(300);
+                    if (shown) {
+                        fill(g);
+                        shown = next;
+                        await wait(60);
+                    }
+                    el.classList.remove('swap');
+                    if (shown) await wait(900);
+                } else if (shown && (!next || who(next) !== who(shown))) {
+                    const both = wipe.can('in', next) && wipe.full(shown), g = both && await ready(next);     // from one full screen to another, one wipe does
+                    if (both && (!shown || !want || who(want) !== who(next))) continue;
+                    if ((both || wipe.can('out', shown)) && await wipe.over(both ? 'in' : 'out', both ? next : shown)) {
+                        const still = both && want && who(want) === who(next);
+                        wipe.under(() => change(still ? g : null));
+                        shown = still ? next : null;
+                        await wipe.done();
+                        continue;
+                    }
+                    if (!shown) continue;                                   // everything was cut while the wipe was on its way
+                    const up = film.classList.contains('in');
+                    air.classList.remove('on');
+                    shown = null;
+                    await wait(up ? 380 : 620);
+                    if (up && !(want && want.video)) { roll(null); await wait(840); } else if (up) await wait(240);
+                } else if (next && !shown) {
+                    const g = await ready(next);
+                    if (!want || who(want) !== who(next)) continue;         // changed its mind while loading
+                    if (wipe.can('in', next) && await wipe.over('in', next)) {
+                        if (want && who(want) === who(next)) { wipe.under(() => change(g)); shown = next; }
+                        await wipe.done();
+                        continue;
+                    }
+                    if (!want || who(want) !== who(next)) continue;
+                    if (next.video && !film.classList.contains('in')) {
+                        roll(next);
+                        await wait(1500);
+                        if (!want || who(want) !== who(next)) continue;
+                    } else roll(want);
+                    film.classList.add('busy');
+                    fill(g);
+                    groups(g);
+                    stage.getBoundingClientRect();
+                    air.classList.add('on');
+                    shown = next;
+                    await wait(1200);
+                } else if (next && JSON.stringify(next) !== JSON.stringify(shown)) {
+                    fill(await ready(next));
+                    if (next.video) film.classList.add('busy');
+                    roll(next);
+                    shown = next;
+                } else if (!next && film.classList.contains('in')) roll(null);           // taken off before the graphic was up
+                else break;
+            }
+        } finally { busy = false; }
+    }
+
+    /* Roll break: everything off at once, with no animation */
+    let lastCut;
+    function cut() {
+        wipe.stop();
+        stage.classList.add('cut');
+        document.querySelectorAll('.g.on').forEach(x => x.classList.remove('on'));
+        roll(null); film.className = '';
+        shown = null;
+        stage.getBoundingClientRect();
+        stage.classList.remove('cut');
+    }
+    async function follow() {
+        let heard = Date.now(), look;
+        for (;;) {
+            const stop = new AbortController(), limit = setTimeout(() => stop.abort(), 3000);
+            try {
+                const state = await (await fetch('/api/onair' + (location.pathname.endsWith('2') ? '?screen=2' : '?screen=1') + (mirror ? '&mirror' : ''), {signal: stop.signal, cache: 'no-store'})).json();
+                heard = Date.now();
+                if (look !== undefined && state.brand !== look) return location.reload();         // another look or logo was chosen
+                look = state.brand;
+                want = state.on ? state.graphic : null;
+                ahead = state.now - Date.now() / 1000;
+                if (state.cut && lastCut !== undefined && state.cut !== lastCut) cut();
+                lastCut = state.cut;
+                thread(state.graphic);
+                wipe.meet(state.graphic);
+                wipe.roll(state.roll, mirror);
+                if (state.graphic) ready(state.graphic);        // pictures are waiting before the button is pressed
+            } catch (e) {
+                /* Nothing can take it off once the scoreboard is gone, so take it off here */
+                if (Date.now() - heard > 8000) { want = null; wipe.roll(null); }
+            }
+            clearTimeout(limit);
+            settle();
+            await wait(200);
+        }
+    }
+    const askClub = () => fetch('/brand/club', {cache: 'no-store'}).then(r => r.json()).then(c => { club = c; }).catch(() => {});
+    const font = Promise.all([askClub(), document.fonts ? Promise.race([Promise.all(['600 30px Cable', '700 30px Cable', '800 30px Cable'].map(f => document.fonts.load(f))), wait(2000)]) : 0]);
+    /* Put g up as it ends up, with nothing moving */
+    async function hold(g, current) {
+        const drawn = g && await ready(g);
+        if (!current()) return;
+        cut();
+        want = g;
+        if (!g) return;
+        stage.classList.add('cut');
+        change(drawn);
+        shown = g;
+        stage.getBoundingClientRect();
+        stage.classList.remove('cut');
+        for (const a of stage.getAnimations({subtree: true})) try { a.finish(); } catch (e) { /* one that never ends */ }
+    }
+    /* What a small screen is told: come on, go off (and then show what is loaded again), hold still, or follow along */
+    async function perform({graphic: g, act, view: part}, current) {
+        await font;
+        if (!current()) return;
+        if (part) { view = part; size(); }
+        if (g) { thread(g); wipe.meet(g); }
+        if (act === 'still') return hold(g, current);
+        if (act === 'in') cut();
+        want = act === 'out' ? null : g;
+        settle();
+        if (act !== 'out') return;
+        while (busy) await wait(100);
+        await wait(700);
+        if (current() && g) hold(g, current);
+    }
+    if (preview || play) {
+        document.body.classList.toggle('preview', preview);
+        let turn = 0;
+        addEventListener('message', async e => {
+            if (e.origin === location.origin && e.data && e.data.roll) {                     // try the break roll-out
+                wipe.roll({...e.data.roll, id: 0});
+                await wait(1200);
+                wipe.roll({...e.data.roll, id: Date.now(), age: 0});
+                setTimeout(() => wipe.roll({...e.data.roll, id: 0}), 5600);
+                return;
+            }
+            if (e.origin === location.origin && e.data && e.data.wipe) {                     // try its wipe
+                wipe.stop(); wipe.meet(e.data.wipe);
+                for (let i = 0; i < 50 && !wipe.can('in', e.data.wipe); i++) await wait(100);
+                if (!wipe.can('in', e.data.wipe)) return;
+                const was = view;
+                view = [0, 0, 1920]; size();
+                wipe.over('in', e.data.wipe);
+                await wipe.done();
+                if (view[2] === 1920) { view = was; size(); }
+                return;
+            }
+            if (e.origin !== location.origin || !e.data || e.data.graphic === undefined) return;
+            const mine = ++turn;
+            if (play) return perform(e.data, () => mine === turn);
+            await font;
+            const g = e.data.graphic && await ready(e.data.graphic);
+            if (mine !== turn) return;
+            const same = g && e.data.loop && air.classList.contains('on');       // still typing: stay on the group that is up
+            document.querySelectorAll('.g.on').forEach(x => x.classList.remove('on'));
+            roll(g);
+            if (!g) return;
+            if (e.data.view) { view = e.data.view; size(); }
+            fill(g);
+            air.classList.add('on');
+            if (!same || g.design !== 'defense') groups(g, e.data.loop);
+        });
+        parent.postMessage('slab ready', location.origin);
+    } else font.then(follow, follow);
+</script>
+</body>
+</html>

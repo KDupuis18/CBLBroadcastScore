@@ -1690,7 +1690,7 @@ def setup_state_now():
     return jsonify({
         'teams': [team(name, abbr, tid) for tid, (name, abbr) in CBL_TEAM_NAMES.items()], 'cities': list(weather.CITIES),
         'looks': [{'id': k, 'name': v.get('name') or k, 'about': v.get('about', ''), 'place': v.get('place', '')} for k, v in brand.looks(again=True).items()],
-        'team': club_id() if setting(cfg, 'team_name') else '', 'look': brand.chosen(cfg.get('look')), 'logo': broadcast_logo({'logo_light': _uploaded_logo(cfg)}, light=True), 'own_logo': broadcast_logo({'logo_light': brand.usual_logo(club_id(), light=True)}, light=True), 'league_logo': '/brand/league', 'league_look': brand.suits(''),
+        'team': club_id() if setting(cfg, 'team_name') else '', 'look': brand.chosen(cfg.get('look')), 'logo': broadcast_logo({'logo_light': _uploaded_logo(cfg, light=True)}, light=True), 'own_logo': broadcast_logo({'logo_light': brand.usual_logo(club_id(), light=True)}, light=True), 'league_logo': '/brand/league', 'league_look': brand.suits(''),
         'first': not setting(cfg, 'team_name'), 'lost': os.path.exists(CONFIG_PATH + '.unreadable') and not setting(cfg, 'team_name'),
         'reader': photo_reader_ready(), 'password': bool(cfg.get('report_email_password')),
         'program': setting(cfg, 'program') or ('vmix' if setting(cfg, 'team_name') else ''),
@@ -1699,8 +1699,11 @@ def setup_state_now():
 SETUP_FIELDS = {'team_name': '', 'home_team_abbrev': '', 'network_name': '', 'ticket_link': '', 'social_handle': '', 'ballpark': '', 'weather_city': '', 'bug_place': '',
                 'vmix_host': '127.0.0.1', 'vmix_port': '8088', 'report_folder': '', 'report_email_from': '', 'report_email_to': ''}
 
-def _uploaded_logo(cfg):
+def _uploaded_logo(cfg, light=False):
+    """light: for a white plate, where an all-white logo has a navy copy."""
     path = os.path.join(BRANDING, os.path.basename(setting(cfg, 'network_logo') or 'none'))
+    if light and os.path.isfile(path) and os.path.isfile(brand.dark_name(path)):
+        return brand.dark_name(path)
     return path if os.path.isfile(path) else ''
 
 @app.route('/api/setup/logo', methods=['POST', 'DELETE'])
@@ -1721,7 +1724,9 @@ def setup_logo():
     if old:
         with contextlib.suppress(OSError):
             os.remove(old)
-    return jsonify({'success': True, 'logo': broadcast_logo({'logo_light': _uploaded_logo(load_config())}, light=True), 'warning': warning})
+        with contextlib.suppress(OSError):
+            os.remove(brand.dark_name(old))
+    return jsonify({'success': True, 'logo': broadcast_logo({'logo_light': _uploaded_logo(load_config(), light=True)}, light=True), 'warning': warning})
 
 @app.route('/api/config', methods=['GET'])
 def get_config():
@@ -5491,7 +5496,7 @@ def broadcast():
     cfg, club = load_config(), club_id()
     own = brand.made_for(club)[1]
     look = brand.chosen(cfg.get('look'))
-    logo, logo_light = (_uploaded_logo(cfg) or brand.usual_logo(club, light) or brand.league_logo(light) for light in (False, True))
+    logo, logo_light = (_uploaded_logo(cfg, light) or brand.usual_logo(club, light) or brand.league_logo(light) for light in (False, True))
     return {'look': look, 'logo': logo, 'logo_light': logo_light, 'name': setting(cfg, 'network_name') or own.get('network') or f'{split_team(club_name())[1]} TV',
             'tickets': setting(cfg, 'ticket_link') or own.get('tickets', ''), 'handle': setting(cfg, 'social_handle'),
             'ballpark': setting(cfg, 'ballpark') or own.get('ballpark', ''),
@@ -5587,6 +5592,8 @@ def build_graphic(slab):
         graphic.update(video=f"/brand/film.webm?v={brand.chosen(load_config().get('look'))}", cover=False)
     if slab['design'] in graphics.FULL_SCREEN and slab['design'] not in graphics.MOVING:
         add_wipes(slab, graphic)
+    if slab['design'] in look_has('strips', ()):
+        graphic.update(abbr=team_abbr(graphic.get('team', '')), side=slab_side(slab))
     return graphic
 
 def for_dark(graphic):
@@ -7464,9 +7471,22 @@ def designs_up():
     return {((slabs.live(screen) or {}).get('slab') or {}).get('design') for screen in list(slabs.on_air)}
 
 def bug_makes_way():
-    """Whether a graphic needs the scorebug's place. Only in a look where it can sit among them, at the bottom."""
-    place = bug_place()
-    return bool(place) and bool(designs_up().intersection((*graphics.FULL_SCREEN, *(look_has('clears', ()) if place == 'bottom' else ()))))
+    """Whether a graphic needs the scorebug's place. Only in a look where it sits among them, at the bottom."""
+    clears = look_has('clears', ())
+    return bool(clears) and bool(designs_up().intersection((*graphics.FULL_SCREEN, *(() if bug_place() == 'top' else clears))))
+
+def bug_strip():
+    """'away' or 'home', the team of a graphic that opens in the scorebug's own place, in a look that has them. '' when there is none."""
+    kinds = look_has('strips', ())
+    for screen in list(slabs.on_air) if kinds else ():
+        slab = (slabs.live(screen) or {}).get('slab') or {}
+        if slab.get('design') in kinds:
+            return slab_side(slab)
+    return ''
+
+def slab_side(slab):
+    """Which of tonight's teams a player or team graphic is about. Anyone else's goes with the home team."""
+    return 'home' if slab.get('manual') or slab_subject(slab)[0] != game_state['away']['name'] else 'away'
 
 def corner_logo(bug):
     """How the broadcast's logo shows in the top right corner: faded, solid, or '' while a graphic is there."""
@@ -7575,12 +7595,12 @@ def scorebug_state():
     sponsor = lambda slot: safely('A scorebug sponsor', lambda: sponsor_picture({'sponsor': bug[slot]}), '')
     aside = safely('The scorebug making way', bug_makes_way, False)
     bug['on'] = bug['on'] and not aside
-    out = {'on': bug['on'], 'aside': aside, 'cut': cut_at, 'sponsor': sponsor('sponsor'), 'top': bool(f['is_top']), 'final': bool(f['game_final']),
+    out = {'on': bug['on'], 'aside': aside, 'strip': safely('The scorebug making way', bug_strip, ''), 'cut': cut_at, 'sponsor': sponsor('sponsor'), 'top': bool(f['is_top']), 'final': bool(f['game_final']),
            'bases': [bool(f[f'base_{n}']) for n in (1, 2, 3)], **{k: f[k] for k in ('inning', 'balls', 'strikes', 'outs')}}
     for side in ('away', 'home'):
         team = f[f'{side}_team']
         out[side] = {'colour': on_air_colour(team), 'logo': bug_logo(team), 'abbr': f[f'{side}_abbr'], 'runs': f[f'{side}_runs'], 'name': '', 'stat': '',
-                     'colour2': get_team_assets(team)['secondary'] or '#242432', 'wordmark': wordmark(team), 'special': special_logo(team), 'nickname': split_team(team)[1] or team}
+                     'colour2': get_team_assets(team)['secondary'] or '#242432', 'wordmark': wordmark(team), 'special': special_logo(team), 'city': split_team(team)[0], 'nickname': split_team(team)[1] or team}
     if f['batter']:
         out[batting].update(name=f"{f['batter_order']}. {split_name(f['batter'])[1]}", stat=f['batter_stat'])
     if f['pitcher']:
@@ -8248,6 +8268,8 @@ def graphic_example(design):
     example = for_dark(fill(example))
     if design == 'tickets':
         example.update(ticket_code(example['link']))
+    if design in look_has('strips', ()):
+        example.update(abbr=team_abbr(logos['@home']), side='home')
     return {**example, 'design': design, 'sponsor': '', 'key': []}
 
 @app.route('/api/rundown/look')

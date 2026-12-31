@@ -8,7 +8,7 @@ each graphic fills where that isn't the usual one; colour, for the posts and rep
 dark_logos, when the graphics sit on dark panels and need each team's logo for a dark background; bug, the shape of
 the scorebug's preview; and plays, the plays its scorebug has an animation for besides the usual ones: bb for a walk, dp
 for a double play. place says the scorebug can sit in either corner, bottom or top, and which one is usual; clears are the
-graphics it makes way for at the bottom, and views_top the views that are different with it at the top. league marks the
+graphics it makes way for at the bottom, strips are the ones that open in its own place, and views_top the views that are different with it at the top. league marks the
 look for teams that have none of their own. Another team can use any look: it is recoloured for them, and never carries the first team's logo.
 """
 import os
@@ -85,6 +85,28 @@ def _logo(folder, light):
     return ''
 
 
+def dark_copy(path):
+    """A logo that is all white can't be seen on a white plate, so a navy one is kept beside it for those. Any other logo is left alone."""
+    try:
+        from PIL import Image, ImageStat
+    except ImportError:
+        return
+    with Image.open(path) as picture:
+        if picture.mode not in ('RGBA', 'LA', 'P'):
+            return
+        logo = picture.convert('RGBA')
+    shape = logo.getchannel('A')
+    if not shape.getbbox() or shape.getextrema()[0] > 16 or min(ImageStat.Stat(logo.convert('RGB'), shape).mean) < 235:
+        return
+    dark = Image.new('RGBA', logo.size, '#1c3d6e')
+    dark.putalpha(shape)
+    dark.save(dark_name(path))
+
+
+def dark_name(path):
+    return os.path.splitext(path)[0] + '-dark.png'
+
+
 def save_logo(folder, data):
     """Keep an uploaded broadcast logo. Returns (its file name, a warning or '')."""
     data, warning = Sponsors.picture(data)
@@ -92,6 +114,7 @@ def save_logo(folder, data):
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, name), 'wb') as f:
         f.write(data)
+    dark_copy(os.path.join(folder, name))
     return name, warning
 
 

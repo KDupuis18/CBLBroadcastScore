@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scorebug</title>
+<!-- vMix: Add Input > Web Browser, 1920 x 1080, http://localhost:5000/scorebug
+     One row along the bottom, measured from Cable 14's broadcasts. Every tile turns through chrome when it changes, and light runs along the row when it comes and goes. -->
+<link rel="stylesheet" href="/brand/art/cable.css">
+<style>
+    * { margin:0; box-sizing:border-box; }
+    html, body { background:transparent; overflow:hidden; }
+    #stage { position:absolute; left:0; top:0; width:1920px; height:1080px; transform-origin:0 0; color:#fff; font:700 30px/1 Cable,CableMore,'Segoe UI',sans-serif; white-space:nowrap; text-transform:uppercase; }
+    #stage * { position:absolute; }
+    #stage span { position:static; }
+    img { object-fit:contain; } img:not([src]) { visibility:hidden; }
+    [hidden] { display:none !important; }
+
+    /* The row: sponsor, broadcast, score, count and bases. #row is uncovered from the left with a light at its edge, and covered back up. */
+    #row { left:0; top:966px; width:1920px; height:68px; clip-path:inset(-4px 1920px -4px 0); }
+    #row.up { clip-path:inset(-4px 0 -4px 0); }
+    .frame { top:6px; height:54px; padding:0; background:linear-gradient(#8a93a8 0, #c6d0de 5%, #bfc8db 50%, #bac6d8 94%, #6f7b92); box-shadow:0 0 0 1px rgba(40,48,68,.85), 0 3px 8px rgba(0,0,0,.5); }
+    .slit { top:1px; width:3px; height:52px; background:linear-gradient(#343d4d 0, #343d4d 24%, #a9e6f4 32%, #e6fbff 50%, #8fd0e4 68%, #343d4d 76%); }
+    .tile { top:4px; height:48px; overflow:hidden; } .face, .sheet { inset:0; }
+    .words { left:0; width:100%; text-align:center; }
+    #play:not([hidden]) ~ .slit { opacity:0; }
+    .join { top:20px; height:28px; width:10px; background:linear-gradient(#4a566c 0, #97aabf 12%, #e9fbff 34%, #b9eef7 52%, #7fb9cc 72%, #46526a); }
+    #sponsor { left:268px; width:136px; } #sponsor .tile { left:4px; width:128px; } #sponsor img { left:7px; top:4px; width:114px; height:40px; }
+    #mark { left:411px; width:136px; } #mark .tile { left:4px; width:128px; } #mark img { left:6px; top:2px; width:116px; height:44px; }
+    #body { left:552px; width:802px; }
+    .crest { width:100px; } .crest img { left:3px; top:-8px; width:94px; height:66px; filter:drop-shadow(0 2px 3px rgba(0,0,0,.45)); }
+    .abbr { width:90px; } .abbr .words { left:3px; width:84px; top:10px; font-size:34px; line-height:34px; }
+    .runs { width:70px; } .runs .words { top:8px; font-size:38px; line-height:38px; color:#17233a; }
+    .club { background:linear-gradient(#c6d0de, #bac6d8) 0 4px/194px 48px no-repeat; }
+    #club-away { left:6px; } #club-home { left:0; } .club { top:0; width:194px; height:54px; transition:left .4s cubic-bezier(.6,0,.25,1); z-index:2; }
+    #club-away .abbr { left:103px; } #club-home .crest { left:94px; }
+    #club-home { left:354px; } #club-home.over { left:605px; }
+    #runs-away { left:203px; } #runs-home { left:280px; width:74px; }
+    .count { width:30px; } .count .words { top:12px; font-size:29px; line-height:29px; color:#17233a; } #balls { left:557px; } #strikes { left:589px; }
+    #outs { left:625px; width:82px; } #outs .words, #inning .words { top:11px; font-size:31px; line-height:31px; } #outs span, #inning span { font-size:.66em; }
+    #inning { left:711px; width:87px; } #outs small, #inning small { position:static; font-size:.66em; } #inning i { position:static; display:inline-block; width:0; height:0; border:.3em solid transparent; margin-right:.16em; } #inning .top { border-bottom:.5em solid #fff; vertical-align:.24em; } #inning .bot { border-top:.5em solid #fff; vertical-align:-.12em; }
+    #half { left:625px; width:173px; } #half .words { top:11px; left:10px; width:153px; font-size:29px; line-height:29px; }
+    #bases { left:1353px; top:0; width:131px; height:68px; transition:transform .3s cubic-bezier(.6,0,.4,1), clip-path .3s cubic-bezier(.6,0,.4,1); clip-path:inset(0 0 0 0); }
+    #bases.away { transform:translateX(-135px); clip-path:inset(0 0 0 135px); }
+    #bases svg { left:11px; top:3px; width:109px; height:62px; } #bases .b { transition:fill .25s; }
+
+    /* The score turns to chrome, and this is what it turns to: a play, or nothing while a graphic has the same place */
+    #play { top:4px; height:48px; overflow:hidden; z-index:1; }
+    #play .scene { inset:0; }
+    .led { background:radial-gradient(46% 150% at 50% 50%, rgba(0,0,0,.93), rgba(0,0,0,.72) 45%, rgba(0,0,0,.16)), var(--c); }
+    .led::after { content:""; position:absolute; inset:0; z-index:3; background:repeating-linear-gradient(rgba(0,0,0,.3) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(0,0,0,.12) 0 1px, transparent 1px 3px); }
+    .led .letters { inset:0; display:flex; align-items:center; justify-content:space-evenly; padding:0 22px; font-size:47px; color:var(--lit); text-shadow:0 0 7px var(--halo), 0 0 16px var(--halo); }
+    #stage .letters b { position:static; font-weight:700; min-width:.1em; animation:lit .28s ease-out both; }
+    @keyframes lit { from { opacity:0; transform:translateY(-9px); } to { opacity:1; transform:none; } }
+    @keyframes cross { from { transform:none; opacity:1; } 90% { opacity:1; } to { transform:translateX(var(--to)); opacity:0; } }
+    @keyframes burst { from { transform:scale(.1); opacity:0; } 35% { transform:none; opacity:1; } to { transform:scale(1.7, .8); opacity:0; } }
+    @keyframes spread { from { transform:scaleX(.985); } to { transform:scaleX(1.015); } }
+    .dots i { width:17px; height:17px; margin:-4px 0 0 -4px; border-radius:50%; background:#fff; box-shadow:0 0 8px #9fd8ff; }
+    .burst { left:50%; top:-40px; width:420px; height:132px; margin-left:-210px; }
+    .marquee { inset:0; text-align:center; font-weight:800; font-size:36px; line-height:51px; color:#fff; text-shadow:0 0 9px rgba(150,215,255,.8); -webkit-mask:radial-gradient(circle, #000 52%, rgba(0,0,0,.34) 62%) 0 0/3px 3px; mask:radial-gradient(circle, #000 52%, rgba(0,0,0,.34) 62%) 0 0/3px 3px; }
+    .marquee span { letter-spacing:-.1em; font-weight:600; opacity:.85; margin:0 14px; }
+    #stage .big { font-weight:800; } .soft { color:#a9cdf5; font-weight:600; }
+
+    /* What stands on top of the row: other scores, due up, and hits, errors and left on; and the playoff series */
+    #drop { left:411px; top:908px; width:950px; height:58px; } #drop .frame { left:0; top:0; transform:scaleX(.9926); transform-origin:0 0; }
+    #series { left:552px; top:936px; height:30px; width:800px; overflow:hidden; } #series .face { left:0; top:0; height:30px; width:800px; text-align:center; font-size:20px; line-height:31px; transform:translateY(31px); transition:transform .4s cubic-bezier(.3,0,.2,1); } #series.on .face { transform:none; }
+    /* The broadcast's logo in the top corner. It makes way for anything that comes up there. */
+    #corner { left:1564px; top:64px; width:262px; height:104px; object-position:right center; opacity:0; transition:opacity .4s; } #corner.solid { opacity:1; filter:drop-shadow(0 3px 5px rgba(0,0,0,.5)); } #corner.faded { opacity:.6; }
+</style>
+</head>
+<body>
+<div id="stage">
+    <div id="series"><div class="face sky"></div></div>
+    <div id="row">
+        <div class="join" style="left:403px;width:9px" id="join0"></div><div class="join" style="left:546px;width:7px"></div>
+        <div id="bases"><div class="join" style="left:0;width:32px"></div>
+            <svg viewBox="0 0 120 68"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#85888f"/><stop offset=".5" stop-color="#a5a8ae"/><stop offset="1" stop-color="#6d7078"/></linearGradient><linearGradient id="m" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#eceded"/><stop offset=".55" stop-color="#d0d1d3"/><stop offset="1" stop-color="#b4b6ba"/></linearGradient><linearGradient id="o" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#ffd27a"/><stop offset=".5" stop-color="#ffab1f"/><stop offset="1" stop-color="#e98700"/></linearGradient></defs>
+                <path d="M62 2 Q100 8 117 32 Q112 44 92 50 L74 62 L62 66 L50 62 L32 50 Q12 44 7 32 Q24 8 62 2Z" fill="url(#g)" stroke="#5d6067" stroke-width="1"/>
+                <g fill="#74777e" transform="translate(0 3)"><path d="M62 6 L81 19 L62 32 L43 19Z"/><path d="M37 22 L57 35 L37 48 L18 35Z"/><path d="M87 22 L106 35 L87 48 L67 35Z"/><path d="M53 49 H71 V55 L62 62 L53 55Z"/></g><g stroke="#f7f8f8" stroke-width=".8"><path class="b" id="b2" d="M62 6 L81 19 L62 32 L43 19Z"/><path class="b" id="b3" d="M37 22 L57 35 L37 48 L18 35Z"/><path class="b" id="b1" d="M87 22 L106 35 L87 48 L67 35Z"/><path d="M53 49 H71 V55 L62 62 L53 55Z" fill="url(#m)"/></g></svg></div>
+        <div class="frame" id="sponsor"><div class="tile"><div class="face white"><img></div></div></div>
+        <div class="frame" id="mark"><div class="tile"><div class="face white"><img src="/brand/logo-light" alt=""></div></div></div>
+        <div class="frame" id="body">
+            <div class="tile runs" id="runs-away"></div><div class="tile runs" id="runs-home"></div>
+            <div class="tile count" id="balls"></div><div class="tile count" id="strikes"></div>
+            <div class="tile" id="outs"></div><div class="tile" id="inning"></div><div class="tile" id="half" hidden></div>
+            <div id="play" hidden></div>
+            <div class="slit" style="left:275px"></div><div class="slit" style="left:552px"></div><div class="slit" style="left:620px"></div>
+            <div class="club" id="club-away"><div class="tile crest"><div class="face team"><img></div></div><div class="tile abbr"></div></div>
+            <div class="club" id="club-home"><div class="tile abbr"></div><div class="tile crest"><div class="face team"><img></div></div></div>
+        </div>
+        <div class="light" id="spark" style="left:-300px;top:-6px;width:260px;height:80px;opacity:0"></div>
+    </div>
+    <div id="drop"></div>
+    <img id="corner" src="/brand/logo" alt="" onerror="this.hidden = true">
+</div>
+<script>
+    const byId = id => document.getElementById(id), preview = location.search.includes('preview'), stage = byId('stage');
+    const wait = ms => new Promise(done => setTimeout(done, ms));
+    /* The preview on the Graphics page is this same page, zoomed in on the scorebug */
+    function size() { if (preview) stage.style.transform = `scale(${innerWidth / 1260}) translate(-250px,-890px)`; }
+    addEventListener('resize', size); size();
+
+    const safe = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+    function bright(hex) {
+        const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
+        if (!m) return 0;
+        const [r, g, b] = m.slice(1).map(h => { const c = parseInt(h, 16) / 255; return c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; });
+        return .2126 * r + .7152 * g + .0722 * b;
+    }
+    const paint = colour => `--c:${safe(colour)};--t:${bright(colour) > .42 ? '#14253f' : '#fff'}`;
+    /* Long text shrinks to fit its box */
+    function fit(root) {
+        for (const t of root.querySelectorAll('.f')) {
+            t.style.fontSize = t.dataset.size ??= t.style.fontSize;
+            if (t.scrollWidth > t.clientWidth + 1) t.style.fontSize = parseFloat(getComputedStyle(t).fontSize) * t.clientWidth / t.scrollWidth + 'px';
+        }
+    }
+    const ease = 'cubic-bezier(.45,0,.25,1)';
+    /* A tile turns: what was on it goes up, the chrome follows it past, and what is next comes up from below */
+    function turn(tile, html, cls, css = '', moving = true, long = 620) {
+        const old = tile.querySelector(':scope > .face'), next = document.createElement('div');
+        next.className = 'face ' + cls; next.style.cssText = css; next.innerHTML = html;
+        if (!old || !moving || preview && !old) { tile.replaceChildren(next); fit(tile); return; }
+        const sheet = document.createElement('div');
+        sheet.className = 'sheet';
+        tile.querySelectorAll(':scope > .sheet').forEach(x => x.remove());
+        tile.append(next, sheet);
+        fit(tile);
+        const go = (el, frames) => el.animate(frames, {duration: long, easing: ease, fill: 'both'});
+        go(old, [{transform: 'none'}, {transform: 'translateY(-101%)', offset: .5}, {transform: 'translateY(-101%)'}]).onfinish = () => old.remove();
+        go(sheet, [{transform: 'translateY(101%)'}, {transform: 'none', offset: .5}, {transform: 'translateY(-101%)'}]).onfinish = () => sheet.remove();
+        const up = go(next, [{transform: 'translateY(101%)'}, {transform: 'translateY(101%)', offset: .5}, {transform: 'none'}]);
+        up.onfinish = () => up.cancel();
+    }
+    /* Turns a tile when what it says changes. Returns true if it was saying something else. */
+    function put(tile, said, html, cls, css) {
+        said = String(said);
+        if (tile.said === said) return false;
+        const first = tile.said === undefined;
+        tile.said = said;
+        turn(tile, html, cls, css, !first && shown);
+        return !first;
+    }
+    const words = (text, css = '') => `<div class="words f" style="${css}">${text}</div>`;
+    const broken = new Set();
+    function picture(el, src) {
+        const ok = src && !broken.has(src);
+        if (ok && el.getAttribute('src') !== src) { el.onerror = () => { broken.add(src); setTimeout(() => broken.delete(src), 30000); }; el.src = src; }
+        if (!ok) el.removeAttribute('src');
+        return ok;
+    }
+
+    /* ── Coming and going ─────────────────────────────────────────────────────────────────── */
+    /* shown: whether the row is up. held: it has turned to chrome because a graphic is in its place. */
+    let shown = false, held = false, moves = 0, leaving;
+    const row = byId('row'), spark = byId('spark'), START = 250, END = 1500;
+    function sweep(on, length) {
+        const edge = x => `inset(-4px ${1920 - x}px -4px 0)`, [a, b] = on ? [START, END] : [END, START];
+        spark.getAnimations().forEach(x => x.cancel()); row.getAnimations().forEach(x => x.cancel());
+        spark.style.left = '-200px';
+        spark.animate([{transform: `translateX(${a}px)`, opacity: 1}, {transform: `translateX(${b}px)`, opacity: 1, offset: .92}, {transform: `translateX(${b}px)`, opacity: 0}], {duration: length, easing: 'cubic-bezier(.5,0,.4,1)'});
+        row.classList.toggle('up', on);
+        return row.animate([{clipPath: edge(a)}, {clipPath: edge(b), offset: .92}, {clipPath: edge(b)}], {duration: length, easing: 'cubic-bezier(.5,0,.4,1)'});
+    }
+    const scoreTiles = () => ['runs-away', 'runs-home', 'balls', 'strikes', 'outs', 'inning', 'half'].map(byId);
+    /* side: whose crest and letters stay while the rest turns over to something else */
+    function open(side) {
+        const home = side === 'home', body = byId('play');
+        byId('club-home').classList.toggle('over', home);
+        byId('club-' + (home ? 'away' : 'home')).style.zIndex = 0;
+        byId('club-' + side).style.zIndex = 2;
+        body.hidden = false;
+        body.style.left = (home ? 6 : 214) + 'px'; body.style.width = '584px'; body.style.boxShadow = (home ? 17 : -17) + 'px 0 #bfc8db';
+        byId('bases').classList.add('away');
+    }
+    function shut() {
+        byId('club-home').classList.remove('over');
+        byId('bases').classList.remove('away');
+        for (const s of ['away', 'home']) byId('club-' + s).style.zIndex = '';
+    }
+    /* A graphic such as the batter's numbers opens in this same place. The row turns to chrome and waits under it, and turns back after it. */
+    async function hold(side) {
+        const mine = ++moves;
+        held = true; halt();
+        open(side);
+        turn(byId('play'), '', 'sheet', '', false);
+        byId('play').firstElementChild.animate([{transform: 'translateY(101%)'}, {transform: 'none'}], {duration: 320, easing: ease});
+        await wait(1100);
+        if (mine === moves && held) row.style.visibility = 'hidden';
+    }
+    async function release() {
+        const mine = ++moves;
+        held = false;
+        row.style.visibility = '';
+        await wait(260);
+        if (mine === moves) uncover();
+    }
+    function uncover() {
+        const body = byId('play'), face = body.firstElementChild;
+        if (!face) { shut(); body.hidden = true; return; }
+        /* Everything goes back to its place behind the chrome */
+        timers.push(setTimeout(() => { byId('club-home').classList.remove('over'); byId('bases').classList.remove('away'); }, 180));
+        const sheet = document.createElement('div');
+        sheet.className = 'sheet'; body.append(sheet);
+        face.animate([{transform: 'none'}, {transform: 'translateY(-101%)'}], {duration: 260, easing: ease, fill: 'both'});
+        sheet.animate([{transform: 'translateY(101%)'}, {transform: 'none', offset: .45}, {transform: 'translateY(-101%)'}], {duration: 560, easing: ease, fill: 'both'}).onfinish = () => { if (sheet.isConnected) { shut(); body.replaceChildren(); body.hidden = true; } };
+    }
+    function appear(on, strip, side) {
+        if (on === shown && !held) return;
+        if (on && held) { shown = true; return void release(); }
+        if (!on && strip && shown && !held) { shown = false; return void hold(side); }
+        if (on === shown) return;
+        shown = on;
+        if (!on) {
+            if (held) { held = false; moves++; row.classList.remove('up'); row.style.visibility = ''; shut(); byId('play').replaceChildren(); byId('play').hidden = true; return; }
+            sweep(false, 500).onfinish = () => { if (!shown) { halt(); byId('play').hidden = true; } };
+        } else sweep(true, 802);
+    }
+
+    /* ── Plays ────────────────────────────────────────────────────────────────────────────── */
+    /* In ms. What each scene is, one after the other; next: when the sponsor comes; close: when it turns back to the score. The scoreboard keeps the row up for as long as these take. */
+    const TIMES = {hr: {next: 7300, close: 13500, trot: 14250, step: 320, end: 15500}, k: {next: 2300, tick: 3300, close: 6500, end: 7250},
+                   m: {next: 2000, tick: 2700, close: 6200, end: 6950}, f: {next: 900, close: 2900, end: 3500}, bb: {close: 3200, end: 3900}, dp: {close: 3200, end: 3900}};
+    let club = {}, now = null, playing = null, timers = [];
+    const BLUE = '--c:linear-gradient(#2a6fc4, #0f3f86);--lit:#58ccff;--halo:rgba(40,160,255,.9);';
+    const own = team => `--c:linear-gradient(rgba(255,255,255,.12), rgba(0,0,0,.16)), ${safe(team.colour)};--lit:#fff;--halo:${bright(team.colour) < .02 ? 'rgba(150,190,255,.8)' : safe(team.colour)};`;
+    const board = (text, colours) => ['led', colours, `<div class="letters" style="animation:spread 2.2s linear both${text.length > 11 ? `;font-size:${46 * 11 / text.length + 1}px;padding:0 14px` : ''}">${[...String(text).toUpperCase()].map((c, i) => `<b style="animation-delay:${200 + i * 45}ms">${c === ' ' ? '&nbsp;' : safe(c)}</b>`).join('')}</div>`];
+    /* The dots run across, meet in the middle in a flash of light, and leave the words between arrows */
+    const flash = text => ['led', BLUE + '--dots:1', `<div class="dots" style="inset:0">${[...Array(7)].map((_, i) => `<i style="left:${60 + i * 78}px;top:19px;animation:cross 520ms ${i * 25}ms cubic-bezier(.6,0,.9,.5) both;--to:${293 - 60 - i * 78}px"></i>`).join('')}</div><div class="burst light" style="animation:burst 700ms 480ms ease-out both"></div>
+        <div class="marquee" style="animation:lit 300ms 760ms both"><span>‹‹‹‹‹‹</span>${safe(text)}<span>››››››</span></div>`];
+    const info = (h, team, tally, brand) => ['navy', '', `<div class="face navy"></div>${tally !== null ? `<div class="chrome" style="left:0;top:0;width:62px;height:52px">${words(tally, 'top:11px;font-size:32px;line-height:32px" id="tally')}</div>` : ''}
+        <div class="words f" style="left:${tally !== null ? 76 : 18}px;top:5px;width:${(brand ? 414 : 575) - (tally !== null ? 88 : 30)}px;text-align:left;font-size:25px;line-height:25px;font-weight:800">${safe(h.name)}</div>
+        <div class="words f soft" style="left:${tally !== null ? 76 : 18}px;top:31px;width:${(brand ? 414 : 575) - (tally !== null ? 88 : 30)}px;text-align:left;font-size:16px;line-height:17px">${safe(h.label)}</div>
+        ${brand ? `<div class="white" style="left:417px;top:0;width:170px;height:52px"><img src="${safe(brand)}" style="left:10px;top:4px;width:150px;height:44px"></div>` : ''}`];
+    /* [when, [class, colours, inside]] */
+    const SCENES = {
+        hr(h, g, team, t) {
+            const kind = /slam/i.test(h.type || '') ? 'Grand slam' : 'Home run', [city, nick] = named(team, h.side);
+            return [[0, board(city, own(team))], [1750, board(nick, own(team))], [3500, board(kind, BLUE)], [5350, flash((h.type || kind).replace(/home run$/i, m => m))], [t.next, info(h, team, null, g.hr_sponsor)]];
+        },
+        k: (h, g, team, t) => [[0, board('Strikeout', own(team))], [t.next, info({name: h.name, label: 'Strikeouts today'}, team, h.count - 1 || '', g.k_sponsor)]],
+        m: (h, g, team, t) => [[0, board('Milestone', BLUE)], [t.next, info(h, team, h.count - 1, '')]],
+        f: (h, g, team, t) => [[0, board('Foul ball', BLUE)], ...(g.f_sponsor ? [[t.next, ['white', '', `<img src="${safe(g.f_sponsor)}" style="left:143px;top:4px;width:300px;height:44px">`]]] : [])],
+        bb: (h, g, team) => [[0, board('Ball four', own(team))]],
+        dp: (h, g, team) => [[0, board('Double play', own(team))]]
+    };
+    /* ('Hamilton', 'Cardinals') */
+    const named = (team, side) => { const nick = team.nickname || team.abbr, city = team.city; return [city || team.abbr, nick]; };
+    function play(h, g, prev) {
+        halt();
+        const t = TIMES[h.kind], team = g[h.side], later = (ms, what) => timers.push(setTimeout(what, ms));
+        playing = {kind: h.kind, id: h.id, side: h.side};
+        open(h.side);
+        const body = byId('play');
+        body.replaceChildren();
+        SCENES[h.kind](h, g, team, t).forEach(([ms, [cls, css, inside]], i) => later(ms, () => {
+            if (i) return turn(body, inside, cls + ' scene', css);
+            /* Over the score: it goes up with the chrome behind it */
+            const face = document.createElement('div'), sheet = document.createElement('div');
+            face.className = `face ${cls} scene`; face.style.cssText = css; face.innerHTML = inside; sheet.className = 'sheet';
+            body.append(face, sheet); fit(body);
+            face.animate([{opacity: 0}, {opacity: 0, offset: .5}, {opacity: 1, offset: .5}, {opacity: 1}], {duration: 560});
+            sheet.animate([{transform: 'translateY(101%)'}, {transform: 'none', offset: .5}, {transform: 'translateY(-101%)'}], {duration: 560, easing: ease, fill: 'both'}).onfinish = () => sheet.remove();
+        }));
+        if (t.tick) later(t.tick, () => { const n = byId('tally'); if (n) { n.textContent = h.count; delete n.dataset.size; fit(n.parentNode); n.animate([{transform: 'translateY(40px)'}, {transform: 'none'}], {duration: 380, easing: 'cubic-bezier(.16,1,.3,1)'}); } });
+        if (h.kind === 'hr') {
+            /* Everyone comes around once it opens up again, and the runs go up as they cross the plate */
+            const runners = [0, ...[1, 2, 3].filter(n => prev.bases[n - 1])], before = prev[h.side].runs;
+            const at = steps => { const spots = runners.map(b => b + steps); Object.assign(playing, {bases: [1, 2, 3].map(b => steps > 0 && spots.includes(b)), runs: before + spots.filter(b => b > 3).length}); if (!steps) playing.bases = prev.bases; };
+            at(0);
+            [1, 2, 3, 4].forEach(n => later(t.trot + (n - 1) * t.step, () => { at(n); fill(now); }));
+        }
+        later(t.close, uncover);
+        later(t.end, () => { finish(); milestone(); });
+    }
+    function finish() {
+        timers.forEach(clearTimeout); timers = [];
+        const was = playing;
+        playing = null;
+        if (was && now) fill(now);
+    }
+    /* Whatever is playing goes at once */
+    function halt() {
+        if (!held) { byId('play').replaceChildren(); byId('play').hidden = true; if (playing) shut(); }
+        finish();
+    }
+    let next = null;                   // a milestone waiting for the home run or strikeout that brought it
+    function milestone() { const m = next; next = null; if (m && now.on) play(m, now, now); }
+    const seen = {}, loaded = {};
+    function newPlay(g, prev) {
+        for (const src of [g.hr_sponsor, g.k_sponsor, g.f_sponsor]) if (src && !loaded[src]) (loaded[src] = new Image()).src = src;
+        const ids = {play: g.play ? g.play.id : 0, milestone: g.milestone ? g.milestone.id : 0, foul: g.foul ? g.foul.id : 0, extra: g.extra ? g.extra.id : 0};
+        const from = {hr: 'play', k: 'play', m: 'milestone', f: 'foul', bb: 'extra', dp: 'extra'};
+        if (playing && playing.id && playing.id !== ids[from[playing.kind]]) halt();             // undone
+        const fresh = what => seen[what] !== undefined && ids[what] !== seen[what] && g[what] && g[what].fresh && g.on;
+        if (fresh('play')) play(g.play, g, prev);
+        else if (fresh('extra')) play(g.extra, g, prev);
+        if (next && next.id !== ids.milestone) next = null;
+        if (fresh('milestone')) next = g.milestone;
+        const foul = fresh('foul');
+        Object.assign(seen, ids);
+        if (!playing) milestone();
+        if (foul && !playing) play(g.foul, g, prev);         // a foul ball never cuts off anything else
+    }
+    if (preview) addEventListener('message', e => {
+        if (e.origin !== location.origin || !e.data || !now) return;
+        const bat = now.top ? 'away' : 'home', field = now.top ? 'home' : 'away', name = 'Player Name';
+        const h = {hr: {side: bat, type: '3-run home run', name, label: '12th home run of the season'}, k: {side: field, name, count: 7}, m: {side: bat, name, count: 100, label: 'Career Hits'},
+                   f: {side: bat}, bb: {side: 'home'}, dp: {side: 'home'}}[e.data.play];
+        if (h) play({...h, kind: e.data.play, id: 0}, now, {...now, bases: [true, true, false]});
+    });
+
+    /* ── What stands on top of the row ────────────────────────────────────────────────────── */
+    const cell = (cls, x, w, inside, css = '') => `<div class="tile ${cls}" style="left:${x}px;width:${w}px;${css}">${inside}</div>`;
+    const crest = (t, x) => cell('team', x, 104, t.logo ? `<img src="${safe(t.logo)}" style="left:5px;top:-8px;width:94px;height:66px">` : words(safe(t.abbr), 'top:12px;font-size:30px;line-height:30px'), paint(t.colour || '#1d3f70'));
+    const label = (text, x, w, cls = 'sky') => cell(cls, x, w, words(safe(text), `left:12px;width:${w - 24}px;top:14px;font-size:26px;line-height:26px`));
+    const score = (n, x) => cell('chrome', x, 74, words(safe(n), 'top:10px;font-size:38px;line-height:38px'));
+    const DROPS = {
+        games: g => label('CBL', 3, 136, 'white').replace(words('CBL', 'left:12px;width:112px;top:14px;font-size:26px;line-height:26px'), '<img src="/brand/league" style="left:10px;top:6px;width:116px;height:40px">') + crest(g.away, 142) + cell('team', 249, 100, words(safe(g.away.abbr), 'left:6px;width:88px;top:12px;font-size:34px;line-height:34px'), paint(g.away.colour || '#1d3f70')) + score(g.away.runs, 352) + score(g.home.runs, 429) + cell('team', 506, 100, words(safe(g.home.abbr), 'left:6px;width:88px;top:12px;font-size:34px;line-height:34px'), paint(g.home.colour || '#1d3f70')) + crest(g.home, 609) + label(g.status, 716, 231, 'navy'),
+        due: g => cell('team', 3, 104, `<img src="${safe(g.logo)}" style="left:5px;top:-8px;width:94px;height:66px">`, paint(g.colour)) + label('Due up', 110, 126) + g.batters.map((b, i, all) => { const w = (708 - (all.length - 1) * 3) / all.length; return cell('navy', 239 + i * (w + 3), w, `<div class="words f" style="left:14px;width:${w - 24}px;top:6px;font-size:23px;line-height:23px;text-align:left">${safe(b.order)}. ${safe(b.name)}</div><div class="words f soft" style="left:14px;width:${w - 24}px;top:31px;font-size:16px;line-height:17px;text-align:left">${safe(b.line)}</div>`); }).join(''),
+        line: g => ['away', 'home'].map((s, i) => { const t = g[s], x = 3 + i * 473.5; return cell('team', x, 104, `<img src="${safe(t.logo)}" style="left:5px;top:-8px;width:94px;height:66px">`, paint(t.colour)) + [['H', t.H], ['E', t.E], ['LOB', t.LOB]].map(([k, v], n) => cell('navy', x + 107 + n * 121.3, 118, `<div class="words" style="top:14px;left:12px;width:auto;font-size:25px;line-height:25px;color:#e9b94b">${k}</div><div class="words f" style="right:12px;left:auto;width:auto;top:9px;font-size:36px;line-height:36px">${safe(v)}</div>`)).join(''); }).join('')
+    };
+    let standing = null, lastBoard = 0;
+    async function drops(s) {
+        const box = byId('drop');
+        if (!s) { if (standing) { standing = null; await cover(box); } return; }
+        if (s.id === lastBoard) return;
+        lastBoard = s.id;
+        const mine = standing = {};
+        await cover(box);
+        for (const g of s.games) {
+            if (standing !== mine) return;
+            box.innerHTML = `<div class="frame" style="width:950px">${DROPS[s.kind === 'series' ? 'games' : s.kind](g)}</div>`;
+            fit(box);
+            box.firstElementChild.animate([{clipPath: 'inset(0 100% 0 0)'}, {clipPath: 'inset(0)'}], {duration: 520, easing: ease});
+            glide(box, 0, 950, 520);
+            await wait(s.seconds * 1000 - 450);
+            if (standing !== mine) return;
+            await cover(box);
+        }
+        if (standing === mine) standing = null;
+    }
+    function glide(box, a, b, length) {
+        const l = document.createElement('div');
+        l.className = 'light'; l.style.cssText = 'left:-100px;top:-10px;width:200px;height:78px';
+        box.append(l);
+        l.animate([{transform: `translateX(${a}px)`, opacity: 1}, {transform: `translateX(${b}px)`, opacity: 1, offset: .85}, {transform: `translateX(${b}px)`, opacity: 0}], {duration: length, easing: ease, fill: 'both'}).onfinish = () => l.remove();
+    }
+    async function cover(box) {
+        const it = box.firstElementChild;
+        if (!it) return;
+        glide(box, 950, 0, 420);
+        await it.animate([{clipPath: 'inset(0)'}, {clipPath: 'inset(0 100% 0 0)'}], {duration: 420, easing: ease, fill: 'forwards'}).finished.catch(() => {});
+        it.remove();
+    }
+
+    const ordinal = n => (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+    function fill(g) {
+        const prev = now;
+        now = g;
+        appear(g.on || preview, g.strip, g.strip);
+        if (prev !== g) newPlay(g, prev || g);
+        const homer = playing && playing.kind === 'hr' ? playing : null, bases = homer ? homer.bases : g.bases;
+        drops((g.on || preview) && g.scores);
+        for (const side of ['away', 'home']) {
+            const t = g[side], box = byId('club-' + side), face = box.querySelector('.crest .face');
+            if (face.style.cssText !== paint(t.colour)) face.style.cssText = paint(t.colour);
+            picture(face.firstElementChild, t.logo);
+            put(box.querySelector('.abbr'), t.abbr + t.colour, words(safe(t.abbr)), 'team', paint(t.colour));
+            const runs = homer && homer.side === side ? homer.runs : t.runs;
+            put(byId('runs-' + side), runs, words(runs), 'chrome');
+        }
+        [1, 2, 3].forEach(n => byId('b' + n).setAttribute('fill', bases[n - 1] ? 'url(#o)' : 'url(#m)'));
+        put(byId('balls'), g.balls, words(g.balls), 'chrome'); put(byId('strikes'), g.strikes, words(g.strikes), 'chrome');
+        /* Between halves it says MID or END, and FINAL when it is over */
+        const between = g.final || g.outs > 2, half = byId('half'), nth = `${g.inning}<small>${ordinal(g.inning)}</small>`;
+        if (between) {
+            if (half.hidden) { half.hidden = false; delete half.said; half.innerHTML = '<div class="face navy"></div>'; half.said = ''; }
+            put(half, g.final ? 'final' : [g.top, g.inning], words(g.final ? 'Final' : `${g.top ? 'Mid' : 'End'}&nbsp; ${nth}`), 'navy');
+        } else if (!half.hidden) { half.hidden = true; half.said = undefined; }
+        put(byId('outs'), g.outs, words(`${Math.min(2, g.outs)} <small>out</small>`), 'navy');
+        put(byId('inning'), [g.top, g.inning], words(`<i class="${g.top ? 'top' : 'bot'}"></i>${nth}`), 'navy');
+        const paid = picture(byId('sponsor').querySelector('img'), g.sponsor);
+        byId('sponsor').hidden = byId('join0').hidden = !paid;
+        const series = g.banner && g.banner !== club.name ? g.banner : '';
+        if (series) byId('series').firstElementChild.textContent = series;
+        byId('series').classList.toggle('on', !!series && (g.on || preview));
+        byId('corner').className = g.on || preview ? g.corner || '' : '';
+    }
+
+    /* Roll break: off at once, with no animation */
+    let lastCut;
+    function cut(g) {
+        if (!preview && g.cut && lastCut !== undefined && g.cut !== lastCut) {
+            next = null; standing = null; held = false; moves++;
+            halt(); byId('drop').replaceChildren(); shut(); row.style.visibility = '';
+            shown = false; row.classList.remove('up'); byId('series').classList.remove('on');
+            for (const a of stage.getAnimations({subtree: true})) a.cancel();
+        }
+        lastCut = g.cut;
+    }
+    /* If the scoreboard stops answering, the last score stays up until it is back */
+    (async () => {
+        await Promise.all(['600 20px Cable', '700 20px Cable', '800 20px Cable'].map(f => document.fonts.load(f))).catch(() => {});
+        let look;
+        for (;;) {
+            const quit = new AbortController(), limit = setTimeout(() => quit.abort(), 3000);
+            try {
+                if (!club.name) club = await (await fetch('/brand/club', {signal: quit.signal, cache: 'no-store'})).json();
+                const g = await (await fetch('/api/scorebug', {signal: quit.signal, cache: 'no-store'})).json();
+                if (look !== undefined && g.look !== look) return location.reload();
+                look = g.look; cut(g); fill(g);
+            } catch (e) { if (!(e instanceof TypeError) && e.name !== 'AbortError' && e.name !== 'SyntaxError') console.error(e); /* asked again below */ }
+            clearTimeout(limit);
+            await wait(preview ? 1000 : 60);
+        }
+    })();
+</script>
+</body>
+</html>

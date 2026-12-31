@@ -6791,7 +6791,7 @@ def test_first_launch_asks_whose_broadcast_it_is(owner):
     assert d['looks'][0]['id'] == 'barnstormers' and d['look'] == 'barnstormers'
     london = next(t for t in d['teams'] if t['id'] == 'LONDONMAJORS')
     assert (london['network'], london['city'], london['tickets'], london['has_logo']) == ('Majors TV', 'London', '', True)                                                # its logo comes with its look
-    assert not next(t for t in d['teams'] if t['id'] == 'HAMILTONCARDINALS')['has_logo']
+    assert not next(t for t in d['teams'] if t['id'] == 'WELLANDJACKFISH')['has_logo']
     assert owner.save(team_name='London Majors', look='barnstormers', weather_city='')['success']
     assert owner.get('/').status_code == 200 and not owner.get('/api/setup').get_json()['first']
 
@@ -6918,7 +6918,7 @@ def test_the_majors_look(owner):
     assert set(d['views']) >= set(graphics.VIEWS) and d['views']['slab'] != graphics.VIEWS['slab'] and d['bug_plays'] == ['bb', 'dp']
     assert owner.get('/brand/club').get_json()['tint'] == ''
     assert owner.get('/api/social').get_json()['brand']['shades']                    # its posts are navy, not our red
-    owner.save(team_name='Hamilton Cardinals', look='majors')
+    owner.save(team_name='Welland Jackfish', look='majors')
     assert owner.get('/brand/club').get_json()['tint']
     assert sb.broadcast()['logo'].endswith(os.path.join('cbl', 'logo.png'))          # no broadcast logo of its own yet: the league's
     assert owner.get('/brand/club').get_json()['logo'].startswith('/brand/logo') and owner.get('/brand/logo').status_code == 200
@@ -6964,12 +6964,60 @@ def test_the_scorebug_can_sit_in_either_corner(owner):
     assert options()['bug_place'] == '' and not bug()['aside'] and owner.get('/brand/club').get_json()['place'] == ''
 
 
+def test_the_cable_14_look(owner):
+    import graphics
+    owner.save(team_name='Hamilton Cardinals', look='cable14')
+    setup_game(owner, home={'name': 'Hamilton Cardinals', 'abbr': 'HAM', 'pitcher': {'name': 'Bo Bullpen', 'number': '31'},
+                            'lineup': [{'name': f'Home Hitter{i}', 'number': i, 'position': '1b'} for i in range(1, 10)]})
+    bug, options = lambda: owner.get('/api/scorebug').get_json(), lambda: owner.get('/api/graphics/options').get_json()
+    page = owner.get('/onair1').get_data(as_text=True)
+    drawn = set(re.findall(r'^        (\w+)(?:\(g\) \{|: g => )', page.split('const DRAW = {')[1].split('const SAME')[0], re.M))
+    same = dict(re.findall(r"(\w+): '(\w+)'", page.split('const SAME = {')[1].split('}')[0]))
+    assert {same.get(d, d) for d in graphics.DESIGNS} <= drawn                       # nothing falls back to a plain bar
+    css = owner.get('/brand/art/cable.css').get_data(as_text=True)
+    for path in {*re.findall(r'/brand/art/[\w.-]+', page + owner.get('/scorebug').get_data(as_text=True)), *(f'/brand/art/{f}' for f in re.findall(r'url\(["\']?(?:/brand/art/)?([\w.-]+)', css))}:
+        assert owner.get(path).status_code == 200, path
+    assert (bug()['on'], bug()['strip'], bug()['home']['city'], bug()['home']['nickname']) == (True, '', 'Hamilton', 'Cardinals')
+    assert options()['bug_place'] == '' and options()['bug_plays'] == ['bb', 'dp']
+    # A batter opens inside the scorebug; other lower thirds and full screens have its place to themselves
+    for side in ('away', 'home'):
+        sb.game_state['top_inning'] = side == 'away'
+        assert owner.get('/api/slab/show?preset=batter').get_json()['success']
+        assert (bug()['on'], bug()['aside'], bug()['strip']) == (False, True, side)
+        assert on_air(owner)['graphic']['side'] == side and on_air(owner)['graphic']['abbr']
+    owner.get('/api/slab/hide')
+    for design, stays in (('matchup', False), ('ticker', True), ('starting-soon', False)):
+        owner.get(f'/api/slab/show?preset={design}')
+        assert (bug()['on'], bug()['strip']) == (stays, ''), design
+        owner.get('/api/slab/hide')
+        assert bug()['on']
+
+
+def test_an_all_white_logo_is_navy_on_the_white_plates(owner):
+    from PIL import Image, ImageDraw
+    def upload(colour):
+        logo, data = Image.new('RGBA', (300, 100)), io.BytesIO()
+        ImageDraw.Draw(logo).ellipse((20, 10, 280, 90), fill=colour)
+        logo.save(data, 'PNG')
+        assert owner.post('/api/setup/logo', data={'file': (io.BytesIO(data.getvalue()), 'logo.png')}).get_json()['success']
+    def middle(url):
+        logo = Image.open(io.BytesIO(owner.get(url).data)).convert('RGBA')
+        return logo.getpixel((logo.width // 2, logo.height // 2))
+    upload('#ffffff')
+    assert middle('/brand/logo') == (255, 255, 255, 255) and middle('/brand/logo-light') == (0x1c, 0x3d, 0x6e, 255)
+    upload('#c8102e')                                                               # any other is left as it is
+    assert middle('/brand/logo') == middle('/brand/logo-light') == (0xc8, 0x10, 0x2e, 255)
+    assert len(os.listdir(sb.BRANDING)) == 1
+    owner.delete('/api/setup/logo')
+    assert os.listdir(sb.BRANDING) == []
+
+
 def test_setup_starts_each_team_on_a_look(owner):
     d = owner.get('/api/setup').get_json()
     looks = {t['id']: t['look'] for t in d['teams']}
-    assert (looks.pop('CHATHAMKENTBARNSTORMERS'), looks.pop('LONDONMAJORS')) == ('barnstormers', 'majors')
+    assert (looks.pop('CHATHAMKENTBARNSTORMERS'), looks.pop('LONDONMAJORS'), looks.pop('HAMILTONCARDINALS')) == ('barnstormers', 'majors', 'cable14')
     assert set(looks.values()) == {'league'} == {d['league_look']}
-    assert {k['id']: k['place'] for k in d['looks']} == {'barnstormers': '', 'league': 'bottom', 'majors': ''}
+    assert {k['id']: k['place'] for k in d['looks']} == {'barnstormers': '', 'cable14': '', 'league': 'bottom', 'majors': ''}
     for k in d['looks']:
         assert owner.get('/brand/look/' + k['id']).status_code == 200
 
@@ -7081,7 +7129,7 @@ def test_full_screens_can_use_a_wipe(slabs):
         save(wipe_in='', wipe_out='')
     script = slabs.get('/wipe.js')
     assert script.status_code == 200 and script.mimetype == 'text/javascript'
-    for page in ('onair.html', 'looks/league/onair.html', 'looks/majors/onair.html'):
+    for page in ('onair.html', 'looks/cable14/onair.html', 'looks/league/onair.html', 'looks/majors/onair.html'):
         with open(os.path.join(ROOT, page), encoding='utf-8') as f:
             assert '<script src="/wipe.js">' in f.read()
 
@@ -7287,7 +7335,7 @@ def test_show_open_and_bumpers(slabs, monkeypatch):
     assert up()
     script = slabs.get('/opener.js').get_data(as_text=True)
     assert 'opening' in script
-    for page in ('onair.html', 'looks/league/onair.html', 'looks/majors/onair.html'):
+    for page in ('onair.html', 'looks/cable14/onair.html', 'looks/league/onair.html', 'looks/majors/onair.html'):
         with open(page, encoding='utf-8') as f:
             assert '<script src="/opener.js">' in f.read()
 

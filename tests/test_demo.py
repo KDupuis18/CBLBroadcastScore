@@ -99,7 +99,7 @@ def test_where_a_demo_can_go():
 
 def test_the_demo_matches_the_scoreboard():
     assert {name: key for key, (name, _) in sb.CBL_TEAM_NAMES.items()} == gateway.TEAMS
-    assert gateway.usual_look('London Majors') == 'majors' and gateway.usual_look('Guelph Royals') == 'league'
+    assert gateway.usual_look('London Majors') == 'majors' and gateway.usual_look('Hamilton Cardinals') == 'cable14' and gateway.usual_look('Guelph Royals') == 'league'
     assert visitor.season_with_numbers('2027 Summer', date(2026, 12, 30)) == '2026 Summer' == visitor.season_with_numbers('2027 Summer', date(2027, 5, 20))
     assert visitor.season_with_numbers('2027 Summer', date(2027, 6, 1)) == '2027 Summer'
     with open(os.path.join(ROOT, 'demo', 'Dockerfile.dockerignore'), encoding='utf-8') as f:
