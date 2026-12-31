@@ -20,16 +20,16 @@
     .lit::after { content:""; position:absolute; inset:3px; z-index:5; pointer-events:none; mix-blend-mode:screen; background:linear-gradient(90deg, rgba(20,120,255,.95) 0, rgba(8,70,225,.6) 1.2%, rgba(4,40,170,.25) 3%, transparent 6%, transparent 93%, rgba(10,95,235,.4) 99%, rgba(20,130,255,.7)); }
     .lip { background:var(--brush, none), linear-gradient(#2c3950 0, #46546d 22%, #aab4c4 42%, #6c788d 62%, #c3cad6 84%, #59657a); clip-path:polygon(0 0, 100% 0, calc(100% - 26px) 100%, 26px 100%); }
     /* Two lights chase each other around a frame, once it has turned over to what it says. Each side is a window on the same run, so a light goes around the corner. */
-    .trail { inset:0; z-index:8; opacity:0; transition:opacity .1s; } .on:not(.swap) .trail { opacity:1; transition:opacity .7s calc(var(--d, 0ms) + 760ms); }
+    .trail { inset:0; z-index:8; opacity:0; transition:opacity .1s; } .on:not(.swap) .trail { opacity:.5; transition:opacity .7s calc(var(--d, 0ms) + 760ms); }
     .on .page:not(.now) .trail { opacity:0; transition:opacity .1s; }
     .trail div { overflow:hidden; height:28px; transform-origin:0 14px; } .trail i { position:absolute; top:0; height:28px; animation:run linear infinite;
-        background:radial-gradient(closest-side, #fff, rgba(170,225,255,.95) 40%, transparent) 100% 50% / 34px 12px no-repeat, linear-gradient(90deg, transparent, rgba(30,120,255,.75) 45%, rgba(110,200,255,1) 85%, #fff) 0 50% / calc(100% - 10px) 4px no-repeat, radial-gradient(farthest-side at 100% 50%, rgba(60,165,255,.95), rgba(35,120,255,.5) 45%, transparent) 0 0 / calc(100% - 8px) 100% no-repeat; }
+        background:radial-gradient(closest-side, #fff, rgba(170,225,255,.95) 40%, transparent) 100% 50% / 24px 8px no-repeat, linear-gradient(90deg, transparent, rgba(30,120,255,.75) 45%, rgba(110,200,255,1) 85%, #fff) 0 50% / calc(100% - 8px) 3px no-repeat, radial-gradient(farthest-side at 100% 50%, rgba(60,165,255,.95), rgba(35,120,255,.5) 45%, transparent) 0 0 / calc(100% - 8px) 100% no-repeat; }
     @keyframes run { from { transform:none; } to { transform:translateX(var(--run)); } }
     /* The same two around the ring of the floor, and one along the wall behind it */
-    .ring { left:330px; top:-359px; width:1260px; height:1260px; transform:scaleY(.1302); } .ring i { position:absolute; inset:0; border-radius:50%; animation:spin 12s linear infinite;
+    .ring { left:330px; top:-359px; width:1260px; height:1260px; transform:scaleY(.1302); } .ring i { position:absolute; inset:0; border-radius:50%; opacity:.5; animation:spin 26s linear infinite;
         background:repeating-conic-gradient(transparent 0 26%, rgba(60,160,255,.85) 42%, #e6f7ff 49.4%, transparent 50%); -webkit-mask:radial-gradient(closest-side, transparent 94.5%, #000 97.5%, #000 99%, transparent); mask:radial-gradient(closest-side, transparent 94.5%, #000 97.5%, #000 99%, transparent); }
     @keyframes spin { to { transform:rotate(1turn); } }
-    .wall { left:-560px; top:86px; width:560px; height:62px; background:radial-gradient(closest-side, rgba(190,230,255,.95), rgba(50,130,255,.7) 22%, rgba(20,70,220,.35) 55%, transparent); animation:wall 13s linear infinite; }
+    .wall { left:-560px; top:86px; width:560px; height:62px; background:radial-gradient(closest-side, rgba(190,230,255,.95), rgba(50,130,255,.7) 22%, rgba(20,70,220,.35) 55%, transparent); opacity:.55; animation:wall 28s linear infinite; }
     @keyframes wall { from { transform:translate(0, 24px); } 25% { transform:translate(620px, 6px); } 50% { transform:translate(1240px, 0); } 75% { transform:translate(1860px, 6px); } to { transform:translate(2480px, 24px); } }
     /* The lower thirds are a bluer glass that brightens at the bottom */
     .lit .navy { background:var(--brush), linear-gradient(#1d3f74 0, #0f2a55 6%, #102b57 30%, #122f5e 46.5%, #071c3b 47.5%, #092146 72%, #0f3470); }
@@ -142,7 +142,7 @@
     /* A silver frame. It opens as chrome with a light running along it, and turns over. */
     const pane = (after, x, y, w, h, cls, inside, more = '') => reveal(after, more, x, y, w, h, `<div class="edge tile cast ${cls}" style="inset:0">${inside}<div class="sheet turn"></div></div><div class="light spark" style="left:-140px;top:${h / 2 - Math.min(h, 220) * .7}px;width:280px;height:${Math.min(h, 220) * 1.4}px;--run:${w}px"></div>${cls === 'white' ? '' : trail(w, h)}`);
     const trail = (w, h) => {
-        const all = 2 * (w + h), long = Math.min(440, w * .45), secs = Math.min(11, Math.max(5, all / 330));
+        const all = 2 * (w + h), long = Math.min(440, w * .45), secs = Math.min(24, Math.max(10, all / 160));
         return `<div class="trail">${[[0, 1.5, w, 0], [w - 1.5, 0, h, 90], [w, h - 1.5, w, 180], [1.5, h, h, 270]].map(([x, y, side, turn], i) => { const gone = [0, w, w + h, w * 2 + h][i] / all; return `<div style="left:${x}px;top:${y - 14}px;width:${side}px;transform:rotate(${turn}deg)">${[0, .5].map(k => `<i style="left:${-long}px;width:${long}px;--run:${all}px;animation-duration:${secs.toFixed(2)}s;animation-delay:${(-(1 - gone + k) * secs).toFixed(2)}s"></i>`).join('')}</div>`; }).join('')}</div>`;
     };
     const lip = (after, x, y, w) => reveal(after, '', x, y, w, 14, '<div class="lip" style="inset:0"></div>');
