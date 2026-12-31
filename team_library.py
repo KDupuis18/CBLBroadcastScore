@@ -4,7 +4,12 @@ Everything lives in one folder so it can be copied between broadcast PCs:
 
     team_library/teams.json
     team_library/<team id>/<asset file>
+
+Special jerseys that come with the scoreboard are in jerseys/, in the same shape. They are offered beside the uploaded
+ones and never copied into the library, so an update can improve them.
 """
+import functools
+import json
 import os
 import re
 import shutil
@@ -16,6 +21,7 @@ import disk
 ASSET_KINDS = ('logo', 'logo_alt', 'wordmark', 'background', 'headshot', 'action', 'video', 'other')
 # No SVG/HTML: these files are served from the scoreboard's own address.
 ALLOWED_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp4', '.mov', '.webm'}
+JERSEYS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'jerseys')
 VIDEO_EXTENSIONS = {'.mp4', '.mov', '.webm'}
 _ID_RE = re.compile(r'^[a-z0-9-]{1,60}$')
 _HEX_RE = re.compile(r'^#[0-9a-fA-F]{6}$')
@@ -29,12 +35,34 @@ def name_key(name):
     return ''.join(ch for ch in (name or '').lower() if ch.isalnum())
 
 
+@functools.lru_cache(maxsize=1)
+def _supplied():
+    try:
+        with open(os.path.join(JERSEYS, 'jerseys.json'), encoding='utf-8') as f:
+            return json.load(f)
+    except (OSError, ValueError) as e:
+        print(f'[Teams] The special jerseys could not be read: {e}')
+        return {}
+
+
+def supplied_looks(name):
+    """(jerseys, their files) that come with the scoreboard for this team."""
+    looks, assets, key = [], [], name_key(name)
+    # "Barnstormers" on its own is enough
+    for x in next((v for k, v in _supplied().items() if len(key) > 5 and k.endswith(key)), []):
+        looks.append({**{k: x[k] for k in ('id', 'name', 'primary', 'secondary')}, 'supplied': True})
+        assets += [{'id': f"{x['id']}-{kind}", 'kind': kind, 'file': file, 'label': x['name'], 'look': x['id'], 'supplied': True,
+                    'url': f'/jerseys/{file}', 'path': os.path.join(JERSEYS, file)} for kind, file in x['files'].items()]
+    return looks, assets
+
+
 class TeamLibrary:
     def __init__(self, root):
         self.root = os.path.abspath(root)
         self.index_path = os.path.join(self.root, 'teams.json')
         self._lock = threading.RLock()
         self._teams = self._read()
+        self._worn = {}             # name key -> jersey id, for a team that isn't saved here
 
     def _read(self):
         saved, teams = disk.read(self.index_path) or {}, {}
@@ -71,7 +99,15 @@ class TeamLibrary:
             for t in self._teams.values():
                 if name_key(t['name']) == key:
                     return self._dressed(self._public(t))
-        return None
+        look = self._worn.get(key)
+        looks, assets = supplied_looks(name) if look else ([], [])
+        worn = next((x for x in looks if x['id'] == look), None)
+        return self._dressed({'id': '', 'name': name, 'primary': worn['primary'], 'secondary': worn['secondary'], 'saved': False,
+                              'looks': looks, 'wearing': look, 'assets': assets}) if worn else None
+
+    def wearing(self, name):
+        """The jersey a team that isn't saved here has on, or ''."""
+        return self._worn.get(name_key(name), '')
 
     @staticmethod
     def _dressed(team):
@@ -126,10 +162,11 @@ class TeamLibrary:
         """{team name: jersey id} for today's game. Every other team goes back to its regular look."""
         chosen = {name_key(name): look for name, look in looks.items() if look}
         with self._lock:
+            self._worn = chosen
             before = [t.get('wearing') or '' for t in self._teams.values()]
             for t in self._teams.values():
                 look = chosen.get(name_key(t['name']))
-                t['wearing'] = look if any(x['id'] == look for x in t.get('looks', [])) else ''
+                t['wearing'] = look if any(x['id'] == look for x in self._public(t)['looks']) else ''
             if before != [t['wearing'] for t in self._teams.values()]:
                 self._write()
 
@@ -233,8 +270,11 @@ class TeamLibrary:
                 'path': os.path.join(self.root, team_id, asset['file'])}
 
     def _public(self, team):
-        return {**team, 'saved': True, 'looks': [dict(x) for x in team.get('looks', [])], 'wearing': team.get('wearing') or '',
-                'assets': [self._public_asset(team['id'], a) for a in team['assets']]}
+        mine, (looks, files) = team.get('looks', []), supplied_looks(team['name'])
+        named = {x['name'].lower() for x in mine}           # one of their own by the same name is used instead
+        looks = [x for x in looks if x['name'].lower() not in named]
+        return {**team, 'saved': True, 'looks': [dict(x) for x in mine] + looks, 'wearing': team.get('wearing') or '',
+                'assets': [self._public_asset(team['id'], a) for a in team['assets']] + [a for a in files if any(a['look'] == x['id'] for x in looks)]}
 
 
 def first_asset(team, kind):

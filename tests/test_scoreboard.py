@@ -24,7 +24,7 @@ for f in os.listdir(ROOT):
         shutil.copy(os.path.join(ROOT, f), _work)
 for f in ('manual.pdf', 'no-photo.svg', 'CHANGES.md'):
     shutil.copy(os.path.join(ROOT, f), _work)
-for f in ('weather_icons', 'wordmarks', 'looks', 'fonts', 'wipes', 'league_sponsors'):
+for f in ('weather_icons', 'wordmarks', 'looks', 'fonts', 'wipes', 'league_sponsors', 'jerseys'):
     shutil.copytree(os.path.join(ROOT, f), os.path.join(_work, f))
 sys.path.insert(0, _work)
 os.chdir(_work)
@@ -2629,6 +2629,41 @@ def test_weather_slab(slabs, monkeypatch):
     hours = shown('hours')['graphic']
     assert [(r['label'], r['value'], r['extra']) for r in hours['rows']] == [('7 PM', '22°', ''), ('8 PM', '20°', '40% rain')]
     assert 'Environment Canada' in now['tab'] and now['key'] != hours['key']
+
+
+def test_a_jersey_that_comes_with_the_scoreboard(client):
+    lib, name = sb.team_library, 'Chatham-Kent Barnstormers'
+    listed = lambda: next(t for t in client.get('/api/teams').get_json()['teams'] if t['name'] == name)
+    play = lambda look: setup_game(client, home={'name': name, 'lineup': [{'name': 'Hal Hitter'}], 'look': look})
+    def check(saved):
+        t = listed()
+        assert t['saved'] is saved and [x['name'] for x in t['looks']] == ['Maple City'] and all(client.get(a['url']).status_code == 200 for a in t['assets'])
+        play('')
+        assert client.get('/api/scorebug').get_json()['home']['colour'] == regular and not sb.special_logo(name)
+        play('maple-city')
+        assert client.get('/api/scorebug').get_json()['home']['colour'] == '#2d4c23' and sb.get_team_assets(name)['secondary'] == '#f4ae1a'
+        assert sb.vmix_logo(name).endswith('maple-city-logo.png') and sb.special_logo(name) and sb.wordmark(name) and listed()['wearing'] == 'maple-city'
+        assert client.get(sb.web_picture(sb.vmix_logo(name))).status_code == 200
+        game = json.loads(json.dumps(sb.game_state))
+        client.post('/api/reset')
+        assert sb.on_air_colour(name) == regular and listed()['wearing'] == ''
+        sb.restore_game(game)
+        assert sb.on_air_colour(name) == '#2d4c23'
+        client.post('/api/reset')
+    regular = sb.on_air_colour(name)
+    assert not lib.find(name)
+    check(False)                    # the team they are playing has nothing uploaded for them
+    assert not lib.find(name) and not sb.supplied_looks('London Majors')[0] and not sb.supplied_looks('')[0]
+    t = client.post('/api/teams', json={'name': name, 'primary': regular, 'secondary': '#ffffff'}).get_json()['team']
+    try:
+        check(True)
+        with open(lib.index_path, encoding='utf-8') as f:
+            assert 'maple-city-logo' not in f.read()        # it is never copied into the library
+        client.post(f"/api/teams/{t['id']}/looks", json={'name': 'maple city', 'primary': '#123456', 'secondary': '#ffffff'})
+        assert [x['primary'] for x in listed()['looks']] == ['#123456']           # their own by that name is used instead
+    finally:
+        client.delete(f"/api/teams/{t['id']}")
+        client.post('/api/reset')
 
 
 def test_special_jersey_is_used_everywhere_for_one_game(client):

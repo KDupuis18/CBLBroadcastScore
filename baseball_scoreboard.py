@@ -69,7 +69,7 @@ import cbl_feed
 import dashboard
 import disk
 from lineup_photo import LineupPhotoError, read_lineup
-from team_library import ASSET_KINDS, TeamLibrary, first_asset, name_key
+from team_library import ASSET_KINDS, JERSEYS, TeamLibrary, first_asset, name_key, supplied_looks
 
 for _ending, _kind in (('webp', 'image/webp'), ('woff2', 'font/woff2'), ('webm', 'video/webm')):      # Windows doesn't always know these
     mimetypes.add_type(_kind, '.' + _ending)
@@ -4357,8 +4357,9 @@ def list_teams():
     for tid, (name, abbr) in sorted(known.items(), key=lambda kv: kv[1][0]):
         if name and name_key(name) not in have:
             colors = CBL_TEAM_COLORS.get(tid, DEFAULT_TEAM_COLORS)
+            looks, files = supplied_looks(name)
             teams.append({'id': '', 'name': name, 'abbr': abbr or name[:3].upper(), 'saved': False,
-                          'primary': colors['primary'], 'secondary': colors['secondary'], 'assets': [],
+                          'primary': colors['primary'], 'secondary': colors['secondary'], 'assets': files, 'looks': looks, 'wearing': team_library.wearing(name),
                           'feed_logo': _team_assets.get(tid, {}).get('logo', '')})
     for t in teams:
         t['supplied'] = safely('Team files', lambda: supplied_files(t), [])
@@ -7594,6 +7595,11 @@ def font_file(name):
     kind = {'.css': 'text/css', '.woff2': 'font/woff2'}.get(os.path.splitext(name)[1])       # Windows can have its own idea of these
     return send_from_directory(FONTS, name, mimetype=kind, max_age=86400)
 
+@app.route('/jerseys/<name>')
+def jersey_file(name):
+    """A special jersey's logo or wordmark that comes with the scoreboard."""
+    return send_from_directory(JERSEYS, name)
+
 @app.route('/wordmarks/<name>')
 def wordmark_file(name):
     return send_from_directory(WORDMARKS, name)
@@ -8105,7 +8111,7 @@ def social_state():
 def graphics_picture():
     """A logo or headshot from this PC for the preview. Only from the scoreboard's own picture folders."""
     path = os.path.realpath(request.args.get('path', ''))
-    folders = [os.path.realpath(f) for f in (team_library.root, headshots.root, sponsors.root, GRAPHIC_IMAGES, *weather.ICON_FOLDERS)]
+    folders = [os.path.realpath(f) for f in (team_library.root, JERSEYS, headshots.root, sponsors.root, GRAPHIC_IMAGES, *weather.ICON_FOLDERS)]
     if not any(path.startswith(f + os.sep) for f in folders) or not path.lower().endswith(('.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg')):
         return jsonify({'error': 'Not found'}), 404
     return send_file(path) if os.path.isfile(path) else (jsonify({'error': 'Not found'}), 404)
