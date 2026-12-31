@@ -2,7 +2,7 @@
 
 Baseball scorekeeping and vMix graphics data for CBL broadcasts. Runs on the broadcast PC; score from an iPad or any browser on the same network.
 
-**[Instruction manual](manual.pdf)** (PDF, 25 pages): setup, scoring, graphics, commentators and sponsors, with cards to print. It also opens from **Help** on the scoreboard.
+**[Instruction manual](manual.pdf)** (PDF, 28 pages): setup, scoring, graphics, commentators and sponsors, with cards to print. It also opens from **Help** on the scoreboard.
 
 ## Install on Windows with one line
 

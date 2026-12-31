@@ -2,6 +2,13 @@
 
 The newest version comes first, and its number is the one the scoreboard shows. Fixes and small additions, such as one new button, change the third number (1.11.2). Major changes change the second (1.12).
 
+## 1.12 (December 31, 2026)
+
+- New: the Cable 14 look for the Hamilton Cardinals, with its own scorebug, home run animation, lower thirds and full screens. Choose it on the Setup page and upload the Cable 14 logo there
+- New: Rawlings, the league's sponsor for defensive alignments, is on both defensive lineups in every look. It is in the new Defensive alignment slot under Sponsors, where it can be changed or removed
+- New: in the Cable 14 look, an all-white broadcast logo turns navy by itself where it sits on a white plate
+- Fixed: the franchise records are the Barnstormers' own, so only their broadcast checks for them. Other teams' players could be offered as breaking one
+
 ## 1.11.1 (December 30, 2026)
 
 - New: choose all-time or this season for the record on the head coach lower third
