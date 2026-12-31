@@ -5613,6 +5613,80 @@ def for_dark(graphic):
         return {k: swap(v) if k != 'key' else v for k, v in value.items()} if isinstance(value, dict) else better.get(value, value) if isinstance(value, str) else value
     return swap(graphic)
 
+ENOUGH_GAMES = 5                # before a team's season, or the league's, says much
+
+def games_so_far(team_name=''):
+    """How many games a team has finished this season, or the CBL average. None until the CBL has answered."""
+    league.refresh(SUPABASE_SEASON)
+    if not league.answered(SUPABASE_SEASON):
+        return None
+    games = {t.get('teamId'): (t.get('wins') or 0) + (t.get('losses') or 0) for t in league.standings(SUPABASE_SEASON)}
+    if team_name:
+        return games.get(_match_team(team_name, CBL_TEAM_NAMES) or _norm_team_id(team_name), 0)
+    return sum(games.values()) / len(games) if games else 0
+
+def too_early(least, *teams):
+    """Whether any of these teams, or the whole CBL, has played fewer games than that this season and has last season's to show instead."""
+    played_so_far = [games_so_far(t) for t in teams or ('',)]
+    if None in played_so_far or min(played_so_far) >= least:
+        return False
+    return all(team_stat_line(t, 'last_season').get('Record') for t in teams) if teams else bool(league.table(LAST_SEASON, finished=True))
+
+def first_meeting(names):
+    """Whether these two have yet to play each other this season, and both have last season's numbers."""
+    return people.meetings(int(season_year(SUPABASE_SEASON)), *names) == [] and all(team_stat_line(t, 'last_season').get('Record') for t in names)
+
+def little_yet(p, role, least):
+    """Whether a player has done less than that this season and more last season."""
+    if not season_stats(career_kind(role)):
+        return False
+    now = played(p, role)
+    return now < least and played((last_season_stats if role == 'bat' else last_season_pitching)(p.get('name') or ''), role) > now
+
+def use_last_season(slab):
+    """Whether last season's numbers say more than this season's do yet. Each graphic has its season written on it."""
+    design, least = slab['design'], {'bat': ENOUGH_AT_BATS, 'pitch': ENOUGH_OUTS}
+    if design in graphics.ONE_SUBJECT:
+        role, subject = graphics.role_of(slab), slab_subject(slab)
+        # Stats picked by hand are only swapped when this season has nothing at all
+        if role == 'team':
+            return too_early(ENOUGH_GAMES if design == 'average' else 1, subject[0])
+        return little_yet(subject[2] or {}, role, least[role] if design == 'average' else 1)
+    names = both_teams()
+    if design == 'standings':                       # real from the first game on
+        return too_early(.01)
+    if design == 'leaders':
+        return too_early(ENOUGH_GAMES, *([names[slab['of']]] if slab['of'] in names else []))
+    if design == 'teamleaders':
+        return too_early(ENOUGH_GAMES, names[slab['side']])
+    if design == 'pitchers':
+        arms = [starting_pitcher(side) for side in names]
+        return any(little_yet(p, 'pitch', ENOUGH_OUTS) for p in arms) and all(played(last_season_pitching(p.get('name') or ''), 'pitch') for p in arms)
+    show = slab['show']
+    if show in ('both', 'average'):
+        return too_early(ENOUGH_GAMES, *names.values()) or first_meeting(names.values())
+    if show in names:
+        return too_early(ENOUGH_GAMES, names[show])
+    who = [current_batter()[1] if show == 'batter' else active_pitcher()] if show != 'players' else [player_from_season(p['name'], 'bat') for p in slab['people'] if p['name']]
+    who = [p or {} for p in who]
+    role = 'pitch' if show == 'pitcher' else 'bat'
+    if show == 'players' and not any(played(last_season_stats(p.get('name') or ''), 'bat') for p in who):
+        who, role = [player_from_season(p['name'], 'pitch') for p in slab['people'] if p['name']], 'pitch'
+    last = last_season_stats if role == 'bat' else last_season_pitching
+    return any(little_yet(p, role, least[role]) for p in who) and all(played(last(p.get('name') or ''), role) for p in who)
+
+def right_season(slab):
+    """The graphic with last season's numbers in place of this season's while there is little of it, unless this season was asked for."""
+    lines = slab.get('lines') or []
+    if slab['design'] in graphics.EITHER_SEASON:
+        if slab['source'] == 'this_season':
+            return {**slab, 'source': 'season'}
+        return {**slab, 'source': 'last_season'} if slab['source'] == 'season' and use_last_season(slab) else slab
+    picked = {line.get('source') for line in lines if line.get('stats') or slab['design'] == 'average'}
+    if slab['design'] not in ('slab', 'stats', 'player', 'average') or 'season' not in picked or 'last_season' in picked or not use_last_season(slab):
+        return slab
+    return {**slab, 'lines': [{**line, 'source': 'last_season'} if line.get('source') == 'season' else line for line in lines]}
+
 def draw_graphic(slab):
     design = slab['design']
     if slab.get('manual'):
@@ -5628,6 +5702,7 @@ def draw_graphic(slab):
         if design == 'bumper':
             bumper_graphic(slab)
         return {**graphic, 'design': design, 'sponsor': sponsor_picture(slab)}
+    slab = right_season(slab)
     if design == 'stats':
         settled, choice = settle_auto(slab)
         if choice and choice['source'] == 'info':
@@ -6466,8 +6541,8 @@ def series_lines(names):
     short = {n: split_team(n)[1] for n in names.values()}
     met = people.meetings(int(season_year(SUPABASE_SEASON)), *names.values())
     lines = []
+    def winner(g): return g['away_team_name'] if g['away_score'] > g['home_score'] else g['home_team_name']
     if met:
-        def winner(g): return g['away_team_name'] if g['away_score'] > g['home_score'] else g['home_team_name']
         won = Counter(winner(g) for g in met if not g['playoff'])
         a, b = sorted(names.values(), key=lambda n: -won[n])
         if won:
@@ -6478,6 +6553,11 @@ def series_lines(names):
         lines.append(f"Last meeting: {short.get(winner(last), winner(last))} {high}-{low}" + (f', {day:%B} {day.day}' if day else ''))
     elif met is not None:
         lines.append('First meeting of the season')
+        year = season_year(LAST_SEASON)
+        won = Counter(winner(g) for g in people.meetings(int(year), *names.values()) or [] if not g['playoff'])
+        if won:
+            a, b = sorted(names.values(), key=lambda n: -won[n])
+            lines.append(f'{year} season series tied {won[a]}-{won[b]}' if won[a] == won[b] else f'{short[a]} won the {year} season series {won[a]}-{won[b]}')
     ever = all_time_line(names, short)
     if ever:
         lines.insert(1, ever)
@@ -7194,8 +7274,10 @@ def get_ready():
     """Start loading what the graphics are going to want."""
     prepare_bullpens()
     people.details(''), people.stadium('')
+    league.refresh(SUPABASE_SEASON), league.team(LAST_SEASON, '', finished=True), last_season_stats(''), last_season_pitching('')
     if setup_state()['complete']:
-        people.meetings(int(season_year(SUPABASE_SEASON)), game_state['away']['name'], game_state['home']['name'])
+        for season in (SUPABASE_SEASON, LAST_SEASON):
+            people.meetings(int(season_year(season)), game_state['away']['name'], game_state['home']['name'])
         for side in ('away', 'home'):
             circle_logo(game_state[side]['name'])
         people.warm([(p['name'], game_state[s]['name']) for s in ('away', 'home') for p in [*game_state[s]['lineup'], *game_state[s]['pitchers'][-1:]] if p.get('name')])

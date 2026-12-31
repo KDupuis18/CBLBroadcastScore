@@ -114,6 +114,8 @@ NOT_THE_GAME = ('soon', 'schedule', 'standings', 'around', 'bracket', 'week', 'e
 AROUND_GAMES = 6            # the most that fit
 STANDINGS_ROWS = 12         # the CBL has nine teams; this leaves room for more
 SCREENS = (1, 2)            # each is its own page and its own vMix input, so two graphics can be up together
+# 'season' on these is last season's numbers until there are enough, and 'this_season' is always this one
+EITHER_SEASON = ('pitchers', 'standings', 'versus', 'teamleaders', 'leaders')
 ONE_SUBJECT = ('slab', 'text_slab', 'stats', 'info', 'player', 'record', 'atbats', 'average')
 MOST_STATS = {'stats': 4, 'player': 4, 'record': 1, 'average': 5}
 # What has a CBL average to be held against. The first five are used if none are picked
@@ -247,7 +249,9 @@ def _clean(spec):
     if design not in ONE_SUBJECT:
         typed = spec.get('text') if isinstance(spec.get('text'), dict) else {}
         out = {'design': design, 'screen': screen, 'sponsor': sponsor, 'text': {k: _text(typed.get(k)) for k in DESIGNS[design][1]}}
-        if design in ('pitchers', 'standings', 'versus', 'bracket'):
+        if design in EITHER_SEASON:
+            out['source'] = spec.get('source') if spec.get('source') in ('this_season', 'last_season') else 'season'
+        if design == 'bracket':
             out['source'] = 'last_season' if spec.get('source') == 'last_season' else 'season'
         if design == 'versus':
             out['show'] = spec.get('show') if spec.get('show') in COMPARE else 'both'
@@ -256,7 +260,6 @@ def _clean(spec):
                 if not any(p['name'] for p in out['people']):
                     raise ValueError('Choose a player')
         if design == 'teamleaders':
-            out['source'] = 'last_season' if spec.get('source') == 'last_season' else 'season'
             out['stat'] = 'pitch' if spec.get('stat') == 'pitch' else 'bat'
             out['side'] = 'away' if spec.get('side') == 'away' else 'home'
         if design == 'ticker':
@@ -272,7 +275,6 @@ def _clean(spec):
             out['source'] = 'days' if spec.get('source') == 'days' else 'week'
             out['club'] = _text(spec.get('club'))
         if design == 'leaders':
-            out['source'] = 'last_season' if spec.get('source') == 'last_season' else 'season'
             out['stat'] = spec.get('stat') if spec.get('stat') in LEADERS else 'HR'
             out['of'] = spec.get('of') if spec.get('of') in LEADERS_OF else 'league'
         if design in ('lineup', 'defense', 'coach', 'bar', 'guest'):

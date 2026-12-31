@@ -512,9 +512,12 @@
         if (unshot) { draft.manual[unshot] = ''; paint(); }
     };
     const rosters = {};
+    // Automatic is last season's numbers until this one has enough, or on a comparison, until the two teams have met
+    const seasons = () => draft.design === 'bracket' ? opt('season', sourceName('season'), draft.source) + opt('last_season', sourceName('last_season'), draft.source)
+        : opt('season', 'Automatic', draft.source) + opt('this_season', sourceName('season'), draft.source) + opt('last_season', sourceName('last_season'), draft.source);
     function paintFields(d) {
         let html = '';
-        if (['pitchers', 'standings', 'versus', 'bracket', 'teamleaders'].includes(draft.design)) html += `<label><span class="lab">Numbers from</span><select data-pick="source">${opt('season', sourceName('season'), draft.source)}${opt('last_season', sourceName('last_season'), draft.source)}</select></label>`;
+        if (['pitchers', 'standings', 'versus', 'bracket', 'teamleaders'].includes(draft.design)) html += `<label><span class="lab">Numbers from</span><select data-pick="source">${seasons()}</select></label>`;
         if (draft.design === 'soon') html += `<label><span class="lab">Show</span><select data-pick="source">${opt('soon', 'Starting soon', draft.source)}${opt('delay', 'Rain delay', draft.source)}</select></label>
             <label><span class="lab">Behind it</span><select data-pick="behind">${opt('cover', 'Cover the camera', draft.behind)}${opt('camera', 'Let the camera show', draft.behind)}</select></label>`;
         if (draft.design === 'ticker') html += `<label><span class="lab">After your messages</span><select data-pick="source">${opt('scores', 'This score and the other CBL games', draft.source)}${opt('words', 'Nothing', draft.source)}</select></label>`;
@@ -528,7 +531,7 @@
             <label><span class="lab">Leaders in</span><select data-pick="stat">${opt('bat', 'Batting: AVG, HR, RBI, runs, steals', draft.stat)}${opt('pitch', 'Pitching: ERA, wins, strikeouts, saves, innings', draft.stat)}</select></label>`;
         if (draft.design === 'leaders') html += `<label><span class="lab">Leaders in</span><select data-pick="stat">${Object.entries(options.leaders).map(([k, v]) => opt(k, v === k ? k : `${v} (${k})`, draft.stat)).join('')}</select></label>
             <label><span class="lab">From</span><select data-pick="of">${opt('league', 'The whole CBL', draft.of)}${opt('home', 'Home team', draft.of)}${opt('away', 'Away team', draft.of)}</select></label>
-            <label><span class="lab">Season</span><select data-pick="source">${opt('season', sourceName('season'), draft.source)}${opt('last_season', sourceName('last_season'), draft.source)}</select></label>`;
+            <label><span class="lab">Season</span><select data-pick="source">${seasons()}</select></label>`;
         if (draft.design === 'player') html += `<label><span class="lab">Words beside the arrow, if any stat has one</span><input id="mark-note" maxlength="40" autocomplete="off" placeholder="Career Highs" value="${esc(draft.mark_note)}"></label>`;
         if (['lineup', 'defense', 'coach', 'bar', 'guest'].includes(draft.design)) html += `<label><span class="lab">${draft.design === 'guest' ? 'Logo' : 'Team'}</span><select data-pick="side">${opt('away', 'Away team', draft.side)}${opt('home', 'Home team', draft.side)}${['bar', 'guest'].includes(draft.design) ? opt('league', 'The CBL', draft.side) : ''}</select></label>`;
         if (draft.design === 'coach') {

@@ -129,6 +129,11 @@ def games():
     return found if day == game_day() else []
 
 
+def answered(season):
+    """Whether the CBL has said how this season stands, even if nobody has played yet."""
+    return _standings[0] == season
+
+
 def standings(season):
     wanted, teams = _standings
     return teams if wanted == season else []

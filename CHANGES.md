@@ -2,6 +2,13 @@
 
 The newest version comes first, and its number is the one the scoreboard shows. Fixes and small additions, such as one new button, change the third number (1.11.2). Major changes change the second (1.12).
 
+## 1.12.4 (December 31, 2026)
+
+- Early in the season, team comparisons, leaders, starting pitchers and other season graphics use last season's numbers until there are enough from this one. The season is always written on the graphic
+- The first time two teams meet, the team comparison uses last season's numbers, however late in the season it is
+- The series matchup shows who won last season's series when the teams haven't met yet this season
+- Numbers from has a new choice, Automatic. Choose a season there to always use that one
+
 ## 1.12.3 (December 31, 2026)
 
 - Fixed: the Ross DashBoard panel said Not connected and left out the players and the score, though its buttons worked

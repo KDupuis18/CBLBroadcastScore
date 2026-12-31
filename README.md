@@ -482,6 +482,20 @@ Relievers and substitutes need to be in your lineup before their stats can be fi
 
 "This season" follows the CBL's current season, and "Last season" is the one before it. To pin either, fill them in under Settings.
 
+**Early in the season** there isn't much to show yet, so these use last season's numbers for a while. The season is always written on the graphic.
+
+| Graphic | Uses last season until |
+|---|---|
+| Team comparison, and teams against the CBL average | Both teams have played 5 games, and they have met this season |
+| One team against the CBL average, team leaders | That team has played 5 games |
+| CBL leaders | Teams have played 5 games on average |
+| CBL standings | The first game of the season is over |
+| Starting pitchers, and any pitcher against the CBL average | 5 innings each |
+| A batter against the CBL average | 15 at-bats |
+| Stats you picked yourself for a player or team | They have played |
+
+A team or player with nothing from last season keeps this season's numbers. To always use one season, choose it under **Numbers from** on that graphic.
+
 ## Career stats
 
 Career numbers are added up from the CBL's own stats, which go back to 2010 (there was no 2020 season). A name that comes back after nine years or more is taken as a different person, unless you say it is the same one (see below). To count seasons before 2010, upload your career totals once under **Settings > Career Stats**:

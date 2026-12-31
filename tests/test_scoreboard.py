@@ -1791,6 +1791,7 @@ def slabs(client, tmp_path, monkeypatch):
     monkeypatch.setattr(sb, '_in_background', lambda what, load: None)
     monkeypatch.setattr(sb, 'career_ready', lambda kind: False)
     monkeypatch.setattr(league, 'refresh', lambda season: None)
+    monkeypatch.setattr(league, '_fetch_teams', lambda season: None)
     monkeypatch.setattr(league, 'refresh_schedule', lambda: None)
     monkeypatch.setattr(league, '_schedule', [])
     monkeypatch.setattr(people, '_cached', lambda what, load, empty: CBL.get(what[0], empty))
@@ -3854,6 +3855,57 @@ def test_team_comparison(slabs, monkeypatch):
                     'Home Runs': ('20', '34', -1), 'ERA': ('4.10', '5.02', 1)}
     monkeypatch.setattr(sb, 'team_stat_line', lambda name, source: {})
     assert 'no' in preview(slabs, 'versus')['why']
+
+
+def test_last_season_stands_in_until_this_one_has_enough(slabs, monkeypatch):
+    setup_game(slabs)
+    now, last = (sb.season_year(s) for s in (sb.SUPABASE_SEASON, sb.LAST_SEASON))
+    this, met = {'games': 0}, []
+    clubs = {sb._match_team(sb.game_state[s]['name'], sb.CBL_TEAM_NAMES) or sb._norm_team_id(sb.game_state[s]['name']): sb.game_state[s]['name'] for s in ('away', 'home')}
+    table = lambda wins, losses: [{'teamId': k, 'teamName': n, 'rank': 1, 'wins': wins, 'losses': losses, 'batting': {'battingAvg': .3}} for k, n in clubs.items()]
+    old = table(30, 18)
+    monkeypatch.setattr(sb.league, 'refresh', lambda season: None)
+    monkeypatch.setattr(sb.league, '_standings', (sb.SUPABASE_SEASON, []))
+    monkeypatch.setattr(sb.league, 'team', lambda season, tid, finished=False: next((t for t in (old if season == sb.LAST_SEASON else table(this['games'], 0)) if t['teamId'] == tid), {}))
+    monkeypatch.setattr(sb.league, 'table', lambda season, finished=False: old if finished else sb.league._standings[1])
+    monkeypatch.setattr(sb.people, 'meetings', lambda year, *names: met)
+    def games(n):
+        this['games'] = n
+        monkeypatch.setattr(sb.league, '_standings', (sb.SUPABASE_SEASON, table(n, 0)))
+    year = lambda design='versus', **kw: preview(slabs, design, **kw)['graphic']['heading'][:4]
+    team = lambda: preview(slabs, 'slab', type='team', team='@home', lines=[{'kind': 'stats', 'source': 'season', 'stats': ['Record']}])['graphic']
+    assert (year(), year('standings'), team()['tab'][:4], team()['rows'][0]['value']) == (last, last, last, '30-18')      # before opening day
+    met = [{'away_team_name': clubs[min(clubs)]}]
+    games(1)
+    assert (year(), year('standings'), team()['rows'][0]['value']) == (last, now, '1-0')
+    assert (year(source='this_season'), year(source='last_season')) == (now, last)
+    games(sb.ENOUGH_GAMES)
+    assert (year(), year(show='home')) == (now, now)
+    games(30)
+    met = []                                    # they have still to play each other, however late it is
+    assert (year(), year(show='average'), year(show='home'), year('standings')) == (last, last, now, now)
+    met = None                                  # the CBL has not said
+    assert year() == now
+    met = []
+    old.pop()                                   # a team that was not in the league last season
+    assert year() == now
+    monkeypatch.setattr(sb.league, '_standings', (None, []))
+    assert sb.games_so_far() is None and not sb.too_early(5)
+
+
+def test_last_season_stands_in_for_players(slabs, monkeypatch):
+    setup_game(slabs)
+    monkeypatch.setattr(sb, 'season_stats', lambda kind, wait=0: True)
+    before = {'New': 0, 'Regular': 300}
+    monkeypatch.setattr(sb, 'last_season_stats', lambda name: {'season_ab': before.get(name, 0)})
+    little = lambda name, ab, least: sb.little_yet({'name': name, 'season_ab': ab}, 'bat', least)
+    assert little('Regular', 0, 1) and not little('Regular', 1, 1) and little('Regular', 14, 15) and not little('Regular', 15, 15)
+    assert not little('New', 0, 15)             # nothing better to show
+    monkeypatch.setattr(sb, 'season_stats', lambda kind, wait=0: False)
+    assert not little('Regular', 0, 15)         # this season's have not come in, which is not the same as none
+    slab = {'design': 'leaders', 'source': 'season', 'of': 'league', 'stat': 'HR'}
+    monkeypatch.setattr(sb, 'too_early', lambda least, *teams: True)
+    assert sb.right_season(slab)['source'] == 'last_season' and sb.right_season({**slab, 'source': 'this_season'})['source'] == 'season'
 
 
 def test_scorebug_milestones(slabs, monkeypatch):
@@ -7438,6 +7490,7 @@ def test_at_bats_graphic(slabs, monkeypatch):
 def test_break_roll_out(vmix, monkeypatch):
     c, state = vmix.c, lambda: vmix.c.get('/api/onair').get_json()
     asked = []
+    monkeypatch.setattr(sb.league, '_fetch_teams', lambda season: None)
     monkeypatch.setattr(sb.http_requests, 'get', lambda url, real=vmix.get, **kw: asked.append(url) or real(url, **kw))
     monkeypatch.setitem(sb.vmix_config, 'enabled', True)
     monkeypatch.setattr(sb.time, 'sleep', lambda s, real=time.sleep, now=vmix.now: (now.__setitem__(0, now[0] + .05), real(.001))[1])
