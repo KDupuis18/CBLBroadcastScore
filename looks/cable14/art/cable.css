@@ -17,5 +17,3 @@
 .light { background:radial-gradient(closest-side, #fff, rgba(190,236,255,.95) 35%, rgba(70,170,255,.55) 65%, transparent); }
 /* A steel frame with a dark line inside it */
 .edge::before { content:""; position:absolute; inset:0; z-index:6; pointer-events:none; border:3px solid; border-color:#b4bcc8 #747c8b #878f9d #a6aebb; box-shadow:0 0 0 1px rgba(24,30,44,.7), inset 0 0 0 1px rgba(6,12,26,.8), inset 0 4px 5px -3px rgba(255,255,255,.3); }
-/* A glint that lies along a frame */
-.glint { background:radial-gradient(closest-side, #fff 0, rgba(150,215,255,.95) 12%, rgba(40,130,255,.55) 40%, transparent); }

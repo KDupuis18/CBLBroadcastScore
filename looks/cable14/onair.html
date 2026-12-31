@@ -15,11 +15,22 @@
     .chrome .soft, .white .soft { color:#26364e; }
     img { object-fit:contain; } .shadow { filter:drop-shadow(0 3px 4px rgba(0,0,0,.45)); }
     .tile { overflow:hidden; } .metal { background:linear-gradient(100deg, #b4c3d6, #edf6fb 22%, #9fb1c9 45%, #dfeaf4 62%, #a3b5cc 80%, #cfdbe8); }
-    /* The end of a frame is lit blue, a steel lip shows under it, and glints lie along its lines */
+    /* The end of a frame is lit blue and a steel lip shows under it */
     .lit { box-shadow:-4px 0 18px -1px rgba(24,110,225,.7), 3px 0 14px -2px rgba(30,110,225,.5), 0 6px 14px rgba(0,0,0,.5); } .lit::before { border-color:#b9c9dd #4596e6 #8a9db9 #55a2e8; }
     .lit::after { content:""; position:absolute; inset:3px; z-index:5; pointer-events:none; mix-blend-mode:screen; background:linear-gradient(90deg, rgba(20,120,255,.95) 0, rgba(8,70,225,.6) 1.2%, rgba(4,40,170,.25) 3%, transparent 6%, transparent 93%, rgba(10,95,235,.4) 99%, rgba(20,130,255,.7)); }
     .lip { background:var(--brush, none), linear-gradient(#2c3950 0, #46546d 22%, #aab4c4 42%, #6c788d 62%, #c3cad6 84%, #59657a); clip-path:polygon(0 0, 100% 0, calc(100% - 26px) 100%, 26px 100%); }
-    .glint { animation:glint 7s ease-in-out infinite alternate; z-index:7; } @keyframes glint { from { transform:none; } to { transform:translateX(var(--run)); } }
+    /* Two lights chase each other around a frame, once it has turned over to what it says. Each side is a window on the same run, so a light goes around the corner. */
+    .trail { inset:0; z-index:8; opacity:0; transition:opacity .1s; } .on:not(.swap) .trail { opacity:1; transition:opacity .7s calc(var(--d, 0ms) + 760ms); }
+    .on .page:not(.now) .trail { opacity:0; transition:opacity .1s; }
+    .trail div { overflow:hidden; height:28px; transform-origin:0 14px; } .trail i { position:absolute; top:0; height:28px; animation:run linear infinite;
+        background:radial-gradient(closest-side, #fff, rgba(170,225,255,.95) 40%, transparent) 100% 50% / 34px 12px no-repeat, linear-gradient(90deg, transparent, rgba(30,120,255,.75) 45%, rgba(110,200,255,1) 85%, #fff) 0 50% / calc(100% - 10px) 4px no-repeat, radial-gradient(farthest-side at 100% 50%, rgba(60,165,255,.95), rgba(35,120,255,.5) 45%, transparent) 0 0 / calc(100% - 8px) 100% no-repeat; }
+    @keyframes run { from { transform:none; } to { transform:translateX(var(--run)); } }
+    /* The same two around the ring of the floor, and one along the wall behind it */
+    .ring { left:330px; top:-359px; width:1260px; height:1260px; transform:scaleY(.1302); } .ring i { position:absolute; inset:0; border-radius:50%; animation:spin 12s linear infinite;
+        background:repeating-conic-gradient(transparent 0 26%, rgba(60,160,255,.85) 42%, #e6f7ff 49.4%, transparent 50%); -webkit-mask:radial-gradient(closest-side, transparent 94.5%, #000 97.5%, #000 99%, transparent); mask:radial-gradient(closest-side, transparent 94.5%, #000 97.5%, #000 99%, transparent); }
+    @keyframes spin { to { transform:rotate(1turn); } }
+    .wall { left:-560px; top:86px; width:560px; height:62px; background:radial-gradient(closest-side, rgba(190,230,255,.95), rgba(50,130,255,.7) 22%, rgba(20,70,220,.35) 55%, transparent); animation:wall 13s linear infinite; }
+    @keyframes wall { from { transform:translate(0, 24px); } 25% { transform:translate(620px, 6px); } 50% { transform:translate(1240px, 0); } 75% { transform:translate(1860px, 6px); } to { transform:translate(2480px, 24px); } }
     /* The lower thirds are a bluer glass that brightens at the bottom */
     .lit .navy { background:var(--brush), linear-gradient(#1d3f74 0, #0f2a55 6%, #102b57 30%, #122f5e 46.5%, #071c3b 47.5%, #092146 72%, #0f3470); }
     .lit .low { background:var(--brush), linear-gradient(#26405f 0, #152c50 8%, #18315a 46.5%, #081a34 47.5%, #061428); }
@@ -82,7 +93,9 @@
     #film.out #reel { animation:film-out .8s cubic-bezier(.65,0,.35,1) both; } #film.out b { animation:flare-out .8s linear both; }
     .cover { opacity:0; transition:opacity .35s .25s; } .on .cover { opacity:1; transition:opacity .35s; }
     .preview #film #ident, .preview #film b { display:none; }
-    .swap .glint, .g:not(.on) .glint { opacity:0; }
+    .g:not(.on) .rv.end { opacity:0; transition:opacity .12s; }          /* the caps don't hang in the air while a board closes */
+    .preview .trail, .preview .ring, .preview .wall { display:none; }
+    .join { opacity:0; } .on .join { opacity:1; transition:opacity .15s .55s; }
     .preview *, .cut * { transition:none !important; animation:none !important; }
     [hidden] { display:none !important; }
 </style>
@@ -127,9 +140,11 @@
     /* A box that opens: from the left, or .top, .bot, .rise or .pop. after: ms */
     const reveal = (after, cls, x, y, w, h, inside, css = '') => box('rv ' + cls, x, y, w, h, inside, `--d:${after}ms;${css}`);
     /* A silver frame. It opens as chrome with a light running along it, and turns over. */
-    const pane = (after, x, y, w, h, cls, inside, more = '') => reveal(after, more, x, y, w, h, `<div class="edge tile cast ${cls}" style="inset:0">${inside}<div class="sheet turn"></div></div><div class="light spark" style="left:-140px;top:${h / 2 - Math.min(h, 220) * .7}px;width:280px;height:${Math.min(h, 220) * 1.4}px;--run:${w}px"></div>`);
-    /* Glints on a pane's lines. at: [x, y, how far it drifts] */
-    const glints = (...all) => all.map(([x, y, run], i) => `<div class="glint" style="left:${x}px;top:${y - 6}px;width:240px;height:13px;--run:${run}px;animation-delay:${-i * 2.3}s"></div>`).join('');
+    const pane = (after, x, y, w, h, cls, inside, more = '') => reveal(after, more, x, y, w, h, `<div class="edge tile cast ${cls}" style="inset:0">${inside}<div class="sheet turn"></div></div><div class="light spark" style="left:-140px;top:${h / 2 - Math.min(h, 220) * .7}px;width:280px;height:${Math.min(h, 220) * 1.4}px;--run:${w}px"></div>${cls === 'white' ? '' : trail(w, h)}`);
+    const trail = (w, h) => {
+        const all = 2 * (w + h), long = Math.min(440, w * .45), secs = Math.min(11, Math.max(5, all / 330));
+        return `<div class="trail">${[[0, 1.5, w, 0], [w - 1.5, 0, h, 90], [w, h - 1.5, w, 180], [1.5, h, h, 270]].map(([x, y, side, turn], i) => { const gone = [0, w, w + h, w * 2 + h][i] / all; return `<div style="left:${x}px;top:${y - 14}px;width:${side}px;transform:rotate(${turn}deg)">${[0, .5].map(k => `<i style="left:${-long}px;width:${long}px;--run:${all}px;animation-duration:${secs.toFixed(2)}s;animation-delay:${(-(1 - gone + k) * secs).toFixed(2)}s"></i>`).join('')}</div>`; }).join('')}</div>`;
+    };
     const lip = (after, x, y, w) => reveal(after, '', x, y, w, 14, '<div class="lip" style="inset:0"></div>');
     const row = (after, x, y, w, h, inside) => reveal(after, 'top', x, y, w, h, inside);
     /* A team's logo on its colour, a little too big for the tile */
@@ -153,7 +168,7 @@
         const h = more.h || LH, top = more.title ? BAR + 3 : 0, foot = more.foot ? BAR + 3 : 0, extra = more.extra ? BAR + 3 : 0, band = foot || extra ? 6 : 0, under = 6 + top + h + band, all = under + foot + extra, y = LB - all, w = LW - 6, bar = (cls, at0, text) => tile(cls, 3, at0, w, BAR, line(text, 20, 0, w - 40, BAR, 25, 'mid'));
         const side = y + 11 + top + (h - 78) / 2;
         return (more.bare ? '' : plate(mark, LX - 209, side, 206, 78, 160, 'left')) + plate(g.sponsor, LX + LW + 10, side, 150, 78, 260, 'right') +
-            lip(260, LX + 70, LB, LW - 140) + pane(0, LX, y, LW, all, 'metal lit', (top ? bar('sky', 3, more.title) : '') + draw(3 + top, w, h) + (band ? box('band', 0, 3 + top + h, LW, 9) : '') + (extra ? bar('navy low', under, more.extra) : '') + (foot ? bar('navy low', under + extra, more.foot) : '') + glints([-90, 4 + top + h, 420], [560, all - 2, 380], ...(top ? [[620, 1 + top, -340]] : [])));
+            lip(260, LX + 70, LB, LW - 140) + pane(0, LX, y, LW, all, 'metal lit', (top ? bar('sky', 3, more.title) : '') + draw(3 + top, w, h) + (band ? box('band', 0, 3 + top + h, LW, 9) : '') + (extra ? bar('navy low', under, more.extra) : '') + (foot ? bar('navy low', under + extra, more.foot) : ''));
     }
     /* A player: picture, number, name, then what about them */
     function person(g, y, h, a, inside, w) {
@@ -179,7 +194,7 @@
     const pair = (y, w, h, left, right, i, more = {}) => { const v = more.v || 146, size = Math.min(27, h * .5); return row(560 + i * 70, 3, y, w, h, (more.lead || '') + tile('navy', more.x || 0, 0, w - v - 3 - (more.x || 0), h, line(left, 18, 0, w - v - 36 - (more.x || 0), h, size, 'thin') + (more.icon ? img(more.icon, w - v - 116, 6, 44, h - 12) : '') + line(more.extra, w - v - 74, 0, 58, h, 18, 'thin soft end')) + tile(more.lit ? 'sky' : 'chrome', w - v, 0, v, h, line(right, 8, 0, v - 16, h, Math.min(34, h * .62), 'mid big'))); };
 
     /* ── Full screens ─────────────────────────────────────────────────────────────────────── */
-    const floor = name => `<div class="floor stay" style="background:url(/brand/art/${name}.webp)"></div>`;
+    const floor = name => `<div class="floor stay" style="background:url(/brand/art/${name}.webp)"><div class="wall"></div>${name === 'stage' ? '<div class="ring"><i></i></div>' : ''}</div>`;
     /* A plate standing at the front of the floor: the broadcast's, and the sponsor's beside it */
     const plaque = (g, y = 939) => { const one = (src, x, w, h) => pane(700, x, y, w, h, 'white', img(src, w * .07, h * .1, w * .86, h * .8), 'stay'); return g.sponsor ? one(mark, 742, 207, 81) + one(g.sponsor, 971, 207, 81) : one(mark, 851, 207, 81); };
     /* A board. What is in it is drawn VW x VH and made to fit. */
@@ -189,7 +204,7 @@
         return (g.video || more.cover ? '' : floor(more.floor || 'stage')) + `<div class="lean" style="inset:0">` + pane(250, (1920 - w) / 2, y, w, all, 'metal', (logo ? crest(logo, more.colour || (more.league ? '#ffffff' : club.colour), 3, 3, a - 3, head, more.league ? .74 : 1.42) : '') + tile('navy head', logo ? a + 3 : 3, 3, w - 6 - (logo ? a : 0), head, line(title, 30, 0, w - 66 - (logo ? a : 0), head, 65, 'mid big')) +
             (note ? tile('note', 3, 6 + head, w - 6, 45, line(note, 20, 0, w - 46, 45, 32, 'mid')) : '') + tile(more.cls || 'metal', 3, 6 + head + bar, w - 6, h, `<div style="${at(0, 0, more.vw || VW, more.vh || VH)}transform:scale(${k});transform-origin:0 0">${inside(more.vw || VW, more.vh || VH)}</div>`), 'stay') +
             /* Steel caps on the ends of the title, and a line of the team's colour along the foot */
-            [-9, w - 7].map(x => reveal(520, 'top stay', (1920 - w) / 2 + x, y - 3, 16, head + 7, '<div class="cap" style="inset:0"></div>')).join('') +
+            [-9, w - 7].map(x => reveal(520, 'top stay end', (1920 - w) / 2 + x, y - 3, 16, head + 7, '<div class="cap" style="inset:0"></div>')).join('') +
             reveal(520, 'stay', (1920 - w) / 2 + 6, 893, w - 12, 5, `<div class="neon" style="${at(76, 0, (w - 12) / 2 - 100, 4)}${paint(club.colour)}"></div><div class="neon" style="${at((w - 12) / 2 + 24, 0, (w - 12) / 2 - 100, 4)}${paint(club.colour)}"></div><div style="${at(0, 0, 76, 5)}background:#dfe8f2"></div><div style="${at(w - 88, 0, 76, 5)}background:#dfe8f2"></div>`) + '</div>' + (g.video || more.cover ? '' : plaque(g));
     }
     /* A team's bar: logo, name and one line about it on its colour */
@@ -210,9 +225,9 @@
         stats(g) {
             const Y = 972, H = 54, home = g.side !== 'away', x0 = home ? 6 : 214, cw = 584, solo = g.type === 'team', n = solo || !g.number ? 0 : 53, name = solo ? 230 : 178, w = cw - n - name - 3, x1 = x0 + n + name + 3;
             const teamAt = home ? 605 : 6, letters = tile('team', teamAt + (home ? 0 : 103), 4, 90, 48, line(g.abbr, 3, 0, 84, 48, 34), paint(g.colour)), logo = crest(g.logo, g.colour, teamAt + (home ? 94 : 0), 4, 100, 48, 1.88);
-            const flat = (inside, x, w, d) => reveal(d, '', x, Y - 5, w, 64, `<div class="edge tile metal cast" style="left:0;top:5px;width:${w}px;height:54px">${inside}</div>`), last = g.last_name || g.first_name, first = g.last_name ? g.first_name : '';
+            const flat = (inside, x, w, d, over = '') => reveal(d, '', x, Y - 5, w, 64, `<div class="edge tile metal cast" style="left:0;top:5px;width:${w}px;height:54px">${inside}</div>${over && `<div style="left:0;top:5px;width:${w}px;height:54px">${over}</div>`}`), last = g.last_name || g.first_name, first = g.last_name ? g.first_name : '';
             return `<div class="quick" style="inset:0">` + flat(tile('white', 4, 4, 128, 48, img(mark, 6, 2, 116, 44)), 411, 136, 200) + (g.sponsor ? flat(paid(g.sponsor, 3, 4, 150, 48), 1362, 156, 480) : '') +
-                flat(tile('', x0, 4, cw, 48, (n ? tile('chrome', 0, 0, 50, 48, line(g.number, 3, 0, 44, 48, 27, 'mid big')) : '') + tile('navy', n, 0, name, 48, first ? line(first, 13, 3, name - 20, 19, 17, 'thin') + line(last, 13, 21, name - 20, 26, 23, 'big') : line(last, 13, 0, name - 20, 48, 24, 'big')) + tile('glow', x1 - x0, 0, w, 48, stats(g.rows || [], 6, 0, w - 12, 48)) + '<div class="sheet turn"></div>', '--d:140ms;') + letters + logo, 552, 802, 220) + '</div>' +
+                flat(tile('', x0, 4, cw, 48, (n ? tile('chrome', 0, 0, 50, 48, line(g.number, 3, 0, 44, 48, 27, 'mid big')) : '') + tile('navy', n, 0, name, 48, first ? line(first, 13, 3, name - 20, 19, 17, 'thin') + line(last, 13, 21, name - 20, 26, 23, 'big') : line(last, 13, 0, name - 20, 48, 24, 'big')) + tile('glow', x1 - x0, 0, w, 48, stats(g.rows || [], 6, 0, w - 12, 48)) + '<div class="sheet turn"></div>', '--d:140ms;') + letters + logo, 552, 802, 220, trail(802, 54)) + '</div>' +
                 (g.heading || g.tab ? reveal(780, 'bot', 552 + x0 - 3, Y - 35, cw + 6, 34, `<div class="sky edge" style="inset:0">${line(joined(g.heading, g.tab), 14, 0, cw - 22, 34, 18, 'mid thin')}</div>`) : '');
         },
         info(g) {
@@ -288,7 +303,7 @@
         },
         linescore(g) {
             const n = Math.max(9, (g.innings || []).length), w = 1500, x = 210, a = 156, name = 330, tot = 92, x1 = 3 + a + 3 + name + 3, x2 = w - 3 - tot * 4 - 9, step = (x2 - x1 - 3) / n, hh = 46, h = 74, y = LB - hh - h * 2 - 12, heads = ['R', 'H', 'E', 'LOB'];
-            return lip(300, x + 40, LB, w - 80) + pane(0, x, y, w, hh + h * 2 + 12, 'metal lit', glints([a + 200, 5 + hh, 300], [a + 330, 8 + hh + h, -260], [-80, hh + h * 2 + 9, 500]) + tile('white', 3, 3, a, hh, img(mark, 14, 6, a - 28, hh - 12)) + tile('sky', 6 + a, 3, name, hh, line(g.title, 14, 0, name - 28, hh, 25)) + tile('sky', x1, 3, x2 - x1 - 3, hh, (g.innings || []).map((k, i) => line(k, i * step, 0, step, hh, 23, 'mid thin')).join('')) + heads.map((k, i) => tile('sky', x2 + i * (tot + 3), 3, tot, hh, line(k, 4, 0, tot - 8, hh, 27, 'mid gold'))).join('') +
+            return lip(300, x + 40, LB, w - 80) + pane(0, x, y, w, hh + h * 2 + 12, 'metal lit', tile('white', 3, 3, a, hh, img(mark, 14, 6, a - 28, hh - 12)) + tile('sky', 6 + a, 3, name, hh, line(g.title, 14, 0, name - 28, hh, 25)) + tile('sky', x1, 3, x2 - x1 - 3, hh, (g.innings || []).map((k, i) => line(k, i * step, 0, step, hh, 23, 'mid thin')).join('')) + heads.map((k, i) => tile('sky', x2 + i * (tot + 3), 3, tot, hh, line(k, 4, 0, tot - 8, hh, 27, 'mid gold'))).join('') +
                 ['away', 'home'].map((s, r) => { const top = 6 + hh + r * (h + 3); return row(480 + r * 130, 0, top, w - 3, h, '<div class="cells" style="inset:0">' + crest(g[s + '_logo'], g[s + '_colour'], 3, 0, a, h) + tile('navy', 6 + a, 0, name, h, line(g[s + '_nick'], 22, 0, name - 40, h, 38, 'big')) + tile('glow', x1, 0, x2 - x1 - 3, h, (g[s + '_runs'] || []).map((v, i) => (g.batting === s && i === g.now ? tile('chrome', i * step + 2, 8, step - 4, h - 16, line(v, 0, 0, step - 4, h - 16, 34)) : line(v, i * step, 0, step, h, 34, 'mid thin'))).join('')) + heads.map((k, i) => tile('chrome', x2 + i * (tot + 3), 0, tot, h, line(g[`${s}_${k}`], 4, 0, tot - 8, h, 46, 'mid big'))).join('') + '</div>'); }).join('')) + (g.sponsor ? pane(700, x + w - 226, y - 100, 220, 92, 'metal', paid(g.sponsor, 3, 3, 214, 86)) : '');
         },
         /* ── Full screens ── */
