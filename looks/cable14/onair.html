@@ -9,7 +9,7 @@
 <style>
     * { margin:0; box-sizing:border-box; }
     html, body { background:transparent; overflow:hidden; height:100%; }
-    #stage { position:absolute; left:0; top:0; width:1920px; height:1080px; transform-origin:0 0; color:#fff; font:700 30px/1 Cable,CableMore,'Segoe UI',sans-serif; white-space:nowrap; }
+    #stage { position:absolute; left:0; top:0; width:1920px; height:1080px; transform-origin:0 0; color:#fff; font:700 30px/1 Cable,'Segoe UI',sans-serif; white-space:nowrap; }
     #air { text-transform:uppercase; } #air div, #air img { position:absolute; } #air .flow { position:relative; } #air span { display:inline-block; }
     .mid { text-align:center; } .end { text-align:right; } .thin { font-weight:600; } .big { font-weight:800; } .soft { color:#a9cdf5; } .gold { color:#efc053; }
     .chrome .soft, .white .soft { color:#26364e; }
@@ -25,14 +25,21 @@
     .lit .low { background:var(--brush), linear-gradient(#26405f 0, #152c50 8%, #18315a 46.5%, #081a34 47.5%, #061428); }
     /* A board is a dark steel case: near-black navy with one bright streak above the middle, and grey steel cells */
     .lean .metal { background:linear-gradient(#0b1a30, #06101f); }
-    .lean .navy, .lean .glow { background:var(--brush), linear-gradient(#10233f 0, #13294a 14%, #162d4b 28%, #1a324e 36%, #0f1e35 43%, #0d192b 52%, #091220 68%, #060c16); color:#dfe8f2; box-shadow:inset 0 4px #04080f, inset 0 5px #4a586d, inset 0 -3px #04080f; }
+    .lean .navy, .lean .glow { background:var(--brush), linear-gradient(#10233f 0, #13294a 14%, #162d4b 28%, #1a324e 36%, #0f1e35 43%, #0d192b 52%, #091220 68%, #060c16); color:#dfe8f2; }
     .lean .glow { background:linear-gradient(90deg, rgba(34,96,180,.5), transparent 14%, transparent 86%, rgba(34,96,180,.5)), var(--brush), linear-gradient(#142c52 0, #1a365a 30%, #0f1f3a 44%, #0a1529); }
-    .lean .chrome { background:var(--brush), linear-gradient(105deg, rgba(0,0,0,.2), rgba(255,255,255,.08) 60%), linear-gradient(#bcc3d0 0, #b9bec8 38%, #a9adb6 50%, #9a9da5 78%, #83868e); color:#20242c; box-shadow:inset 0 4px #04080f, inset 0 5px #e2e6ee, inset 0 -3px #04080f, inset 2px 0 rgba(255,255,255,.4), inset -2px 0 rgba(50,56,68,.6); }
+    .lean .chrome { background:var(--brush), linear-gradient(105deg, rgba(0,0,0,.2), rgba(255,255,255,.08) 60%), linear-gradient(#bcc3d0 0, #b9bec8 38%, #a9adb6 50%, #9a9da5 78%, #83868e); color:#20242c; }
+    /* Each row wears steel along its top and bottom with black between the rows, and the grey tiles have bright metal ends */
+    .lean .tile { box-shadow:0 0 0 3px #05080e; } .lean .head, .lean .white { box-shadow:none; }
+    .lean .tile::after { content:""; position:absolute; inset:0; z-index:4; pointer-events:none; box-shadow:inset 0 1px #4d5b70, inset 0 3px #93a4ba, inset 0 4px #44536b, inset 0 -1px #3c485a, inset 0 -3px #8493a8, inset 0 -4px #27323f; }
+    .lean .chrome::after { box-shadow:inset 0 1px #7d8592, inset 0 3px #e3e8f0, inset 0 -1px #596270, inset 0 -3px #c3cad4, inset 1px 0 #6c7481, inset 4px 0 #dfe4ec, inset 5px 0 #7a828f, inset -1px 0 #565e6b, inset -4px 0 #cfd5de, inset -5px 0 #6e7683; }
+    .lean .head::after, .lean .note::after, .lean .white::after { box-shadow:none; }
     .lean .note { background:var(--brush), linear-gradient(#6fa9e2 0, #cbdfee 9%, #c6cfe0 34%, #b0b8ca 60%, #8d9bb2); color:#0c182a; box-shadow:0 -1px 7px rgba(50,130,225,.5); }
     .lean .edge::before { border-color:#8f9bb0 #aeb9ca #6f7b90 #aeb9ca; } .lean .head { background:var(--brush), linear-gradient(#162c49 0, #152a46 26%, #1c324c 38%, #09182b 43%, #0a1525 66%, #0b1424); }
     .cap { background:linear-gradient(90deg, #4c5566, #c9d0db 30%, #f1f4f8 46%, #8d97a8 72%, #3f4858); border-radius:7px 7px 3px 3px / 5px; }
     .neon { background:var(--c); box-shadow:0 0 12px var(--c); } .neon::after { content:""; position:absolute; inset:1px 0; background:rgba(255,255,255,.45); }
     .cells .chrome { background:linear-gradient(#e4e7ee, #dde1e9 47%, #c6ccd6 48%, #b9c0cb); box-shadow:inset 0 0 12px 2px rgba(90,104,130,.4); }
+    /* The silver band over the bar at the bottom */
+    .band { background:linear-gradient(#d9e8fb 0, #93b4e0 22%, #7f9cc9 55%, #5f79a6 80%, #1b2c4c); }
     .cast { box-shadow:0 5px 12px rgba(0,0,0,.45); }
     .join { background:linear-gradient(#5f7089, #dff6ff 35%, #9fdcf2 60%, #51627c); }
 
@@ -143,10 +150,10 @@
     const LX = 390, LW = 1140, LB = 1022, LH = 106, BAR = 40;
     /* A bar on top, the row in the middle, and a bar underneath. draw: (y of the row, width) => html */
     function lower(g, draw, more = {}) {
-        const h = more.h || LH, top = more.title ? BAR + 3 : 0, foot = more.foot ? BAR + 3 : 0, extra = more.extra ? BAR + 3 : 0, all = 6 + top + h + foot + extra, y = LB - all, w = LW - 6, bar = (cls, at0, text) => tile(cls, 3, at0, w, BAR, line(text, 24, 0, w - 48, BAR, 24, 'mid'));
+        const h = more.h || LH, top = more.title ? BAR + 3 : 0, foot = more.foot ? BAR + 3 : 0, extra = more.extra ? BAR + 3 : 0, band = foot || extra ? 6 : 0, under = 6 + top + h + band, all = under + foot + extra, y = LB - all, w = LW - 6, bar = (cls, at0, text) => tile(cls, 3, at0, w, BAR, line(text, 24, 0, w - 48, BAR, 24, 'mid'));
         const side = y + 3 + top + (h - 82) / 2;
         return (more.bare ? '' : plate(mark, LX - 198, side, 190, 82, 160, 'left')) + plate(g.sponsor, LX + LW + 8, side, 190, 82, 260, 'right') +
-            lip(260, LX + 70, LB, LW - 140) + pane(0, LX, y, LW, all, 'metal lit', (top ? bar('sky', 3, more.title) : '') + draw(3 + top, w, h) + (extra ? bar('navy low', 6 + top + h, more.extra) : '') + (foot ? bar('navy low', 6 + top + h + extra, more.foot) : '') + glints([-90, 4 + top + h, 420], [560, all - 2, 380], ...(top ? [[620, 1 + top, -340]] : [])));
+            lip(260, LX + 70, LB, LW - 140) + pane(0, LX, y, LW, all, 'metal lit', (top ? bar('sky', 3, more.title) : '') + draw(3 + top, w, h) + (band ? box('band', 0, 3 + top + h, LW, 9) : '') + (extra ? bar('navy low', under, more.extra) : '') + (foot ? bar('navy low', under + extra, more.foot) : '') + glints([-90, 4 + top + h, 420], [560, all - 2, 380], ...(top ? [[620, 1 + top, -340]] : [])));
     }
     /* A player: picture, number, name, then what about them */
     function person(g, y, h, a, inside, w) {
@@ -244,8 +251,9 @@
         },
         /* ── Two teams across the bottom ── */
         between(g, more) {
-            const half = (s, x, w, h, y) => { const home = s === 'home', a = 170; return crest(g[s + '_logo'], g[s + '_colour'], home ? x + w - a : x, y, a, h) + tile('navy', home ? x : x + a + 3, y, w - a - 3, h, line(joined(g[s + '_first'], g[s + '_line'] || g[s + '_record']), 20, 16, w - a - 43, 34, 27, 'thin' + (home ? ' end' : '')) + line(g[s + '_last'], 20, 48, w - a - 43, 48, 42, 'big' + (home ? ' end' : ''))); };
-            return lower(g, (y, w, h) => half('away', 3, (w - 3) / 2, h, y) + half('home', 3 + (w + 3) / 2, (w - 3) / 2, h, y), more);
+            /* One panel from logo to logo, as the station's is */
+            const a = 170, club = (s, x, y, h) => crest(g[s + '_logo'], g[s + '_colour'], x, y, a, h), says = (s, x, w, end) => line(joined(g[s + '_first'], g[s + '_line'] || g[s + '_record']), x, 16, w, 34, 27, 'thin' + end) + line(g[s + '_last'], x, 48, w, 48, 42, 'big' + end);
+            return lower(g, (y, w, h) => { const mid = w - 2 * a - 6, half = mid / 2 - 40; return club('away', 3, y, h) + tile('navy', 6 + a, y, mid, h, says('away', 20, half, '') + says('home', mid - half - 20, half, ' end')) + club('home', 3 + w - a, y, h); }, more);
         },
         matchup: g => DRAW.between(g, {title: g.round || [g.venue, g.city].filter(Boolean).join(', '), foot: joined(g.date, g.time)}),
         series(g) {

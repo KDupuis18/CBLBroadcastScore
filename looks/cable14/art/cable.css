@@ -1,13 +1,9 @@
 /* What the Cable 14 pages are made of: silver frames, navy glass, chrome tiles and each team's colour under gloss.
-   Drawn for this scoreboard from pictures of their broadcasts. Metropolis by Chris Simpson is in the public domain. */
-@font-face { font-family:Cable; src:url(/brand/art/Metropolis-500.woff2) format('woff2'); font-weight:500; }
-@font-face { font-family:CableMore; src:url(/brand/art/Metropolis-extra-500.woff2) format('woff2'); font-weight:500; }
-@font-face { font-family:Cable; src:url(/brand/art/Metropolis-600.woff2) format('woff2'); font-weight:600; }
-@font-face { font-family:CableMore; src:url(/brand/art/Metropolis-extra-600.woff2) format('woff2'); font-weight:600; }
-@font-face { font-family:Cable; src:url(/brand/art/Metropolis-700.woff2) format('woff2'); font-weight:700; }
-@font-face { font-family:CableMore; src:url(/brand/art/Metropolis-extra-700.woff2) format('woff2'); font-weight:700; }
-@font-face { font-family:Cable; src:url(/brand/art/Metropolis-800.woff2) format('woff2'); font-weight:800; }
-@font-face { font-family:CableMore; src:url(/brand/art/Metropolis-extra-800.woff2) format('woff2'); font-weight:800; }
+   Drawn for this scoreboard from pictures of their broadcasts. The lettering is Inter, under the SIL Open Font License (Inter-LICENSE.txt). */
+@font-face { font-family:Cable; src:url(/brand/art/Inter-400.woff2) format('woff2'); font-weight:500; }
+@font-face { font-family:Cable; src:url(/brand/art/Inter-500.woff2) format('woff2'); font-weight:600; }
+@font-face { font-family:Cable; src:url(/brand/art/Inter-600.woff2) format('woff2'); font-weight:700; }
+@font-face { font-family:Cable; src:url(/brand/art/Inter-700.woff2) format('woff2'); font-weight:800; }
 /* The shades are measured from the station's own graphics. Every surface is glass over metal: it brightens down to a hard line across the middle and is much darker below it. */
 #stage { --brush:url(/brand/art/brush.webp); }
 .navy { background:var(--brush), linear-gradient(rgba(190,215,255,.13) 0, transparent 5%), linear-gradient(#182a45 0, #1a304f 30%, #1e385c 46.5%, #0e1f39 47.5%, #0a182d 60%, #071324 88%, #0e1a30); color:#dde6f0; text-shadow:0 1px 3px rgba(0,6,18,.8); }
