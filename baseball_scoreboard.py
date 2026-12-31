@@ -1097,7 +1097,8 @@ def check_milestones_for_player(player, delta_hr=0, delta_rbi=0, delta_sb=0, del
 
 
 # ── Single-Season Franchise Records ───────────────────────────────────────────
-# Hardcoded club records. When a player's SEASON total passes (not ties) the
+# The Chatham-Kent Barnstormers' own records, and nobody else's: no other club's
+# are known, so no other club's players are checked. When a player's SEASON total passes (not ties) the
 # existing mark, a one-time "New Franchise Record" milestone fires through the
 # same overlay as the regular HR/RBI/SB milestones.
 #
@@ -1115,6 +1116,8 @@ FRANCHISE_RECORDS = {
     'Saves':                {'holder': 'Garret Day',       'value': 6,  'label': 'Single-Season Saves'},
 }
 
+RECORDS_CLUB = 'CHATHAMKENTBARNSTORMERS'
+
 # Players who have already broken a given record this run of the app, so the
 # milestone only fires once even though their total keeps climbing afterward.
 _franchise_records_broken = set()
@@ -1123,14 +1126,14 @@ def check_franchise_record(player_or_pitcher, stat_key, new_total, gained=0):
     """Fire a one-time franchise-record milestone if new_total strictly
     exceeds the current record. gained is how many came on this play: only
     the play that passes the record counts, not the ones after it in later
-    games. The records are ours, so opponents can't break them.
+    games. Only the club that holds the records can break them, on its own broadcast.
     """
     record = FRANCHISE_RECORDS.get(stat_key)
     if not record or gained and new_total - gained > record['value']:
         return None
     side = side_of(player_or_pitcher)
     ours, club = (_match_team(n, CBL_TEAM_NAMES) or _norm_team_id(n) for n in (club_name(), game_state[side]['name']))
-    if ours != club:
+    if not ours == club == RECORDS_CLUB:
         return None
 
     name = player_or_pitcher.get('name', '').strip()

@@ -3857,6 +3857,14 @@ def test_scorebug_milestones(slabs, monkeypatch):
     ohta = {**batter, 'name': 'Yushin Ohta'}
     home['lineup'][1] = ohta
     assert not sb.check_franchise_record(ohta, 'RBI', 47, 1) and sb.check_franchise_record(ohta, 'RBI', 49, 2)       # the holder can beat their own
+    # They are the Barnstormers' records: on another club's own broadcast its players aren't measured against them
+    monkeypatch.setattr(sb, '_franchise_records_broken', set())
+    was = home['name']
+    home['name'] = 'Hamilton Cardinals'
+    monkeypatch.setattr(sb, 'club_name', lambda: 'Hamilton Cardinals')
+    assert not sb.check_franchise_record(ohta, 'RBI', 49, 2) and not sb.check_franchise_record(batter, 'HR', 17, 1)
+    home['name'] = was
+    assert not sb.check_franchise_record(ohta, 'RBI', 49, 2)          # nor the Barnstormers', on somebody else's
     assert answer(False)['success'] and waiting() is None and mark() is None
     slabs.post('/api/scorebug/settings', json={'milestones': False})
     assert mark() is None
