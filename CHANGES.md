@@ -2,6 +2,10 @@
 
 The newest version comes first, and its number is the one the scoreboard shows. Fixes and small additions, such as one new button, change the third number (1.11.2). Major changes change the second (1.12).
 
+## 1.12.1 (December 31, 2026)
+
+- Fixed: in the Majors TV scorebug, the bases are square and centred over the count and the outs, the CBL logo is centred under the teams, and a score of 10 or more no longer touches the team's name
+
 ## 1.12 (December 31, 2026)
 
 - New: the Cable 14 look for the Hamilton Cardinals, with its own scorebug, home run animation, lower thirds and full screens. The Cable 14 logo is built in. Choose it on the Setup page
