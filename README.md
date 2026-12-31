@@ -300,7 +300,7 @@ Anything typed replaces the automatic words. Showing a graphic takes out the one
 **Graphics > League assets** (`/assets`) has the replay wipes: two for the CBL and one for each team, with its own logo and a move of its own. Tap one to see it. Choose **vMix** or **OBS** at the top and the page gives the right file, the cut point and the steps to add it. Below are the CBL logo, wordmarks and city drawings as see-through PNG files.
 
 - vMix gets a folder of numbered pictures for its **Image Sequence / Stinger** input. OBS gets a WebM for a **Stinger** transition.
-- The files are in `wipes/`: `<id>.webp` (every frame, which the vMix pictures are made from), `<id>.webm`, `<id>.jpg` and `wipes.json`, the list. To change a wipe, replace its files and its `cut` and `length` in milliseconds.
+- The files are in `wipes/`: `<id>.webp` (30 frames a second, which the vMix pictures are made from), `<id>.webm` (60 frames a second, for OBS and the on-air pages), `<id>.jpg` and `wipes.json`, the list. To change a wipe, replace its files and its `cut` and `length` in milliseconds.
 
 Full screen graphics can use them too. **Graphics > Scorebug and wipes** sets what they all come on with and go off with. **Match the graphic** uses the wipe of the team a graphic is about (player, lineup, schedule; Starting Soon and Sign Off use your own team's) and the CBL's for the rest. To give one graphic its own, open it under **Make or edit > More options** and set **Comes on with** and **Goes off with**; it is saved with the preset and works from the rundown and the Stream Deck too. The on-air page plays the wipe itself (`wipe.js`, shared by every look), so nothing is set up in vMix or OBS. Going from one full screen to another uses one wipe. If a wipe can't play, the graphic uses its own animation. In vMix, put the on-air pages on a higher overlay than the scorebug, or the scorebug shows on top of the wipe.
 
@@ -313,7 +313,7 @@ Full screen graphics can use them too. **Graphics > Scorebug and wipes** sets wh
 
 Scoring, the scorebug, every graphic, the Stream Deck addresses, the rundown, social posts and the reports work the same. They come from the scoreboard, not from vMix.
 
-1. Add three **Browser** sources, 1920 x 1080, above the cameras: `http://localhost:5000/scorebug`, `/onair1` and `/onair2`. Leave "Shutdown source when not visible" and "Refresh browser when scene becomes active" unticked. To use them in several scenes, put them in one scene and add that scene to the others.
+1. Add three **Browser** sources, 1920 x 1080, above the cameras: `http://localhost:5000/scorebug`, `/onair1` and `/onair2`. Leave "Shutdown source when not visible" and "Refresh browser when scene becomes active" unticked. To use them in several scenes, put them in one scene and add that scene to the others. For smooth animations, choose **60** under OBS's **Settings > Video > Common FPS Values** and leave "Use custom frame rate" unticked on these sources.
 2. Choose **OBS** under **Settings > Broadcast program**, or on the last step of the setup page. That hides everything that only works with vMix, stops sending to vMix, and has home runs and strikeouts play in the scorebug. Choosing **vMix** brings it all back with its settings kept.
 
 3. For ad breaks, make a scene called Ads with one **Browser** source in it, 1920 x 1080: `http://localhost:5000/ads`. Tick **Control audio via OBS**, and leave the same two boxes unticked. On **Game day > Ad breaks**, tick **Load each break by itself**.

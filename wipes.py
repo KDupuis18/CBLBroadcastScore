@@ -1,8 +1,8 @@
 """The league's replay wipes, one for the CBL and one for each team.
 
 wipes/ holds, for each one:
-    <id>.webp   every frame, see-through. The page plays it, and vMix's pictures are made from it
-    <id>.webm   the same for OBS
+    <id>.webp   see-through, 30 frames a second. The assets page plays it, and vMix's pictures are made from it
+    <id>.webm   the same at 60 frames a second, for OBS and for the on-air pages
     <id>.jpg    how it looks when it covers the screen
 and wipes.json, which lists them in order: id, team ('' for the league's), name, about, cut, length, and hold: the frame a break
 roll-out stops on, with the logo settled (milliseconds). rollout-full.webm and rollout-short.webm are its sound, with and without a broadcast logo.

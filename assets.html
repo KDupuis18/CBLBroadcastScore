@@ -49,8 +49,10 @@
     <div class="steps" data-for="obs" hidden><h2>Adding a wipe to OBS</h2><ol>
         <li>Download it to a folder it can stay in, on the PC that runs OBS.</li>
         <li>Under Scene Transitions, press <b>+</b> and choose <b>Stinger</b>. Browse to the file.</li>
-        <li>Set Transition Point Type to <b>Time (milliseconds)</b> and type the cut point shown under the wipe.</li></ol>
+        <li>Set Transition Point Type to <b>Time (milliseconds)</b> and type the cut point shown under the wipe.</li>
+        <li>If your version has <b>Preload Video to RAM</b>, tick it.</li></ol>
         <h2>The scoreboard in OBS</h2><ul>
+        <li>For smooth wipes and graphics, choose <b>60</b> under <b>Settings &gt; Video &gt; Common FPS Values</b>. The wipes are made at 60, and OBS starts out at 30. Leave “Use custom frame rate” unticked on the Browser sources.</li>
         <li>Add three <b>Browser</b> sources, each 1920 x 1080, above the cameras in every scene that needs them: <code data-page="scorebug"></code> <code data-page="onair1"></code> <code data-page="onair2"></code></li>
         <li>Leave “Shutdown source when not visible” and “Refresh browser when scene becomes active” unticked.</li>
         <li>On the scoreboard, choose <b>OBS</b> under <b>Settings &gt; Broadcast program</b>.</li>
