@@ -12,27 +12,27 @@
     #stage { position:absolute; left:0; top:0; width:1920px; height:1080px; transform-origin:0 0; color:#fff; font:700 30px/1 Cable,CableMore,'Segoe UI',sans-serif; white-space:nowrap; }
     #air { text-transform:uppercase; } #air div, #air img { position:absolute; } #air .flow { position:relative; } #air span { display:inline-block; }
     .mid { text-align:center; } .end { text-align:right; } .thin { font-weight:600; } .big { font-weight:800; } .soft { color:#a9cdf5; } .gold { color:#efc053; }
-    .chrome .soft, .white .soft { color:#4b617f; }
+    .chrome .soft, .white .soft { color:#26364e; }
     img { object-fit:contain; } .shadow { filter:drop-shadow(0 3px 4px rgba(0,0,0,.45)); }
     .tile { overflow:hidden; } .metal { background:linear-gradient(100deg, #b4c3d6, #edf6fb 22%, #9fb1c9 45%, #dfeaf4 62%, #a3b5cc 80%, #cfdbe8); }
     /* The end of a frame is lit blue, a steel lip shows under it, and glints lie along its lines */
-    .lit { box-shadow:-4px 0 18px -1px rgba(30,130,255,.9), 3px 0 14px -2px rgba(40,130,255,.7), 0 6px 14px rgba(0,0,0,.5); } .lit::before { border-color:#d9e6f5 #5aaeff #a9bcd6 #6cbcff; }
+    .lit { box-shadow:-4px 0 18px -1px rgba(24,110,225,.7), 3px 0 14px -2px rgba(30,110,225,.5), 0 6px 14px rgba(0,0,0,.5); } .lit::before { border-color:#b9c9dd #4596e6 #8a9db9 #55a2e8; }
     .lit::after { content:""; position:absolute; inset:3px; z-index:5; pointer-events:none; mix-blend-mode:screen; background:linear-gradient(90deg, rgba(20,120,255,.95) 0, rgba(8,70,225,.6) 1.2%, rgba(4,40,170,.25) 3%, transparent 6%, transparent 93%, rgba(10,95,235,.4) 99%, rgba(20,130,255,.7)); }
     .lip { background:var(--brush, none), linear-gradient(#2c3950 0, #46546d 22%, #aab4c4 42%, #6c788d 62%, #c3cad6 84%, #59657a); clip-path:polygon(0 0, 100% 0, calc(100% - 26px) 100%, 26px 100%); }
     .glint { animation:glint 7s ease-in-out infinite alternate; z-index:7; } @keyframes glint { from { transform:none; } to { transform:translateX(var(--run)); } }
     /* The lower thirds are a bluer glass that brightens at the bottom */
-    .lit .navy { background:var(--brush), linear-gradient(#26508f 0, #143666 6%, #17396d 30%, #1b4078 46.5%, #0b2348 47.5%, #0d2a58 72%, #144594); }
-    .lit .low { background:var(--brush), linear-gradient(#33507c 0, #1c3862 8%, #20406e 46.5%, #0b2344 47.5%, #081a33); }
+    .lit .navy { background:var(--brush), linear-gradient(#1d3f74 0, #0f2a55 6%, #102b57 30%, #122f5e 46.5%, #071c3b 47.5%, #092146 72%, #0f3470); }
+    .lit .low { background:var(--brush), linear-gradient(#26405f 0, #152c50 8%, #18315a 46.5%, #081a34 47.5%, #061428); }
     /* A board is a dark steel case: near-black navy with one bright streak above the middle, and grey steel cells */
     .lean .metal { background:linear-gradient(#0b1a30, #06101f); }
-    .lean .navy, .lean .glow { background:var(--brush), linear-gradient(#142f55 0, #1a3658 12%, #1d3a5b 26%, #284361 34%, #122540 42%, #142239 50%, #0f1a2c 66%, #0c1421); color:#eaf5ff; box-shadow:inset 0 1px #6b7d96, inset 0 -1px #56616f; }
-    .lean .glow { background:linear-gradient(90deg, rgba(46,120,214,.55), transparent 14%, transparent 86%, rgba(46,120,214,.55)), var(--brush), linear-gradient(#1b3a68 0, #234470 30%, #14294a 44%, #0f1f38); }
-    .lean .chrome { background:var(--brush), linear-gradient(105deg, rgba(0,0,0,.16), rgba(255,255,255,.12) 60%), linear-gradient(#dbe2f0 0, #d6dbe6 38%, #c8ccd5 50%, #b9bbc3 78%, #a5a6ae); color:#262a33; box-shadow:inset 2px 2px 0 rgba(255,255,255,.75), inset -2px -2px 0 rgba(70,76,88,.6); }
-    .lean .note { background:var(--brush), linear-gradient(#8fc5fb 0, #dff4fc 9%, #dbe4f6 34%, #c6cee1 60%, #a9b7cd); color:#0e1a30; box-shadow:0 -1px 8px rgba(70,160,255,.7); }
-    .lean .edge::before { border-color:#8f9bb0 #aeb9ca #6f7b90 #aeb9ca; } .lean .head { background:var(--brush), linear-gradient(#1c3658 0, #1b3454 26%, #263f5d 38%, #0c2038 43%, #0e1c31 66%, #101c33); }
+    .lean .navy, .lean .glow { background:var(--brush), linear-gradient(#10233f 0, #13294a 14%, #162d4b 28%, #1a324e 36%, #0f1e35 43%, #0d192b 52%, #091220 68%, #060c16); color:#dfe8f2; box-shadow:inset 0 4px #04080f, inset 0 5px #4a586d, inset 0 -3px #04080f; }
+    .lean .glow { background:linear-gradient(90deg, rgba(34,96,180,.5), transparent 14%, transparent 86%, rgba(34,96,180,.5)), var(--brush), linear-gradient(#142c52 0, #1a365a 30%, #0f1f3a 44%, #0a1529); }
+    .lean .chrome { background:var(--brush), linear-gradient(105deg, rgba(0,0,0,.2), rgba(255,255,255,.08) 60%), linear-gradient(#bcc3d0 0, #b9bec8 38%, #a9adb6 50%, #9a9da5 78%, #83868e); color:#20242c; box-shadow:inset 0 4px #04080f, inset 0 5px #e2e6ee, inset 0 -3px #04080f, inset 2px 0 rgba(255,255,255,.4), inset -2px 0 rgba(50,56,68,.6); }
+    .lean .note { background:var(--brush), linear-gradient(#6fa9e2 0, #cbdfee 9%, #c6cfe0 34%, #b0b8ca 60%, #8d9bb2); color:#0c182a; box-shadow:0 -1px 7px rgba(50,130,225,.5); }
+    .lean .edge::before { border-color:#8f9bb0 #aeb9ca #6f7b90 #aeb9ca; } .lean .head { background:var(--brush), linear-gradient(#162c49 0, #152a46 26%, #1c324c 38%, #09182b 43%, #0a1525 66%, #0b1424); }
     .cap { background:linear-gradient(90deg, #4c5566, #c9d0db 30%, #f1f4f8 46%, #8d97a8 72%, #3f4858); border-radius:7px 7px 3px 3px / 5px; }
     .neon { background:var(--c); box-shadow:0 0 12px var(--c); } .neon::after { content:""; position:absolute; inset:1px 0; background:rgba(255,255,255,.45); }
-    .cells .chrome { background:linear-gradient(#fff, #fdfdff 70%, #f0f4fa); box-shadow:inset 0 0 12px 2px rgba(120,134,160,.42); }
+    .cells .chrome { background:linear-gradient(#e4e7ee, #dde1e9 47%, #c6ccd6 48%, #b9c0cb); box-shadow:inset 0 0 12px 2px rgba(90,104,130,.4); }
     .cast { box-shadow:0 5px 12px rgba(0,0,0,.45); }
     .join { background:linear-gradient(#5f7089, #dff6ff 35%, #9fdcf2 60%, #51627c); }
 
@@ -105,7 +105,7 @@
         const [r, g, b] = m.slice(1).map(h => { const c = parseInt(h, 16) / 255; return c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; });
         return .2126 * r + .7152 * g + .0722 * b;
     }
-    const paint = colour => `--c:${safe(colour || '#1d3f70')};--t:${bright(colour) > .42 ? '#14253f' : '#fff'};`;
+    const paint = colour => `--c:${safe(colour || '#1d3f70')};--t:${bright(colour) > .42 ? '#101c30' : '#eef0f4'};`;
 
     /* ── Parts ────────────────────────────────────────────────────────────────────────────── */
     const at = (x, y, w, h) => `left:${x}px;top:${y}px;width:${w}px;height:${h}px;`;
