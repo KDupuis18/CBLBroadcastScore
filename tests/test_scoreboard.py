@@ -3349,8 +3349,12 @@ def test_the_dashboard_panel_has_every_graphic(slabs):
         assert root.find('meta/params/param').get('value') == '10.0.0.7x' and "GIVEN = '10.0.0.7x/CBL'" in root.find('meta/api').text and '%(' not in root.find('meta/api').text
         ids = [b.get('id') for b in root.iter('button') if (b.get('id') or '').startswith('p-')]
         assert sorted(ids) == sorted('p-' + p['id'] for p in presets) and 'p-' + made in ids
-        assert all(len(list(tab.iter('button'))) <= most for tab in root.find('tab'))
+        assert all(len(list(tab.iter('button'))) <= most for tab in root.find('tab') if tab.get('id') != 'players')
+        spots = [b for b in root.iter('button') if b.get('id').startswith('pl-')]
+        assert len(spots) == 20 and spots[0].find('task').text == "player('away', '1');"
         for b in root.iter('button'):               # each presses an address the scoreboard has
+            if b.get('id').startswith(('pl-', 'as-', 'to-')):
+                continue
             path = re.fullmatch(r"press\('(/api/[^']+)'\);", b.find('task').text)[1]
             assert slabs.get(path + ('&' if '?' in path else '?') + 'panel=1').status_code == 200, path
         script = root.find('meta/api').text                             # everything it recolours is there
@@ -3364,6 +3368,44 @@ def test_the_dashboard_panel_has_every_graphic(slabs):
     for title, designs in dashboard.WHEN:           # sorted like the On air tab
         assert title in page and all(f"'{d}'" in page.split('const WHEN')[1][:900] for d in designs)
     assert slabs.get('/api/address').get_json()['address']
+
+
+def test_any_player_can_go_up(slabs):
+    state = lambda: slabs.get('/api/graphics').get_json()
+    press = lambda path: slabs.get('/api/player/' + path)
+    sb.game_state['home']['lineup'] = sb.init_lineup()
+    assert 'Nobody' in press('show/home/3').get_json()['error'] and press('show/nowhere/1').status_code == 400 and press('spin/home/1').status_code == 404
+    for side in ('away', 'home'):
+        sb.game_state[side]['name'] = f'{side.title()} Team'
+        for n, p in enumerate(sb.game_state[side]['lineup'], 1):
+            p.update(name=f'{side.title()} Batter{n}', number=str(n), position='SS', season_ab=100, season_hits=30, season_games=30)
+        sb.game_state[side]['pitchers'] = [{**sb.init_pitcher(), 'name': f'{side.title()} Arm', 'number': '40', 'season_ip': 50.0, 'season_games': 10}]
+        sb.game_state[side]['current_pitcher_index'] = 0
+    shown = lambda side, spot: next(p for p in state()['players'][side]['players'] if p['spot'] == spot)
+    assert press('load/home/3').get_json() == {'success': True, 'on': False} and shown('home', '3')['on'] == 'loaded'
+    assert press('toggle/home/3').get_json()['on'] and shown('home', '3') == {**shown('home', '3'), 'on': 'air', 'show': 'stats'}
+    assert slabs.get('/api/panel').get_json()['screen_1'] == {'on': True, 'name': 'Home Batter3'}
+    # Another view of the same player takes its place, and the other screen is on its own
+    assert press('toggle/home/3?as=full').get_json()['on'] and shown('home', '3')['show'] == 'full'
+    assert press('toggle/away/P?screen=2').get_json()['on'] and sb.slabs.on_air == {1, 2} and shown('away', 'P')['on'] == 'air'
+    assert not press('toggle/away/P?screen=1').get_json()['on'] and sb.slabs.on_air == {1}
+    # Nothing to show leaves what is on air alone
+    assert press('toggle/away/2?as=today').status_code == 400 and shown('home', '3')['on'] == 'air'
+    assert press('show/home/3?as=spin').status_code == 400
+    # A substitute takes over the spot
+    sb.game_state['home']['lineup'][2] = {**sb.init_player(), 'name': 'Home Sub', 'season_ab': 90, 'season_hits': 20}
+    assert shown('home', '3')['name'] == 'Home Sub' and not shown('home', '3')['on']
+
+
+def test_choosing_the_screen_for_a_graphic(slabs):
+    screen = lambda: next(p for p in sb.slabs.all()['presets'] if p['id'] == 'crew')['slab']['screen']
+    move = lambda preset, n: slabs.post('/api/graphics/screen', json={'preset': preset, 'screen': n})
+    sb.slabs.show('crew')
+    assert move('crew', 2).get_json()['success'] and screen() == 2 and sb.slabs.screens_with('crew') == [2]         # only loaded, so it moves over
+    assert sb.graphics.Presets(sb.slabs.path).all()['live_2']['preset'] == 'crew'
+    sb.slabs.on_air.add(2)
+    assert move('crew', 1).get_json()['success'] and screen() == 1 and sb.slabs.screens_with('crew') == [2] and sb.slabs.on_air == {2}     # on air, so it stays put
+    assert move('gone', 1).status_code == 400
 
 
 def test_the_dashboard_panel_wears_a_teams_colours(slabs, tmp_path, monkeypatch):

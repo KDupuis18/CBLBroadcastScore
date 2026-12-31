@@ -358,13 +358,14 @@ Press **Save image** and post it yourself; nothing is sent anywhere. You can cha
 
 ## Screens and Stream Deck
 
-**Two graphics at once:** add `http://localhost:5000/onair2` as a second Web Browser input on another overlay, and set one of the two presets to **Screen 2**. Its Stream Deck address stays the same. Whichever overlay is higher in vMix covers the other where they overlap.
+**Two graphics at once:** add `http://localhost:5000/onair2` as a second Web Browser input on another overlay, and tap the **2** beside one of the two on the On air tab of the Graphics page. It goes up on screen 2 from then on, from its Stream Deck and DashBoard buttons too, until you tap **1**. Whichever overlay is higher in vMix covers the other where they overlap.
 
 **Ross DashBoard:** the Stream Deck tab of the Graphics page also makes a control panel for DashBoard, Ross Video's free program for Windows and Mac. Choose whether DashBoard runs on this PC or another computer, and touchscreen or mouse buttons, then open the downloaded file in DashBoard. Pick the CBL or a team, here or at the top of the panel, and it takes on that team's colours, logo and city drawing. Buttons for full-screen graphics are blue, and anything on air is red.
 
 - The address of the scoreboard PC is at the top of the panel. Type another one and press Enter to change it. It turns green and says **Connected** when the scoreboard answers.
 - Every graphic has a button that puts it on, and takes it off when pressed again. It is red while the graphic is on air. **Take**, **Next** and **Last** work the rundown, and the scorebug, both screens, **Break roll-out** and **Everything off now** have their own buttons.
 - The score, what is on each screen and the time left in an ad break are along the top. If a graphic can't be shown, the reason comes up at the top right.
+- The **Players** tab has both batting orders and pitchers, filled in from the lineups and changed by substitutions. Choose **Season stats**, **Today** or **Full screen** and a screen, then press a player. Press again to take them off.
 - Download it again after adding, renaming or deleting a graphic.
 
 It uses the same port as the iPad, so another computer has to be on the same network. The panel was checked with DashBoard's kind of script, but not yet in DashBoard itself.
@@ -376,6 +377,7 @@ It uses the same port as the iPad, so another computer has to be on the same net
 | `/api/slab/toggle?preset=pitcher` | Shows whoever is on the mound, or hides them. Covers both starters and every pitching change |
 | `/api/slab/toggle?preset=batter`, `batter-info`, `pitchers`, `due-up`, `pitching-change`, `player-of-the-game`, `lineup-away`, `lineup-home`, `matchup`, `series`, `crew`, `event` | The ready-made presets |
 | `/api/slab/toggle?preset=<name>` | The same for any preset |
+| `/api/player/toggle/home/3` | The third batter in the home order, whoever that is now. Use `away` or `home`, and 1 to 9 or `P` for the pitcher. Add `?as=today` for today's at-bats or pitching, `?as=full` for the full screen, and `&screen=2` for screen 2 |
 | `/api/slab/show`, `/toggle` | Whatever is loaded on screen 1. Add `?screen=2` for screen 2 |
 | `/api/slab/background` | Background video on or off behind whatever is loaded on screen 1. Add `?screen=2` for screen 2 |
 | `/api/slab/hide` | Hides both screens. Add `?screen=1` or `?screen=2` for just one |

@@ -45,6 +45,15 @@
     .presets { grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); }
     #presets h2:not(:first-child) { margin-top:20px; }
     .recall { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:50px; padding:4px 12px; text-align:left; line-height:1.15; border-color:var(--line); }
+    /* The 1 and 2 beside each graphic: the screen it goes up on */
+    .spot { display:flex; min-width:0; } .spot .recall { flex:1; min-width:0; border-radius:4px 0 0 4px; } .which { flex:none; display:flex; }
+    .which button { width:34px; min-height:50px; height:auto; padding:0; border-color:var(--line); border-left:0; border-radius:0; color:var(--muted); font-size:16px; font-weight:600; } .which button:last-child { border-radius:0 4px 4px 0; }
+    .which [aria-pressed=true] { background:none; border-color:var(--line); color:var(--text); } .which [data-to="2"][aria-pressed=true] { background:var(--text); color:var(--bg); }
+    .recall .state { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); } .recall { position:relative; }
+    #players { margin-bottom:20px; } #players summary { font-size:21px; font-weight:700; } #players:not([open]) { margin-bottom:12px; }
+    .ask { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 12px; } .ask .seg:first-child { flex:1 1 300px; } .ask .seg:last-child { flex:0 1 200px; }
+    .clubs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 8px; } .clubs h3 { font-size:18px; } .clubs > div { display:grid; gap:4px; align-content:start; }
+    .clubs .recall { min-height:44px; justify-content:flex-start; } .clubs .recall span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .clubs i { flex:none; width:16px; color:var(--muted); font-style:normal; } .clubs .air i { color:#fff; }
     .recall small { flex:none; color:var(--muted); font-size:15px; font-weight:500; }
     .recall.on { border-color:var(--text); box-shadow:inset 0 0 0 1px var(--text); }
     .recall.air { background:var(--up); border-color:var(--up); box-shadow:none; color:#fff; } .recall.air small { color:#fff; }
@@ -154,6 +163,11 @@
         <button id="roll">Everything off now, for a break</button>
     </section>
     <section>
+        <details id="players"><summary>Players</summary>
+            <div class="ask"><div class="seg" id="player-as" role="group" aria-label="What to show"><button data-as="stats">Season stats</button><button data-as="today">Today</button><button data-as="full">Full screen</button></div>
+                <div class="seg" id="player-on" role="group" aria-label="Which screen"><button data-on="1">Screen 1</button><button data-on="2">Screen 2</button></div></div>
+            <div class="clubs"></div>
+        </details>
         <div id="presets"></div>
         <details id="extras"><summary>More graphics</summary><div class="presets" id="extra"></div></details>
         <h2 class="gap">Tonight</h2>
@@ -676,7 +690,7 @@
             button.disabled = !air.graphic;
             const preset = live && state.presets.find(p => p.id === live.preset);
             if (preset) loaded[preset.id] = air.on ? 'on air' : 'loaded';
-            pane.querySelector('.name').textContent = !live ? i ? 'Tap a graphic marked Screen 2 to load it here. To move any other one here, press Edit and change its screen.' : 'Tap a graphic to load it. Show puts it on air.' : preset ? preset.name : 'Not saved as a preset: ' + subject(live.slab);
+            pane.querySelector('.name').textContent = !live ? i ? 'Tap the 2 beside a graphic to use it here, then tap the graphic.' : 'Tap a graphic to load it. Show puts it on air.' : preset ? preset.name : (live.slab.type === 'player' && !live.slab.name.startsWith('@') ? '' : 'Not saved as a preset: ') + subject(live.slab);
             pane.querySelector('.clear').disabled = pane.querySelector('.alter').disabled = !live;
             pane.querySelector('.film').hidden = !live || !options.full_screen.includes(live.slab.design);
             pane.querySelector('.try-wipe').hidden = !(air.graphic && (air.graphic.wipes && air.graphic.wipes.in || air.graphic.wipe && air.graphic.wipe.photos.length));
@@ -690,7 +704,9 @@
             pane.querySelector('.film input').checked = !!live && !!live.slab.video;
         });
         byId('tabs').querySelector('i').hidden = !state.screens.some(x => x.air.on);
-        const tile = p => `<button class="recall ${loaded[p.id] === 'on air' ? 'air' : loaded[p.id] ? 'on' : ''}" data-id="${p.id}" title="${esc(design(p.slab))}"><span>${esc(p.name)}</span>${loaded[p.id] || p.slab.screen === 2 ? `<small>${loaded[p.id] === 'on air' ? 'On air' : loaded[p.id] ? 'Loaded' : 'Screen 2'}</small>` : ''}</button>`;
+        const which = p => `<span class="which" role="group" aria-label="Screen for ${esc(p.name)}">${[1, 2].map(n => `<button data-to="${n}" aria-label="Screen ${n}" aria-pressed="${(p.slab.screen || 1) === n}">${n}</button>`).join('')}</span>`;
+        const tile = p => `<div class="spot"><button class="recall ${loaded[p.id] === 'on air' ? 'air' : loaded[p.id] ? 'on' : ''}" data-id="${p.id}" title="${esc(design(p.slab))}"><span>${esc(p.name)}</span>${loaded[p.id] ? `<small class="state">${loaded[p.id] === 'on air' ? 'On air' : 'Loaded'}</small>` : ''}</button>${which(p)}</div>`;
+        paintPlayers();
         const put = (box, html) => { if (box.shown !== html) box.innerHTML = box.shown = html; };
         const main = state.presets.filter(p => p.every_game), rest = state.presets.filter(p => !p.every_game);
         const when = p => WHEN.findIndex(([, designs]) => designs.includes(p.slab.design)), group = p => when(p) < 0 ? 1 : when(p);
@@ -707,6 +723,27 @@
         paintWarming();
         paintDecisions();
     }
+    /* Anyone in the game, by their place in the order. Folded away until it is wanted, and it stays the way it was left */
+    const keep = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
+    const picked = {as: 'stats', on: 1};
+    byId('players').open = keep('players-open') === 'yes';
+    byId('players').ontoggle = e => { if (e.target === byId('players')) keep('players-open', e.target.open ? 'yes' : ''); };
+    function paintPlayers() {
+        byId('player-as').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.as === picked.as));
+        byId('player-on').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.on === picked.on));
+        const who = (side, p) => `<button class="recall ${{air: 'air', loaded: 'on'}[p.on] || ''}" data-side="${side}" data-spot="${p.spot}"><i>${p.spot}</i><span>${p.number ? '#' + esc(p.number) + ' ' : ''}${esc(p.name)}</span><small>${p.on === 'air' ? 'On air' : p.up ? 'Batting' : p.spot === 'P' ? '' : esc(p.position)}</small></button>`;
+        const clubs = Object.entries(state.players || {}), box = byId('players').querySelector('.clubs');
+        const html = clubs.map(([side, t]) => { const named = t.players.filter(p => p.name); return `<div><h3>${esc(t.team)}</h3>${named.map(p => who(side, p)).join('') || '<p class="note">No lineup yet. Put it in under Lineups on the Scoreboard page.</p>'}</div>`; }).join('');
+        if (box.shown !== html) box.innerHTML = box.shown = html;
+    }
+    byId('player-as').onclick = e => { if (e.target.dataset.as) { picked.as = e.target.dataset.as; paintPlayers(); } };
+    byId('player-on').onclick = e => { if (e.target.dataset.on) { picked.on = +e.target.dataset.on; paintPlayers(); } };
+    byId('players').querySelector('.clubs').onclick = async e => {
+        const b = e.target.closest('[data-spot]');
+        if (!b) return;
+        const d = await api(`/api/player/load/${b.dataset.side}/${b.dataset.spot}?as=${picked.as}&screen=${picked.on}`, {});
+        say(d.success ? '' : d.error, true, 'list-msg'); refresh();
+    };
     /* Saved as soon as it is chosen, so the button on the Stream Deck always has tonight's */
     const summary = (id, text) => { byId(id).querySelector('summary span').textContent = text; };
     function paintStars() {
@@ -811,7 +848,12 @@
         const preset = state.presets.find(p => p.id === id);
         if (preset && preset.slab.design === 'star' && !byId('star-0').value) { placeStars(true); byId('stars').open = true; byId('stars').scrollIntoView({block: 'center'}); byId('star-0').focus(); }
     }
-    byId('presets').onclick = byId('extra').onclick = e => { const tile = e.target.closest('[data-id]'); if (tile) load(tile.dataset.id); };
+    byId('presets').onclick = byId('extra').onclick = e => { const tile = e.target.closest('[data-id]'), to = e.target.closest('[data-to]'); if (to) sendTo(to.closest('.spot').querySelector('[data-id]').dataset.id, +to.dataset.to); else if (tile) load(tile.dataset.id); };
+    async function sendTo(id, screen) {
+        const d = await api('/api/graphics/screen', {preset: id, screen});
+        if (d.success && editing === id) { draft.screen = screen; paint(); }
+        say(d.success ? '' : d.error, true, 'list-msg'); refresh();
+    }
     byId('open').onchange = e => { const id = e.target.value; e.target.blur(); edit(state.presets.find(p => p.id === id) || null); };
     document.querySelectorAll('.now[data-screen]').forEach(pane => {
         const screen = +pane.dataset.screen;

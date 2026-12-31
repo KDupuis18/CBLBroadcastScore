@@ -14,12 +14,13 @@ WHEN = (('Before the game', ('soon', 'opener', 'count_corner', 'count_bar', 'mat
 SIZES = {'touch': {'across': 4, 'down': 5, 'side': 260, 'foot': 120, 'text': 20, 'gap': 6}, 'mouse': {'across': 6, 'down': 10, 'side': 190, 'foot': 70, 'text': 14, 'gap': 2}}
 # The same for every team, so a colour always means the same thing. Red is only ever for what is on air, and a team's own colour goes around the buttons.
 LOWER, FULL, ON, READY = 'bg#2B343C;fg#FFFFFF', 'bg#2C4C6B;fg#FFFFFF', 'bg#E0162B;fg#FFFFFF', 'bg#1E7B34;fg#FFFFFF'
-BREAK, QUIET = 'bg#A8570B;fg#FFFFFF', 'bg#1B2127;fg#C9D3DA'
+BREAK, QUIET, CHOSEN = 'bg#A8570B;fg#FFFFFF', 'bg#1B2127;fg#C9D3DA', 'bg#E7ECEF;fg#111111'
 LEAGUE = {'id': 'CBL', 'name': 'Canadian Baseball League', 'colour': '#b3141f'}
 HEAD = 92                       # how tall the strip along the top is
 
 SCRIPT = r'''
 var PORT = '%(port)s', GIVEN = '%(given)s', REMEMBER = 'scoreboard-address.txt';
+var showing = 'stats', sendTo = 1;
 var painted = {}, heard = 0, asked = 0, said = 0, pictured = '', starting = true;
 
 var base = function () {
@@ -42,6 +43,27 @@ var press = function (path) {
         if (!d) { tell('The scoreboard did not answer'); } else if (d.error) { tell(d.error); }
         look();
     });
+};
+/* The Players tab: what to show and on which screen, then a player */
+var player = function (side, spot) { press('/api/player/toggle/' + side + '/' + spot + '?as=' + showing + '&screen=' + sendTo); };
+var choose = function () {
+    var i, kinds = ['stats', 'today', 'full'];
+    for (i = 0; i < kinds.length; i++) { colour('as-' + kinds[i], showing === kinds[i] ? '%(chosen)s' : '%(lower)s'); }
+    for (i = 1; i <= 2; i++) { colour('to-' + i, sendTo === i ? '%(chosen)s' : '%(lower)s'); }
+};
+var pickKind = function (kind) { showing = kind; choose(); };
+var pickScreen = function (n) { sendTo = n; choose(); };
+var people = function (all) {
+    var sides = ['away', 'home'], i, n, t, p, id;
+    for (i = 0; i < 2; i++) {
+        t = all ? all[sides[i]] : null;
+        words('side-' + sides[i], t ? t.team : '');
+        for (n = 0; n < 10; n++) {
+            p = t ? t.players[n] : null; id = 'pl-' + sides[i] + '-' + (n === 9 ? 'P' : n + 1);
+            words(id, !p || p.name === '' ? (n === 9 ? 'P' : String(n + 1)) : p.spot + '.  ' + (p.number === '' ? '' : '#' + p.number + '  ') + p.name + (p.position === '' || p.spot === 'P' ? '' : '  ' + p.position) + (p.up ? '  (batting)' : ''));
+            colour(id, p && p.on === 'air' ? '%(on)s' : '%(lower)s');
+        }
+    }
 };
 /* The chosen team's colour goes on the strip along the top, the headings and around the buttons */
 var team = function () { return TEAMS[Number(params.getValue('team', 0))] || TEAMS[0]; };
@@ -68,6 +90,7 @@ var paint = function (d) {
         words('screen-' + n, 'Screen ' + n + ': ' + (s.on ? s.name : 'clear'));
         colour('screen-' + n, s.on ? '%(on)s' : '%(quiet)s');
     }
+    people(d.players);
     colour('bug', d.bug ? '%(on)s' : '%(lower)s');
     words('away', d.away + '   ' + d.away_runs); words('home', d.home + '   ' + d.home_runs);
     colour('away', d.away_style || '%(quiet)s'); colour('home', d.home_style || '%(quiet)s');
@@ -95,7 +118,7 @@ var tick = function () {
         colour('bug', '%(lower)s'); words('count', 'Check the address above'); words('away', ''); words('home', '');
         colour('away', '%(quiet)s'); colour('home', '%(quiet)s');
         for (i = 1; i <= 2; i++) { words('screen-' + i, 'Screen ' + i); colour('screen-' + i, '%(quiet)s'); }
-        words('cue', ''); words('break', '');
+        words('cue', ''); words('break', ''); people(null);
     }
     if (said && now - said > 6000) { said = 0; words('message', ''); }
     look();
@@ -116,7 +139,7 @@ var begin = function () {
         }
     } catch (e) { ogscript.debug('Nothing saved yet'); }
     starting = false;
-    dress();
+    dress(); choose();
     ogscript.installTimer('scoreboard', true, 0, 1000, tick);
 };
 '''
@@ -214,11 +237,11 @@ def panel(presets, address, port, size='touch', teams=(), team='CBL', full=()):
         titles.append(f'title-{len(titles) + 1}')
         return label(to, name, titles[-1], f"size:15;bg{themes[first]['edge']};fg#FFFFFF", **where)
 
-    def button(to, name, path, id='', style=LOWER, **where):
+    def button(to, name, path, id='', style=LOWER, does='', **where):
         id = id or f'b-{len(edges) + 1}'
         edges.append(id)
         made = ET.SubElement(to, 'button', buttontype='push', name=_face(name), id=id, style=f"{usual}look:round;bdr:thick;bdr{themes[first]['edge']};{style};", **where)
-        ET.SubElement(made, 'task', tasktype='ogscript').text = f"press('{path}');"
+        ET.SubElement(made, 'task', tasktype='ogscript').text = does or f"press('{path}');"
 
     cell = {'fill': 'both', 'weightx': '1.0', 'weighty': '1.0', 'insets': f'{gap},{gap},{gap},{gap}'}
 
@@ -268,6 +291,20 @@ def panel(presets, address, port, size='touch', teams=(), team='CBL', full=()):
                 for _ in range(fit['across'] - len(line)):
                     ET.SubElement(tr, 'blank', **cell)
 
+    page = ET.SubElement(tabs, 'abs', name='Players', id='players')
+    row = ET.SubElement(ET.SubElement(page, 'table', left='0', top='0', right='0', height='56'), 'tr')
+    for name, id, does in (('Season stats', 'as-stats', "pickKind('stats');"), ('Today', 'as-today', "pickKind('today');"), ('Full screen', 'as-full', "pickKind('full');"), ('On screen 1', 'to-1', 'pickScreen(1);'), ('On screen 2', 'to-2', 'pickScreen(2);')):
+        button(row, name, '', id, CHOSEN if id in ('as-stats', 'to-1') else LOWER, does, **cell)
+    table = ET.SubElement(page, 'table', left='0', top='58', right='0', bottom='0')
+    thin = {**cell, 'insets': f'2,{gap},2,{gap}'}
+    row = ET.SubElement(table, 'tr')
+    for side in ('away', 'home'):
+        label(row, '', f'side-{side}', **thin)
+    for spot in (*range(1, 10), 'P'):
+        row = ET.SubElement(table, 'tr')
+        for side in ('away', 'home'):
+            button(row, str(spot), '', f'pl-{side}-{spot}', LOWER, f"player('{side}', '{spot}');", **thin)
+
     # What the colours mean, and why the last button did nothing
     for name, style, left in (('Lower third or corner', LOWER, 10), ('Full screen', FULL, 190), ('On air', ON, 300)):
         label(root, name, style=f'size:13;{style}', left=str(left), bottom=str(foot + 12), width=str(170 if left == 10 else 100), height='26')
@@ -279,7 +316,7 @@ def panel(presets, address, port, size='touch', teams=(), team='CBL', full=()):
     button(row, 'Break roll-out', '/api/break-out', style=BREAK, **cell)
     button(row, 'Everything off now', '/api/roll-break', style=BREAK, **cell)
 
-    values = {'port': port, 'given': f"{address}/{themes[first]['id']}", 'on': ON, 'warn': BREAK, 'lower': LOWER, 'full': FULL, 'quiet': QUIET, 'ready': READY}
+    values = {'port': port, 'given': f"{address}/{themes[first]['id']}", 'on': ON, 'warn': BREAK, 'lower': LOWER, 'full': FULL, 'quiet': QUIET, 'ready': READY, 'chosen': CHOSEN}
     lists = {'PRESETS': [p['id'] for p in presets], 'FULL': {p['id']: True for p in presets if p['slab'].get('design') in full}, 'TEAMS': themes, 'EDGES': edges, 'TITLES': titles}
     api.text = ''.join(f'\nvar {k} = {json.dumps(v)};' for k, v in lists.items()) + re.sub(r'%\((\w+)\)s', lambda m: str(values[m[1]]), SCRIPT)
     ET.indent(root)

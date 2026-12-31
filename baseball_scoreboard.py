@@ -7406,6 +7406,78 @@ def slab_button(action):
         return jsonify({'success': False, 'error': 'Use show, hide or toggle'}), 404
     return _slab_reply(press)
 
+# ── Any player in the game ────────────────────────────────────────────────────
+PLAYER_SHOWS = ('stats', 'today', 'full')
+
+def player_spots():
+    """{side: [(spot, role, player)]}: each batting order, then the pitcher as spot P. An empty place has no name."""
+    out = {}
+    for side in ('away', 'home'):
+        team = game_state[side]
+        order = (team['lineup'] + [{}] * 9)[:9]
+        arm = team['pitchers'][team['current_pitcher_index']] if team['pitchers'] else {}
+        out[side] = [*((str(n), 'bat', p) for n, p in enumerate(order, 1)), ('P', 'pitch', arm)]
+    return out
+
+def player_slab(side, spot, show, screen):
+    """The graphic for one player, whoever is up. show is stats, today or full."""
+    role, p = next(((role, p) for n, role, p in player_spots().get(side, ()) if n == spot), ('', {}))
+    if not p.get('name'):
+        raise ValueError('Nobody is in that spot yet')
+    if show not in PLAYER_SHOWS:
+        raise ValueError('Use stats, today or full')
+    usual = next((q['slab'] for q in slabs.all()['presets'] if q['id'] == ('batter' if role == 'bat' else 'pitcher')), {})
+    slab = {'design': 'player' if show == 'full' else 'stats' if role == 'bat' else 'slab', 'type': 'player', 'team': game_state[side]['name'], 'name': p['name'], 'role': role,
+            'number': p.get('number'), 'position': p.get('position'), 'screen': screen, 'sponsor': usual.get('sponsor', 'player-lower-third')}
+    if show == 'today' and role == 'bat':
+        return graphics.clean({**slab, 'design': 'atbats'})
+    source, stats = ('today', None) if show == 'today' else first_look(slab, lambda source, why, kind='', stats=None: (source, stats), '', '')
+    source = 'season' if source == 'info' else source
+    most = graphics.MOST_STATS.get(slab['design'], graphics.STATS_PER_LINE)
+    return graphics.clean({**slab, 'lines': [{'kind': 'stats', 'source': source, 'stats': list(stats or USUAL[role][source])[:most]}]})
+
+def player_shown(slab):
+    """Which of the three a loaded graphic is, or '' when it isn't one player by name."""
+    if not slab or slab.get('type') != 'player' or slab['name'].startswith('@'):
+        return ''
+    today = slab['design'] == 'atbats' or slab['design'] == 'slab' and slab['lines'][0].get('source') == 'today'
+    return 'full' if slab['design'] == 'player' else 'today' if today else 'stats' if slab['design'] in ('stats', 'slab') else ''
+
+def players_now():
+    """Both teams for the player buttons, with what is loaded or on air for each player."""
+    up = [(n, live['slab'], player_shown(live['slab'])) for n in graphics.SCREENS if (live := slabs.live(n)) and not live['preset']]
+    batting, now = current_batter()
+    out = {}
+    for side, spots in player_spots().items():
+        team, out[side] = game_state[side]['name'], {'team': game_state[side]['abbr'] or team_abbr(game_state[side]['name']), 'players': []}
+        for spot, role, p in spots:
+            mine = [(n, show) for n, slab, show in up if show and p.get('name') and (slab['team'], slab['name'], slab['role']) == (team, p['name'], role)]
+            air = next((m for m in mine if m[0] in slabs.on_air), None)
+            out[side]['players'].append({'spot': spot, 'name': p.get('name') or '', 'number': str(p.get('number') or ''), 'position': 'P' if role == 'pitch' else p.get('position') or '',
+                                         'up': side == batting and p is now, 'on': 'air' if air else 'loaded' if mine else '', 'show': (air or (mine or [(0, '')])[0])[1]})
+    return out
+
+@app.route('/api/player/<any(load, show, toggle):action>/<side>/<spot>', methods=['GET', 'POST'])
+def player_button(action, side, spot):
+    """Any player in the game, by their place in the order, or P for the pitcher. ?as= is stats, today or full, and ?screen= is 1 or 2.
+    toggle takes them off when that same graphic is up. What is on air stays there if this one has nothing to show."""
+    def press():
+        slab = player_slab(side, spot, request.args.get('as') or 'stats', asked_screen())
+        same = lambda live: live and not live['preset'] and {**live['slab'], 'screen': 0} == {**slab, 'screen': 0}
+        up = [n for n in tuple(slabs.on_air) if same(slabs.live(n))]
+        if action == 'toggle' and up:
+            slabs.on_air.difference_update(up)
+            return {'on': False}
+        try:
+            build_graphic(slab)
+        except NothingToShow as e:
+            raise ValueError(str(e)) from None
+        screen = slabs.show(slab=slab)
+        if action != 'load':
+            put_up(screen)
+        return {'on': screen in slabs.on_air}
+    return _slab_reply(press)
+
 # ── Scorebug ──────────────────────────────────────────────────────────────────
 @app.route('/scorebug')
 def scorebug_page():
@@ -7965,7 +8037,7 @@ def graphics_state():
                     'decisions': {'picked': saved['decisions'], 'found': safely('The pitchers of record', pitchers_of_record, {'win': '', 'loss': '', 'save': ''}), 'ahead': (game_state.get('record') or {}).get('ahead', ''),
                                   'pitchers': {s: [p['name'] for p in game_state[s]['pitchers'] if p.get('name')] for s in ('away', 'home')}},
                     'warming': saved['warming'], 'coaches': safely('The coaches', coaches_now, {}), 'bug': saved['bug'], 'live': live, 'screens': [{'live': slabs.live(n), 'air': on_air(n)} for n in graphics.SCREENS], 'fields': slab_fields(live['slab'] if live else None),
-                    'inning': game_state['inning']})
+                    'inning': game_state['inning'], 'players': safely('The players', players_now, {})})
 
 def teams_playing():
     return [game_state[s]['name'] for s in ('home', 'away') if setup_state()['complete'] and game_state[s]['name'] not in ('Home', 'Away', '')]
@@ -8066,6 +8138,12 @@ def graphics_live():
     data = request.json or {}
     return _slab_reply(lambda: slabs.show(str(data.get('preset') or ''), data.get('slab'), 2 if data.get('screen') == 2 else 1) and None)
 
+@app.route('/api/graphics/screen', methods=['POST'])
+def graphics_screen():
+    """{"preset", "screen"}: the 1 and 2 beside each graphic."""
+    data = request.json or {}
+    return _slab_reply(lambda: slabs.move(str(data.get('preset') or ''), data.get('screen')))
+
 @app.route('/api/graphics/source', methods=['POST'])
 def graphics_source():
     """Pick the numbers for the batter or pitcher who is up now, in place of the automatic ones. Blank goes back to automatic.
@@ -8162,7 +8240,7 @@ def control_panel():
            'inning': 'Final' if f['game_final'] else f"{'Top' if f['is_top'] else 'Bot'} {f['inning']}", 'bug': slabs.bug()['on'], 'presets': []}
     for n in graphics.SCREENS:
         loaded, up = slabs.live(n) or {}, n in slabs.on_air
-        out[f'screen_{n}'] = {'on': up, 'name': presets.get(loaded.get('preset')) or (graphics.DESIGNS[loaded['slab']['design']][0] if loaded else '')}
+        out[f'screen_{n}'] = {'on': up, 'name': presets.get(loaded.get('preset')) or ((loaded['slab']['name'] if player_shown(loaded['slab']) else graphics.DESIGNS[loaded['slab']['design']][0]) if loaded else '')}
         if up and loaded.get('preset'):
             out['presets'].append(loaded['preset'])
     items = [i for s in running_order.all()['sections'] for i in s['items']]
@@ -8170,6 +8248,7 @@ def control_panel():
     out['cue'] = safely('The panel', lambda: rundown_item(cue, {p['id']: p for p in slabs.all()['presets']})['name'], '') if cue else ''
     for side in ('away', 'home'):
         out[f'{side}_style'] = dashboard.plate(on_air_colour(f[f'{side}_team']))
+    out['players'] = safely('The players', players_now, {})
     left = safely('The time left in the break', break_left)
     out['break'] = '' if not left or left['seconds'] is None else '{}:{:02}'.format(*divmod(round(left['seconds']), 60))
     return jsonify(out)

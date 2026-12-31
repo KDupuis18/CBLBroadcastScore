@@ -14,8 +14,8 @@ PLAYS = ('undo|ball|strike|foul|hit|in-play|ground-out|fly-out|gidp|strikeout|wa
          'advance-all-runners|toggle-base|clear-bases|set-pitch-count|reset-count|reset-outs|manual-inning|reset|team-score|manual-out|set-batter|edit-player-stats|'
          'edit-pitcher-stats|add-player-entry|game-line-mode|team-info|update-player|update-pitcher|add-pitcher|next-batter|change-inning|end-game|player|'
          'batter-graphic|game-setup|linescore/set-inning|milestone/\\w+|star/later|inning-sponsor/answer|roll-break|break-out|playoffs|career-lookup|pitcher-career-lookup')
-ALLOWED = re.compile(rf'/api/(?:{PLAYS}|slab/\w+|scorebug/\w+|rundown/\w+|highlights/\w+|practice/(?:start|end)|'
-                     r'graphics/(?:coach|stars|decisions|warming|preview|manual|live|source|presets(?:/[\w-]+)?))')
+ALLOWED = re.compile(rf'/api/(?:{PLAYS}|player/\w+/\w+/\w+|slab/\w+|scorebug/\w+|rundown/\w+|highlights/\w+|practice/(?:start|end)|'
+                     r'graphics/(?:coach|stars|decisions|warming|preview|manual|live|source|screen|presets(?:/[\w-]+)?))')
 HIDDEN = re.compile(r'/api/(?:backup|dashboard-panel|address|problem|update|reports|sponsor-report\.csv|live/connect)(?:/|$)|/reports/')
 SETTINGS = {'team_name', 'home_team_abbrev', 'look', 'bug_place', 'network_name', 'wipe_in', 'wipe_out', 'wipe_player', 'wipe_break', 'break_sound', 'program'}
 OFF = 'That is turned off in the demo'

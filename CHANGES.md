@@ -2,6 +2,11 @@
 
 The newest version comes first, and its number is the one the scoreboard shows. Fixes and small additions, such as one new button, change the third number (1.11.2). Major changes change the second (1.12).
 
+## 1.12.2 (December 31, 2026)
+
+- New: **Players** on the Graphics page puts up anyone in either lineup, not only whoever is batting or pitching. Choose season stats, today or a full screen. The Ross DashBoard panel has the same list on its own tab, so download the panel again to get it
+- New: a small **1** and **2** beside each graphic on the Graphics page, to choose which screen it goes up on
+
 ## 1.12.1 (December 31, 2026)
 
 - Fixed: in the Majors TV scorebug, the bases are square and centred over the count and the outs, the CBL logo is centred under the teams, and a score of 10 or more no longer touches the team's name

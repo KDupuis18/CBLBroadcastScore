@@ -537,6 +537,20 @@ class Presets:
             self._write()
             return dict(found)
 
+    def move(self, preset_id, screen):
+        """Which screen a preset goes up on from now on. One that is only loaded moves over, but nothing on air is touched."""
+        screen = 2 if str(screen) == '2' else 1
+        with self._lock:
+            found = next((p for p in self._data['presets'] if p['id'] == preset_id), None)
+            if not found:
+                raise ValueError('That preset was deleted')
+            found['slab']['screen'] = screen
+            if self.screens_with(preset_id) == [3 - screen] and not self.on_air:
+                live = self._data[self._key(3 - screen)]
+                self._data[self._key(3 - screen)] = None
+                self._data[self._key(screen)] = {**live, 'slab': {**live['slab'], 'screen': screen}}
+            self._write()
+
     def delete(self, preset_id):
         with self._lock:
             kept = [p for p in self._data['presets'] if p['id'] != preset_id]
