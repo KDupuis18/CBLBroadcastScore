@@ -5,6 +5,7 @@
 """
 import io
 import os
+import shutil
 import threading
 import uuid
 
@@ -12,8 +13,10 @@ import disk
 from team_library import slugify
 
 FIRST_SLOTS = ('Player lower third', 'Commentary')
-INNING_ID, FOUL_ID = 'inning', 'foul-balls'
-GIVEN = (('pre-show', 'Pre-show', 'pre_show_given'), (FOUL_ID, 'Foul balls', 'fouls_given'))
+INNING_ID, FOUL_ID, DEFENSE_ID = 'inning', 'foul-balls', 'defensive-alignment'
+GIVEN = (('pre-show', 'Pre-show', 'pre_show_given'), (FOUL_ID, 'Foul balls', 'fouls_given'), (DEFENSE_ID, 'Defensive alignment', 'defense_given'))
+# Sponsors the whole league has, so every team starts with their logo in the slot
+LEAGUE = {DEFENSE_ID: os.path.join(os.path.dirname(os.path.abspath(__file__)), 'league_sponsors', 'rawlings.png')}
 INNINGS = tuple(str(i) for i in range(1, 10)) + ('extra',)       # extra covers the 10th on
 PNG, JPG = b'\x89PNG\r\n\x1a\n', b'\xff\xd8\xff'
 
@@ -38,8 +41,21 @@ class Sponsors:
         inning = self._find(INNING_ID)
         for slot, name, given in GIVEN:
             if not inning.get(given) and not any(s['id'] == slot for s in self._slots):
-                self._slots.append({'id': slot, 'name': name, 'file': ''})
+                self._slots.append({'id': slot, 'name': name, 'file': self._league_logo(slot)})
             inning[given] = True
+
+    def _league_logo(self, slot):
+        """A copy of the league sponsor's logo, so it can be changed or removed like any other."""
+        if slot not in LEAGUE:
+            return ''
+        name = f'{slot}-{os.path.basename(LEAGUE[slot])}'
+        try:
+            os.makedirs(self.root, exist_ok=True)
+            if not os.path.isfile(self._path(name)):
+                shutil.copyfile(LEAGUE[slot], self._path(name))
+        except OSError:
+            return ''
+        return name
 
     @staticmethod
     def _read_slot(s):

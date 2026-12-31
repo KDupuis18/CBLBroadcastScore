@@ -59,7 +59,7 @@ import shortcuts
 import situations
 import weather
 from headshots import Headshots
-from sponsors import Sponsors
+from sponsors import DEFENSE_ID, Sponsors
 import practice
 import profiles
 import updates
@@ -8273,7 +8273,7 @@ def graphic_example(design):
         example.update(ticket_code(example['link']))
     if design in look_has('strips', ()):
         example.update(abbr=team_abbr(logos['@home']), side='home')
-    return {**example, 'design': design, 'sponsor': '', 'key': []}
+    return {**example, 'design': design, 'sponsor': sponsor_picture({'sponsor': DEFENSE_ID}) if design == 'defense' else '', 'key': []}
 
 @app.route('/api/rundown/look')
 def rundown_look():

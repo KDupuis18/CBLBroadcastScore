@@ -9,7 +9,7 @@ import threading
 import uuid
 
 import disk
-from sponsors import FOUL_ID
+from sponsors import DEFENSE_ID, FOUL_ID
 import manual
 import wipes
 
@@ -54,7 +54,7 @@ DESIGNS = {
     'week': ('Players of the week', ('title1', 'title2'), ''),
     'event': ('Event', ('headline', 'date', 'details', 'link'), ''),
     'lineup': ('Starting lineup', (), ''),
-    'defense': ('Defensive lineup lower third', (), 'player-lower-third'),
+    'defense': ('Defensive lineup lower third', (), DEFENSE_ID),
     'coach': ('Head coach lower third', ('role',), 'player-lower-third'),
     'bar': ('Specialty bar lower third', ('headline',), 'player-lower-third'),
     'standings': ('CBL standings full screen', ('title',), 'player-lower-third'),
@@ -349,6 +349,8 @@ class Presets:
         self.on_air = set()         # the screens with a graphic up; never saved: a restart must not put a graphic up by itself
         self._data = {'presets': [], 'live': None, 'live_2': None, 'given': [], 'stars': self._clean_stars(None), 'decisions': self._clean_decisions(None), 'warming': self._clean_warming(None), 'innings_done': [], 'coaches': {}, 'bug': self._clean_bug(None)}
         self._read()
+        if 'defense-sponsor' not in self._data['given']:
+            self._data['given'].append('defense-sponsor')          # new here, so they came with it
         # Each ready-made one is added once, so deleting it is for good
         for p in READY_MADE:
             if p['id'] not in self._data['given']:
@@ -377,6 +379,12 @@ class Presets:
                 for p in self._data['presets']:
                     if p['id'] == preset and p['slab'].get('lines', [])[:1] == [{'kind': 'stats', 'source': 'season', 'stats': stats}]:
                         p['slab']['lines'][0] = {'kind': 'stats', 'source': 'auto', 'stats': []}
+        # Defensive lineups had the player lower third's sponsor before the league had one for them
+        if 'defense-sponsor' not in self._data['given']:
+            self._data['given'].append('defense-sponsor')
+            for p in self._data['presets']:
+                if p['slab']['design'] == 'defense' and p['slab'].get('sponsor') == 'player-lower-third':
+                    p['slab']['sponsor'] = DEFENSE_ID
         self._data['bug'] = self._clean_bug(saved.get('bug'))
         self._data['stars'] = self._clean_stars(saved.get('stars'))
         self._data['warming'] = self._clean_warming(saved.get('warming'))

@@ -24,7 +24,7 @@ for f in os.listdir(ROOT):
         shutil.copy(os.path.join(ROOT, f), _work)
 for f in ('manual.pdf', 'no-photo.svg', 'CHANGES.md'):
     shutil.copy(os.path.join(ROOT, f), _work)
-for f in ('weather_icons', 'wordmarks', 'looks', 'fonts', 'wipes'):
+for f in ('weather_icons', 'wordmarks', 'looks', 'fonts', 'wipes', 'league_sponsors'):
     shutil.copytree(os.path.join(ROOT, f), os.path.join(_work, f))
 sys.path.insert(0, _work)
 os.chdir(_work)
@@ -1892,9 +1892,11 @@ def test_sponsor_slots_and_logos(client, tmp_path, monkeypatch):
         out = io.BytesIO()
         Image.new('RGBA' if kind != 'JPEG' else 'RGB', (20, 10)).save(out, kind)
         return out.getvalue()
-    assert rows() == [('Player lower third', None), ('Commentary', None), ('Inning sponsor', None), ('Pre-show', None), ('Foul balls', None)]
+    rawlings = rows()[-1]                                                                 # the league's own sponsor comes with its logo
+    assert rows()[:-1] == [('Player lower third', None), ('Commentary', None), ('Inning sponsor', None), ('Pre-show', None), ('Foul balls', None)]
+    assert rawlings[0] == 'Defensive alignment' and rawlings[1].endswith('rawlings.png') and os.path.isfile(rawlings[1])
     slots = client.post('/api/sponsors', json={'name': 'Starting lineups'}).get_json()['slots']
-    assert [s['name'] for s in slots] == ['Player lower third', 'Commentary', 'Inning sponsor', 'Pre-show', 'Foul balls', 'Starting lineups']
+    assert [s['name'] for s in slots] == ['Player lower third', 'Commentary', 'Inning sponsor', 'Pre-show', 'Foul balls', 'Defensive alignment', 'Starting lineups']
     assert upload(slots[1]['id'], image('PNG'))['success']
     first = rows()[1][1]
     assert os.path.isabs(first) and os.path.isfile(first)
@@ -1910,7 +1912,7 @@ def test_sponsor_slots_and_logos(client, tmp_path, monkeypatch):
     client.delete(f"/api/sponsors/{slots[1]['id']}/logo")
     assert rows()[1] == ('Commentary team', None) and not os.path.exists(second)
     client.delete(f"/api/sponsors/{slots[0]['id']}")
-    assert [r[0] for r in rows()] == ['Commentary team', 'Inning sponsor', 'Pre-show', 'Foul balls', 'Starting lineups']
+    assert [r[0] for r in rows()] == ['Commentary team', 'Inning sponsor', 'Pre-show', 'Foul balls', 'Defensive alignment', 'Starting lineups']
 
 
 def test_inning_sponsor_follows_the_inning(client, tmp_path, monkeypatch):
@@ -5927,9 +5929,34 @@ def test_the_slots_that_come_later_are_only_added_once(tmp_path):
     names = lambda: [s['name'] for s in slots().all()]
     with open(tmp_path / 'sponsors.json', 'w') as f:                         # from before there was one
         json.dump([{'id': 'commentary', 'name': 'Commentary'}, {'id': 'inning', 'name': 'Inning sponsor', 'innings': {}}], f)
-    assert names() == ['Commentary', 'Inning sponsor', 'Pre-show', 'Foul balls']
+    assert names() == ['Commentary', 'Inning sponsor', 'Pre-show', 'Foul balls', 'Defensive alignment']
     slots().delete('pre-show')
+    assert names() == ['Commentary', 'Inning sponsor', 'Foul balls', 'Defensive alignment']
+    slots().clear_logo('defensive-alignment')
+    assert slots().all()[-1]['logo'] == '' and not list(tmp_path.glob('*rawlings*'))          # taken off stays off
+    slots().delete('defensive-alignment')
     assert names() == ['Commentary', 'Inning sponsor', 'Foul balls']
+
+
+def test_defensive_lineups_have_the_leagues_sponsor(slabs, tmp_path):
+    setup_game(slabs)
+    logo = next(s['logo'] for s in sb.sponsors.all() if s['id'] == 'defensive-alignment')
+    assert logo.endswith('rawlings.png')
+    for side in ('away', 'home'):
+        assert 'rawlings' in preview(slabs, 'defense', side=side, sponsor='defensive-alignment')['graphic']['sponsor']
+    # Presets from before it: the usual sponsor becomes this one, once, and one that was picked by hand stays
+    path = str(tmp_path / 'graphics-old.json')
+    old = [{'id': 'defense-home', 'name': 'Home', 'slab': {'design': 'defense', 'side': 'home', 'sponsor': 'player-lower-third'}},
+           {'id': 'defense-away', 'name': 'Away', 'slab': {'design': 'defense', 'side': 'away', 'sponsor': 'commentary'}},
+           {'id': 'x', 'name': 'Bar', 'slab': {'design': 'bar', 'sponsor': 'player-lower-third'}}]
+    given = [p['id'] for p in sb.graphics.READY_MADE]
+    def read(**more):
+        with open(path, 'w') as f:
+            json.dump({'presets': old, 'given': given, **more}, f)
+        return [p['slab']['sponsor'] for p in sb.graphics.Presets(path).all()['presets']]
+    assert read() == ['defensive-alignment', 'commentary', 'player-lower-third']
+    given.append('defense-sponsor')
+    assert read()[0] == 'player-lower-third'
 
 
 def test_a_morning_game_counts_down_to_the_morning(slabs, monkeypatch):

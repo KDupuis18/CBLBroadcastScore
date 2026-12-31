@@ -34,7 +34,7 @@ SIGNED_IN = 12 * 3600
 TRIES = 8                   # wrong passwords from one address in ten minutes
 COOKIE = 'cbl_demo'
 # What each scoreboard needs. Its settings, games and pictures are made in the visitor's own folder
-SHARED = ('looks', 'wipes', 'fonts', 'wordmarks', 'weather_icons', 'backgrounds', 'icons')
+SHARED = ('looks', 'league_sponsors', 'wipes', 'fonts', 'wordmarks', 'weather_icons', 'backgrounds', 'icons')
 PARTS = ('.py', '.html', '.js', '.json', '.svg', '.pdf', '.csv', '.md', '.txt', '.webp')
 KEPT_OUT = ('config.json', 'career_history.json', 'graphics.json', 'rundown.json', 'playoffs.json', 'ads.json', 'ad_report.json', 'pronunciations.json',
             'other_leagues.json', 'situations.json', 'report_delivery.json', 'shortcuts.txt')
