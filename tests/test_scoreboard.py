@@ -2645,7 +2645,7 @@ def test_a_jersey_that_comes_with_the_scoreboard(client):
         assert sb.vmix_logo(name).endswith('maple-city-logo.png') and sb.special_logo(name) and sb.wordmark(name) and listed()['wearing'] == 'maple-city'
         assert client.get(sb.web_picture(sb.vmix_logo(name))).status_code == 200
         assert client.get('/api/scorebug').get_json()['home']['logo'].endswith('&faded=%2Fjerseys%2Fmaple-city-wordmark.png')       # the script is what goes faintly behind
-        assert client.get(client.get('/api/scorebug').get_json()['home']['stacked']).status_code == 200 and not client.get('/api/scorebug').get_json()['away']['stacked']
+        assert client.get(client.get('/api/scorebug').get_json()['home']['behind_score']).status_code == 200 and not client.get('/api/scorebug').get_json()['away']['behind_score']
         game = json.loads(json.dumps(sb.game_state))
         client.post('/api/reset')
         assert sb.on_air_colour(name) == regular and listed()['wearing'] == ''

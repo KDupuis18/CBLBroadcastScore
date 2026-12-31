@@ -7,7 +7,7 @@
       "secondary": "#f4ae1a",
       "files": {"logo": "maple-city-logo.png", "wordmark": "maple-city-wordmark.png"},
       "faded": "wordmark",
-      "stacked": "maple-city-stacked.png"
+      "behind_score": "maple-city-rings.png"
     }
   ]
 }

@@ -54,7 +54,7 @@ def supplied_looks(name):
         looks.append({**{k: x[k] for k in ('id', 'name', 'primary', 'secondary')}, 'supplied': True})
         assets += [{'id': f"{x['id']}-{kind}", 'kind': kind, 'file': file, 'label': x['name'], 'look': x['id'], 'supplied': True,
                     'faded': f"/jerseys/{x['files'][x['faded']]}" if kind == 'logo' and x.get('faded') else '',
-                    'stacked': f"/jerseys/{x['stacked']}" if kind == 'logo' and x.get('stacked') else '', 'url': f'/jerseys/{file}', 'path': os.path.join(JERSEYS, file)} for kind, file in x['files'].items()]
+                    'behind_score': f"/jerseys/{x['behind_score']}" if kind == 'logo' and x.get('behind_score') else '', 'url': f'/jerseys/{file}', 'path': os.path.join(JERSEYS, file)} for kind, file in x['files'].items()]
     return looks, assets
 
 

@@ -36,6 +36,8 @@
     /* Everything else works the same way: caps apart from the middle, then what's inside */
     .g { position:absolute; inset:0; visibility:hidden; transition:visibility 0s .62s; }
     .g.on { visibility:visible; transition:none; }
+    /* The lower thirds, a little smaller than they were drawn */
+    #air-info, #air-stats, #air-warming, #air-change, #air-due, #air-linescore, #air-star, #air-record, #air-coach, #air-bar, #air-guest, #air-crew { transform:scale(.9); transform-origin:960px 1026px; }
     .bebas { font-family:Bebas,sans-serif; } .gothic { font-family:Gothic,sans-serif; } .anton { font-family:SlabSpare,sans-serif; }
     .dark { fill:#272727; } .dark2 { fill:#1d1d1d; } .black { fill:#000; } .white { fill:#fff; }
     .away { fill:var(--away); } .home { fill:var(--home); } .on-away { fill:var(--on-away); } .on-home { fill:var(--on-home); }

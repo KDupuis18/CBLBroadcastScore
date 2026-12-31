@@ -7772,7 +7772,7 @@ def scorebug_state():
     for side in ('away', 'home'):
         team = f[f'{side}_team']
         out[side] = {'colour': on_air_colour(team), 'logo': bug_logo(team), 'abbr': f[f'{side}_abbr'], 'runs': f[f'{side}_runs'], 'name': '', 'stat': '',
-                     'colour2': get_team_assets(team)['secondary'] or '#242432', 'wordmark': wordmark(team), 'special': special_logo(team), 'stacked': (first_asset(team_library.find(team), 'logo') or {}).get('stacked', ''), 'city': split_team(team)[0], 'nickname': split_team(team)[1] or team}
+                     'colour2': get_team_assets(team)['secondary'] or '#242432', 'wordmark': wordmark(team), 'special': special_logo(team), 'behind_score': (first_asset(team_library.find(team), 'logo') or {}).get('behind_score', ''), 'city': split_team(team)[0], 'nickname': split_team(team)[1] or team}
     if f['batter']:
         out[batting].update(name=f"{f['batter_order']}. {split_name(f['batter'])[1]}", stat=f['batter_stat'])
     if f['pitcher']:
