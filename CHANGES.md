@@ -2,6 +2,14 @@
 
 The newest version comes first, and its number is the one the scoreboard shows. Fixes and small additions, such as one new button, change the third number (1.11.2). Major changes change the second (1.12).
 
+## 1.12.5 (December 31, 2026)
+
+- Barnstormers TV look: the slabs and lower thirds sit closer to the bottom of the screen. While a ticker or countdown bar is on the other screen they step up to make room for it
+- Barnstormers TV look: every graphic has a shadow behind it, and so do the plates inside it. The coloured boxes behind the stats have a jersey mesh texture
+- Barnstormers TV look: the end caps no longer lag behind the scorebug, slabs, lower thirds and boards as they open and close
+- Barnstormers TV look: strikeouts, home runs, milestones and foul balls get their lettering ready before they start, so the letters fly in smoothly
+- The moving backgrounds behind full screen graphics run at 60 frames a second in every look
+
 ## 1.12.4 (December 31, 2026)
 
 - Early in the season, team comparisons, leaders, starting pitchers and other season graphics use last season's numbers until there are enough from this one. The season is always written on the graphic

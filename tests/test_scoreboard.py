@@ -7713,3 +7713,12 @@ def test_all_time_coaching_records(slabs, monkeypatch):
     # The CBL not answering never makes a part look like the whole
     seasons.clear()
     assert says('Barrie Baycats') == 'THIS SEASON: 2-1 (.667)'
+
+
+def test_a_lower_third_knows_when_a_ticker_is_on_the_other_screen(slabs):
+    strip = lambda screen: slabs.get(f'/api/onair?screen={screen}').get_json().get('strip')
+    assert not strip(1) and not strip(2)
+    assert slabs.get('/api/slab/show?preset=ticker').get_json()['success']         # its own screen is 2
+    assert strip(1) and not strip(2)
+    slabs.get('/api/slab/hide?screen=2')
+    assert not strip(1)

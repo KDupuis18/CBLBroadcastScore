@@ -67,7 +67,8 @@ function makeWipe(stage, font) {
     /* The one in front has to be here. The close-up can be the same one if the other isn't */
     const photos = g => { if (skip && skip === key(g)) return []; const here = (g && g.wipe ? g.wipe.photos : []).map(src => pictures[src] && pictures[src].here ? src : ''); return here[0] ? here.filter(Boolean) : []; };
     const FAST = 'cubic-bezier(.12,.9,.2,1)', SWEEP = 'cubic-bezier(.45,.05,.15,1)', LEAN = 270, LENGTH = 2900, COVERED = 1000, OPENS = 2350;
-    const mix = (hex, to, much) => `color-mix(in srgb, ${hex} ${100 - much}%, ${to})`;
+    /* Worked out here, as the browser in an older OBS has no color-mix */
+    const mix = (hex, to, much) => { const [a, b] = [hex, to].map(c => (/^#[0-9a-f]{3}$/i.test(c) ? c.replace(/[0-9a-f]/gi, '$&$&') : c).slice(1).match(/../g).map(h => parseInt(h, 16))); return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * much / 100)).join()})`; };
     function player(g) {
         const board = document.createElement('div'), [main, behind = main] = photos(g), trim = g.wipe.trim, colour = g.colour || '#8a0f16';
         board.dataset.wipe = '';

@@ -7410,6 +7410,8 @@ def on_air_state():
     safely('The weather', weather.refresh)     # only asks now and then, so a forecast is never hours old when it is wanted
     screen = asked_screen()
     state, live = on_air(screen), slabs.live(screen)
+    if any(on_air(n)['on'] and (slabs.live(n) or {}).get('slab', {}).get('design') in ('ticker', 'count_bar') for n in graphics.SCREENS if n != screen):
+        state['strip'] = True              # along the bottom on the other screen, so lower thirds step over it
     if 'mirror' in request.args:                # the rundown's small screens, which nobody at home sees
         return jsonify({**state, 'brand': broadcast_stamp(), **({'roll': roll_state()} if screen == 1 else {})})
     _page_seen[f'screen {screen}'] = time.time()
@@ -7812,9 +7814,9 @@ def scorebug_settings():
 
 # ── Going to break ────────────────────────────────────────────────────────────
 BREAK_DELAY = 3                # seconds the scorebug stays up after a half inning ends, or until what is playing in it is done
-HOMERUN_TIME = 15.8
-STRIKEOUT_TIME = 7.6
-MILESTONE_TIME = 7.1           # after the home run or strikeout that brought it
+HOMERUN_TIME = 16.6
+STRIKEOUT_TIME = 8.4
+MILESTONE_TIME = 7.9           # after the home run or strikeout that brought it
 EXTRA_TIME = 4.2               # a walk or double play, in a look that plays them
 BUG_LEAVES = .5                # how long the scorebug takes to go
 

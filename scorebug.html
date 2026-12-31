@@ -13,11 +13,12 @@
     html, body { background:transparent; overflow:hidden; }
     svg { display:block; width:1920px; height:1080px; transform-origin:0 0; font-family:'Bug',sans-serif; font-weight:600; fill:#fff; }
     /* Like the other graphics: the end caps meet in the middle, then pull apart and open the bar between them */
-    #opening { transform-origin:406.5px 0; transform:scaleX(0); transition:transform .38s cubic-bezier(.6,0,.8,.3) .12s; }
-    .on #opening { transform:none; transition:transform .65s cubic-bezier(.16,1,.3,1) .16s; }
-    .end { opacity:0; transition:transform .38s cubic-bezier(.6,0,.8,.3) .12s, opacity .12s .48s; }
-    .end.left { transform:translateX(345.5px); } .end.right { transform:translateX(var(--far, -345.5px)); }
-    .on .end { opacity:1; transform:none; transition:transform .65s cubic-bezier(.16,1,.3,1) .16s, opacity .12s; }
+    @property --part { syntax:'<number>'; inherits:false; initial-value:0; }        /* 1 together, 0 open. The caps and the bar both follow it, so neither can lag */
+    #opening { --part:1; transform-origin:406.5px 0; transform:scaleX(calc(1 - var(--part))); transition:--part .38s cubic-bezier(.6,0,.8,.3) .12s; }
+    .on #opening { --part:0; transition:--part .65s cubic-bezier(.16,1,.3,1) .16s; }
+    .end { --part:1; opacity:0; transition:--part .38s cubic-bezier(.6,0,.8,.3) .12s, opacity .12s .48s; }
+    .end.left { transform:translateX(calc(345.5px * var(--part))); } .end.right { transform:translateX(calc(var(--far, -345.5px) * var(--part))); }
+    .on .end { --part:0; opacity:1; transition:--part .65s cubic-bezier(.16,1,.3,1) .16s, opacity .12s; }
     #under { opacity:0; transition:opacity .12s; } .on #under { opacity:1; transition:opacity .3s .6s; }
     #bug .logo, #bug .score, #bug .abbr, #game { opacity:0; transform:translateX(-24px); transition:transform .2s ease-in, opacity .16s; }
     #bug.on .logo, #bug.on .score, #bug.on .abbr, #bug.on #game { opacity:1; transform:none; transition:all .35s cubic-bezier(.16,1,.3,1) .5s; }
@@ -31,7 +32,7 @@
     .bevel { filter:url(#bevel); } .bevel.small { filter:url(#bevel-small); }
     .cap { filter:url(#cap-bevel); } .score, .abbr, .logo { filter:url(#soft); }
     .flash { opacity:0; fill:#fff; } /* Laid over each other in one grid cell: Safari draws anything with a position in here at the wrong size */
-    .lifts { display:grid; justify-items:start; align-items:start; } .lift { grid-area:1/1; box-shadow:0 2px 6px rgba(0,0,0,.45); } .lift[hidden] { display:none; }
+    .lifts { display:grid; justify-items:start; align-items:start; } .lift { grid-area:1/1; box-shadow:0 3px 7px rgba(0,0,0,.5), 0 9px 26px 2px rgba(0,0,0,.5); } .lift[hidden] { display:none; }
     .game { opacity:0; transition:opacity .5s; } .game.on { opacity:1; }
 </style>
 </head>
@@ -80,7 +81,7 @@
 <!-- Positions are the ones measured from the original scorebug, scaled to 1920 x 1080 -->
 <g transform="translate(4 0) scale(.916)"><g id="bug">
     <!-- The shadow under it. As a filter over the whole thing, every frame of a play drew all of it again -->
-    <foreignObject id="under" width="1920" height="260"><b class="lifts"><i id="lift-base" class="lift" style="margin:85.7px 0 0 48px;width:717px;height:107.6px;border-radius:3px"></i><i id="lift-sponsor" class="lift" style="margin:41.5px 0 0 67px;width:194px;height:43.5px" hidden></i><i id="lift-away" class="lift" style="margin:194.3px 0 0 67px;width:194px;height:37.4px" hidden></i><i id="lift-home" class="lift" style="margin:194.3px 0 0 261px;width:193.4px;height:37.4px" hidden></i></b></foreignObject>
+    <foreignObject id="under" width="1920" height="320"><b class="lifts"><i id="lift-base" class="lift" style="margin:85.7px 0 0 48px;width:717px;height:107.6px;border-radius:3px"></i><i id="lift-sponsor" class="lift" style="margin:41.5px 0 0 67px;width:194px;height:43.5px" hidden></i><i id="lift-away" class="lift" style="margin:194.3px 0 0 67px;width:194px;height:37.4px" hidden></i><i id="lift-home" class="lift" style="margin:194.3px 0 0 261px;width:193.4px;height:37.4px" hidden></i></b></foreignObject>
     <g id="inside" clip-path="url(#in-open)">
     <g id="sponsor" display="none"><rect x="67" y="41.5" width="194" height="43.5" fill="#fff"/><image id="sponsor-logo" x="68" y="42.5" width="192" height="41.5"/></g>
     <rect id="base" x="56" y="85.7" width="702" height="107.6" fill="#0c0c10"/>
@@ -227,39 +228,74 @@
         });
     }
     /* The metal edges and shadow take real work to draw, and everything in a play moves a little in every frame. So each thing that has
-       them is made into a picture as the play starts, and the picture stands in once its letters have landed. */
+       them is made into a picture first, and the play waits for those (HOLD at most). The letters fly in as pictures of their own, then one picture
+       of the whole word stands in for them. */
+    const HOLD = 800;
     const urlOf = blob => new Promise(done => { const r = new FileReader(); r.onload = () => done(r.result); r.readAsDataURL(blob); });
-    async function bake(el, from) {
+    async function bake(el, from, gap = 0) {
         const box = el.getBBox(), pad = 14, sharp = 2, [x, y, w, h] = [box.x - pad, box.y - pad, box.width + 2 * pad, box.height + 2 * pad];
         if (!box.width || !box.height) return null;
         const copy = el.cloneNode(true);
-        copy.querySelectorAll('.letter').forEach(one => one.remove());
-        copy.querySelectorAll('text').forEach(one => { one.style.display = ''; });
+        /* With a gap it is the letters, drawn well apart so each can be cut out with its own shadow */
+        const each = gap ? [...el.querySelectorAll('.letter')].map(one => one.getBBox()) : [], wide = w + gap * each.length;
+        if (gap) copy.querySelectorAll('text:not(.letter)').forEach(one => one.remove());
+        else copy.querySelectorAll('.letter').forEach(one => one.remove());
+        copy.querySelectorAll('text').forEach((one, i) => { one.style.display = one.style.opacity = ''; if (gap) one.setAttribute('transform', `translate(${gap * i} 0)`); });
         const src = copy.getAttribute('href');
         if (src) copy.setAttribute('href', await urlOf(await (await fetch(src)).blob()));
-        const css = document.querySelector('style').textContent, needs = ['steel', 'bevel', 'bevel-small', 'cap-bevel', 'grey', 'gold', 'grain'].map(n => new XMLSerializer().serializeToString(byId(n))).join('');
-        const drawing = `<svg xmlns="http://www.w3.org/2000/svg" width="${w * sharp}" height="${h * sharp}" viewBox="${x} ${y} ${w} ${h}"><style>${css.match(/@font-face \{ font-family:'Bug Caps'[^}]*\}/)[0]}
+        const css = document.querySelector('style').textContent, needs = ['steel', 'bevel', 'bevel-small', 'cap-bevel', 'ink', 'grey', 'gold', 'grain'].map(n => new XMLSerializer().serializeToString(byId(n))).join('');
+        const drawing = `<svg xmlns="http://www.w3.org/2000/svg" width="${wide * sharp}" height="${h * sharp}" viewBox="${x} ${y} ${wide} ${h}"><style>${css.match(/@font-face \{ font-family:'Bug Caps'[^}]*\}/)[0]}
             .hr { font-family:'Bug Caps'; fill:url(#steel); } .bevel { filter:url(#bevel); } .bevel.small { filter:url(#bevel-small); } .cap { filter:url(#cap-bevel); }</style><defs>${needs}</defs>${new XMLSerializer().serializeToString(copy)}</svg>`;
         const read = async src => { const i = new Image(); i.src = src; await i.decode(); return i; };
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.ceil(w * sharp); canvas.height = Math.ceil(h * sharp);
-        canvas.getContext('2d').drawImage(await read('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(drawing)), 0, 0);
-        const done = canvas.toDataURL();
-        await read(done);
-        const pic = document.createElementNS('http://www.w3.org/2000/svg', 'image');
-        for (const [k, v] of Object.entries({class: 'baked', x, y, width: w, height: h, href: done})) pic.setAttribute(k, v);
-        return {el, pic, from};
+        const whole = await read('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(drawing));
+        const cut = async (left, width, shift) => {
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.ceil(width * sharp); canvas.height = Math.ceil(h * sharp);
+            canvas.getContext('2d').drawImage(whole, (x - left - shift) * sharp, 0);
+            const done = canvas.toDataURL();
+            await read(done);
+            const pic = document.createElementNS('http://www.w3.org/2000/svg', 'image');
+            for (const [k, v] of Object.entries({class: 'baked', x: left, y, width: canvas.width / sharp, height: canvas.height / sharp, href: done})) pic.setAttribute(k, v);
+            return pic;
+        };
+        if (gap) return Promise.all(each.map((b, i) => cut(b.x - pad, b.width + 2 * pad, gap * i)));
+        return {el, pic: await cut(x, w, 0), from};
     }
     function bakeAll(play) {
         const landed = (from, all) => from + (all ? all.length * 45 + 300 : 380), HR = play.times;
         const jobs = [[play.script ? byId('hr-nickname').parentNode : byId('hr-wordmark'), landed(HR.script, play.script)], [byId('hr-type').parentNode, landed(HR.kind + 130, play.kind)],
-            ...['hr-name', 'hr-label', 'k-name', 'k-label'].map(id => [byId(id).parentNode, 0])];
+            ...['hr-name', 'hr-label', 'k-name', 'k-label'].map(id => [byId(id).parentNode, 0]), ...['hr-sponsor', 'k-sponsor'].map(id => byId(id)).filter(el => el.getAttribute('href')).map(el => [el, 0])];
         play.baked = [];
-        for (const [el, from] of jobs) bake(el, from).then(b => { if (b && hr === play) play.baked.push(b); }).catch(() => { /* it is drawn the slow way */ });
+        const slow = () => { /* it is drawn the slow way */ }, work = jobs.map(([el, from]) => bake(el, from).then(b => { if (b && hr === play) play.baked.push(b); }).catch(slow));
+        for (const [id, word] of [['hr-nickname', 'script'], ['hr-type', 'kind']]) {
+            const from = byId(id).parentNode, all = play[word];
+            if (all && all.length) work.push(bake(from, 0, 60).then(pics => {
+                if (!pics || hr !== play || play.begun) return;
+                pics.forEach((pic, i) => { pic.middle = all[i].middle; pic.style.opacity = 0; from.before(pic); });
+                from.style.display = 'none'; play[word] = pics;
+            }).catch(slow));
+        }
+        /* The total before and after it goes up */
+        const count = byId(play.play === 'm' ? 'ms-count' : 'k-count'), holder = count.parentNode;
+        if (play.count) {
+            const both = [play.count - 1, play.count].map(n => { count.textContent = n; return bake(holder, 0); });
+            work.push(Promise.all(both).then(([was, is]) => {
+                if (!was || !is || hr !== play) return;
+                holder.after(was.pic, is.pic); holder.style.display = 'none'; play.counts = [was.pic, is.pic];
+            }).catch(slow));
+        }
+        return Promise.all(work);
+    }
+    function total(id, up) {
+        if (hr.counts) hr.counts.forEach((pic, i) => { pic.style.display = up === !!i ? '' : 'none'; });
+        else byId(id).textContent = up ? hr.count : hr.count - 1;
     }
     /* The scores needn't be drawn behind a play that covers them */
     const covered = yes => ['away-box', 'home-box'].forEach(id => { byId(id).style.visibility = yes ? 'hidden' : ''; });
-    const stand = b => { if (b) { b.el.after(b.pic); b.el.style.display = 'none'; } };
+    const stand = b => {
+        b.el.after(b.pic); b.el.style.display = 'none';
+        for (const [id, word] of [['hr-nickname', 'script'], ['hr-type', 'kind']]) if (b.el === byId(id).parentNode && hr[word]) hr[word].forEach(one => one.remove());
+    };
     function drawHr(t) {
         hr.baked = hr.baked.filter(b => t < b.from || stand(b));
         const HR = hr.times, homer = hr.play === 'hr', mile = hr.play === 'm', all = homer || mile, cell = !all ? [440, 440] : hr.side === 'away' ? [65, 261] : [261, 456], closing = t >= HR.close;
@@ -303,13 +339,13 @@
             const up = t >= HR.tick, bump = up ? out(part(t, HR.tick, 420)) : 1;
             if (hr.play === 'k') {
                 if (bump < 1) place('k-big', 1, zoom(1 + .5 * (1 - bump), 668));
-                byId('k-count').textContent = up ? hr.count : hr.count - 1;
+                total('k-count', up);
             }
         }
         if (mile) {
             const up = t >= HR.tick, bump = up ? out(part(t, HR.tick, 420)) : 1;
             if (bump < 1) place('hr-left', 1, zoom(1 + .4 * (1 - bump), 195));
-            byId('ms-count').textContent = up ? hr.count : hr.count - 1;
+            total('ms-count', up);
         }
         if (!homer) return;
 
@@ -331,7 +367,7 @@
             if (tint[k.slice(2)]) el.style[k[0] === 's' ? 'stroke' : el.tagName === 'stop' ? 'stopColor' : 'fill'] = tint[k.slice(2)];
         }));
         ['hr', 'hr-a', 'hr-b', 'hr-c', 'hr-d'].forEach(id => show(id, true));      // text can only be measured while it is there
-        byId('hr').querySelectorAll('.bevel').forEach(el => { el.style.display = ''; }); byId('hr').querySelectorAll('.baked').forEach(pic => pic.remove());      // the last play's pictures
+        byId('hr').querySelectorAll('.bevel, #hr-sponsor, #k-sponsor').forEach(el => { el.style.display = ''; }); byId('hr').querySelectorAll('.baked').forEach(pic => pic.remove());      // the last play's pictures
         const write = (id, text) => { byId(id).style.display = ''; byId(id).said = undefined; put(id, text.toUpperCase()); };
         const own = team.nickname === 'Barnstormers' && !team.special;
         const homer = h.kind === 'hr', foul = h.kind === 'f', all = homer || h.kind === 'm';
@@ -353,14 +389,19 @@
         const runners = [0, ...[1, 2, 3].filter(n => prev.bases[n - 1])];
         const mine = hr = {play: h.kind, times: TIMES[h.kind], count: h.count, side: h.side, id: h.id, before: prev[h.side].runs, runs: prev[h.side].runs, bases: prev.bases, runners, steps: 0, script: letters('hr-nickname'), kind: letters('hr-type')};
         if (script) hr.script = null;
-        bakeAll(hr);
-        const start = performance.now();
-        (function frame() {
+        const ready = bakeAll(mine);
+        drawHr(0);
+        Promise.race([ready, new Promise(done => setTimeout(done, HOLD))]).then(() => {
             if (hr !== mine) return;
-            const t = performance.now() - start;
-            if (t >= mine.times.end) { stopHr(); return playMilestone(); }
-            drawHr(t); requestAnimationFrame(frame);
-        })();
+            mine.begun = true;
+            let start;
+            requestAnimationFrame(function frame(now) {
+                if (hr !== mine) return;
+                const t = now - (start = start ?? now);
+                if (t >= mine.times.end) { stopHr(); return playMilestone(); }
+                drawHr(t); requestAnimationFrame(frame);
+            });
+        });
     }
     function stopHr() {
         if (hr) byId(hr.side + '-flash').style.opacity = '';
