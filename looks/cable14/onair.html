@@ -16,12 +16,13 @@
     img { object-fit:contain; } .shadow { filter:drop-shadow(0 3px 4px rgba(0,0,0,.45)); }
     .tile { overflow:hidden; } .metal { background:linear-gradient(100deg, #b4c3d6, #edf6fb 22%, #9fb1c9 45%, #dfeaf4 62%, #a3b5cc 80%, #cfdbe8); }
     /* The end of a frame is lit blue, a steel lip shows under it, and glints lie along its lines */
-    .lit { box-shadow:-3px 0 14px -2px rgba(60,150,255,.75), 3px 0 14px -2px rgba(60,150,255,.75), 0 5px 12px rgba(0,0,0,.45); } .lit::before { border-color:#e9f4ff #6fb8ff #9db4d2 #7cc4ff; }
+    .lit { box-shadow:-4px 0 18px -1px rgba(30,130,255,.9), 3px 0 14px -2px rgba(40,130,255,.7), 0 6px 14px rgba(0,0,0,.5); } .lit::before { border-color:#d9e6f5 #5aaeff #a9bcd6 #6cbcff; }
+    .lit::after { content:""; position:absolute; inset:3px; z-index:5; pointer-events:none; mix-blend-mode:screen; background:linear-gradient(90deg, rgba(20,120,255,.95) 0, rgba(8,70,225,.6) 1.2%, rgba(4,40,170,.25) 3%, transparent 6%, transparent 93%, rgba(10,95,235,.4) 99%, rgba(20,130,255,.7)); }
     .lip { background:var(--brush, none), linear-gradient(#2c3950 0, #46546d 22%, #aab4c4 42%, #6c788d 62%, #c3cad6 84%, #59657a); clip-path:polygon(0 0, 100% 0, calc(100% - 26px) 100%, 26px 100%); }
     .glint { animation:glint 7s ease-in-out infinite alternate; z-index:7; } @keyframes glint { from { transform:none; } to { transform:translateX(var(--run)); } }
     /* The lower thirds are a bluer glass that brightens at the bottom */
-    .lit .navy { background:var(--brush), linear-gradient(#1a4584 0, #133567 10%, #13305f 46%, #0c274e 51%, #0f2a55 74%, #15438c); }
-    .lit .low { background:var(--brush), linear-gradient(#1d3351, #1e3862 40%, #0c284d 47%, #0a203c); }
+    .lit .navy { background:var(--brush), linear-gradient(#26508f 0, #143666 6%, #17396d 30%, #1b4078 46.5%, #0b2348 47.5%, #0d2a58 72%, #144594); }
+    .lit .low { background:var(--brush), linear-gradient(#33507c 0, #1c3862 8%, #20406e 46.5%, #0b2344 47.5%, #081a33); }
     /* A board is a dark steel case: near-black navy with one bright streak above the middle, and grey steel cells */
     .lean .metal { background:linear-gradient(#0b1a30, #06101f); }
     .lean .navy, .lean .glow { background:var(--brush), linear-gradient(#142f55 0, #1a3658 12%, #1d3a5b 26%, #284361 34%, #122540 42%, #142239 50%, #0f1a2c 66%, #0c1421); color:#eaf5ff; box-shadow:inset 0 1px #6b7d96, inset 0 -1px #56616f; }
@@ -201,7 +202,7 @@
         /* The batter's or pitcher's line, in the scorebug's own place */
         stats(g) {
             const Y = 972, H = 54, home = g.side !== 'away', x0 = home ? 6 : 214, cw = 584, solo = g.type === 'team', n = solo || !g.number ? 0 : 53, name = solo ? 230 : 178, w = cw - n - name - 3, x1 = x0 + n + name + 3;
-            const teamAt = home ? 605 : 6, letters = tile('team', teamAt + (home ? 0 : 103), 4, 90, 48, line(g.abbr, 3, 0, 84, 48, 34), paint(g.colour)), logo = crest(g.logo, g.colour, teamAt + (home ? 94 : 0), 4, 100, 48, 1.56);
+            const teamAt = home ? 605 : 6, letters = tile('team', teamAt + (home ? 0 : 103), 4, 90, 48, line(g.abbr, 3, 0, 84, 48, 34), paint(g.colour)), logo = crest(g.logo, g.colour, teamAt + (home ? 94 : 0), 4, 100, 48, 1.88);
             const flat = (inside, x, w, d) => reveal(d, '', x, Y - 5, w, 64, `<div class="edge tile metal cast" style="left:0;top:5px;width:${w}px;height:54px">${inside}</div>`), last = g.last_name || g.first_name, first = g.last_name ? g.first_name : '';
             return `<div class="quick" style="inset:0">` + flat(tile('white', 4, 4, 128, 48, img(mark, 6, 2, 116, 44)), 411, 136, 200) + (g.sponsor ? flat(paid(g.sponsor, 3, 4, 150, 48), 1362, 156, 480) : '') +
                 flat(tile('', x0, 4, cw, 48, (n ? tile('chrome', 0, 0, 50, 48, line(g.number, 3, 0, 44, 48, 27, 'mid big')) : '') + tile('navy', n, 0, name, 48, first ? line(first, 13, 3, name - 20, 19, 17, 'thin') + line(last, 13, 21, name - 20, 26, 23, 'big') : line(last, 13, 0, name - 20, 48, 24, 'big')) + tile('glow', x1 - x0, 0, w, 48, stats(g.rows || [], 6, 0, w - 12, 48)) + '<div class="sheet turn"></div>', '--d:140ms;') + letters + logo, 552, 802, 220) + '</div>' +

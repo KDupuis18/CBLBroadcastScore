@@ -8,18 +8,18 @@
 @font-face { font-family:CableMore; src:url(/brand/art/Metropolis-extra-700.woff2) format('woff2'); font-weight:700; }
 @font-face { font-family:Cable; src:url(/brand/art/Metropolis-800.woff2) format('woff2'); font-weight:800; }
 @font-face { font-family:CableMore; src:url(/brand/art/Metropolis-extra-800.woff2) format('woff2'); font-weight:800; }
-/* The shades are measured from the station's own graphics: each surface is lit above the middle and darker below it, with brushed streaks along it. */
+/* The shades are measured from the station's own graphics. Every surface is glass over metal: it brightens down to a hard line across the middle and is much darker below it. */
 #stage { --brush:url(/brand/art/brush.webp); }
-.navy { background:var(--brush), linear-gradient(#2d4a76 0, #244675 12%, #1f3a65 49%, #112a55 51%, #0c2349 75%, #081b3e); color:#eef6ff; }
-.sky { background:var(--brush), linear-gradient(#3ba3f6 0, #0b8bea 9%, #0b7fdc 47%, #0361b8 53%, #0054a6 70%, #0a5bb0); color:#f1f9ff; }
-.glow { background:linear-gradient(90deg, #a5d8ff 0, #3d95ee .8%, rgba(38,112,206,.62) 4%, transparent 17%, transparent 83%, rgba(38,112,206,.62) 96%, #3d95ee 99.2%, #a5d8ff), var(--brush), linear-gradient(#25426f, #1c3560 48%, #0e2349 52%, #0a1c3e); color:#eef6ff; }
-.chrome { background:var(--brush), linear-gradient(#fbfcff 0, #f0f4fa 20%, #e5e9f3 49%, #d5dae4 51%, #c9ced9 75%, #bbc2ce); color:#17233a; }
-.white { background:linear-gradient(110deg, transparent 30%, rgba(255,255,255,.75) 46%, transparent 62%), linear-gradient(#f5f3f8 0, #efedf4 38%, #d3d8e1 52%, #dcdde6 80%, #e6e5ee); color:#17233a; }
-.team { --c:#33415c; --t:#fff; background:radial-gradient(75% 130% at 50% 45%, transparent 45%, rgba(0,0,0,.26)), var(--brush), linear-gradient(rgba(255,255,255,.05) 0, rgba(0,0,0,.1) 8%, rgba(0,0,0,.27) 49%, rgba(0,0,0,.4) 51%, rgba(0,0,0,.56)), var(--c); color:var(--t); }
+.navy { background:var(--brush), linear-gradient(rgba(190,215,255,.16) 0, transparent 5%), linear-gradient(#1f3454 0, #203a60 30%, #25446f 46.5%, #13294a 47.5%, #0e213d 60%, #0b1b33 88%, #13243f); color:#e6eff9; text-shadow:0 1px 3px rgba(0,8,24,.7); }
+.sky { background:var(--brush), linear-gradient(#4fb0fa 0, #1390f0 7%, #1c93ee 46.5%, #0567c4 47.5%, #0353a2 72%, #0a5fb6); color:#f1f9ff; text-shadow:0 1px 3px rgba(0,30,80,.55); }
+.glow { background:linear-gradient(90deg, #c5e6ff 0, #4aa2f8 .7%, rgba(34,116,222,.78) 3%, rgba(26,88,176,.3) 10%, transparent 20%, transparent 80%, rgba(26,88,176,.3) 90%, rgba(34,116,222,.78) 97%, #4aa2f8 99.3%, #c5e6ff), var(--brush), linear-gradient(#1f3454 0, #203a60 30%, #25446f 46.5%, #13294a 47.5%, #0e213d 60%, #0b1b33); color:#e6eff9; text-shadow:0 1px 3px rgba(0,8,24,.7); }
+.chrome { background:var(--brush), linear-gradient(rgba(255,255,255,.7) 0, transparent 5%), linear-gradient(90deg, rgba(60,75,95,.16), transparent 14%, transparent 86%, rgba(60,75,95,.16)), linear-gradient(#d3d8e1 0, #dbe0e8 24%, #e6ebf2 46.5%, #bdc5d0 47.5%, #aab4c0 70%, #9aa8b4 90%, #abb3be); color:#1b2430; text-shadow:0 1px 0 rgba(255,255,255,.45); }
+.white { background:radial-gradient(60% 45% at 78% 104%, rgba(190,226,255,.95), transparent), linear-gradient(112deg, transparent 26%, rgba(255,255,255,.8) 44%, transparent 60%), linear-gradient(#f3f1f3 0, #f4f2f6 47%, #d9dbe0 48%, #d6d8de 78%, #e2e4ec); color:#17233a; }
+.team { --c:#33415c; --t:#fff; background:radial-gradient(62% 120% at 50% 46%, rgba(255,255,255,.12), transparent 60%, rgba(0,0,0,.24)), linear-gradient(rgba(0,0,0,.1), rgba(0,0,0,.1)), var(--brush), linear-gradient(rgba(255,255,255,.2) 0, rgba(255,255,255,.05) 6%, rgba(255,255,255,.1) 28%, rgba(255,255,255,.23) 46.5%, rgba(0,0,0,.24) 47.5%, rgba(0,0,0,.36) 66%, rgba(0,0,0,.58)), var(--c); color:var(--t); text-shadow:0 1px 3px rgba(0,0,0,.5); }
 /* The polished face every tile turns through on its way to something else, with a little pink and blue in it from the lights */
 .sheet { background:linear-gradient(90deg, rgba(120,170,255,.28), transparent 22%, rgba(255,190,225,.3) 46%, transparent 60%, rgba(130,190,255,.26) 84%, transparent), var(--brush), linear-gradient(#7f8aa8 0, #aab5d0 14%, #d5dbee 24%, #8f9bb9 30%, #eef1fb 44%, #fff 52%, #b6c0dc 62%, #dfe4f4 78%, #8e99b6 90%, #c5cce0); }
 .light { background:radial-gradient(closest-side, #fff, rgba(190,236,255,.95) 35%, rgba(70,170,255,.55) 65%, transparent); }
 /* A steel frame with a dark line inside it */
-.edge::before { content:""; position:absolute; inset:0; z-index:6; pointer-events:none; border:3px solid; border-color:#eaf1fa #a9b6cb #8b98b0 #dfe8f3; box-shadow:inset 0 0 0 1px rgba(8,18,38,.7); }
+.edge::before { content:""; position:absolute; inset:0; z-index:6; pointer-events:none; border:3px solid; border-color:#cdd5e0 #8b93a2 #a2aab8 #c3cad6; box-shadow:0 0 0 1px rgba(24,30,44,.7), inset 0 0 0 1px rgba(6,12,26,.8), inset 0 4px 5px -3px rgba(255,255,255,.3); }
 /* A glint that lies along a frame */
 .glint { background:radial-gradient(closest-side, #fff 0, rgba(150,215,255,.95) 12%, rgba(40,130,255,.55) 40%, transparent); }

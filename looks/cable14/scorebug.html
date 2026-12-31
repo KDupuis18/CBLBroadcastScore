@@ -18,8 +18,9 @@
     /* The row: sponsor, broadcast, score, count and bases. #row is uncovered from the left with a light at its edge, and covered back up. */
     #row { left:0; top:966px; width:1920px; height:68px; clip-path:inset(-4px 1920px -4px 0); }
     #row.up { clip-path:inset(-4px 0 -4px 0); }
-    .frame { top:6px; height:54px; padding:0; background:linear-gradient(#8a93a8 0, #c6d0de 5%, #bfc8db 50%, #bac6d8 94%, #6f7b92); box-shadow:0 0 0 1px rgba(40,48,68,.85), 0 3px 8px rgba(0,0,0,.5); }
-    .slit { top:1px; width:3px; height:52px; background:linear-gradient(#343d4d 0, #343d4d 24%, #a9e6f4 32%, #e6fbff 50%, #8fd0e4 68%, #343d4d 76%); }
+    .frame { top:6px; height:54px; padding:0; background:linear-gradient(#737a88 0 1px, #d3d8e0 1px 2px, #a2a9b5 2px 3px, #4b5260 3px 4px, #a4abb7 4px, #c9ced7 46%, #878f9d 50%, #9aa2af 51px, #4b5260 51px 52px, #cfd4dd 52px 53px, #7b8290 53px); box-shadow:0 0 0 1px rgba(18,22,32,.55), 0 3px 9px rgba(0,0,0,.55); }
+    #row { --brush:linear-gradient(transparent, transparent); } #body .tile, #drop .tile { box-shadow:1px 0 rgba(20,24,34,.55), -1px 0 rgba(20,24,34,.4); }
+    .slit { top:0; width:3px; height:54px; background:linear-gradient(#444b59 0, #3a4150 24%, #8fdcec 34%, #e2fbff 48%, #7fc6da 64%, #3a4150 76%, #444b59); box-shadow:-2px 0 #cdd2da, 2px 0 #b3b9c3; }
     .tile { top:4px; height:48px; overflow:hidden; } .face, .sheet { inset:0; }
     .words { left:0; width:100%; text-align:center; }
     #play:not([hidden]) ~ .slit { opacity:0; }
@@ -27,7 +28,7 @@
     #sponsor { left:268px; width:136px; } #sponsor .tile { left:4px; width:128px; } #sponsor img { left:7px; top:4px; width:114px; height:40px; }
     #mark { left:411px; width:136px; } #mark .tile { left:4px; width:128px; } #mark img { left:6px; top:2px; width:116px; height:44px; }
     #body { left:552px; width:802px; }
-    .crest { width:100px; } .crest img { left:3px; top:-8px; width:94px; height:66px; filter:drop-shadow(0 2px 3px rgba(0,0,0,.45)); }
+    .crest { width:100px; } .crest img { left:2px; top:-14px; width:96px; height:80px; filter:drop-shadow(0 2px 3px rgba(0,0,0,.45)); }
     .abbr { width:90px; } .abbr .words { left:3px; width:84px; top:10px; font-size:34px; line-height:34px; }
     .runs { width:70px; } .runs .words { top:8px; font-size:38px; line-height:38px; color:#17233a; }
     .club { background:linear-gradient(#c6d0de, #bac6d8) 0 4px/194px 48px no-repeat; }
@@ -36,8 +37,8 @@
     #club-home { left:354px; } #club-home.over { left:605px; }
     #runs-away { left:203px; } #runs-home { left:280px; width:74px; }
     .count { width:30px; } .count .words { top:12px; font-size:29px; line-height:29px; color:#17233a; } #balls { left:557px; } #strikes { left:589px; }
-    #outs { left:625px; width:82px; } #outs .words, #inning .words { top:11px; font-size:31px; line-height:31px; } #outs span, #inning span { font-size:.66em; }
-    #inning { left:711px; width:87px; } #outs small, #inning small { position:static; font-size:.66em; } #inning i { position:static; display:inline-block; width:0; height:0; border:.3em solid transparent; margin-right:.16em; } #inning .top { border-bottom:.5em solid #fff; vertical-align:.24em; } #inning .bot { border-top:.5em solid #fff; vertical-align:-.12em; }
+    #outs { left:625px; width:82px; } #outs .words, #inning .words { top:11px; font-size:31px; line-height:31px; } #outs span, #inning span { font-size:.66em; font-weight:500; }
+    #inning { left:711px; width:87px; } #outs small, #inning small { position:static; font-size:.66em; font-weight:500; } #inning i { position:static; display:inline-block; width:0; height:0; border:.3em solid transparent; margin-right:.16em; } #inning .top { border-bottom:.5em solid #fff; vertical-align:.24em; } #inning .bot { border-top:.5em solid #fff; vertical-align:-.12em; }
     #half { left:625px; width:173px; } #half .words { top:11px; left:10px; width:153px; font-size:29px; line-height:29px; }
     #bases { left:1353px; top:0; width:131px; height:68px; transition:transform .3s cubic-bezier(.6,0,.4,1), clip-path .3s cubic-bezier(.6,0,.4,1); clip-path:inset(0 0 0 0); }
     #bases.away { transform:translateX(-135px); clip-path:inset(0 0 0 135px); }
@@ -73,9 +74,12 @@
     <div id="row">
         <div class="join" style="left:403px;width:9px" id="join0"></div><div class="join" style="left:546px;width:7px"></div>
         <div id="bases"><div class="join" style="left:0;width:32px"></div>
-            <svg viewBox="0 0 120 68"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#85888f"/><stop offset=".5" stop-color="#a5a8ae"/><stop offset="1" stop-color="#6d7078"/></linearGradient><linearGradient id="m" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#eceded"/><stop offset=".55" stop-color="#d0d1d3"/><stop offset="1" stop-color="#b4b6ba"/></linearGradient><linearGradient id="o" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#ffd27a"/><stop offset=".5" stop-color="#ffab1f"/><stop offset="1" stop-color="#e98700"/></linearGradient></defs>
-                <path d="M62 2 Q100 8 117 32 Q112 44 92 50 L74 62 L62 66 L50 62 L32 50 Q12 44 7 32 Q24 8 62 2Z" fill="url(#g)" stroke="#5d6067" stroke-width="1"/>
-                <g fill="#74777e" transform="translate(0 3)"><path d="M62 6 L81 19 L62 32 L43 19Z"/><path d="M37 22 L57 35 L37 48 L18 35Z"/><path d="M87 22 L106 35 L87 48 L67 35Z"/><path d="M53 49 H71 V55 L62 62 L53 55Z"/></g><g stroke="#f7f8f8" stroke-width=".8"><path class="b" id="b2" d="M62 6 L81 19 L62 32 L43 19Z"/><path class="b" id="b3" d="M37 22 L57 35 L37 48 L18 35Z"/><path class="b" id="b1" d="M87 22 L106 35 L87 48 L67 35Z"/><path d="M53 49 H71 V55 L62 62 L53 55Z" fill="url(#m)"/></g></svg></div>
+            <svg viewBox="0 0 120 68"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7b7d82"/><stop offset=".5" stop-color="#a3a5a9"/><stop offset="1" stop-color="#808287"/></linearGradient><linearGradient id="m" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#eceded"/><stop offset=".55" stop-color="#d0d1d3"/><stop offset="1" stop-color="#b4b6ba"/></linearGradient><linearGradient id="o" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#ffd27a"/><stop offset=".5" stop-color="#ffab1f"/><stop offset="1" stop-color="#e98700"/></linearGradient></defs>
+                <path d="M62 5 Q98 8 117 32 L88 57 L80 54 L72 57 L62 61 L52 57 L44 54 L36 57 L7 32 Q26 8 62 5Z" fill="url(#g)" stroke="#55585f" stroke-width=".8"/>
+                <path d="M62 5 Q98 8 117 32 M62 5 Q26 8 7 32" fill="none" stroke="#c9cbce" stroke-width="1"/>
+                <g fill="rgba(30,32,38,.45)" transform="translate(1.5 7)"><path d="M62 3 L81 17 L62 31 L43 17Z M37 20 L56 34.500 L37 49 L18 34.500Z M87 20 L106 34.500 L87 49 L68 34.500Z"/></g>
+                <path d="M42.5 17 L62 31.3 V35.5 L42.5 21.2Z" fill="#f4f5f5"/><path d="M81.5 17 L62 31.3 V35.5 L81.5 21.2Z" fill="#9b9da1"/><path d="M17.5 34.5 L37 48.8 V53.0 L17.5 38.7Z" fill="#f4f5f5"/><path d="M56.5 34.5 L37 48.8 V53.0 L56.5 38.7Z" fill="#9b9da1"/><path d="M67.5 34.5 L87 48.8 V53.0 L67.5 38.7Z" fill="#f4f5f5"/><path d="M106.5 34.5 L87 48.8 V53.0 L106.5 38.7Z" fill="#9b9da1"/><path d="M51 48 H73 V56 L62 64.500 L51 56Z" fill="#a9abaf"/>
+                <g stroke="#fbfbfb" stroke-width=".7"><path class="b" id="b2" d="M62 2.6999999999999993 L81.5 17 L62 31.3 L42.5 17Z"/><path class="b" id="b3" d="M37 20.2 L56.5 34.5 L37 48.8 L17.5 34.5Z"/><path class="b" id="b1" d="M87 20.2 L106.5 34.5 L87 48.8 L67.5 34.5Z"/><path d="M51 45 H73 V52.500 L62 61 L51 52.500Z" fill="url(#m)"/></g></svg></div>
         <div class="frame" id="sponsor"><div class="tile"><div class="face white"><img></div></div></div>
         <div class="frame" id="mark"><div class="tile"><div class="face white"><img src="/brand/logo-light" alt=""></div></div></div>
         <div class="frame" id="body">
