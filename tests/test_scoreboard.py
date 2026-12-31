@@ -1207,6 +1207,26 @@ def test_uploaded_career_totals(league, client):
     assert p['career_hr'] == 6
 
 
+def test_career_file_uploaded_while_the_cbl_answers(league, client, monkeypatch):
+    text = 'Player,G,AB,R,H,2B,3B,HR,RBI,SB,AVG,Seasons\nOld Timer,5,10,1,3,0,0,1,2,0,.300,1\n'
+    sb.load_career('batting')
+    real, reading, uploaded = sb.load_career_history, threading.Event(), threading.Event()
+    def slow():                         # the file is read, and only then does the upload arrive
+        history = real()
+        if threading.current_thread() is loader:
+            reading.set()
+            uploaded.wait(.5)
+        return history
+    monkeypatch.setattr(sb, 'load_career_history', slow)
+    loader = threading.Thread(target=sb.read_career, args=('batting',))
+    loader.start()
+    assert reading.wait(5)
+    assert play(client, 'career-history', kind='batting', csv=text, through=2024)['players'] == 1
+    uploaded.set()
+    loader.join()
+    assert sb.find_career('batting', 'Old Timer')['career_hr'] == 1
+
+
 def test_traded_player_gets_the_whole_season():
     rows = sb.cbl_feed.combine_trades([
         bat('A B', games=31, atBats=100, hits=30, homeRuns=2, walks=10, sacrificeFlies=1, advancedBatting={'hitByPitch': 1}),
@@ -3383,7 +3403,7 @@ def test_the_dashboard_panel_has_every_graphic(slabs):
     import dashboard
     made = slabs.post('/api/graphics/presets', json={'name': 'Tom & "Jo" <b>\'s', 'slab': {'design': 'matchup'}}).get_json()['preset']['id']
     presets = sb.slabs.all()['presets']
-    for size, most in (('touch', 25), ('mouse', 60)):
+    for size, most in (('touch', 25), ('mouse', 30)):
         r = slabs.get(f'/api/dashboard-panel?size={size}&address=10.0.0.7";x')
         assert f'Scoreboard {size}.grid' in r.headers['Content-Disposition']
         root = ET.fromstring(r.data)
@@ -3395,7 +3415,7 @@ def test_the_dashboard_panel_has_every_graphic(slabs):
         assert len(spots) == 20 and spots[0].find('task').text == "player('away', '1');"
         assert slabs.post('/api/slab/hide?panel=1').status_code == 200
         for b in root.iter('button'):               # each presses an address the scoreboard has
-            if b.get('id').startswith(('pl-', 'as-', 'to-')):
+            if b.get('id').startswith(('pl-', 'as-', 'to-')) or b.get('id') == 'lock':
                 continue
             task = b.find('task').text
             if b.get('id').startswith('s-') or b.get('id') == 'pick-player':
@@ -3405,14 +3425,15 @@ def test_the_dashboard_panel_has_every_graphic(slabs):
             assert slabs.get(path + ('&' if '?' in path else '?') + 'panel=1').status_code == 200, path
         script = root.find('meta/api').text                             # everything it recolours is there
         there = {e.get('id') for e in root.iter()}
-        for name in ('EDGES', 'TITLES'):
+        assert 'locked = true' in script and json.loads(re.search(r'var KEYS = (.*);', script)[1]) == [i.get('id') for i in root.iter('button') if i.get('id').startswith('s-')]
+        for name in ('EDGES', 'TITLES', 'KEYS'):
             assert set(json.loads(re.search(rf'var {name} = (.*);', script)[1])) <= there
         assert set(re.findall(r"(?:words|colour)\('([\w-]+)',", script)) <= there
     assert slabs.get('/api/slab/show?preset=nothing').status_code == 400
     assert 'no preset' in json.loads(slabs.get('/api/slab/show?preset=nothing&panel=1').data)['error']
     page = open(os.path.join(ROOT, 'graphics.html'), encoding='utf-8').read()
     ready = {p['id'] for p in sb.graphics.READY_MADE}
-    assert {id for id, _ in (*dashboard.PRE_SHOW, *dashboard.FILL) if id} | {id for _, ids in dashboard.WHEN for id in ids} <= ready
+    assert {id for id, _ in (*dashboard.PRE_SHOW, *dashboard.FILL) if id} | {id for _, ids in (*dashboard.WHEN, *dashboard.MORE) for id in ids} <= ready
     assert all(title in page for title in ('Pre-show', 'During the game', 'After the game'))
     assert slabs.get('/api/address').get_json()['address']
 

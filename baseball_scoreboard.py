@@ -812,6 +812,7 @@ elsewhere = other_leagues.OtherLeagues(BESIDE)
 _career_years = []      # the seasons those cover
 _career_tried = {}      # kind -> time of the last failed attempt
 _career_lock = threading.RLock()
+_joining = threading.Lock()              # held only while an uploaded file and the CBL's seasons are put together, never for the network
 
 def _num(value, kind=int):
     """A CSV cell as a number; 0 for blanks and text."""
@@ -890,8 +891,9 @@ def read_career(kind):
     global _career_years
     try:
         years, by_name = cbl_feed.career_by_year(kind)
-        _career_found[kind] = by_name
-        join_careers(kind, load_career_history())
+        with _joining:                  # or a file uploaded just now would be lost under the one read here
+            _career_found[kind] = by_name
+            join_careers(kind, load_career_history())
         _career_years = years
         print(f'[Career] {kind}: {len(_career[kind])} players')
         return True
@@ -2302,9 +2304,10 @@ def save_career_history():
         count = len(players)
     else:
         history.pop(kind, None)
-    disk.write(CAREER_HISTORY_PATH, history)
-    if kind in _career_found:
-        join_careers(kind, history)
+    with _joining:
+        disk.write(CAREER_HISTORY_PATH, history)
+        if kind in _career_found:
+            join_careers(kind, history)
     careers_changed()
     return jsonify({'success': True, 'players': count})
 

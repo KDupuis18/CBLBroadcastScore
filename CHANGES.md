@@ -8,10 +8,11 @@ The newest version comes first, and its number is the one the scoreboard shows. 
 - Barnstormers TV look: every graphic has a shadow behind it, and so do the plates inside it. The coloured boxes behind the stats have a jersey mesh texture
 - Barnstormers TV look: the end caps no longer lag behind the scorebug, slabs, lower thirds and boards as they open and close
 - Barnstormers TV look: strikeouts, home runs, milestones and foul balls get their lettering ready before they start, so the letters fly in smoothly
+- Career totals uploaded while the CBL's are still loading are no longer left out until the next refresh
 - The moving backgrounds behind full screen graphics run at 60 frames a second in every look
-- DashBoard panel: ball, strike, foul, out, runs, errors, home runs and Undo are always at the top. They work like the iPad's, so score each play on one or the other. A home run is scored for the batter who is up and plays the animation
+- DashBoard panel: ball, strike, foul, out, runs, errors, home runs and Undo are always at the top, locked until you press Unlock. They work like the iPad's, so score each play on one or the other. A home run is scored for the batter who is up and plays the animation
 - DashBoard panel: a Pre-show tab with the pre-game graphics in order, ones to fill time, and boxes to type in a player, an interviewer, the anthem singer and the words for a full line lower third
-- DashBoard panel: brushed and jersey textures in the team's colours, and tidier tabs. Download the panel again to get all this
+- DashBoard panel: brushed and jersey textures in the team's colours, the inning, count and outs in larger boxes, and buttons the same size on every tab, with the extra graphics sorted under headings. Download the panel again to get all this
 - New ready-made graphics: Player interview, a lower third for a featured player and an interviewer, and Full line lower third for anything you type. Keys to the Game is now Keys to Success
 
 ## 1.12.4 (December 31, 2026)
