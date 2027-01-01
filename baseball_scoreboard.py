@@ -105,6 +105,16 @@ def next_one(error):
     if this_request.pop('holds_game', False):
         _game_lock.release()
 
+@app.after_request
+def panel_hears_why(response):
+    """DashBoard only passes on the words of an answer that went well, and the panel has to say why a button did nothing.
+    The first of these to be set up runs last, so the break, the lead and the rest still get to see the answer as it was."""
+    if response.status_code == 400 and 'panel' in request.args:
+        response.status_code = 200
+    if response.mimetype == 'application/json' and ('panel' in request.args or request.path == '/api/panel'):
+        response.mimetype = 'text/plain'            # it can hand over anything else as bytes, not words
+    return response
+
 @app.before_request
 def readable_request():
     """Every page here sends an object."""
@@ -3396,6 +3406,12 @@ def set_vmix_config():
     if 'enabled' in data:
         changes['enabled'] = bool(data['enabled']) and vmix_config['program'] == 'vmix'
     vmix_config.update(changes)
+    keep = {key: changes[name] for key, (name, _, _) in VMIX_NUMBERS.items() if name in changes}
+    keep.update({'vmix_' + name: changes[name] for name in ('scorebug_input', 'enabled') if name in changes and (name != 'enabled' or vmix_config['program'] == 'vmix')})
+    try:
+        save_config(keep)               # so they are the same after a restart
+    except OSError as e:
+        return jsonify({'success': False, 'error': f'The settings could not be saved: {e}'})
     return jsonify({'success': True, 'config': vmix_config})
 
 @app.route('/api/team-info', methods=['POST'])
@@ -8790,15 +8806,6 @@ def dashboard_panel():
     remember_dashboard()
     made = dashboard.panel(sorted(slabs.all()['presets'], key=lambda p: not p['every_game']), request.args.get('address') or 'localhost', PORT, size, graphics.FULL_SCREEN, [p['id'] for p in graphics.READY_MADE])
     return send_file(io.BytesIO(made), mimetype='application/xml', as_attachment=True, download_name=f'Scoreboard {size}.grid', max_age=0)
-
-@app.after_request
-def panel_hears_why(response):
-    """DashBoard only passes on the words of an answer that went well, and the panel has to say why a button did nothing."""
-    if response.status_code == 400 and 'panel' in request.args:
-        response.status_code = 200
-    if response.mimetype == 'application/json' and ('panel' in request.args or request.path == '/api/panel'):
-        response.mimetype = 'text/plain'            # it can hand over anything else as bytes, not words
-    return response
 
 @app.route('/rundown')
 def rundown_page():

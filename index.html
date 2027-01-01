@@ -668,10 +668,10 @@
             </div>
 
             <div class="card">
-                <details id="emerg-batter">
+                <details id="emerg-batter" oninput="this.typed = true">
                     <summary style="font-size:12px;color:var(--warn);cursor:pointer;font-weight:700;">Emergency: Edit Daily Stats</summary>
                     <div style="margin-top:10px;">
-                        <div style="font-size:12px;color:var(--faint);margin-bottom:8px;">Manual override — use only to correct errors</div>
+                        <div style="font-size:12px;color:var(--faint);margin-bottom:8px;">These are for <b id="emerg-who" style="color:var(--text);">nobody yet</b>. Use only to correct errors.</div>
                         <div class="emerg-grid">
                             <div class="emerg-field"><div class="emerg-lbl">AB</div><input class="emerg-input" type="number" id="edit-ab" min="0"></div>
                             <div class="emerg-field"><div class="emerg-lbl">H</div><input class="emerg-input" type="number" id="edit-h" min="0"></div>
@@ -698,7 +698,7 @@
             </div>
 
             <div class="card">
-                <details>
+                <details id="emerg-pitcher" oninput="if (event.target.type === 'number') this.typed = true">
                     <summary style="font-size:13px;font-weight:700;color:var(--muted);cursor:pointer;">Emergency: edit pitcher</summary>
                     <div style="margin-top:10px;">
                         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">
@@ -1221,29 +1221,6 @@
                     '<div class="stat-item"><span class="stat-label">' + k + '</span><span class="stat-value">' + v + '</span></div>'
                 ).join('');
 
-                // Emergency edit pre-fill — only update if the panel isn't open
-                const emergDetails = document.getElementById('emerg-batter');
-                if (!emergDetails || !emergDetails.open) {
-                    document.getElementById('edit-ab').value   = batter.at_bats || 0;
-                    document.getElementById('edit-h').value    = batter.hits    || 0;
-                    document.getElementById('edit-1b').value   = batter.game_stats['1B']   || 0;
-                    document.getElementById('edit-2b').value   = batter.game_stats['2B']   || 0;
-                    document.getElementById('edit-3b').value   = batter.game_stats['3B']   || 0;
-                    document.getElementById('edit-hr').value   = batter.game_stats['HR']   || 0;
-                    document.getElementById('edit-bb').value   = batter.game_stats['BB']   || 0;
-                    document.getElementById('edit-k').value    = batter.game_stats['K']    || 0;
-                    document.getElementById('edit-go').value   = batter.game_stats['GO']   || 0;
-                    document.getElementById('edit-fo').value   = batter.game_stats['FO']   || 0;
-                    document.getElementById('edit-gidp').value = batter.game_stats['GIDP'] || 0;
-                    document.getElementById('edit-hbp').value  = batter.game_stats['HBP']  || 0;
-                    document.getElementById('edit-sac').value  = batter.game_stats['SAC']  || 0;
-                    document.getElementById('edit-fc').value   = batter.game_stats['FC']   || 0;
-                    document.getElementById('edit-roe').value  = batter.game_stats['ROE']  || 0;
-                    document.getElementById('edit-sb').value   = batter.sb || 0;
-                    document.getElementById('edit-rbi').value  = batter.rbi  || 0;
-                    document.getElementById('edit-r').value    = batter.runs || 0;
-                }
-
                 // Manual batter select buttons
                 document.getElementById('manual-batter-buttons').innerHTML = battingTeam.lineup.map((p, i) => {
                     const active = i === battingTeam.current_batter_index;
@@ -1271,6 +1248,7 @@
                 document.getElementById('pitcher-detail').textContent = '';
             }
 
+            emergencyBoxes();
             renderChrome();
 
             remindSponsor(gameState.inning_sponsor_due);
@@ -1538,6 +1516,15 @@
         updateLinescorePreview();
     }
 
+    /* These boxes are blank until the scoreboard has filled them in, and everything in them is saved together. Saved blank, they would wipe the settings */
+    const filled = {settings: false, vmix: false};
+    async function notFilled(which, load) {
+        if (filled[which]) return false;
+        await load();
+        alert(filled[which] ? 'The settings had not loaded yet, so nothing was saved. They are here now. Make your change again.' : 'The scoreboard is not answering, so nothing was saved.');
+        return true;
+    }
+    const tryAgain = (which, load) => setTimeout(() => { if (!filled[which] && byId('settings-tab').style.display === 'block') load(); }, 3000);
     async function loadSettings() {
         try {
             const cfg = await (await fetch('/api/config')).json();
@@ -1563,6 +1550,7 @@
             const lines = v => Array.isArray(v) ? v.join('\n') : (v || '');
             set('cfg-single-cmds', lines(cfg.vmix_single_line_commands));
             set('cfg-full-cmds',   lines(cfg.vmix_full_layout_commands));
+            filled.settings = true;
             byId('cfg-photo-note').textContent = cfg.photo_reader
                 ? `Lineup photos are read by ${cfg.photo_reader}. Type a new key to replace the saved one.`
                 : 'Add a key to have lineup cards read from a photo. Everything else works without one.';
@@ -1571,7 +1559,7 @@
             byId('data-sources').innerHTML = [['Current batter','currentbatter.xml'],['Scoreboard','scoreboard.xml'],['Game info','gameinfo.xml'],['Starting lineups','startinglineups.xml'],['  Page 1, home','startinglineups.xml?page=1'],['  Page 2, away','startinglineups.xml?page=2'],['Starting pitchers','startingpitchers.xml'],
                 ['  Page 1, home','startingpitchers.xml?page=1'],['  Page 2, away','startingpitchers.xml?page=2'],['Due up','dueup.xml'],['Slab','slab.xml'],['Weather','weather.xml'],['Extra stats','extrastats.xml'],['  Page 1, around the league','extrastats.xml?page=1'],['  Page 2, standings','extrastats.xml?page=2'],['  Page 3, next 5 games','extrastats.xml?page=3'],['  Page 4, next home game','extrastats.xml?page=4'],['  Page 5, sponsors','extrastats.xml?page=5'],['Home run','homerun.xml'],['Milestone','milestone.xml'],['Linescore','linescore.xml']]
                 .map(([n, u]) => `<span>${n}</span><code>${location.origin}/api/${u}</code>`).join('') + '<span></span><span class="note">Use .csv in place of .xml for the CSV version, except for starting lineups, starting pitchers and extra stats.</span>';
-        } catch(e) { console.error('loadSettings:', e); }
+        } catch(e) { console.error('loadSettings:', e); tryAgain('settings', loadSettings); }
     }
 
     async function showSchedule(again) {
@@ -1584,6 +1572,7 @@
     }
 
     async function saveSettings() {
+        if (await notFilled('settings', loadSettings)) return false;
         const get = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
         const data = {
             schedule_sheet:          get('cfg-schedule'),
@@ -1768,13 +1757,15 @@
             if (document.getElementById('vmix-scorebug-input')) document.getElementById('vmix-scorebug-input').value = d.scorebug_input;
             if (enb) enb.checked = d.enabled;
             if (lbl) lbl.textContent = d.enabled ? 'Enabled' : 'Disabled';
-        } catch(e) {}
+            filled.vmix = true;
+        } catch(e) { tryAgain('vmix', loadVmixConfig); }
     }
     async function updateVmixConfig() {
+        if (await notFilled('vmix', loadVmixConfig)) return;
         const enb = document.getElementById('vmix-enabled');
         const lbl = document.getElementById('vmix-enabled-label');
         if (lbl) lbl.textContent = enb.checked ? 'Enabled' : 'Disabled';
-        await api('/api/vmix-config', {
+        const d = await api('/api/vmix-config', {
             strikeout_input:           parseInt(document.getElementById('vmix-input').value)          || 22,
             strikeout_overlay_channel: parseInt(document.getElementById('vmix-overlay').value)        || 3,
             foul_input:                parseInt(document.getElementById('vmix-foul-input').value)     || 23,
@@ -1785,6 +1776,7 @@
             scorebug_input:            document.getElementById('vmix-scorebug-input').value || 'Scorebug',
             enabled: enb.checked
         });
+        if (!d.success) alert(d.error);
     }
     async function testVmix(url, what) {
         const d = await api('/api/vmix-config/' + url, {});
@@ -1965,52 +1957,42 @@
     }
     const manualSetBatter = index => play('set-batter', {index});
 
-    /* Emergency stat edit */
+    /* Emergency stat edit. The boxes keep up with the game until one is typed in. Then they stay with that player, so Save never lands on the next batter */
+    const BATTER_BOXES = {'edit-ab': 'at_bats', 'edit-h': 'hits', 'edit-rbi': 'rbi', 'edit-r': 'runs', 'edit-sb': 'sb'};
+    const BATTER_RESULTS = {'edit-1b': '1B', 'edit-2b': '2B', 'edit-3b': '3B', 'edit-hr': 'HR', 'edit-bb': 'BB', 'edit-k': 'K', 'edit-go': 'GO', 'edit-fo': 'FO',
+                            'edit-gidp': 'GIDP', 'edit-hbp': 'HBP', 'edit-sac': 'SAC', 'edit-fc': 'FC', 'edit-roe': 'ROE'};
     const PITCHER_BOXES = {'edit-pc': 'pitch_count', 'edit-p-strikes': 'strikes', 'edit-p-balls': 'balls', 'edit-p-outs': 'outs_recorded',
                            'edit-p-k': 'strikeouts', 'edit-p-bb': 'walks', 'edit-p-h': 'hits_allowed', 'edit-p-r': 'runs_allowed'};
+    const fillBoxes = (boxes, from) => Object.entries(boxes).forEach(([id, k]) => { const box = byId(id), now = String(from[k] || 0); if (box.value !== now) box.value = now; });
+    const readBoxes = boxes => Object.fromEntries(Object.entries(boxes).map(([id, k]) => [k, parseInt(byId(id).value) || 0]));
+    function emergencyBoxes() {
+        const panel = byId('emerg-batter'), pitching = byId('emerg-pitcher'), team = gameState.top_inning ? 'away' : 'home', index = gameState[team].current_batter_index, p = gameState[team].lineup[index];
+        for (const x of [panel, pitching]) if (!x.open) x.typed = false;
+        if (!panel.typed && p) {
+            panel.whose = {team, index};
+            byId('emerg-who').textContent = p.name || 'Player ' + (index + 1);
+            fillBoxes(BATTER_BOXES, p); fillBoxes(BATTER_RESULTS, p.game_stats);
+        }
+        if (!pitching.typed) fillBoxes(PITCHER_BOXES, pitcherPicked());
+    }
+    const pitcherPicked = () => ((gameState[byId('edit-pitcher-team').value] || {}).pitchers || [])[+byId('edit-pitcher-index').value] || {};
     /* Whoever is pitching for that team, unless another of its pitchers was picked */
     function loadPitcherEditFields(picked) {
         const team = gameState[byId('edit-pitcher-team').value] || {}, pitchers = team.pitchers || [], sel = byId('edit-pitcher-index');
         const at = picked ? +sel.value : team.current_pitcher_index || 0;
         sel.innerHTML = pitchers.map((p, i) => `<option value="${i}">${esc(p.name || 'Pitcher ' + (i + 1))}</option>`).join('') || '<option value="0">No pitchers</option>';
         sel.value = pitchers[at] ? at : 0;
-        const p = pitchers[+sel.value] || {};
-        Object.entries(PITCHER_BOXES).forEach(([id, k]) => byId(id).value = p[k] || 0);
+        byId('emerg-pitcher').typed = false;
+        fillBoxes(PITCHER_BOXES, pitcherPicked());
     }
     async function savePitcherStats() {
-        const typed = Object.fromEntries(Object.entries(PITCHER_BOXES).map(([id, k]) => [k, parseInt(byId(id).value) || 0]));
-        const d = await play('edit-pitcher-stats', {team: byId('edit-pitcher-team').value, index: +byId('edit-pitcher-index').value, ...typed});
-        if (d.success) showToast('Pitcher stats saved', 'var(--good-bg)');
+        const d = await play('edit-pitcher-stats', {team: byId('edit-pitcher-team').value, index: +byId('edit-pitcher-index').value, ...readBoxes(PITCHER_BOXES)});
+        if (d.success) { byId('emerg-pitcher').typed = false; showToast('Pitcher stats saved', 'var(--good-bg)'); }
     }
-
     async function saveEmergencyStats() {
-        const battingTeam = gameState.top_inning ? 'away' : 'home';
-        const index = gameState[battingTeam].current_batter_index;
-        const d = await play('edit-player-stats', {
-            team: battingTeam, index,
-            at_bats: parseInt(document.getElementById('edit-ab').value)   || 0,
-            hits:    parseInt(document.getElementById('edit-h').value)    || 0,
-            sb:      parseInt(document.getElementById('edit-sb').value)   || 0,
-            rbi:     parseInt(document.getElementById('edit-rbi').value)  || 0,
-            runs:    parseInt(document.getElementById('edit-r').value)    || 0,
-            game_stats: {
-                '1B':   parseInt(document.getElementById('edit-1b').value)   || 0,
-                '2B':   parseInt(document.getElementById('edit-2b').value)   || 0,
-                '3B':   parseInt(document.getElementById('edit-3b').value)   || 0,
-                'HR':   parseInt(document.getElementById('edit-hr').value)   || 0,
-                'BB':   parseInt(document.getElementById('edit-bb').value)   || 0,
-                'K':    parseInt(document.getElementById('edit-k').value)    || 0,
-                'GO':   parseInt(document.getElementById('edit-go').value)   || 0,
-                'FO':   parseInt(document.getElementById('edit-fo').value)   || 0,
-                'GIDP': parseInt(document.getElementById('edit-gidp').value) || 0,
-                'HBP':  parseInt(document.getElementById('edit-hbp').value)  || 0,
-                'SAC':  parseInt(document.getElementById('edit-sac').value)  || 0,
-                'FC':   parseInt(document.getElementById('edit-fc').value)   || 0,
-                'ROE':  parseInt(document.getElementById('edit-roe').value)  || 0,
-                'SB':   parseInt(document.getElementById('edit-sb').value)   || 0,
-            },
-        });
-        if (d.success) showToast('Batter stats saved', 'var(--good-bg)');
+        const typed = readBoxes(BATTER_BOXES), who = byId('emerg-who').textContent;
+        const d = await play('edit-player-stats', {...byId('emerg-batter').whose, ...typed, game_stats: {...readBoxes(BATTER_RESULTS), SB: typed.sb}});
+        if (d.success) { byId('emerg-batter').typed = false; showToast(`Stats saved for ${who}`, 'var(--good-bg)'); }
     }
 
     /* Team info */

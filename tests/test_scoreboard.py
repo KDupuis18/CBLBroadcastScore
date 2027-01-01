@@ -3650,6 +3650,32 @@ def test_the_dashboard_panel_scores_the_game(slabs):
     assert count() == (0, 0, 1)
 
 
+@pytest.mark.parametrize('where', ('', '?panel=1'))
+def test_scoring_from_the_dashboard_panel_does_all_the_ipad_does(client, where):
+    setup_game(client)
+    press = lambda name, **data: json.loads(client.post(f'/api/{name}{where}', json=data).data)
+    press('team-score', team='away', stat='R', delta=1)
+    assert sb.game_state['record']['ahead'] == 'away'                   # who the winning pitcher is depends on it
+    sb.slabs.bug(on=True, breaks=True)
+    sb.cancel_break()
+    for _ in range(3):
+        sb._batter_done_at = 0                                            # not a double tap
+        assert press('in-play', out=True)['success']
+    assert sb._break['timer']                                             # the third out starts the break
+    sb.cancel_break()
+    sb.game_state.update(inning=9, top_inning=False, outs=0, batter_done=False)
+    sb.game_state['away']['score']['R'] = 0
+    assert 'That wins it' in press('hit', type='hr')['note']
+
+
+def test_the_dashboard_panel_after_a_graphic_is_deleted(slabs):
+    import dashboard
+    saved, ready = slabs.get('/api/graphics').get_json()['presets'], [p['id'] for p in sb.graphics.READY_MADE]
+    for gone in ready:
+        made = dashboard.panel([p for p in saved if p['id'] != gone], 'localhost', 5000, full=sb.graphics.FULL_SCREEN, ready=ready).decode()
+        assert f'"p-{gone}"' not in made and made.count('id="p-') == len(ready) - 1, gone
+
+
 def test_your_own_graphics_on_the_dashboard_panel(slabs):
     import dashboard
     yours = lambda: json.loads(slabs.get('/api/panel').data)['yours']
@@ -5418,6 +5444,48 @@ def test_settings_typed_by_hand(pc, monkeypatch):
     assert 'could not be saved' in saved(team_name='Somebody Else')['error']
     monkeypatch.undo()
     assert json.loads(path.read_text(encoding='utf-8'))['gemini_api_key'] == 'mine'
+
+
+def test_vmix_numbers_outlast_a_restart(pc):
+    """The triggers under Settings were only kept until the scoreboard closed. At the next game a strikeout played some other input."""
+    sb.vmix_config.update(program='vmix')
+    set_to = lambda **d: pc.post('/api/vmix-config', json=d).get_json()['success']
+    assert set_to(strikeout_input=35, homerun_overlay_channel=2, scorebug_input='My Bug', enabled=False)
+    saved = sb.load_config()
+    assert [saved[k] for k in ('vmix_strikeout_input', 'vmix_homerun_channel', 'vmix_scorebug_input', 'vmix_enabled', 'team_name')] == [35, 2, 'My Bug', False, 'Barnstormers']
+    sb.vmix_config.update(strikeout_input=22, homerun_overlay_channel=3, scorebug_input='Scorebug')         # started again
+    sb.read_vmix_settings(sb.load_config())
+    assert [sb.vmix_config[k] for k in ('strikeout_input', 'homerun_overlay_channel', 'scorebug_input')] == [35, 2, 'My Bug']
+    # With OBS nothing is sent, and that must not turn it off for when vMix is chosen again
+    assert set_to(enabled=True) and sb.load_config()['vmix_enabled'] is True
+    sb.vmix_config.update(program='obs')
+    assert set_to(enabled=False) and sb.load_config()['vmix_enabled'] is True
+
+
+def in_page(name, page='index.html'):
+    """One function out of a page's script."""
+    with open(os.path.join(ROOT, page), encoding='utf-8') as f:
+        return f.read().split(f'function {name}(')[1].split('\n    }')[0]
+
+
+def test_settings_are_only_saved_once_they_have_loaded():
+    """Opened while the scoreboard didn't answer, the boxes were blank, and the next change wiped the team, the schedule and the vMix numbers."""
+    for save, which, sent in (('saveSettings', 'settings', '/api/config/save'), ('updateVmixConfig', 'vmix', '/api/vmix-config')):
+        body = in_page(save)
+        assert 0 < body.find(f"await notFilled('{which}'") < body.find(f"api('{sent}'"), save
+    for load, which, last in (('loadSettings', 'settings', 'cfg-full-cmds'), ('loadVmixConfig', 'vmix', 'vmix-scorebug-input')):
+        body = in_page(load)
+        assert 0 < body.find(last) < body.find(f'filled.{which} = true') and f"tryAgain('{which}'" in body, load
+
+
+def test_the_emergency_boxes_stay_with_their_player():
+    """The next batter comes up by itself, and Save used to put the last one's numbers on them."""
+    save = in_page('saveEmergencyStats')
+    assert '.whose' in save and 'current_batter_index' not in save
+    with open(os.path.join(ROOT, 'index.html'), encoding='utf-8') as f:
+        page = f.read()
+    boxes = re.findall(r"'(edit-[\w-]+)': '", page)
+    assert len(boxes) == 26 and not [b for b in boxes if f'id="{b}"' not in page]
 
 
 @pytest.mark.parametrize('url, sent, says', [
@@ -7517,6 +7585,12 @@ def test_the_cbl_look_2(owner):
         assert (bug()['on'], bug()['aside']) == (stays, not stays), design
         owner.get('/api/slab/hide')
         assert bug()['on']
+
+
+def test_the_words_between_innings_stay_up_in_extra_innings():
+    """CBL Look 2's dial says MID 10 until play starts again. The runner an extra inning starts with isn't play."""
+    turns_back = re.search(r"if \(bug\.held === 'over' && \((.+)\)\) return back\(\);", in_page('follow', 'looks/league2/scorebug.html'))[1]
+    assert 'g.balls' in turns_back and 'S.on[i]' in turns_back and 'some(Boolean)' not in turns_back
 
 
 def test_an_all_white_logo_is_navy_on_the_white_plates(owner):

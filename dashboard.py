@@ -472,7 +472,10 @@ def panel(presets, address, port, size='touch', full=(), ready=()):
                     if i == new:
                         keys.append('s-pitching-change')
                         button(tr, 'Pitching change', '', keys[-1], LOCKED, 'newPitcher();', **cell)
-                    graphic(tr, byid[i], name, {'who': 'warming'} if i == warm else None, **cell)
+                    if i in byid:
+                        graphic(tr, byid[i], name, {'who': 'warming'} if i == warm else None, **cell)
+                    else:
+                        ET.SubElement(tr, 'blank', **cell)              # it was deleted
                 continue
             for start in range(0, max(1, len(group)), across):
                 tr = pictured(table, [i for i, _ in group[start:start + across]], heading)

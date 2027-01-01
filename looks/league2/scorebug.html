@@ -506,7 +506,7 @@
         const s = how(g), S = bug.S, big = playing && (playing.kind === 'hr' || playing.kind === 'm'), still = !bug.up;
         const up = s.score.map((n, i) => n - S.score[i]);
         s.score.forEach((n, i) => { if (playing && playing.kind === 'hr' && TEAM[i] === playing.side) return; if (up[i]) bug.score(i, n, still || up[i] < 0); });
-        if (bug.held === 'over' && (g.balls || g.strikes || g.outs || g.bases.some(Boolean))) return back();
+        if (bug.held === 'over' && (g.balls || g.strikes || g.outs || s.on.some((b, i) => b !== S.on[i]))) return back();          // not for the runner an extra inning starts with
         if (bug.held) return;
         if (s.final !== !!S.final) { S.final = s.final; if (still) return; bug.half(s.inning, s.top, true); if (!big) { bug.pin(s.final ? 'Final' : ''); bug.flip(s.final ? 180 : 360, 620); } }
         const over = s.top !== S.top || s.inning !== S.inning;

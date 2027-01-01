@@ -10,6 +10,11 @@ The newest version comes first, and its number is the one the scoreboard shows. 
 - Commentators: a player who is new this season now shows when and how they joined, such as a trade from Kitchener on December 2
 - The manual under Help, and its two cards to print, are up to date with new pictures: rosters, scoring with the CBL connected, graphics from the iPad, all five scorebugs and the DashBoard panel
 - Fixed: a team's logo went missing at the top of Game setup once anything was saved for that team, such as a player's photo
+- Fixed: the vMix input numbers, channels and triggers under Settings went back to the old ones each time the scoreboard was restarted
+- Fixed: Settings opened while the iPad had no connection showed empty boxes, and the next change saved them empty. Nothing is saved now until the settings have loaded
+- Fixed: Edit Daily Stats under Controls stays with the player you are fixing. It used to save their numbers onto the next batter once one was up
+- Fixed: scoring from the DashBoard panel now starts the break after the third out, keeps the pitchers of record and says when a run wins the game, the same as the iPad
+- Fixed: the DashBoard panel can be downloaded after the Pitcher, New pitcher or Warming up graphic has been deleted
 - Pre-game check: the line for live player stats now says where to connect the game
 
 ## 1.12.9 (January 1, 2027)
