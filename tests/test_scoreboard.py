@@ -6157,10 +6157,11 @@ def test_teams_show_what_comes_with_them(client, monkeypatch):
     assert 'Broadcast logo' in ours and 'Broadcast logo' not in files('Barrie Baycats')
     saved = client.post('/api/teams', json={'name': 'Chatham-Kent Barnstormers', 'primary': '#112233', 'secondary': '#333333'}).get_json()['team']
     assert not any(a['replaced'] for a in files('Chatham-Kent Barnstormers').values())
+    assert team('Chatham-Kent Barnstormers')['saved'] and team('Chatham-Kent Barnstormers')['feed_logo'] == 'https://x.test/l.png'      # Game setup still has its logo
     up = client.post(f"/api/teams/{saved['id']}/assets", data={'file': (io.BytesIO(b'x'), 'mine.png'), 'kind': 'logo'}).get_json()
     assert up['success'] and {n for n, a in files('Chatham-Kent Barnstormers').items() if a['replaced']} == {'Logo', 'Logo for dark backgrounds'}
     client.post('/api/teams', json={'name': 'Visiting Nine', 'primary': '#112233', 'secondary': '#333333'})
-    assert team('Visiting Nine')['supplied'] == []
+    assert team('Visiting Nine')['supplied'] == [] and team('Visiting Nine')['feed_logo'] == ''
 
 
 def test_the_check_says_why_the_photos_are_not_done(client, tmp_path, monkeypatch):
@@ -8146,6 +8147,17 @@ def test_taking_the_extra_innings_runner_off(slabs):
         slabs.post(f'/api/{press}', json=data)
         assert (g['bases']['second'], g['away']['placed'], g['placed'], sb.trips_scored()) == (None, 0, '', 27)
         slabs.post('/api/undo')
+    # Whoever replaces him is the one the inning started with. Anyone put on later is a runner like any other
+    slabs.post('/api/toggle-base', json={'base': 'second'})
+    slabs.post('/api/toggle-base', json={'base': 'second', 'name': 'Player7'})
+    assert (g['bases']['second'], g['away']['placed'], g['placed'], sb.trips_scored(), 'Player7' in g['put_on_by']) == ('Player7', 1, 'Player7', 27, False)
+    slabs.post('/api/clear-bases')
+    slabs.post('/api/manual-out')
+    slabs.post('/api/toggle-base', json={'base': 'second', 'name': 'Player6'})
+    assert (g['away']['placed'], g['placed'], sb.trips_scored(), g['put_on_by']['Player6']) == (0, '', 29, g['home']['pitchers'][0]['name'])
+    for _ in range(5):
+        slabs.post('/api/undo')
+    assert (g['bases']['second'], g['away']['placed'], g['outs']) == ('Player8', 1, 0)
     # Setting the inning by hand puts one on too, and never counts two
     slabs.post('/api/manual-inning', json={'inning': 10, 'top': True})
     assert (g['bases']['second'], g['away']['placed']) == ('Player8', 1)

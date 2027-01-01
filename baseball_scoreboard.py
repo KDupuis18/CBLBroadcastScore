@@ -2440,13 +2440,21 @@ def runner_in_extras():
 def start_half():
     """Empty the bases for a new half inning. In extra innings whoever finished that team's last time up starts on second."""
     game_state['bases'], game_state['placed'] = empty_bases(), ''
-    if game_state['inning'] > regulation() and safely('The extra innings runner', runner_in_extras, False):
+    if starts_with_runner():
         team = batting_team()
-        runner = runner_label(team, team['lineup'][(team['current_batter_index'] - 1) % 9])
-        game_state['bases']['second'] = game_state['placed'] = runner
-        game_state.setdefault('put_on_by', {}).pop(runner, None)
-        team['placed'] = (team.get('placed') or 0) + 1
+        place(runner_label(team, team['lineup'][(team['current_batter_index'] - 1) % 9]))
     trigger_vmix_bases()
+
+def starts_with_runner():
+    """Whether this half inning starts with a runner on second."""
+    return game_state['inning'] > regulation() and safely('The extra innings runner', runner_in_extras, False)
+
+def place(runner):
+    """Start an extra inning with this runner. They belong to whoever throws its first pitch."""
+    team = batting_team()
+    game_state['bases']['second'] = game_state['placed'] = runner
+    game_state.setdefault('put_on_by', {}).pop(runner, None)
+    team['placed'] = (team.get('placed') or 0) + 1
 
 def taken_off(*runners):
     """Runners removed by hand. If the one an extra inning started with is among them, it is as if they were never there."""
@@ -2978,8 +2986,12 @@ def toggle_base():
         game_state['bases'][base] = None
     else:
         # Use provided name or generic
-        game_state['bases'][base] = words(data.get('name')) or 'Runner'
-        put_on(game_state['bases'][base])
+        runner = words(data.get('name')) or 'Runner'
+        nobody_up = not (game_state['outs'] or game_state.get('batter_done') or any(game_state['bases'].values()))
+        game_state['bases'][base] = runner
+        put_on(runner)
+        if base == 'second' and nobody_up and not game_state.get('placed') and starts_with_runner():
+            place(runner)           # the one it started with was taken off, and this is who it should have been
     trigger_vmix_bases()
     return jsonify({'success': True, 'bases': game_state['bases']})
 
@@ -4542,9 +4554,9 @@ def list_teams():
             colors = CBL_TEAM_COLORS.get(tid, DEFAULT_TEAM_COLORS)
             looks, files = supplied_looks(name)
             teams.append({'id': '', 'name': name, 'abbr': abbr or name[:3].upper(), 'saved': False,
-                          'primary': colors['primary'], 'secondary': colors['secondary'], 'assets': files, 'looks': looks, 'wearing': team_library.wearing(name),
-                          'feed_logo': _team_assets.get(tid, {}).get('logo', '')})
+                          'primary': colors['primary'], 'secondary': colors['secondary'], 'assets': files, 'looks': looks, 'wearing': team_library.wearing(name)})
     for t in teams:
+        t['feed_logo'] = (_team_assets.get(_match_team(t['name'], CBL_TEAM_NAMES)) or {}).get('logo', '')
         t['supplied'] = safely('Team files', lambda: supplied_files(t), [])
     return jsonify({'teams': teams, 'kinds': ASSET_KINDS})
 
@@ -10214,7 +10226,7 @@ def run_checks(out):
     loaded = _batting_season_loaded and _pitching_season_cache_loaded
     check('CBL', 'Season stats', 'good' if loaded else 'look', '' if loaded else 'Still loading')
     live = live_public_status()
-    check('CBL', 'Live player stats', 'bad' if live['enabled'] and live['error'] else 'good' if live['enabled'] else 'look', live['error'] if live['enabled'] else 'Not connected. Choose the game under Controls')
+    check('CBL', 'Live player stats', 'bad' if live['enabled'] and live['error'] else 'good' if live['enabled'] else 'look', live['error'] if live['enabled'] else "Not connected. Press Find today's game in Game setup")
     if vmix_config['enabled']:
         check('vMix', 'vMix', 'good' if vmix_link['ok'] else 'bad', '' if vmix_link['ok'] else vmix_link['error'] or 'Checking')
     program = 'OBS' if vmix_config['program'] == 'obs' else 'vMix'

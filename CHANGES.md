@@ -6,6 +6,9 @@ The newest version comes first, and its number is the one the scoreboard shows. 
 
 - Extra innings start with a runner on second by themselves, as the CBL plays them: the player who bats just before the first one up. Playoff games start with the bases empty. Settings has a choice to turn it off
 - Commentators: a player who is new this season now shows when and how they joined, such as a trade from Kitchener on December 2
+- The manual under Help, and its two cards to print, are up to date with new pictures: rosters, scoring with the CBL connected, graphics from the iPad, all four scorebugs and the DashBoard panel
+- Fixed: a team's logo went missing at the top of Game setup once anything was saved for that team, such as a player's photo
+- Pre-game check: the line for live player stats now says where to connect the game
 
 ## 1.12.9 (January 1, 2027)
 
