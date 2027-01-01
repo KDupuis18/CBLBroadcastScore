@@ -468,6 +468,14 @@ SetTextVisibleOff&Input=Lower Third&SelectedName=Stat2.Text
 
 Put the matching `...On` commands under **Full** so the elements come back.
 
+## Rosters
+
+Nobody types these in. The scoreboard starts from the roster the CBL set for each team this season, then follows every signing, release, trade and move to or from the inactive and injured lists, and looks again as the season goes on. Only active players are suggested for lineups, pitching changes and practice games.
+
+Someone who isn't on the list yet can still play: type the name in full. The pre-game check points out anyone who isn't on the CBL's active roster.
+
+Jersey numbers come from the team's latest game this season, and before that from the CBL's list of players, which doesn't have everyone. A player who changed teams can still show the old number until the CBL updates it.
+
 ## Live player stats
 
 Press **Find today's game** on Game setup once the CBL scorekeeper has opened the game. While connected you only score the pitches, and each player's daily line comes from the CBL:

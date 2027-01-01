@@ -48,6 +48,7 @@ import highlights
 import scoring
 import league
 import people
+import rosters
 import manual
 import other_leagues
 from network import PORT, in_use, online, pc_address
@@ -495,6 +496,7 @@ def _fetch_pitching_season(season):
                 new_cache_full[key] = entry
             if team_id:
                 new_rosters.setdefault(team_id, []).append(entry)
+        new_rosters = settle_rosters(new_rosters, season)
         # Sort each roster: most innings first (starters/workhorses at top)
         for tid, roster in new_rosters.items():
             def _ip(e):
@@ -594,6 +596,7 @@ def _fetch_batting_season(season):
                 new_full[cbl_feed.career_name(name)] = entry
             if team_id:
                 new_rosters.setdefault(team_id, []).append(entry)
+        new_rosters = settle_rosters(new_rosters, season)
         # Sort each roster best-OPS first so stars surface at the top of the picker
         for roster in new_rosters.values():
             roster.sort(key=lambda e: e.get('_ops_num', 0), reverse=True)
@@ -1798,6 +1801,12 @@ def _roster_only(season, listed, pitchers):
     opening day. `listed` holds the names the stats feed already has."""
     if season != SUPABASE_SEASON:
         return []
+    teams = rosters_now(season)
+    if teams:
+        return [{'fullName': p['name'], 'firstName': split_name(p['name'])[0], 'lastName': split_name(p['name'])[1], 'teamId': team, 'teamName': CBL_TEAM_NAMES[team][0],
+                 'position': p['position'], 'jerseyNumber': p['number'], 'roster_only': True}
+                for team, players in teams.items() for p in players.values()
+                if p['status'] == rosters.ACTIVE and (p['position'] == 'P') == pitchers and plain(p['name']) not in listed]
     try:
         rows = cbl_feed.roster_rows(season)
     except cbl_feed.FeedError as e:
@@ -1805,6 +1814,29 @@ def _roster_only(season, listed, pitchers):
         return []
     return [{**p, 'roster_only': True} for p in rows
             if (p.get('position', '').upper() == 'P') == pitchers and plain(p.get('fullName')) not in listed]
+
+def rosters_now(season):
+    """Each team's roster from the CBL's starting rosters and transactions, or None. Can wait on the network."""
+    return rosters.now(season, CBL_TEAM_NAMES, SUPABASE_HEADERS)
+
+def settle_rosters(by_team, season):
+    """The season tables list players under whoever they played for. Here each is under the team they are on now, and
+    nobody is listed who was released or is on the inactive or injured list. Anyone the transactions don't mention stays."""
+    teams = rosters_now(season) if season == SUPABASE_SEASON else None
+    if not teams:
+        return by_team
+    out = {team: [e for e in entries if team not in teams or rosters.status(teams[team], e['fullName']) in ('', rosters.ACTIVE)] for team, entries in by_team.items()}
+    everyone = {}
+    for entries in by_team.values():
+        for e in entries:
+            everyone.setdefault(cbl_feed.career_name(e['fullName']), e)
+    for team, players in teams.items():
+        here = {cbl_feed.career_name(e['fullName']) for e in out.setdefault(team, [])}
+        for key, p in players.items():
+            e = everyone.get(cbl_feed.match_name(key, everyone)) if p['status'] == rosters.ACTIVE else None
+            if e and cbl_feed.career_name(e['fullName']) not in here:
+                out[team].append({**e, 'teamId': team, 'teamName': CBL_TEAM_NAMES[team][0]})
+    return out
 
 def _apply_config():
     """Re-read config.json and update all global config variables live."""
@@ -3168,7 +3200,7 @@ def new_pitcher(team, typed):
     if not name and not number:
         raise NotRight('Type a name or a number first')
     numbers = jersey_numbers(team['name'], wait=0)
-    listed = [e['fullName'] for rosters in (_pitching_rosters, _batting_rosters) for e in rosters.get(_match_team(team['name'], rosters), [])]
+    listed = [e['fullName'] for table in (_pitching_rosters, _batting_rosters) for e in table.get(_match_team(team['name'], table), [])]
     known = {plain(n): n for n in (*numbers, *listed)}
     worn = {plain(n): str(v) for n, v in numbers.items()}
     wanted = plain(name)
@@ -3208,7 +3240,7 @@ def add_player_entry():
     if 'who' in data:
         role, side = one_of(role, ('pitcher',), 'kind of player'), side_pitching()
         who, listed = new_pitcher(game_state[side], words(data['who']))
-        note = f"Now pitching for {game_state[side]['name']}: {number_name(who)}" + ('' if listed else '. Not on the CBL roster, so check the spelling')
+        note = f"Now pitching for {game_state[side]['name']}: {number_name(who)}" + ('' if listed else '. Not on the CBL active roster, so check the spelling')
     else:
         side, who = one_of(data.get('team'), ('away', 'home'), 'team'), {'name': words(data.get('name')), 'number': words(data.get('number'), 4)}
     team = game_state[side]
@@ -4778,7 +4810,8 @@ def _team_roster(team_name):
 _jersey_cache = {}      # (team, season) -> (time, {name: number})
 
 def jersey_numbers(team_name, wait=5):
-    """From the team's latest game, looked up again every ten minutes. Names still work without them, so this never waits long."""
+    """From the team's latest game, looked up again every ten minutes, then the CBL's list for anyone who wasn't in it.
+    Names still work without them, so this never waits long."""
     key = (team_name, SUPABASE_SEASON)
     if time.time() - _jersey_cache.get(key, (0, {}))[0] > 600:
         def load():
@@ -4789,7 +4822,12 @@ def jersey_numbers(team_name, wait=5):
         loading = _in_background(('numbers', *key), load)
         if loading and wait:
             loading.join(wait)
-    return _jersey_cache.get(key, (0, {}))[1]
+    return rosters.numbers(team_standing(team_name), _jersey_cache.get(key, (0, {}))[1])
+
+def team_standing(team_name):
+    """{career name: {name, status, position, number}} for a team, as last looked up."""
+    teams = rosters.kept(SUPABASE_SEASON) or {}
+    return teams.get(_match_team(team_name, teams)) or {}
 
 @app.route('/api/roster')
 def team_roster():
@@ -4798,14 +4836,15 @@ def team_roster():
     return jsonify({'success': True, 'players': roster_players(team_name) if team_name else []})
 
 def roster_players(team_name):
-    roster, numbers = _team_roster(team_name), jersey_numbers(team_name)
+    roster, numbers, standing = _team_roster(team_name), jersey_numbers(team_name), team_standing(team_name)
+    numbers = {n: v for n, v in numbers.items() if rosters.status(standing, n) in ('', rosters.ACTIVE)}         # the latest game can have someone released since
     return [{'name': n, 'number': numbers.get(n, ''), 'position': roster.get(n, '')}
             for n in sorted(set(roster) | set(numbers))]
 
 def number_and_position(team_name, name):
     """What is known already, from tonight's lineups and then the CBL. The on-air pages ask for this, so it never waits."""
     p = next(filter(None, (player_in_game(team_name, name, role)[1] for role in ('bat', 'pitch'))), {})
-    listed = [e for rosters in (_batting_rosters, _pitching_rosters) for e in rosters.get(_match_team(team_name, rosters), [])] if team_name else []
+    listed = [e for table in (_batting_rosters, _pitching_rosters) for e in table.get(_match_team(team_name, table), [])] if team_name else []
     found = next((e for e in listed if plain(e['fullName']) == plain(name)), None)
     numbers = jersey_numbers(team_name, wait=0) if team_name else {}
     return (str(p.get('number') or '') or next((str(n) for who, n in numbers.items() if plain(who) == plain(name)), ''),
@@ -9867,8 +9906,8 @@ def new_players():
     team = request.args.get('team') or names['home']
     team = team if team in teams else teams[0]
     ready, year, found = stats_are_in(), _num(season_year(SUPABASE_SEASON)), {}
-    for role, rosters in (('bat', _batting_rosters), ('pitch', _pitching_rosters)):
-        for e in rosters.get(_match_team(team, rosters), []):
+    for role, table in (('bat', _batting_rosters), ('pitch', _pitching_rosters)):
+        for e in table.get(_match_team(team, table), []):
             if role == 'pitch' or (e.get('position') or '').upper() != 'P':
                 found.setdefault((cbl_feed.career_name(e['fullName']), role), (e['fullName'], None))
     for side in names:
@@ -9965,7 +10004,7 @@ def run_checks(out):
         check('Game', f'{short} lineup', 'bad' if not batters else 'look' if wrong else 'good', '; '.join(w[0].upper() + w[1:] for w in wrong) if batters else 'No lineup yet')
         arm = _current_pitcher(side)
         check('Game', f'{short} starter', 'good' if arm['name'] else 'bad', arm['name'] or 'No starting pitcher yet')
-        listed = {plain(e['fullName']) for rosters in (_batting_rosters, _pitching_rosters) for e in rosters.get(_match_team(team['name'], rosters), [])}
+        listed = {plain(e['fullName']) for table in (_batting_rosters, _pitching_rosters) for e in table.get(_match_team(team['name'], table), [])}
         for name in dict.fromkeys([p['name'] for p in batters] + ([arm['name']] if arm['name'] else [])):
             if listed and plain(name) not in listed:
                 unknown.append(name)
@@ -9977,7 +10016,7 @@ def run_checks(out):
         if not vmix_logo(team['name']):
             no_logo.append(short)
     if ready:
-        check('Game', 'Names', 'look' if unknown else 'good', f'Not on the CBL roster, so check the spelling: {some(unknown)}' if unknown else '')
+        check('Game', 'Names', 'look' if unknown else 'good', f'Not on the CBL active roster, so check the spelling: {some(unknown)}' if unknown else '')
         if stats_are_in():
             new = list(dict.fromkeys(name for side in ('away', 'home') for name, role, p in tonights(side) if not known_for(name, role, p)))
             back = [name for side in ('away', 'home') for name, role, _ in tonights(side) if cbl_feed.career_name(name) not in elsewhere.same

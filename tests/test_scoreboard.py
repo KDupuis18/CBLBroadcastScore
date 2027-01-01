@@ -534,6 +534,55 @@ def test_roster_numbers_and_failure(client, monkeypatch):
     assert len(client.get('/api/roster?team=London Majors').get_json()['players']) == 2
 
 
+def test_rosters_follow_the_transactions(client, monkeypatch):
+    import rosters
+    move = lambda kind, words, day, team='LondonMajors', **deal: {'type': kind, 'description': words, 'date': day, 'teamId': team, 'seasonYear': 2027, 'tradeMetadata': deal or None}
+    start = [('Al One', 'active'), ('Bo Two', 'active'), ('Cy Three', 'inactive'), ('Di Four', 'active'), ('Joshua Five', 'active'), ('Ed Six', 'active')]
+    team = rosters.after(start, [
+        move('signing', 'Sign Bo Two', '2026-12-09'), move('release', 'Release Bo Two', '2026-11-01'),         # out, then back
+        move('signing', 'Sign Al One', '2026-11-05'), move('release', 'Release Al One', '2026-11-05'),
+        move('return-to-active-roster', 'Move from Inactive List. Cy Three', '2026-12-01'), move('inactive', 'Move to Inactive List. Di Four', '2026-12-01'),
+        move('release', 'Release Josh Five', '2026-12-01'), move('signing', 'Sign New Man and Sam De La Rosa', '2026-12-02'),
+        move('trade', 'Trade: Acquire Petey Able from X', '2026-12-03', acquired_players=[{'name': 'Petey Able'}, {'name': 'Cash Considerations'}], sent_players=[{'name': 'Ed Six'}]),
+        move('signing', 'Exercised Contract Option Gil Old', '2026-12-04'), move('something-new', 'Who Knows', '2026-12-04')])
+    on = lambda status: sorted(p['name'] for p in team.values() if p['status'] == status)
+    assert on('active') == ['Bo Two', 'Cy Three', 'New Man', 'Petey Able', 'Sam De La Rosa']
+    assert on('inactive') == ['Di Four'] and on('gone') == ['Al One', 'Ed Six', 'Joshua Five']
+    assert rosters.named('Trade to Another League: Abe Long to Ottawa Titans (NAPB)') == ['Abe Long']
+
+    feeds = {'transactions': {'transactions': [move('release', 'Release Al One', '2026-11-05'), move('signing', 'Sign Al One', '2026-11-06', 'GuelphRoyals'), {**move('release', 'Release Bo Two', '2025-11-05'), 'seasonYear': 2026}]},
+             'feed/public-players': {'players': [{'first_name': 'Al', 'last_name': 'One', 'position': 'P', 'jersey_number': '7'}, {'first_name': 'Bo', 'last_name': 'Two', 'position': 'OF', 'jersey_number': 9},
+                                                 {'first_name': 'Di', 'last_name': 'Four', 'jersey_number': '4', 'current_team_id': 'x'}, {'first_name': 'Di', 'last_name': 'Four', 'jersey_number': '44', 'current_team_id': 'londonmajors'}]}}
+    monkeypatch.setattr(cbl_feed, '_get', lambda path, **k: feeds[path])
+    monkeypatch.setattr(rosters, '_start', lambda year, team, headers: start if team == 'LONDONMAJORS' else [('Gu Elph', 'active')] if team == 'GUELPHROYALS' else [])
+    monkeypatch.setattr(rosters, '_kept', {})
+    season = sb.SUPABASE_SEASON
+    entry = lambda name, team: {'fullName': name, 'teamId': team, 'teamName': team}
+    settled = sb.settle_rosters({'LONDONMAJORS': [entry('Al One', 'LONDONMAJORS'), entry('Cy Three', 'LONDONMAJORS'), entry('Call Up', 'LONDONMAJORS')], 'OTHER': [entry('Zed', 'OTHER')]}, season)
+    names = lambda team: [e['fullName'] for e in settled[team]]
+    assert names('LONDONMAJORS') == ['Call Up'] and names('GUELPHROYALS') == ['Al One'] and names('OTHER') == ['Zed']
+    assert settled['GUELPHROYALS'][0]['teamName'] == 'Guelph Royals'         # his stats go with him
+    arms, bats = ([(p['fullName'], p['teamId']) for p in sb._roster_only(season, set(), pitchers=x)] for x in (True, False))
+    assert arms == [('Al One', 'GUELPHROYALS')] and ('Bo Two', 'LONDONMAJORS') in bats and ('Ed Six', 'LONDONMAJORS') in bats          # no position still counts
+    monkeypatch.setattr(sb, '_team_roster', lambda t: {'Bo Two': 'OF'})
+    monkeypatch.setattr(sb, '_jersey_cache', {})
+    monkeypatch.setattr(cbl_feed, 'jersey_numbers', lambda t, s: {})
+    worn = lambda: {p['name']: p['number'] for p in sb.roster_players('London Majors')}
+    assert worn() == {'Bo Two': '9', 'Di Four': '44'}
+    monkeypatch.setattr(sb, '_jersey_cache', {('London Majors', season): (time.time(), {'Bo Two': '10', 'Al One': '44'})})          # what they wore last time
+    assert worn() == {'Bo Two': '10'}
+
+    def down(*a, **k):
+        raise cbl_feed.FeedError('down')
+    due, found = rosters._kept[season]
+    rosters._kept[season] = (0, found)
+    monkeypatch.setattr(rosters, '_start', down)
+    assert sb.rosters_now(season) is found                                   # the last ones stay
+    monkeypatch.setattr(rosters, '_kept', {})
+    assert sb.rosters_now(season) is None
+    assert names('OTHER') and sb.settle_rosters({'A': []}, season) == {'A': []}
+
+
 def test_full_day_list_adds_games_missing_from_live(monkeypatch):
     base = {'gameDate': '2027-06-02', 'awayTeam': 'A', 'homeTeam': 'B'}
 

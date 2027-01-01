@@ -2,6 +2,11 @@
 
 The newest version comes first, and its number is the one the scoreboard shows. Fixes and small additions, such as one new button, change the third number (1.11.2). Major changes change the second (1.12).
 
+## 1.12.9 (January 1, 2027)
+
+- Rosters follow the CBL's signings, releases, trades and inactive list, so lineups, pitching changes and practice games only suggest players who are on the team now
+- Jersey numbers come in from the CBL before a team's first game. After that, what they wore in their latest game is used
+
 ## 1.12.8 (January 1, 2027)
 
 - iPad: while the CBL box score is connected and keeping up, the Game tab only shows the buttons you need, with a set of graphics to put up in one tap: the batter, the pitcher today or this season, who is warming up, due up, leaders, and the scorebug's due up and other scores
