@@ -2,6 +2,11 @@
 
 The newest version comes first, and its number is the one the scoreboard shows. Fixes and small additions, such as one new button, change the third number (1.11.2). Major changes change the second (1.12).
 
+## 1.12.8 (January 1, 2027)
+
+- iPad: while the CBL box score is connected and keeping up, the Game tab only shows the buttons you need, with a set of graphics to put up in one tap
+- Every scoring button comes back by itself if the CBL stops answering, or if its box score stops moving while the game goes on. The page says why, and goes back once the CBL does
+
 ## 1.12.7 (January 1, 2027)
 
 - DashBoard panel: a box for who is warming up, separate from the one for a new pitcher. Type a name or number and press Warming up: it only shows the graphic, and never puts them in the game. Download the panel again to get it

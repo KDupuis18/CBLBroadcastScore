@@ -2032,6 +2032,7 @@ def get_state():
                     'colors': {side: {k: get_team_assets(game_state[side]['name'])[k] for k in ('primary', 'secondary', 'logo')}
                                for side in ('away', 'home')},
                     'live': live_public_status(),
+                    'graphics_up': [(slabs.live(n) or {}).get('preset') for n in sorted(slabs.on_air)],
                     'runner_labels': [runner_label(batting_team(), p) for p in batting_team()['lineup']],
                     'vmix': {**vmix_link, 'enabled': vmix_config['enabled'], 'program': vmix_config['program'],
                              'address': f"{vmix_config['host']}:{vmix_config['port']}"},
@@ -8461,7 +8462,7 @@ def panel_lights():
     used = bool(pages) or vmix_config['enabled'] and vmix_link['seen']
     pads = list(_scoring_from.values())
     live = live_public_status()
-    stale = now - league.updated > 300 or live['enabled'] and live['error']
+    stale = now - league.updated > 300 or live['state'] in ('lost', 'frozen')
     say = lambda name, used, bad: ('bad', f'{name} LOST') if used and bad else ('good', f'{name} OK') if used else ('', f'{name} not used')
     return {'vmix': say(program, used, gone), 'ipad': say('iPad', pads, pads and now - max(pads) > 10), 'cbl': say('Stats', league.updated or live['enabled'], stale)}
 
@@ -8776,16 +8777,36 @@ def game_info_output(fmt):
 # ============================================================================
 LIVE_INTERVAL = 20
 live_status = {'enabled': False, 'game_id': '', 'label': '', 'last_ok': 0, 'error': '',
-               'version': 0, 'first_sync': True, 'team_hits': False, 'unmatched': [], 'kept': []}
+               'version': 0, 'first_sync': True, 'team_hits': False, 'unmatched': [], 'kept': [],
+               'moved': 0, 'turns_then': 0}          # when the box score last changed, and how many had batted here by then
+LIVE_LOST = 75                  # seconds without an answer, so one slow answer isn't called a lost connection
+LIVE_FROZEN = 300, 4            # no change for this long while this many batters finished here. Time alone would be any rain delay
 _live_wake = threading.Event()
 _live_lock = threading.Lock()
 _live_thread = None
 _live_seen = None
 _live_followed = set()          # (side, name) of everyone whose line is the CBL's
 
+def turns_done():
+    """How many at-bats have been finished here, by both teams."""
+    return sum(p.get('turns') or 0 for side in ('away', 'home') for p in game_state[side]['lineup'] + game_state[side].get('substituted_players', []))
+
+def live_state():
+    """off, waiting (for its first box score), live, lost (no answer) or frozen (it answers, but the game has moved on without it)."""
+    now = time.time()
+    if not live_status['enabled']:
+        return 'off'
+    if not live_status['last_ok']:
+        return 'waiting'
+    if now - live_status['last_ok'] > LIVE_LOST:
+        return 'lost'
+    long, batters = LIVE_FROZEN
+    return 'frozen' if now - live_status['moved'] >= long and turns_done() - live_status['turns_then'] >= batters else 'live'
+
 def live_public_status():
     out = {k: live_status[k] for k in ('enabled', 'game_id', 'label', 'error', 'team_hits', 'unmatched', 'kept')}
     out['age'] = round(time.time() - live_status['last_ok']) if live_status['last_ok'] else None
+    out['state'], out['still'] = live_state(), round((time.time() - live_status['moved']) / 60) if live_status['moved'] else 0
     out['locked'] = [{'side': side, 'kind': kind, 'index': i, 'name': p.get('name', '')}
                      for side in ('away', 'home') for kind in ('lineup', 'pitchers')
                      for i, p in enumerate(game_state[side][kind]) if p.get('stats_locked')]
@@ -8808,7 +8829,8 @@ def live_apply(box, force=False):
     """Merge a parsed box score into both teams."""
     global _live_seen
     fingerprint = json.dumps(box, sort_keys=True)
-    if fingerprint != _live_seen:
+    changed = fingerprint != _live_seen
+    if changed:
         _live_seen = fingerprint
         live_status['version'] += 1
     quiet = live_status['first_sync']      # joining mid-game must not replay old milestones
@@ -8857,6 +8879,8 @@ def live_apply(box, force=False):
             # A hit scored here that the CBL ruled an error comes off the team's total too
             team['score']['H'] = max(team['score']['H'] - dropped, sum(l['h'] for l in lines['batters']))
     live_status.update(first_sync=False, unmatched=sorted(set(unmatched)), kept=sorted(set(kept)))
+    if changed:
+        live_status.update(moved=time.time(), turns_then=turns_done())
 
 def live_sync(force=False):
     """Fetch and apply once. Problems are shown to the operator, never raised."""

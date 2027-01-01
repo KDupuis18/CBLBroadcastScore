@@ -1407,6 +1407,41 @@ def test_scoring_only_pitches_and_letting_the_cbl_fill_the_line(client):
     assert g['outs'] == 0 and sb.game_state['home']['pitchers'][0]['pitch_count'] == 4
 
 
+def test_the_ipad_gets_every_button_back_when_the_cbl_stops(client, monkeypatch):
+    setup_game(client)
+    clock = [time.time()]
+    monkeypatch.setattr(sb.time, 'time', lambda: clock[0])
+    live = lambda: json.loads(client.get('/api/state').data)['live']
+    bat = lambda n: [(play(client, 'in-play', out=i % 3 == 0), play(client, 'next-batter')) for i in range(n)]
+    answers = lambda b: (sb.live_apply(b), sb.live_status.update(last_ok=clock[0], error=''))
+    sb.live_disconnect()
+    assert live()['state'] == 'off'
+    monkeypatch.setattr(sb, '_live_seen', None)
+    sb.live_status.update(enabled=True, game_id='g', last_ok=0, first_sync=True)
+    assert live()['state'] == 'waiting'
+    answers(box([line(ab=1)]))
+    assert live()['state'] == 'live'
+    sb.live_status['error'] = 'The CBL could not be reached'
+    assert live()['state'] == 'live'                 # one missed answer is nothing
+    clock[0] += sb.LIVE_LOST + 1
+    assert live()['state'] == 'lost'
+    answers(box([line(ab=1)]))
+    assert live()['state'] == 'live'
+    clock[0] += 3600
+    answers(box([line(ab=1)]))
+    assert live()['state'] == 'live'                 # nobody has batted here either: a rain delay
+    bat(3)
+    assert live()['state'] == 'live'
+    bat(1)
+    assert live()['state'] == 'frozen' and live()['still'] == 61
+    assert sb.panel_lights()['cbl'] == ('bad', 'Stats LOST')
+    answers(box([line(ab=2, h=1)]))
+    assert live()['state'] == 'live'
+    bat(6)
+    assert live()['state'] == 'live'                 # a quick inning before the scorekeeper catches up
+    sb.live_disconnect()
+
+
 def test_four_picked_stats_have_a_headline_and_a_number(client):
     setup_game(client)
     away(0).update(season_ab=15, season_h=4, season_hr=2, season_rbi=9, season_sb=3)

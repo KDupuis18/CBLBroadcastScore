@@ -118,6 +118,17 @@
         .in-play { margin:8px 0 0; }
         .in-play[hidden] { display:none; }
         .in-play .count-btn { padding:14px 4px; font-size:15px; }
+        /* While the CBL supplies the stats, only the buttons it doesn't cover. Messages go under the buttons, so the ones that stay never move */
+        .fewer, body.simple .more { display:none; } body.simple .fewer { display:flex; }
+        body.simple .batter-stats { display:none; }
+        .col-mid > .card.results { flex:1; } body.simple .col-mid > .card.results, body.live .col-mid > .card.results { flex:none; }
+        .result-grid.settling, .out-row.settling { pointer-events:none; opacity:.45; }
+        #cbl-note { margin-top:10px; padding:10px 12px; border-radius:6px; background:var(--bad-bg); color:var(--bad); font-size:14px; font-weight:600; }
+        #cbl-note.soft { background:var(--well); color:var(--muted); } #cbl-note[hidden], #all-buttons[hidden], #quick[hidden] { display:none; }
+        #all-buttons { width:100%; margin-top:8px; padding:9px; border:0; background:none; color:var(--link); font-size:14px; font-weight:600; cursor:pointer; }
+        .quick-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+        .quick-grid button { min-height:52px; padding:6px 4px; border-radius:6px; border:1px solid var(--line); background:var(--raised); color:var(--text); font-size:14px; font-weight:600; cursor:pointer; }
+        .quick-grid .on { background:#e0162b; border-color:#e0162b; color:#fff; }
         .btn-foul { background:var(--raised); border:1px solid var(--line); width:100%; padding:12px; }
 
         .runner-row { display:flex; gap:5px; margin-bottom:6px; }
@@ -388,7 +399,7 @@
         </div>
 
         <div class="col-mid">
-            <div class="card" style="flex:1;display:flex;flex-direction:column;">
+            <div class="card results" style="display:flex;flex-direction:column;">
                 <div class="mid-top">
                     <button class="undo-btn" id="undo-btn" onclick="undoAction()" disabled>↶ Undo</button>
                     <button class="next-btn" onclick="nextBatterNow()">Next batter</button>
@@ -402,17 +413,24 @@
                     <button class="result-btn btn-bb" onclick="recordWalk()"><span class="main-text">BB</span><span class="sub-text">Walk</span></button>
                     <button class="result-btn btn-k" onclick="recordStrikeout()"><span class="main-text">K</span><span class="sub-text">Strikeout</span></button>
                     <button class="result-btn btn-hbp" onclick="recordHBP()"><span class="main-text">HBP</span><span class="sub-text">Hit by pitch</span></button>
-                    <button class="result-btn btn-roe" onclick="recordROE()"><span class="main-text">ROE</span><span class="sub-text">Reached on error</span></button>
-                    <button class="result-btn btn-sac" onclick="recordSacrifice()"><span class="main-text">SAC</span><span class="sub-text">Sac bunt</span></button>
-                    <button class="result-btn btn-sac" onclick="recordSacFly()"><span class="main-text">SF</span><span class="sub-text">Sac fly, run in</span></button>
-                    <button class="result-btn btn-fc" onclick="recordFC()"><span class="main-text">FC</span><span class="sub-text">Fielder's choice</span></button>
-                    <button class="result-btn btn-roe" onclick="recordStrikeoutReached()"><span class="main-text">K+1B</span><span class="sub-text">K, reached first</span></button>
+                    <button class="result-btn out-btn-full fewer" onclick="recordGIDP()"><span class="main-text">DP</span><span class="sub-text">Double play</span></button>
+                    <button class="result-btn btn-roe more" onclick="recordROE()"><span class="main-text">ROE</span><span class="sub-text">Reached on error</span></button>
+                    <button class="result-btn btn-sac more" onclick="recordSacrifice()"><span class="main-text">SAC</span><span class="sub-text">Sac bunt</span></button>
+                    <button class="result-btn btn-sac more" onclick="recordSacFly()"><span class="main-text">SF</span><span class="sub-text">Sac fly, run in</span></button>
+                    <button class="result-btn btn-fc more" onclick="recordFC()"><span class="main-text">FC</span><span class="sub-text">Fielder's choice</span></button>
+                    <button class="result-btn btn-roe more" onclick="recordStrikeoutReached()"><span class="main-text">K+1B</span><span class="sub-text">K, reached first</span></button>
                 </div>
-                <div class="out-row">
+                <div class="out-row more">
                     <button class="out-btn-full" onclick="recordGroundOut()"><span class="main-text">GO</span><span class="sub-text">Ground out</span></button>
                     <button class="out-btn-full" onclick="recordFlyOut()"><span class="main-text">FO</span><span class="sub-text">Fly out</span></button>
                     <button class="out-btn-full" onclick="recordGIDP()"><span class="main-text">GIDP</span><span class="sub-text">Double play</span></button>
                 </div>
+                <div id="cbl-note" role="status" hidden></div>
+                <button id="all-buttons" hidden onclick="allButtons()"></button>
+            </div>
+            <div class="card" id="quick" hidden>
+                <div class="bg-head"><div class="card-title">Graphics</div><button class="btn" style="padding:8px 14px;" onclick="quickGraphic('hide')">Clear</button></div>
+                <div class="quick-grid" id="quick-grid"></div>
             </div>
             <div class="card">
                 <div class="bg-head">
@@ -2357,16 +2375,49 @@
     };
 
     /* ── Live player stats ───────────────────────────────────────────────── */
-    let liveHtml = '';
+    let liveHtml = '', simple = null;
+    const QUICK = {batter: 'Batter', 'at-bats': 'At-bats so far', pitcher: 'Pitcher', 'due-up': 'Due up', linescore: 'Linescore', 'pitching-change': 'New pitcher', 'warming-up': 'Warming up', replay: 'Replay',
+        'leaders-home': 'Home leaders', 'leaders-away': 'Away leaders', 'leaders-hr': 'HR leaders', 'leaders-avg': 'AVG leaders'};
+    const wantsAll = () => { try { return localStorage.allButtons === '1'; } catch (e) { return false; } };
+    /* Fewer buttons while the CBL box score keeps up, and all of them as soon as it doesn't */
+    function renderSimple(l) {
+        const now = l.state === 'live' && !wantsAll(), was = simple, note = byId('cbl-note');
+        if (now !== was) {
+            simple = now;
+            document.body.classList.toggle('simple', now);
+            if (was !== null) document.querySelectorAll('.result-grid, .out-row').forEach(x => {         // a tap already on its way must not land on a new button
+                x.classList.add('settling'); clearTimeout(x.settle); x.settle = setTimeout(() => x.classList.remove('settling'), 1000);
+            });
+        }
+        const text = {waiting: 'Waiting for the CBL box score. Score everything here until it comes in.', lost: 'The CBL stopped answering. Score everything here until it is back.',
+            frozen: `The CBL box score hasn't changed in ${l.still} minutes. Score everything here until it moves again.`}[l.state] || '';
+        note.hidden = !text; note.className = l.state === 'waiting' ? 'soft' : '';
+        if (note.textContent !== text) note.textContent = text;
+        byId('all-buttons').hidden = l.state !== 'live';
+        byId('all-buttons').textContent = now ? 'Show every scoring button' : 'Show fewer buttons';
+        byId('quick').hidden = !l.enabled;
+        if (!byId('quick-grid').children.length) byId('quick-grid').innerHTML = Object.entries(QUICK).map(([id, name]) => `<button data-id="${id}" onclick="quickGraphic('toggle', '${id}')">${name}</button>`).join('');
+        for (const b of byId('quick-grid').children) b.classList.toggle('on', gameState.graphics_up.includes(b.dataset.id));
+    }
+    function allButtons() {
+        try { localStorage.allButtons = wantsAll() ? '' : '1'; } catch (e) { return; }
+        renderSimple(gameState.live);
+    }
+    async function quickGraphic(action, id) {
+        const d = await api(`/api/slab/${action}` + (id ? '?preset=' + id : ''), undefined, 'GET', 8);
+        if (d.success === false) showToast(d.error || 'That could not be shown', 'var(--bad-bg)', 4000);
+        updateDisplay();
+    }
     function renderLive() {
         const l = gameState.live;
         byId('in-play').hidden = !l.enabled;
         document.body.classList.toggle('live', l.enabled);
+        renderSimple(l);
         let html = '<div class="card-title">Live player stats</div>';
         if (!l.enabled) {
             html += '<p class="note" style="margin-bottom:8px;">Off. Stats come from the result buttons.</p><button class="btn" style="width:100%;" onclick="openTab(\'setup\')">Connect to a CBL game</button>';
         } else {
-            html += l.error ? `<p class="note bad">${esc(l.error)}. Use the result buttons until it returns.</p>`
+            html += l.error ? `<p class="note bad">${esc(l.error)}</p>`
                 : `<p class="note good">${l.age === null ? 'Connecting…' : 'Connected'}</p>`;
             if (l.age !== null && l.age > 60) html += `<p class="note bad">Last update ${Math.round(l.age / 60)} min ago</p>`;
             if (l.kept.length) html += `<p class="note">Your entry is ahead of the CBL: ${esc(l.kept.join(', '))}</p>`;
