@@ -1105,7 +1105,7 @@
         <g class="home-words">
         <g class="in" style="--i:1"><text data-t="home_first" x="1442.6" y="813.2" font-size="42" data-w="390" class="on-home up" text-anchor="middle" data-mid="798.0"></text><text data-t="home_last" x="1442.6" y="878.5" font-size="66" data-w="390" class="on-home up" text-anchor="middle" data-mid="854.6"></text><text data-t="home_record" x="1442.6" y="929.6" font-size="36" data-w="300" class="on-home" text-anchor="middle" data-mid="915.5"></text></g></g>
         <g class="in" style="--i:1" data-if="network_logo"><image data-i="network_logo" x="742.3" y="297.4" width="430" height="146"/></g>
-        <g class="under">
+        <g class="below">
         <g class="in" style="--i:2"><text data-t="caption" x="957.3" y="470.5" font-size="50" data-w="460" class="ink up" text-anchor="middle" data-mid="457.5"></text></g><rect x="723.4" y="503.2" width="467.9" height="174" rx="4" class="c"/>
         <g class="in" style="--i:3"><text data-t="big" x="957.3" y="633.7" font-size="128" data-w="430" class="on-c up" text-anchor="middle" data-mid="590.2"></text></g>
         <g class="in" style="--i:4"><text data-t="note" x="957.3" y="742.5" font-size="38" data-w="460" class="ink up" text-anchor="middle" data-mid="729.5"></text><text data-t="place" x="957.3" y="796.9" font-size="30" data-w="460" class="ink up" text-anchor="middle" data-mid="783.9"></text></g></g>
@@ -1811,7 +1811,7 @@
     let ticking, ahead = 0;            // ahead: the scoreboard's clock less this one, in seconds
     function soon(el, g) {
         for (const s of ['away', 'home']) el.querySelector(`.${s}-words`).setAttribute('transform', g[s + '_record'] ? '' : 'translate(0 16)');       // no record yet: the name sits in the middle
-        el.querySelector('.under').setAttribute('transform', g.network_logo ? 'translate(0 46)' : '');
+        el.querySelector('.below').setAttribute('transform', g.network_logo ? 'translate(0 46)' : '');
     }
     function clock(el, g) {
         clearInterval(ticking);

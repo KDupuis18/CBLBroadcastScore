@@ -411,8 +411,8 @@
     "game": true,
     "home": false,
     "icon": "@away",
-    "info": "Hamilton",
-    "name": "at Cardinals",
+    "info": "Barrie",
+    "name": "at Baycats",
     "tag": "",
     "time": "7:05 PM"
    },
@@ -424,7 +424,7 @@
     "home": true,
     "icon": "@away",
     "info": "Home",
-    "name": "vs Cardinals",
+    "name": "vs Baycats",
     "tag": "",
     "time": "7:05 PM"
    }
@@ -1184,7 +1184,7 @@
   "home_R": "6",
   "home_won": true,
   "next_title": "Next Home Game",
-  "next_name": "vs Red Sox",
+  "next_name": "vs Baycats",
   "next_logo": "@away",
   "next_date": "Friday, May 21",
   "next_time": "7:05 PM",
@@ -1198,7 +1198,7 @@
   "network_logo": "@network",
   "link": "ckbarnstormers.com/single-game-tickets",
   "next_title": "Next Home Game",
-  "next_name": "vs Red Sox",
+  "next_name": "vs Baycats",
   "next_logo": "@away",
   "next_date": "Friday, May 21",
   "next_time": "7:05 PM",

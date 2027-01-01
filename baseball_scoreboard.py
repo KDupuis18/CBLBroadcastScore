@@ -5939,7 +5939,8 @@ def build_graphic(slab):
     return graphic
 
 def for_dark(graphic):
-    """The same graphic with each team's logo for dark backgrounds, for a look that has only dark panels."""
+    """The same graphic with each team's logo for dark backgrounds, for a look that has mostly dark panels. The usual one stays beside it as light_...,
+    for a panel that is not."""
     if not look_has('dark_logos', False):
         return graphic
     better = {}
@@ -5949,7 +5950,10 @@ def for_dark(graphic):
     def swap(value):
         if isinstance(value, list):
             return [swap(v) for v in value]
-        return {k: swap(v) if k != 'key' else v for k, v in value.items()} if isinstance(value, dict) else better.get(value, value) if isinstance(value, str) else value
+        if isinstance(value, dict):
+            usual = {f'light_{k}': v for k, v in value.items() if isinstance(v, str) and better.get(v, v) != v}
+            return {k: swap(v) if k != 'key' else v for k, v in value.items()} | usual
+        return better.get(value, value) if isinstance(value, str) else value
     return swap(graphic)
 
 ENOUGH_GAMES = 5                # before a team's season, or the league's, says much
@@ -5982,6 +5986,12 @@ def little_yet(p, role, least):
     now = played(p, role)
     return now < least and played((last_season_stats if role == 'bat' else last_season_pitching)(p.get('name') or ''), role) > now
 
+def last_says_more(players, role):
+    """Whether players side by side are better compared on last season: one has done little yet, and both were here last season. With nothing from
+    any of them this season, one who was is enough."""
+    had = [played((last_season_stats if role == 'bat' else last_season_pitching)(p.get('name') or ''), role) for p in players]
+    return any(little_yet(p, role, ENOUGH_AT_BATS if role == 'bat' else ENOUGH_OUTS) for p in players) and (all(had) or not any(played(p, role) for p in players))
+
 def use_last_season(slab):
     """Whether last season's numbers say more than this season's do yet. Each graphic has its season written on it."""
     design, least = slab['design'], {'bat': ENOUGH_AT_BATS, 'pitch': ENOUGH_OUTS}
@@ -5999,8 +6009,7 @@ def use_last_season(slab):
     if design == 'teamleaders':
         return too_early(ENOUGH_GAMES, names[slab['side']])
     if design == 'pitchers':
-        arms = [starting_pitcher(side) for side in names]
-        return any(little_yet(p, 'pitch', ENOUGH_OUTS) for p in arms) and all(played(last_season_pitching(p.get('name') or ''), 'pitch') for p in arms)
+        return last_says_more([starting_pitcher(side) for side in names], 'pitch')
     show = slab['show']
     if show in ('both', 'average'):
         return too_early(ENOUGH_GAMES, *names.values()) or first_meeting(names.values())
@@ -6011,8 +6020,7 @@ def use_last_season(slab):
     role = 'pitch' if show == 'pitcher' else 'bat'
     if show == 'players' and not any(played(last_season_stats(p.get('name') or ''), 'bat') for p in who):
         who, role = [player_from_season(p['name'], 'pitch') for p in slab['people'] if p['name']], 'pitch'
-    last = last_season_stats if role == 'bat' else last_season_pitching
-    return any(little_yet(p, role, least[role]) for p in who) and all(played(last(p.get('name') or ''), role) for p in who)
+    return last_says_more(who, role)
 
 def right_season(slab):
     """The graphic with last season's numbers in place of this season's while there is little of it, unless this season was asked for."""
@@ -6079,7 +6087,7 @@ def slab_graphic(slab):
         tab = (choice or {}).get('label') or titles[source]
         tab = slab_label(fields['name'], fields['team'], source, 'pitching' if role == 'pitch' else 'batting') or tab
         games = slab_values(slab, source, seen).get('G') if source in ('season', 'last_season', 'career') and role != 'team' and tab == titles[source] else 0
-        if games:
+        if games not in (None, 0, NO_STAT):
             tab += f" ({games} Game{'' if games == 1 else 's'})"
     heading = {'bat': 'Batting', 'pitch': 'Pitching', 'team': 'Team Stats'}[role] if sources else ''
     if role == 'pitch':
@@ -6691,7 +6699,7 @@ def tape_graphic(slab):
                     f'{side}_tag': ' '.join(x for x in (position, f"#{p['number']}" if p.get('number') else '') if x),
                     f'{side}_line': f"Today: {today_line(p, 'bat' if hits else 'pitch', 2)[1]}" if p.get('plate_appearances' if hits else 'outs_recorded') else ''})
     same = set(seasons.values())
-    out['heading'] = same.pop() if len(same) == 1 else ''
+    out['heading'] = same.pop() if len(same) == 1 else ', '.join(f"{out[f'{s}_last']} {year.removesuffix(' Season')}" for s, year in seasons.items())
     blank = {'label': '', 'away_label': '', 'home_label': '', 'away': '', 'home': ''}
     out['rows'] = [{**blank, 'label': k.title(), **{s: bodies[s][k] for s in names}} for k in ('height', 'weight') if all(bodies[s].get(k) for s in names)]
     for away, home in itertools.zip_longest(numbers['away'], numbers['home'], fillvalue=('', '')):

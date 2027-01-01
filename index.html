@@ -1059,7 +1059,8 @@
     .due span { display:grid; grid-template-columns:1fr 1.6fr; gap:8px; margin-top:4px; }
     .due button { min-height:38px; border:0; border-radius:8px; font-size:15px; font-weight:700; cursor:pointer; background:var(--raised); color:var(--text); }
     .due .go { background:var(--accent); color:var(--on-accent); }
-    @media (min-width:901px) { body.sponsor-due #milestone-overlay { left:calc(50% - 134px); } }
+    @media (min-width:901px) { body.sponsor-due #milestone-overlay, body.cbl-change #milestone-overlay { left:calc(50% - 134px); } }
+    @media (min-width:901px) and (max-height:680px) { .due { margin-top:5px; padding:3px 8px 4px; } .due b { font-size:13px; line-height:1.15; } .due button { min-height:35px; } }      /* room for a name that takes three lines */
     /* As the break ends, over the bottom of whichever tab is open. Nobody is scoring then */
     #sponsor-now { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); z-index:10000; width:min(680px, calc(100vw - 32px)); box-sizing:border-box;
         display:flex; align-items:center; gap:12px; padding:14px 16px; border:2px solid var(--accent); border-radius:14px; background:#2c2409; box-shadow:0 8px 32px rgba(0,0,0,.6); }
@@ -1068,12 +1069,11 @@
     #sponsor-now b { font-size:19px; line-height:1.25; color:var(--text); }
     #sponsor-now button { min-height:52px; min-width:92px; padding:0 14px; border:0; border-radius:9px; font-size:16px; font-weight:700; cursor:pointer; background:var(--raised); color:var(--text); }
     #sponsor-now #sponsor-now-show { min-width:124px; background:var(--accent); color:var(--on-accent); } #sponsor-now button:disabled { opacity:.45; cursor:default; }
-    /* With the In play buttons showing there is no room under the bases, so it goes below the batter lower third */
+    /* There is only room for one under the bases, so with a change there too the sponsor's goes below the batter lower third */
     @media (min-width:901px) {
-        body.live #sponsor-due:not([hidden]) { position:fixed; left:296px; right:280px; bottom:0; z-index:9998; margin:0; padding:4px 6px 4px 14px; border-radius:10px 10px 0 0; border-bottom:0; display:flex; align-items:center; }
-        body.live #sponsor-due b { flex:1; } body.live #sponsor-due span { width:220px; margin:0; }
-        body.live.sponsor-due #milestone-overlay { left:50%; bottom:60px; } body.live.sponsor-due #game-tab { padding-bottom:56px; }
-        body.live.cbl-change #milestone-overlay { left:calc(50% - 134px); }
+        body.cbl-change #sponsor-due:not([hidden]) { position:fixed; left:296px; right:280px; bottom:0; z-index:9998; margin:0; padding:4px 6px 4px 14px; border-radius:10px 10px 0 0; border-bottom:0; display:flex; align-items:center; }
+        body.cbl-change #sponsor-due b { flex:1; } body.cbl-change #sponsor-due span { width:220px; margin:0; }
+        body.cbl-change.sponsor-due #milestone-overlay { bottom:60px; }
     }
     @media (max-width:900px) {
         .due { position:fixed; left:12px; right:12px; bottom:0; z-index:9998; margin:0; padding:4px 6px 4px 14px; border-radius:10px 10px 0 0; border-bottom:0; display:flex; align-items:center; }

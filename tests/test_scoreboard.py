@@ -2717,6 +2717,40 @@ def test_scorebug_uses_the_logo_for_dark_backgrounds(slabs, monkeypatch):
     assert (away['logo'], away['colour']) == ('https://x/white.png', '#000825')
 
 
+def test_logos_on_a_light_panel_are_the_usual_ones(slabs, monkeypatch):
+    """London's logo for dark backgrounds is white, and Cable 14 has a few white tiles."""
+    monkeypatch.setattr(sb, 'get_team_assets', lambda name: {'logo': 'https://x/navy.png', 'logoDark': 'https://x/white.png' if 'London' in name else 'https://x/navy.png', 'primary': '', 'secondary': ''})
+    monkeypatch.setattr(sb, 'trim_logo', lambda source, path: None)
+    monkeypatch.setattr(sb, 'vmix_logo', lambda name: f'https://x/{name[:3]}.png')
+    graphic = {'rows': [{'icon': 'https://x/Lon.png', 'name': 'A'}, {'icon': 'https://x/Wel.png'}], 'next_logo': 'https://x/Lon.png', 'key': ['https://x/Lon.png']}
+    monkeypatch.setattr(sb, 'look_has', lambda key, usual: key == 'dark_logos' or usual)
+    dark = sb.for_dark(graphic)
+    assert dark['rows'][0] == {'icon': 'https://x/white.png', 'light_icon': 'https://x/Lon.png', 'name': 'A'} and dark['key'] == graphic['key']
+    assert (dark['next_logo'], dark['light_next_logo']) == ('https://x/white.png', 'https://x/Lon.png')
+    monkeypatch.setattr(sb, 'look_has', lambda key, usual: usual)
+    assert sb.for_dark(graphic) == graphic
+    with open(os.path.join(ROOT, 'looks', 'cable14', 'onair.html'), encoding='utf-8') as f:
+        on_white = re.findall(r"tile\('white',[^)]*?img\(([\w.]+)", f.read())
+    teams = [x for x in on_white if re.search(r'icon|team|next|away|home', x)]                            # the rest are sponsors and the station's own
+    assert len(teams) == 3 and all('.light_' in x for x in teams), on_white
+
+
+def test_the_countdown_is_clear_of_the_logo():
+    """Starting soon moves what is under the logo down. The shadow beneath every graphic had the same name, and moved instead."""
+    with open(os.path.join(ROOT, 'onair.html'), encoding='utf-8') as f:
+        page = f.read()
+    moved = re.search(r"querySelector\('\.(\w+)'\)\.setAttribute\('transform', g\.network_logo", page)[1]
+    added = re.findall(r"add\('(\w+)'", page)
+    assert f'<g class="{moved}">' in page[page.index('id="air-soon"'):page.index('id="air-bumper"')] and added and moved not in added
+
+
+def test_names_stop_short_of_the_numbers():
+    """In the CBL's leaders, where a long name ran into the number."""
+    with open(os.path.join(ROOT, 'looks', 'league2', 'onair.html'), encoding='utf-8') as f:
+        name, wide, number = map(int, re.search(r"say\(r\.name, (\d+), tall / 2 - 18, (\d+), 34, 'thin'\) \+ say\(r\.value, (\d+)", f.read()).groups())
+    assert name + wide < number
+
+
 def drawn(client, design):
     return client.post('/api/graphics/preview', json={'slab': {'design': design}}).get_json()
 
@@ -3297,6 +3331,11 @@ def test_tale_of_the_tape(slabs, monkeypatch):
     batter['season_ab'] = 0
     opening = shown(slabs, design='tape')['graphic']
     assert opening['rows'][0]['away'] == '.312' and opening['heading'] == sb.source_titles()['last_season']
+    # Two seasons side by side say which is whose
+    arm.update(season_era=2.5, season_ip='18.0')
+    assert shown(slabs, design='tape')['graphic']['heading'] == f"Player1 {sb.season_year(sb.LAST_SEASON)}, Bullpen {sb.season_year(sb.SUPABASE_SEASON)}"
+    for k in ('season_era', 'season_ip'):
+        del arm[k]
     batter['season_ab'] = 100
     # Height and weight only when both are known, so nobody is compared with a blank
     CBL['player details'] = {people.plain(batter['name']): [('', {'height': '6\'2"', 'weight': '', 'hometown': ''})], people.plain(arm['name']): [('', {'height': '6\'4"', 'weight': '220 lbs', 'hometown': ''})]}
@@ -4250,6 +4289,15 @@ def test_team_comparison(slabs, monkeypatch):
     assert 'no' in preview(slabs, 'versus')['why']
 
 
+def test_a_first_game_has_no_count_of_games(slabs):
+    setup_game(slabs)
+    sb.game_state['away']['lineup'][0].update(plate_appearances=1, at_bats=1, hits=1)
+    tab = lambda: shown(slabs, design='stats', type='player', name='@batter', role='bat', lines=[{'kind': 'stats', 'source': 'season', 'stats': ['AVG']}])['graphic']['tab']
+    assert tab() == sb.source_titles()['season']            # where it said "(- Games)"
+    sb.game_state['away']['lineup'][0].update(season_gp=1, season_ab=4)
+    assert tab() == sb.source_titles()['season'] + ' (1 Game)'
+
+
 def test_last_season_stands_in_until_this_one_has_enough(slabs, monkeypatch):
     setup_game(slabs)
     now, last = (sb.season_year(s) for s in (sb.SUPABASE_SEASON, sb.LAST_SEASON))
@@ -4299,6 +4347,30 @@ def test_last_season_stands_in_for_players(slabs, monkeypatch):
     slab = {'design': 'leaders', 'source': 'season', 'of': 'league', 'stat': 'HR'}
     monkeypatch.setattr(sb, 'too_early', lambda least, *teams: True)
     assert sb.right_season(slab)['source'] == 'last_season' and sb.right_season({**slab, 'source': 'this_season'})['source'] == 'season'
+
+
+def test_opening_day_with_a_starter_new_to_the_cbl(slabs, monkeypatch):
+    """The other one's numbers from last season, where the board had a dash on every line."""
+    setup_game(slabs)
+    season = lambda ip, era: {'season_ip': ip, 'season_era': era}
+    last, arms = {'Al Arm': season('40.0', 3)}, {side: sb.game_state[side]['pitchers'][0] for side in ('away', 'home')}
+    monkeypatch.setattr(sb, 'season_stats', lambda kind, wait=0: True)
+    monkeypatch.setattr(sb, 'last_season_pitching', lambda name: last.get(name))
+    def board():
+        g = preview(slabs, 'pitchers')['graphic']
+        return g['note'][:4], g['rows'][0]['away'], g['rows'][0]['home']
+    was, now = (sb.season_year(s) for s in (sb.LAST_SEASON, sb.SUPABASE_SEASON))
+    assert board() == (was, '3.00', sb.NO_STAT)
+    arms['home'].update(season('20.0', 4.5))                # one of them has this season to show
+    assert board() == (now, sb.NO_STAT, '4.50')
+    last['Bo Bullpen'] = season('60.0', 5)                  # and with both here last season, that is the fair one
+    assert board() == (was, '3.00', '5.00')
+    arms['away'].update(season('15.0', 2))
+    assert board() == (now, '2.00', '4.50')
+    last.clear()
+    for p in arms.values():
+        p.update(season('0.0', 0))
+    assert board()[0] == now                                # nobody has any: this season's, not a year neither played
 
 
 def test_scorebug_milestones(slabs, monkeypatch):
@@ -5476,6 +5548,15 @@ def test_settings_are_only_saved_once_they_have_loaded():
     for load, which, last in (('loadSettings', 'settings', 'cfg-full-cmds'), ('loadVmixConfig', 'vmix', 'vmix-scorebug-input')):
         body = in_page(load)
         assert 0 < body.find(last) < body.find(f'filled.{which} = true') and f"tryAgain('{which}'" in body, load
+
+
+def test_the_sponsor_reminder_covers_nothing_on_the_ipad():
+    """On its side the Game tab never scrolls, so the reminder goes under the bases. Only with a CBL change there as well does it go along the bottom."""
+    with open(os.path.join(ROOT, 'index.html'), encoding='utf-8') as f:
+        rules = f.read().split('/* In the empty space under the bases')[1].split('</style>')[0]
+    on_its_side, upright = rules.split('@media (max-width:900px) {')
+    assert 'padding-bottom:56px' in upright and 'padding-bottom:56px' not in on_its_side
+    assert re.findall(r'(\S+) #sponsor-due:not\(\[hidden\]\) \{ position:fixed', on_its_side) == ['body.cbl-change']
 
 
 def test_the_emergency_boxes_stay_with_their_player():

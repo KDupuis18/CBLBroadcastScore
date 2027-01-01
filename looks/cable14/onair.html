@@ -227,7 +227,7 @@
             return one('away', 0) + one('home', w - a) + rows.map((r, i) => row(600 + i * 70, a + 3, i * (tall + 3), m, tall, cell(r.away, r.away_label, 0, wide) + (named ? tile('navy', wide + 3, 0, m - wide * 2 - 6, tall, line(r.label, 10, 0, m - wide * 2 - 26, tall, Math.min(32, tall * .34), 'mid thin')) : '') + cell(r.home, r.home_label, m - wide, wide))).join(''); }, more);
     }
     /* Our next home game */
-    const nextGame = (g, x, y, w, h) => reveal(600, 'bot', x, y, w, h, g.next_name ? tile('sky', 0, 0, w, 78, line(g.next_title, 20, 0, w - 40, 78, 38)) + tile('white', 0, 81, w, h - 81 - 340, img(g.next_logo, w / 2 - 190, 18, 380, h - 457)) + tile('navy', 0, h - 337, w, 337, [[g.next_name, 62, 'mid big'], [g.next_date, 38, 'mid'], [g.next_time, 38, 'mid thin soft'], [g.next_info, 28, 'mid thin']].map(([t, size, cls], i) => line(t, 30, [16, 106, 168, 238][i], w - 60, 70, size, cls)).join('')) : tile('glow', 0, 0, w, h, line(g.bye || 'See you next season', 30, 0, w - 60, h, 52)));
+    const nextGame = (g, x, y, w, h) => reveal(600, 'bot', x, y, w, h, g.next_name ? tile('sky', 0, 0, w, 78, line(g.next_title, 20, 0, w - 40, 78, 38)) + tile('white', 0, 81, w, h - 81 - 340, img(g.light_next_logo || g.next_logo, w / 2 - 190, 18, 380, h - 457)) + tile('navy', 0, h - 337, w, 337, [[g.next_name, 62, 'mid big'], [g.next_date, 38, 'mid'], [g.next_time, 38, 'mid thin soft'], [g.next_info, 28, 'mid thin']].map(([t, size, cls], i) => line(t, 30, [16, 106, 168, 238][i], w - 60, 70, size, cls)).join('')) : tile('glow', 0, 0, w, h, line(g.bye || 'See you next season', 30, 0, w - 60, h, 52)));
 
     const DRAW = {
         /* The batter's or pitcher's line, in the scorebug's own place */
@@ -269,7 +269,7 @@
         list(g) {
             const rows = g.rows || [], logo = g.league ? '/brand/art/cbl.webp' : g.logo, tall = Math.min(54, 470 / Math.max(1, rows.length)), best = g.design === 'leaders';
             return card((y, w) => crest(logo, g.league ? '#ffffff' : g.colour, 3, y, 137, 104, g.league ? .7 : 1.1) + tile('navy', 143, y, w - 140, 104, line(g.head1, 20, 14, w - 180, 34, 28, 'thin') + line(g.head2, 19, 48, w - 178, 44, 39, 'big')), g.heading,
-                rows.map((r, i) => [tall, (y, w) => best ? pair(y, w, tall, r.name, r.value, i, {x: 126, v: 122, lead: tile('chrome', 0, 0, 48, tall, line(i + 1, 4, 0, 40, tall, 26, 'mid big')) + tile('white', 51, 0, 72, tall, img(r.icon, 6, 4, 60, tall - 8))})
+                rows.map((r, i) => [tall, (y, w) => best ? pair(y, w, tall, r.name, r.value, i, {x: 126, v: 122, lead: tile('chrome', 0, 0, 48, tall, line(i + 1, 4, 0, 40, tall, 26, 'mid big')) + tile('white', 51, 0, 72, tall, img(r.light_icon || r.icon, 6, 4, 60, tall - 8))})
                     : r.cat ? pair(y, w, tall, r.name, r.num, i, {x: 106, v: 132, lit: g.design === 'average' && r.best, lead: tile('glow', 0, 0, 103, tall, line(r.cat, 6, 0, 91, tall, 22, 'mid thin'))})
                     : row(560 + i * 70, 3, y, w, tall, tile('navy', 0, 0, w - 183, tall, line(r.name, 18, 0, w - 216, tall, 26, 'thin')) + tile('chrome', w - 180, 0, 180, tall, line(r.pill, 8, 0, 164, tall, 22)))]), g.tab, g.sponsor);
         },
@@ -340,7 +340,7 @@
         },
         schedule(g) {
             const rows = g.rows || [], w = (VW - (rows.length - 1) * 3) / Math.max(1, rows.length);
-            return board(g, `${g.nick || ''} ${g.title || ''}`.trim(), g.heading, () => rows.map((r, i) => reveal(550 + i * 70, 'top', i * (w + 3), 0, w, VH, tile(r.home ? 'sky' : 'chrome', 0, 0, w, 170, line(r.dow, 10, 18, w - 20, 44, 32, 'mid thin') + line(r.day, 10, 58, w - 20, 100, 88, 'mid big')) + (r.game ? tile('white', 0, 173, w, 226, img(r.icon, 20, 14, w - 40, 198)) + tile(r.home ? 'glow' : 'navy', 0, 402, w, VH - 402, line(r.name, 12, 24, w - 24, 50, 34, 'mid big') + line(r.time, 12, 86, w - 24, 44, 31, 'mid thin') + line(r.info, 12, 138, w - 24, 40, 24, 'mid thin soft') + (r.tag ? tile('sky', 16, 220, w - 32, 56, line(r.tag, 10, 0, w - 52, 56, 26)) : '')) : tile('navy', 0, 173, w, VH - 173, line('No game', 12, 90, w - 24, 50, 26, 'mid thin soft'))))).join(''));
+            return board(g, `${g.nick || ''} ${g.title || ''}`.trim(), g.heading, () => rows.map((r, i) => reveal(550 + i * 70, 'top', i * (w + 3), 0, w, VH, tile(r.home ? 'sky' : 'chrome', 0, 0, w, 170, line(r.dow, 10, 18, w - 20, 44, 32, 'mid thin') + line(r.day, 10, 58, w - 20, 100, 88, 'mid big')) + (r.game ? tile('white', 0, 173, w, 226, img(r.light_icon || r.icon, 20, 14, w - 40, 198)) + tile(r.home ? 'glow' : 'navy', 0, 402, w, VH - 402, line(r.name, 12, 24, w - 24, 50, 34, 'mid big') + line(r.time, 12, 86, w - 24, 44, 31, 'mid thin') + line(r.info, 12, 138, w - 24, 40, 24, 'mid thin soft') + (r.tag ? tile('sky', 16, 220, w - 32, 56, line(r.tag, 10, 0, w - 52, 56, 26)) : '')) : tile('navy', 0, 173, w, VH - 173, line('No game', 12, 90, w - 24, 50, 26, 'mid thin soft'))))).join(''));
         },
         soon(g) {
             const half = (s, x) => pane(450, x, 170, 440, 640, 'metal still', crest(g[s + '_logo'], g[s + '_colour'], 3, 3, 434, 434, .86) + tile('navy', 3, 440, 434, 197, line(g[s + '_first'], 20, 26, 394, 40, 32, 'mid thin soft') + line(g[s + '_last'], 20, 68, 394, 64, 50, 'mid big') + line(g[s + '_record'], 20, 138, 394, 36, 28, 'mid thin'))), h = g.sponsor ? 780 : 720;
@@ -512,7 +512,7 @@
         return Promise.race([wait(1500), loading[src]]).then(() => loaded[src] ? src : '');
     }
     async function ready(g) {
-        await Promise.all((g.rows || []).flatMap(r => [load(r.icon), load(r.away_logo), load(r.home_logo)]));
+        await Promise.all((g.rows || []).flatMap(r => [load(r.icon), load(r.light_icon), load(r.away_logo), load(r.home_logo)]));
         const names = Object.keys(g).filter(k => /(^|_)(logo|headshot|sponsor|image|shot|icon)$/.test(k));
         const found = await Promise.all(names.map(k => load(g[k])));
         return {...g, ...Object.fromEntries(names.map((k, i) => [k, found[i]]))};
