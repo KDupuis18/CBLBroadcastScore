@@ -327,10 +327,32 @@ def _n(stats, key):
     return int(number(stats.get(key)) or 0)
 
 
+def who_is_in(snapshot, side):
+    """A side as the CBL has it now: {'lineup': the nine batting, 'pitcher': a name, 'people': everyone it knows on that side}.
+    A spot nobody can be found for has no name."""
+    live, people = group(snapshot, 'liveGame'), {}
+    for p in rows(group(snapshot, f'{side}Team'), 'roster'):
+        if p.get('id') and p.get('name'):
+            people[p['id']] = {'name': p['name'], 'number': p.get('jerseyNumber') or '', 'played': False, 'pitched': False}
+    registry, arms = group(live, 'playerRegistry'), group(live, 'playerPitchingStats')
+    pitched = {*group(live, 'pitcherTeams'), *(pid for pid in arms if _n(group(arms, pid), 'pitchCount') or _n(group(arms, pid), 'battersFaced'))}
+    for pid in registry:                # everyone who has been in the game
+        p = group(registry, pid)
+        if p.get('team') == side and p.get('name'):
+            people[pid] = {'name': p['name'], 'number': p.get('jerseyNumber') or people.get(pid, {}).get('number', ''),
+                           'played': True, 'pitched': pid in pitched}
+    find = lambda pid: people.get(pid, {}) if isinstance(pid, str) else {}
+    order, spots = live.get(f'{side}Lineup'), group(live, f'{side}Positions')
+    lineup = [{'name': find(pid).get('name', ''), 'position': spots[pid] if find(pid) and isinstance(spots.get(pid), str) else ''}
+              for pid in order] if isinstance(order, list) and len(order) == 9 else []
+    return {'lineup': lineup, 'pitcher': find(live.get(f'{side}PitcherId')).get('name', ''), 'people': list(people.values())}
+
+
 def parse_box(data):
-    """Turn the live game snapshot into per-player lines. Players who have not
-    batted or pitched are left out."""
-    live = group(group(data, 'snapshot'), 'liveGame')
+    """Turn the live game snapshot into per-player lines, and who is in the game. Players who have not
+    batted or pitched have no line."""
+    snapshot = group(data, 'snapshot')
+    live = group(snapshot, 'liveGame')
     if not live:
         raise FeedError('The CBL scorekeeper has not started this game yet')
     batting, pitching = group(live, 'playerBattingStats'), group(live, 'playerPitchingStats')
@@ -341,7 +363,7 @@ def parse_box(data):
         if how and ab.get('isComplete', True):
             outs.setdefault(ab.get('batterId'), Counter())[how] += 1
 
-    box = {side: {'batters': [], 'pitchers': []} for side in ('away', 'home')}
+    box = {side: {'batters': [], 'pitchers': [], 'now': who_is_in(snapshot, side)} for side in ('away', 'home')}
     for pid in group(live, 'playerRegistry'):
         player = group(live['playerRegistry'], pid)
         side = next((box[s] for s in box if s == player.get('team')), None)

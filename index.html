@@ -584,7 +584,8 @@
                             <button class="dim" onclick="clearBases()">Clear bases</button>
                         </div>
                         <div class="runner-row"><button id="bug-toggle" onclick="quickGraphic('bug')">Scorebug</button></div>
-                        <div id="sponsor-due" role="status" hidden><b id="sponsor-due-text"></b><span><button onclick="answerSponsor(false)">Skip</button><button id="sponsor-show" onclick="answerSponsor(true)">Show it now</button></span></div>
+                        <div id="sponsor-due" class="due" role="status" hidden><b id="sponsor-due-text"></b><span><button onclick="answerSponsor(false)">Skip</button><button class="go" onclick="answerSponsor(true)">Show it now</button></span></div>
+                        <div id="cbl-change" class="due" role="status" hidden><b id="cbl-change-text"></b><span><button onclick="answerChange(true)">Skip</button><button class="go" onclick="answerChange(false)">Bring in</button></span></div>
                     </div>
                 </div>
             </div>
@@ -1052,12 +1053,12 @@
     #milestone-overlay button { display:none; min-width:92px; padding:15px 14px; border:0; border-radius:9px; font-size:16px; font-weight:700; cursor:pointer; background:var(--raised); color:var(--text); }
     #milestone-overlay.asking button { display:block; } #milestone-overlay #milestone-play { background:var(--accent); color:var(--on-accent); } #milestone-overlay button:disabled { opacity:.4; cursor:default; }
     /* In the empty space under the bases, or along the bottom when the iPad is upright. It can be there a while, so it covers nothing */
-    #sponsor-due { margin-top:8px; padding:5px 8px 6px; border:2px solid var(--accent); border-radius:10px; background:#2c2409; }
-    #sponsor-due[hidden] { display:none; }
-    #sponsor-due b { display:block; font-size:14px; line-height:1.2; color:var(--accent); }
-    #sponsor-due span { display:grid; grid-template-columns:1fr 1.6fr; gap:8px; margin-top:4px; }
-    #sponsor-due button { min-height:38px; border:0; border-radius:8px; font-size:15px; font-weight:700; cursor:pointer; background:var(--raised); color:var(--text); }
-    #sponsor-due #sponsor-show { background:var(--accent); color:var(--on-accent); }
+    .due { margin-top:8px; padding:5px 8px 6px; border:2px solid var(--accent); border-radius:10px; background:#2c2409; }
+    .due[hidden] { display:none; }
+    .due b { display:block; font-size:14px; line-height:1.2; color:var(--accent); }
+    .due span { display:grid; grid-template-columns:1fr 1.6fr; gap:8px; margin-top:4px; }
+    .due button { min-height:38px; border:0; border-radius:8px; font-size:15px; font-weight:700; cursor:pointer; background:var(--raised); color:var(--text); }
+    .due .go { background:var(--accent); color:var(--on-accent); }
     @media (min-width:901px) { body.sponsor-due #milestone-overlay { left:calc(50% - 134px); } }
     /* As the break ends, over the bottom of whichever tab is open. Nobody is scoring then */
     #sponsor-now { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); z-index:10000; width:min(680px, calc(100vw - 32px)); box-sizing:border-box;
@@ -1072,11 +1073,13 @@
         body.live #sponsor-due:not([hidden]) { position:fixed; left:296px; right:280px; bottom:0; z-index:9998; margin:0; padding:4px 6px 4px 14px; border-radius:10px 10px 0 0; border-bottom:0; display:flex; align-items:center; }
         body.live #sponsor-due b { flex:1; } body.live #sponsor-due span { width:220px; margin:0; }
         body.live.sponsor-due #milestone-overlay { left:50%; bottom:60px; } body.live.sponsor-due #game-tab { padding-bottom:56px; }
+        body.live.cbl-change #milestone-overlay { left:calc(50% - 134px); }
     }
     @media (max-width:900px) {
-        #sponsor-due { position:fixed; left:12px; right:12px; bottom:0; z-index:9998; margin:0; padding:4px 6px 4px 14px; border-radius:10px 10px 0 0; border-bottom:0; display:flex; align-items:center; }
-        #sponsor-due b { flex:1; font-size:16px; } #sponsor-due span { width:240px; margin:0; }
-        body.sponsor-due #milestone-overlay { bottom:60px; } body.sponsor-due #game-tab { padding-bottom:56px; }
+        .due { position:fixed; left:12px; right:12px; bottom:0; z-index:9998; margin:0; padding:4px 6px 4px 14px; border-radius:10px 10px 0 0; border-bottom:0; display:flex; align-items:center; }
+        .due b { flex:1; font-size:16px; } .due span { width:240px; margin:0; }
+        body.sponsor-due #milestone-overlay, body.cbl-change #milestone-overlay { bottom:60px; } body.sponsor-due #game-tab, body.cbl-change #game-tab { padding-bottom:56px; }
+        body.cbl-change #sponsor-due { display:none; }                    /* one at a time */
     }
 </style>
 <div id="sponsor-now" role="status" hidden>
@@ -1271,6 +1274,7 @@
             renderChrome();
 
             remindSponsor(gameState.inning_sponsor_due);
+            askChange(gameState.live.changes[0]);
             askSponsor(gameState.inning_sponsor_now);
 
             // Always check for new milestones regardless of active tab
@@ -1342,6 +1346,23 @@
         box.hidden = !due;
         document.body.classList.toggle('sponsor-due', box.getClientRects().length > 0);         // not on the other tabs
         if (due) document.getElementById('sponsor-due-text').textContent = `${due.name} inning sponsor hasn’t run`;
+    }
+
+    /* A change the CBL has that isn't in here yet. One at a time, and a tap meant for the last one never lands on the next */
+    function askChange(c) {
+        const box = byId('cbl-change'), text = c ? c.text : '';
+        box.hidden = !c;
+        document.body.classList.toggle('cbl-change', box.getClientRects().length > 0);
+        if (!c || byId('cbl-change-text').textContent === text) return;
+        byId('cbl-change-text').textContent = text;
+        box.classList.add('settling'); clearTimeout(box.settle); box.settle = setTimeout(() => box.classList.remove('settling'), 800);
+    }
+    async function answerChange(skip) {
+        const c = gameState.live.changes[0];
+        if (!c || byId('cbl-change').classList.contains('settling')) return;
+        askChange();
+        byId('cbl-change-text').textContent = '';
+        await play('live/bring-in', {side: c.side, spot: c.spot, name: c.name, skip});
     }
 
     /* The break is ending, so it is time for the next inning's bumper. The button waits for the last ad */

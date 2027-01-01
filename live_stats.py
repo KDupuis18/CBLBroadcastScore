@@ -102,9 +102,10 @@ def _too_soon(player, feed_version, now):
     return feed_version == hold['version'] or now - hold['since'] < HOLD_SECONDS
 
 
-def merge_batter(player, line, feed_version, inning=1, half='top', force=False, now=None):
+def merge_batter(player, line, feed_version, inning=1, half='top', force=False, now=None, done=False):
     """Apply one batting line. Returns the increases, {} if nothing changed,
-    or None if the operator's numbers were kept."""
+    or None if the operator's numbers were kept. Once the CBL has taken them out they are done,
+    so a lower line is right: what was scored here since belongs to whoever came in."""
     now = time.time() if now is None else now
     if player.get('stats_locked') and not force:
         return None
@@ -112,7 +113,7 @@ def merge_batter(player, line, feed_version, inning=1, half='top', force=False, 
     counted = line['ab'] + line['bb'] + line['hbp'] + line['sac']
     pa = max(pa or 0, counted)
     local_pa = player.get('plate_appearances', 0) or 0
-    if pa < local_pa and not force:
+    if pa < local_pa and not (force or done):
         return None
 
     old = {'h': player.get('hits', 0) or 0, 'r': player.get('runs', 0) or 0,
@@ -121,7 +122,7 @@ def merge_batter(player, line, feed_version, inning=1, half='top', force=False, 
     new = {k: line[k] for k in old}
 
     lower = pa == local_pa and any(new[k] < old[k] for k in ('r', 'rbi', 'sb'))
-    if lower and not force and _too_soon(player, feed_version, now):
+    if lower and not (force or done) and _too_soon(player, feed_version, now):
         return None
     player.pop('live_hold', None)
 
@@ -146,19 +147,19 @@ def merge_batter(player, line, feed_version, inning=1, half='top', force=False, 
     return {k: new[k] - old[k] for k in new if new[k] > old[k]}
 
 
-def merge_pitcher(pitcher, line, feed_version, force=False, now=None):
-    """Apply one pitching line. Returns the increase in strikeouts, or None."""
+def merge_pitcher(pitcher, line, feed_version, force=False, now=None, done=False):
+    """Apply one pitching line. Returns the increase in strikeouts, or None. done: the CBL has a new pitcher in."""
     now = time.time() if now is None else now
     if pitcher.get('stats_locked') and not force:
         return None
     seen = line['outs'] + line['h'] + line['bb']
     local = ((pitcher.get('outs_recorded', 0) or 0) + (pitcher.get('hits_allowed', 0) or 0)
              + (pitcher.get('walks', 0) or 0))
-    if seen < local and not force:
+    if seen < local and not (force or done):
         return None
     # A run on a wild pitch or a steal changes none of those, so an older box score looks level
     lower = seen == local and (line['r'] < (pitcher.get('runs_allowed') or 0) or line['k'] < (pitcher.get('strikeouts') or 0))
-    if lower and not force and _too_soon(pitcher, feed_version, now):
+    if lower and not (force or done) and _too_soon(pitcher, feed_version, now):
         return None
     pitcher.pop('live_hold', None)
     gained = line['k'] - (pitcher.get('strikeouts', 0) or 0)

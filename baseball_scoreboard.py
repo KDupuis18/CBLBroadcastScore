@@ -67,7 +67,7 @@ import practice
 import profiles
 import updates
 import wipes
-from live_stats import AB_RESULTS, NON_AB_RESULTS, bare, merge_batter, merge_pitcher, own_lines, plain, rebuild_log, split_name
+from live_stats import AB_RESULTS, NON_AB_RESULTS, bare, find_line, merge_batter, merge_pitcher, own_lines, plain, rebuild_log, split_name
 import cbl_feed
 import dashboard
 import disk
@@ -2561,7 +2561,7 @@ CHANGES_GAME = PITCHES | RESULTS | {
     'move-runner', 'runner-out', 'remove-runner', 'advance-all-runners', 'toggle-base', 'clear-bases', 'set-pitch-count', 'reset-count', 'reset-outs',
     'manual-inning', 'manual-out', 'end-game', 'team-score', 'linescore/set-inning', 'set-batter', 'next-batter', 'change-inning', 'undo', 'reset', 'resume', 'save-game',
     'edit-player-stats', 'edit-pitcher-stats', 'add-player-entry', 'import-lineup', 'team-info', 'update-player', 'update-pitcher', 'add-pitcher',
-    'game-setup', 'milestone/set', 'milestone/clear', 'highlights/mark', 'highlights/edit', 'live/unlock', 'practice/start', 'practice/end'}
+    'game-setup', 'milestone/set', 'milestone/clear', 'highlights/mark', 'highlights/edit', 'live/unlock', 'live/bring-in', 'practice/start', 'practice/end'}
 DOUBLE_TAP = 1                 # seconds
 _batter_done_at = 0
 
@@ -3282,6 +3282,32 @@ def warm_up(typed, on_air):
     slabs.warming({'team': game_state[side]['name'], **who})
     return True
 
+def new_pitcher_in(team, who, midway=True):
+    """A reliever. midway: this is the moment they come in, so a count already on the batter was the last pitcher's."""
+    leaving = active_pitcher() if midway and team is fielding_team() else None
+    if leaving:
+        # The count carries over to the new pitcher
+        behind = (game_state['balls'], game_state['strikes']) in BEHIND_IN_THE_COUNT
+        game_state['walk_to'] = (game_state.get('walk_to') or {'name': leaving.get('name', '')}) if behind else {}
+    team['pitchers'].append({**init_pitcher(), **who})
+    team['current_pitcher_index'] = len(team['pitchers']) - 1
+    threading.Thread(target=hydrate_pitcher, args=(team['pitchers'][-1],), daemon=True).start()
+
+def new_batter_in(team, spot, who, position='', midway=True):
+    """A substitute in one spot of the order. The replaced player stays in the box score."""
+    old = team['lineup'][spot]
+    if old.get('name') or old.get('plate_appearances') or old.get('at_bats'):
+        team.setdefault('substituted_players', []).append({
+            **old, 'batting_order_slot': spot + 1, 'subbed_out_inning': game_state['inning'],
+            'subbed_out_half': 'top' if game_state['top_inning'] else 'bottom'})
+        # The count carries over, and with two strikes a strikeout still goes to the batter who left
+        if midway and team is batting_team() and game_state['strikes'] == 2 and not game_state.get('strikeout_to'):
+            game_state['strikeout_to'] = {'sub': len(team['substituted_players']) - 1}
+    player = {**init_player(), **who, 'position': position or old.get('position', '')}
+    with keep_runners(team):
+        team['lineup'][spot] = player
+    threading.Thread(target=hydrate_player, args=(player,), daemon=True).start()
+
 @app.route('/api/add-player-entry', methods=['POST'])
 def add_player_entry():
     """Bring in a substitute: a new pitcher, or a new hitter in the current batter's spot.
@@ -3297,29 +3323,9 @@ def add_player_entry():
     team = game_state[side]
     save_state_to_history()
     if role == 'pitcher':
-        leaving = active_pitcher() if team is fielding_team() else None
-        if leaving:
-            # The count carries over to the new pitcher
-            behind = (game_state['balls'], game_state['strikes']) in BEHIND_IN_THE_COUNT
-            game_state['walk_to'] = (game_state.get('walk_to') or {'name': leaving.get('name', '')}) if behind else {}
-        team['pitchers'].append({**init_pitcher(), **who})
-        team['current_pitcher_index'] = len(team['pitchers']) - 1
-        threading.Thread(target=hydrate_pitcher, args=(team['pitchers'][-1],), daemon=True).start()
+        new_pitcher_in(team, who)
     else:
-        idx = team['current_batter_index']
-        old = team['lineup'][idx]
-        # The replaced player stays in the box score
-        if old.get('name') or old.get('plate_appearances') or old.get('at_bats'):
-            team.setdefault('substituted_players', []).append({
-                **old, 'batting_order_slot': idx + 1, 'subbed_out_inning': game_state['inning'],
-                'subbed_out_half': 'top' if game_state['top_inning'] else 'bottom'})
-            # The count carries over, and with two strikes a strikeout still goes to the batter who left
-            if team is batting_team() and game_state['strikes'] == 2 and not game_state.get('strikeout_to'):
-                game_state['strikeout_to'] = {'sub': len(team['substituted_players']) - 1}
-        player = {**init_player(), **who, 'position': words(data.get('position'), 6) or old.get('position', '')}
-        with keep_runners(team):
-            team['lineup'][idx] = player
-        threading.Thread(target=hydrate_player, args=(player,), daemon=True).start()
+        new_batter_in(team, team['current_batter_index'], who, words(data.get('position'), 6))
     return jsonify({'success': True, **({'note': note} if note else {})})
 
 @app.route('/api/game-line-mode', methods=['GET'])
@@ -3399,35 +3405,37 @@ def update_team_info():
     game_state[side][field] = words(data.get('value'))
     return jsonify({'success': True})
 
+def name_player(team, player, name):
+    """Put a name in the lineup right. The old one's season and career numbers must not follow it."""
+    renamed = plain(name) != plain(player.get('name'))
+    with keep_runners(team):
+        player['name'] = name
+    if renamed:
+        player.pop('given', None)
+        player.update(numbers_of(init_player()))
+        threading.Thread(target=hydrate_player, args=(player,), daemon=True).start()
+
 @app.route('/api/update-player', methods=['POST'])
 def update_player():
     data = request.json or {}
     player, field = in_game(data, 'lineup'), one_of(data.get('field'), ('name', 'number', 'position', 'season_hr'), 'box')
     value = whole(data.get('value'), 'Home runs') if field == 'season_hr' else words(data.get('value'))
-    renamed = field == 'name' and plain(value) != plain(player.get('name'))
+    if field == 'name':
+        name_player(game_state[data['team']], player, value)
+        return jsonify({'success': True})
     with keep_runners(game_state[data['team']]):
         player[field] = value
     if field == 'season_hr':
         player.setdefault('given', {})[field] = value
-    if renamed:
-        # The old player's season and career numbers must not follow the new name
-        player.pop('given', None)
-        player.update(numbers_of(init_player()))
-        threading.Thread(target=hydrate_player, args=(player,), daemon=True).start()
     return jsonify({'success': True})
 
-
-@app.route('/api/update-pitcher', methods=['POST'])
-def update_pitcher():
-    data = request.json or {}
-    pitcher, field = in_game(data, 'pitchers'), one_of(data.get('field'), ('name', 'number'), 'box')
-    value = words(data.get('value'))
-    renamed = field == 'name' and plain(value) != plain(pitcher.get('name'))
-    if field == 'name' and pitcher.get('name'):
-        # Their runners and any win or loss go with the corrected name
+def name_pitcher(pitcher, name):
+    """Put a pitcher's name right. Their runners and any win or loss go with it, and the old one's numbers don't."""
+    renamed = plain(name) != plain(pitcher.get('name'))
+    if pitcher.get('name'):
         for names in (game_state.get('put_on_by', {}), game_state.get('walk_to') or {}, game_state.get('record') or {}):
-            names.update({k: value for k, v in names.items() if v == pitcher['name'] and k != 'ahead'})
-    pitcher[field] = value
+            names.update({k: name for k, v in names.items() if v == pitcher['name'] and k != 'ahead'})
+    pitcher['name'] = name
     if renamed:
         for key in numbers_of(pitcher):
             del pitcher[key]
@@ -3437,6 +3445,16 @@ def update_pitcher():
             with changing_game():
                 check_pitcher_franchise_records(pitcher)
         threading.Thread(target=_load, daemon=True).start()
+
+@app.route('/api/update-pitcher', methods=['POST'])
+def update_pitcher():
+    data = request.json or {}
+    pitcher, field = in_game(data, 'pitchers'), one_of(data.get('field'), ('name', 'number'), 'box')
+    value = words(data.get('value'))
+    if field == 'name':
+        name_pitcher(pitcher, value)
+    else:
+        pitcher[field] = value
     return jsonify({'success': True})
 
 @app.route('/api/add-pitcher', methods=['POST'])
@@ -9027,7 +9045,8 @@ def game_info_output(fmt):
 LIVE_INTERVAL = 20
 live_status = {'enabled': False, 'game_id': '', 'label': '', 'last_ok': 0, 'error': '',
                'version': 0, 'first_sync': True, 'team_hits': False, 'unmatched': [], 'kept': [],
-               'moved': 0, 'turns_then': 0}          # when the box score last changed, and how many had batted here by then
+               'moved': 0, 'turns_then': 0,          # when the box score last changed, and how many had batted here by then
+               'now': {}, 'skipped': set()}          # who the CBL has in the game for each side, and which of its changes not to ask about
 LIVE_LOST = 75                  # seconds without an answer, so one slow answer isn't called a lost connection
 LIVE_FROZEN = 300, 4            # no change for this long while this many batters finished here. Time alone would be any rain delay
 _live_wake = threading.Event()
@@ -9056,13 +9075,16 @@ def live_public_status():
     out = {k: live_status[k] for k in ('enabled', 'game_id', 'label', 'error', 'team_hits', 'unmatched', 'kept')}
     out['age'] = round(time.time() - live_status['last_ok']) if live_status['last_ok'] else None
     out['state'], out['still'] = live_state(), round((time.time() - live_status['moved']) / 60) if live_status['moved'] else 0
+    out['changes'] = safely('The CBL changes', cbl_changes, [])
     out['locked'] = [{'side': side, 'kind': kind, 'index': i, 'name': p.get('name', '')}
                      for side in ('away', 'home') for kind in ('lineup', 'pitchers')
                      for i, p in enumerate(game_state[side][kind]) if p.get('stats_locked')]
     return out
 
 def live_disconnect():
-    live_status.update(enabled=False, game_id='', label='', last_ok=0, error='', unmatched=[], kept=[])
+    live_status.update(enabled=False, game_id='', label='', last_ok=0, error='', unmatched=[], kept=[], now={}, skipped=set())
+
+NOTHING = ('pa', 'ab', 'r', 'h', '2b', '3b', 'hr', 'rbi', 'bb', 'sb', 'hbp', 'k', 'sac', 'outs', 'er')       # a line for someone with none
 
 def up_so_far():
     team = batting_team()
@@ -9075,6 +9097,84 @@ def trips_scored():
     return (team['score']['R'] + 3 * (game_state['inning'] - 1) + game_state['outs'] + (team.get('lob') or 0)
             + sum(1 for runner in game_state['bases'].values() if runner) - (team.get('placed') or 0))
 
+def as_known(now):
+    """A side as the CBL has it, by plain name, to hold against the one here."""
+    people = {}
+    for p in now['people']:
+        name, twice = plain(p['name']), people.get(plain(p['name']), {})
+        people[name] = {**p, 'number': p['number'] or twice.get('number', ''), **{k: p[k] or twice.get(k, False) for k in ('played', 'pitched')}}
+    return {'people': people, 'lineup': [plain(p['name']) for p in now['lineup']], 'positions': [p['position'] for p in now['lineup']], 'pitcher': plain(now['pitcher'])}
+
+def cbl_name(player, people):
+    """How the CBL has someone who is in the game here, as a plain name. '' if it can't tell."""
+    name = plain(player.get('name'))
+    return name if name in people else plain((find_line(player, list(people.values())) or {}).get('name')) if name else ''
+
+def cbl_changes():
+    """Changes the CBL has that aren't in here yet, pitchers first and then each side from whoever is up: [{side, spot, name, number, position, out, never, text}].
+    The spot is 'P' or a place in the order from 0. never: the CBL never had the one in here, as with a late scratch or a wrong name it has put right.
+    It says nothing about a name the CBL doesn't know, or where its player has been in here already, as then the scorer is the one ahead."""
+    found = []
+    if not live_status['enabled'] or game_state.get('game_final'):
+        return found
+    for side, now in live_status['now'].items():
+        team, people, order_now = game_state[side], now['people'], now['lineup']
+        arms, at = [cbl_name(p, people) for p in team['pitchers']], team['current_pitcher_index']
+        if arms and arms[at] and now['pitcher'] not in ('', *arms):
+            found.append((side, 'P', now['pitcher'], team['pitchers'][at], not people[arms[at]]['pitched']))
+        order = [cbl_name(p, people) for p in team['lineup']]
+        been = {*order, *(cbl_name(p, people) for p in team.get('substituted_players', []))}
+        for spot in ((team['current_batter_index'] + n) % 9 for n in range(len(order_now))):
+            new, old = order_now[spot], order[spot] if spot < len(order) else ''
+            if new and old and new not in been and old not in order_now:
+                found.append((side, spot, new, team['lineup'][spot], not people[old]['played']))
+    return [cbl_change(*c) for c in sorted(found, key=lambda c: c[1] != 'P') if c[:3] not in live_status['skipped']]
+
+def cbl_change(side, spot, name, old, never):
+    now, team = live_status['now'][side], game_state[side]
+    p, typed = now['people'][name], typed_about(team['name'])
+    numbers = {plain(n): v for n, v in jersey_numbers(team['name'], wait=0).items()}
+    who = {'name': p['name'], 'number': (typed.get(cbl_feed.match_name(p['name'], typed)) or {}).get('number') or p['number'] or str(numbers.get(name, ''))}
+    does, leaving = 'pitching' if spot == 'P' else f'batting {ordinal(spot + 1)}', last_name(old['name'])
+    text = (f"{number_name(who)} is {does}, not {leaving}" if never else f"{number_name(who)} is pitching for {leaving}" if spot == 'P'
+            else f"{number_name(who)} is in for {leaving}, {does}")
+    return {'side': side, 'spot': spot, **who, 'position': '' if spot == 'P' else now['positions'][spot].upper(), 'out': old['name'], 'never': never, 'text': f'CBL: {text}'}
+
+@app.route('/api/live/bring-in', methods=['POST'])
+def bring_in():
+    """Put in a change the CBL has. With skip, stop asking about it."""
+    data = request.json or {}
+    change = next((c for c in cbl_changes() if all(c[k] == data.get(k) for k in ('side', 'spot', 'name'))), None)
+    if not change:
+        raise NotRight('That change is not waiting any more')
+    side, spot = change['side'], change['spot']
+    if data.get('skip'):
+        live_status['skipped'].add((side, spot, plain(change['name'])))
+        return jsonify({'success': True, 'note': 'Skipped. You can still type it in on the Controls tab'})
+    save_state_to_history()
+    team, who, arm = game_state[side], {k: change[k] for k in ('name', 'number')}, spot == 'P'
+    old = team['pitchers'][team['current_pitcher_index']] if arm else team['lineup'][spot]
+    if change['never']:
+        who |= {} if arm else {'position': change['position'] or old.get('position', '')}
+        kept = setup_state().get('starters') or {}
+        row = (kept.get('pitchers') or {}).get(side) if arm else (kept.get(side) or [None] * 9)[spot]
+        if row and row['name'] == old['name']:
+            row.update(who)                         # so they aren't shown as having started
+        name_pitcher(old, who['name']) if arm else name_player(team, old, who['name'])
+        old.update(who)
+    elif arm:
+        new_pitcher_in(team, who, midway=False)
+        if team is fielding_team() and not game_state.get('batter_done'):
+            # Nearly every change is between batters, so with a count on already, those pitches were the new pitcher's
+            balls, strikes = game_state['balls'], game_state['strikes']
+            for key, n in (('balls', balls), ('strikes', strikes), ('pitch_count', balls + strikes)):
+                n = min(n, old.get(key) or 0)
+                old[key], team['pitchers'][-1][key] = (old.get(key) or 0) - n, n
+    else:
+        new_batter_in(team, spot, who, change['position'], midway=False)
+    _live_wake.set()
+    return jsonify({'success': True, 'note': f"Now {'pitching' if arm else f'batting {ordinal(spot + 1)}'} for {team['name']}: {number_name(who)}"})
+
 def live_apply(box, force=False):
     """Merge a parsed box score into both teams."""
     global _live_seen
@@ -9086,19 +9186,26 @@ def live_apply(box, force=False):
     quiet = live_status['first_sync']      # joining mid-game must not replay old milestones
     in_step = trips_scored() - sum(p.get('plate_appearances') or 0 for p in up_so_far()) == 0       # every at-bat so far was scored here
     half = 'top' if game_state['top_inning'] else 'bottom'
+    live_status['now'] = {side: as_known(box[side]['now']) for side in ('away', 'home') if box[side].get('now')}
     unmatched, kept = [], []
     for side in ('away', 'home'):
         team, lines = game_state[side], box[side]
-        used, dropped = [], 0
+        used, dropped, now = [], 0, live_status['now'].get(side) or {'people': {}, 'lineup': [], 'pitcher': ''}
+        def done(p, role, still_in):
+            """Out of the game here and for the CBL, so its line is the whole of it, even one that says they did nothing."""
+            name = cbl_name(p, now['people'])
+            return bool(any(still_in) and name and now['people'][name][role] and name not in still_in)
         # The batter at the plate, unless already scored, and the two after, in case the scoring here is behind
         at = team['current_batter_index'] + bool(team is batting_team() and game_state.get('batter_done'))
         coming_up = [team['lineup'][(at + n) % 9] for n in range(3)] if len(team['lineup']) == 9 else []
         for p, line in own_lines(team['lineup'] + team.get('substituted_players', []), lines['batters']):
+            gone = any(p is s for s in team.get('substituted_players', [])) and done(p, 'played', now['lineup'])
+            line = line or (dict.fromkeys(NOTHING, 0) if gone and p.get('plate_appearances') else None)
             if not line:
                 continue
             used.append(id(line))
             hits, trips = p.get('hits') or 0, p.get('plate_appearances') or 0
-            gained = merge_batter(p, line, live_status['version'], game_state['inning'], half, force)
+            gained = merge_batter(p, line, live_status['version'], game_state['inning'], half, force, done=gone)
             (_live_followed.discard if gained is None else _live_followed.add)((side, p['name']))
             scoring.follow(p)
             if gained is not None:
@@ -9114,10 +9221,12 @@ def live_apply(box, force=False):
             elif gained and not quiet:
                 check_milestones_for_player(p, **{f'delta_{k}': v for k, v in gained.items()})
         for p, line in own_lines(team['pitchers'], lines['pitchers']):
+            gone = p is not team['pitchers'][team['current_pitcher_index']] and done(p, 'pitched', [now['pitcher']])
+            line = line or (dict.fromkeys(NOTHING, 0) if gone and p.get('pitch_count') else None)
             if not line:
                 continue
             used.append(id(line))
-            strikeouts = merge_pitcher(p, line, live_status['version'], force)
+            strikeouts = merge_pitcher(p, line, live_status['version'], force, done=gone)
             (_live_followed.discard if strikeouts is None else _live_followed.add)((side, p['name']))
             if strikeouts is None:
                 kept.append(p['name'])
@@ -9144,6 +9253,7 @@ def live_sync(force=False):
                 if live_status['game_id'] != game_id:
                     return                 # switched or disconnected while waiting
                 if box is None:
+                    practice.substitute(game_state)
                     box, made_up = practice.box_score(game_state)
                 live_apply(box, force)
                 if made_up:
@@ -9162,7 +9272,7 @@ def start_live(game_id, label=''):
     _live_seen = None
     _live_followed.clear()
     live_status.update(enabled=True, game_id=str(game_id), label=str(label or ''),
-                       last_ok=0, error='', first_sync=True, unmatched=[], kept=[])
+                       last_ok=0, error='', first_sync=True, unmatched=[], kept=[], now={}, skipped=set())
     if _live_thread is None:
         _live_thread = threading.Thread(target=_live_loop, daemon=True)
         _live_thread.start()
@@ -9246,10 +9356,10 @@ def practice_turn(half_over=False):
                          in_play=in_play, half_over=half_over)
 
 def practice_side(entry, name):
-    """A side for the practice game: the lineup typed in Game setup, or one picked from the CBL roster. Also its bullpen."""
+    """A side for the practice game: the lineup typed in Game setup, or one picked from the CBL roster. Also its bullpen, and a hitter on the bench."""
     roster = _team_roster(name)
-    typed = [b for b in entry.get('lineup') or [] if b.get('name')]
-    lineup = typed if len(typed) >= 9 else practice.pick_lineup(team_entries(name, 'batting'))
+    typed, hitters = [b for b in entry.get('lineup') or [] if b.get('name')], team_entries(name, 'batting')
+    lineup = typed if len(typed) >= 9 else practice.pick_lineup(hitters)
     arms = [e for e in team_entries(name, 'pitching') if e['fullName'] in roster]
     starters = sorted(arms, key=lambda e: -(e.get('season_gs') or 0))[:4]
     starter = (entry.get('pitcher') or {}).get('name') or (random.choice(starters)['fullName'] if starters else '')
@@ -9260,9 +9370,12 @@ def practice_side(entry, name):
     known = next((t for t in CBL_TEAM_NAMES.values() if t[0] == name), ('', ''))
     bullpen = [e['fullName'] for e in sorted(arms, key=lambda e: (e.get('season_gs') or 0, -(e.get('season_games') or 0)))
                if plain(e['fullName']) != plain(starter)]
+    playing = {plain(b['name']) for b in lineup[:9]} | {plain(starter)}
+    spare = max((e for e in hitters if e['fullName'] in roster and plain(e['fullName']) not in playing and e.get('position') != 'P'), key=lambda e: e.get('season_ab') or 0, default=None)
+    bat = {'name': spare['fullName'], 'number': numbers.get(spare['fullName'], '')} if spare else None
     return {'name': name, 'abbr': entry.get('abbr') or known[1], 'look': entry.get('look') or '',
             'lineup': [{**b, 'number': number(b)} for b in lineup[:9]],
-            'pitcher': {'name': starter, 'number': number({**(entry.get('pitcher') or {}), 'name': starter})}}, [(n, numbers.get(n, '')) for n in bullpen[:3]]
+            'pitcher': {'name': starter, 'number': number({**(entry.get('pitcher') or {}), 'name': starter})}}, [(n, numbers.get(n, '')) for n in bullpen[:3]], bat
 
 @app.route('/api/practice/start', methods=['POST'])
 def start_practice():
@@ -9277,9 +9390,9 @@ def start_practice():
         away = ((data.get('away') or {}).get('name') or '').strip()
         if not away:
             away = random.choice([name for name, _ in CBL_TEAM_NAMES.values() if name != home])
-        sides, bullpens = {}, {}
+        sides, bullpens, bats = {}, {}, {}
         for side, name in (('away', away), ('home', home)):
-            sides[side], bullpens[side] = practice_side(data.get(side) or {}, name)
+            sides[side], bullpens[side], bats[side] = practice_side(data.get(side) or {}, name)
         game = {**data, **sides}
         error = setup_error(game)
         if error:
@@ -9313,6 +9426,7 @@ def start_practice():
     note_lead()
     practice.play_innings(game_state, inning, relieve, note_lead)
     practice.mark(game_state)
+    game_state['practice']['bench'] = {side: {'arm': dict(zip(('name', 'number'), bullpens[side][0])) if bullpens[side] else None, 'bat': bats[side]} for side in bullpens}
     start_live(practice.FEED, 'a practice game')
     live_status['team_hits'] = True
     return jsonify({'success': True})

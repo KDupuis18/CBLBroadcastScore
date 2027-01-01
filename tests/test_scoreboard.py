@@ -444,7 +444,7 @@ SNAPSHOT = {'snapshot': {'liveGame': {
 
 def test_feed_parses_players_and_ignores_game_state(client):
     parsed = cbl_feed.parse_box(SNAPSHOT)
-    assert set(parsed) == {'away', 'home'} and set(parsed['away']) == {'batters', 'pitchers'}
+    assert set(parsed) == {'away', 'home'} and set(parsed['away']) == {'batters', 'pitchers', 'now'}
     assert [b['name'] for b in parsed['away']['batters']] == ['Away Player1']
     assert [p['name'] for p in parsed['home']['pitchers']] == ['Bo Bullpen']
     setup_game(client)
@@ -8179,3 +8179,205 @@ def test_taking_the_extra_innings_runner_off(slabs):
     # A new game starts without any of it
     slabs.post('/api/reset')
     assert sb.game_state['placed'] == '' and sb.game_state['away']['placed'] == 0
+
+
+# ── Changes the CBL has that aren't in here yet ──────────────────────────────
+class CblGame:
+    """The CBL's file for the game setup_game starts. Nothing in it is in the game here until the scorer brings it in."""
+    BENCH = {'away': {'Ann Bench': '21', 'Zoe Spare': '22', 'Ace Relief': ''}, 'home': {'Hal Bench': '41', 'New Arm': '44', 'Next Arm': '45'}}
+
+    def __init__(self, client):
+        setup_game(client)
+        play(client, 'ball')
+        self.order = {'away': [f'Away Player{i}' for i in range(1, 10)], 'home': [f'Home Hitter{i}' for i in range(1, 10)]}
+        self.arms = {'away': ['Al Arm'], 'home': ['Bo Bullpen']}
+        self.been = {side: self.order[side] + self.arms[side] for side in self.order}
+        self.batting, self.pitching, self.more = {}, {}, {}
+        sb.live_status.update(enabled=True, game_id='g', first_sync=True, last_ok=time.time(), now={}, skipped=set())
+        self.send()
+
+    def file(self):
+        live = {'playerRegistry': {n: {'name': n, 'team': side} for side in self.been for n in self.been[side]}, 'playerBattingStats': self.batting,
+                'playerPitchingStats': self.pitching, 'pitcherTeams': {n: side for side in self.arms for n in self.arms[side]}}
+        for side in self.order:
+            live |= {f'{side}Lineup': self.order[side], f'{side}PitcherId': self.arms[side][-1], f'{side}Positions': dict.fromkeys(self.order[side], 'ss')}
+        teams = {f'{side}Team': {'roster': [{'id': n, 'name': n, 'jerseyNumber': v} for n, v in self.BENCH[side].items()]
+                                 + [{'id': n, 'name': n, 'jerseyNumber': ''} for n in self.been[side] if n not in self.BENCH[side]]} for side in self.order}
+        return {'snapshot': {**teams, 'liveGame': {**live, **self.more}}}
+
+    def send(self):
+        sb.live_apply(cbl_feed.parse_box(self.file()))
+
+    def change(self, side, spot, name):
+        self.been[side] = [*self.been[side], name]
+        if spot == 'P':
+            self.arms[side] = [*self.arms[side], name]
+        else:
+            self.order[side] = [name if i == spot else n for i, n in enumerate(self.order[side])]
+        self.send()
+
+
+def waiting(c):
+    return [(w['side'], w['spot'], w['text']) for w in c.get('/api/state').get_json()['live']['changes']]
+
+
+def test_a_new_pitcher_the_cbl_has_is_one_tap(client):
+    cbl, arms = CblGame(client), lambda: [(p['name'], p['number']) for p in sb.game_state['home']['pitchers']]
+    bring = lambda name, **more: play(client, 'live/bring-in', side='home', spot='P', name=name, **more)
+    assert waiting(client) == [] and bring('New Arm')['error'] == 'That change is not waiting any more'
+    cbl.change('home', 'P', 'New Arm')
+    asked = [('home', 'P', 'CBL: #44 New Arm is pitching for Bullpen')]
+    assert waiting(client) == asked and arms() == [('Bo Bullpen', '31')]
+    assert bring('New Arm') == {'success': True, 'note': 'Now pitching for Barnstormers: #44 New Arm'}
+    assert waiting(client) == [] and arms() == [('Bo Bullpen', '31'), ('New Arm', '44')] and sb.game_state['home']['current_pitcher_index'] == 1
+    assert bring('New Arm')['success'] is False and len(arms()) == 2                          # a second tap, or another device
+    play(client, 'undo')
+    assert waiting(client) == asked and len(arms()) == 1
+    assert bring('New Arm', skip=True)['success'] and waiting(client) == [] and len(arms()) == 1
+    cbl.send()
+    assert waiting(client) == []
+    cbl.change('home', 'P', 'Next Arm')                                                       # and the one after is asked about
+    assert waiting(client) == [('home', 'P', 'CBL: #45 Next Arm is pitching for Bullpen')]
+    # The CBL had the wrong one, and puts it right after he was brought in
+    assert bring('Next Arm')['success']
+    play(client, 'ball')
+    cbl.arms['home'], cbl.been['home'] = ['Bo Bullpen'], cbl.been['home'][:-2]
+    cbl.send()
+    assert waiting(client) == []
+    cbl.change('home', 'P', 'New Arm')
+    sb.live_status['skipped'].clear()
+    assert waiting(client) == [('home', 'P', 'CBL: #44 New Arm is pitching, not Arm')]
+    assert bring('New Arm')['success'] and arms() == [('Bo Bullpen', '31'), ('New Arm', '44')] and sb.active_pitcher()['pitch_count'] == 2
+    cbl.change('home', 'P', 'Next Arm')
+    sb.game_state['game_final'] = True
+    assert waiting(client) == []
+    sb.game_state['game_final'] = False
+    play(client, 'live/disconnect')
+    assert waiting(client) == []
+
+
+def test_a_hitter_the_cbl_has_goes_in_his_own_spot(client):
+    cbl = CblGame(client)
+    team = sb.game_state['away']
+    on_base(second='Player5')
+    team['lineup'][4].update(plate_appearances=1, at_bats=1, hits=1)
+    sb.game_state['strikes'] = 2
+    cbl.change('away', 4, 'Ann Bench')
+    cbl.change('away', 0, 'Zoe Spare')
+    cbl.change('home', 'P', 'New Arm')
+    assert waiting(client)[0][:2] == ('home', 'P')                                            # a pitcher always comes first
+    play(client, 'live/bring-in', side='home', spot='P', name='New Arm')
+    assert waiting(client) == [('away', 0, 'CBL: #22 Zoe Spare is in for Player1, batting 1st'), ('away', 4, 'CBL: #21 Ann Bench is in for Player5, batting 5th')]
+    for spot, name in ((4, 'Ann Bench'), (0, 'Zoe Spare')):
+        assert play(client, 'live/bring-in', side='away', spot=spot, name=name)['success']
+    assert [(team['lineup'][i]['name'], team['lineup'][i]['number'], team['lineup'][i]['position']) for i in (0, 4)] == [('Zoe Spare', '22', 'SS'), ('Ann Bench', '21', 'SS')]
+    assert [(s['name'], s['batting_order_slot']) for s in team['substituted_players']] == [('Away Player5', 5), ('Away Player1', 1)]
+    assert sb.game_state['bases']['second'] == 'Bench' and waiting(client) == []           # running for him
+    # He has been up since the first pitch, so the strikeout is his
+    play(client, 'strikeout')
+    assert (team['lineup'][0]['game_stats']['K'], team['substituted_players'][1]['plate_appearances']) == (1, 0)
+
+
+def test_the_scorer_can_be_ahead_of_the_cbl(client):
+    cbl = CblGame(client)
+    play(client, 'add-player-entry', team='home', role='pitcher', name='arm')                 # a last name is enough
+    play(client, 'add-player-entry', team='away', role='batter', name='Ann Bench', number='21')
+    play(client, 'next-batter')
+    play(client, 'add-player-entry', team='away', role='batter', name='Somebody Else')
+    cbl.send()
+    assert waiting(client) == []                                                              # the CBL still has the ones who left
+    cbl.change('home', 'P', 'New Arm')
+    cbl.change('away', 0, 'Ann Bench')
+    cbl.change('away', 1, 'Zoe Spare')
+    assert waiting(client) == []                                                              # it can't tell who Somebody Else is, so it says nothing
+    # Two who swapped places in the order, and someone who came back, are left to the scorer
+    cbl.order['home'][:2] = reversed(cbl.order['home'][:2])
+    cbl.change('home', 'P', 'Bo Bullpen')
+    assert waiting(client) == []
+
+
+def test_bringing_a_change_in_late_puts_the_numbers_right(client):
+    cbl = CblGame(client)
+    sb.live_status['team_hits'] = True
+    home, away = sb.game_state['home'], sb.game_state['away']
+    play(client, 'hit', type='single')                          # really Ann Bench, off New Arm
+    sb.game_state['batter_done'] = False
+    away['current_batter_index'] = 1
+    play(client, 'ball')
+    play(client, 'strike')
+    cbl.batting['Ann Bench'] = {'plateAppearances': 1, 'atBats': 1, 'hits': 1}
+    cbl.pitching |= {'Bo Bullpen': {'pitchCount': 1}, 'New Arm': {'pitchCount': 3, 'battersFaced': 2, 'hits': 1}}
+    cbl.change('away', 0, 'Ann Bench')
+    cbl.change('home', 'P', 'New Arm')
+    old, was = home['pitchers'][0], away['lineup'][0]
+    assert (was['hits'], old['hits_allowed'], old['pitch_count'], away['score']['H']) == (1, 1, 4, 1)
+    play(client, 'live/bring-in', side='home', spot='P', name='New Arm')
+    play(client, 'live/bring-in', side='away', spot=0, name='Ann Bench')
+    assert (old['pitch_count'], home['pitchers'][1]['pitch_count'], home['pitchers'][1]['balls']) == (2, 2, 1)        # this batter's pitches so far
+    cbl.send()
+    gone = away['substituted_players'][0]
+    assert (gone['name'], gone['plate_appearances'], gone['hits'], away['lineup'][0]['hits'], away['score']['H']) == ('Away Player1', 0, 0, 1, 1)
+    assert (old['hits_allowed'], home['pitchers'][1]['hits_allowed']) == (0, 1) and sb.live_status['kept'] == []
+    # Numbers typed by hand still stand, and so do everyone's who is still in
+    gone.update(plate_appearances=2, at_bats=2, stats_locked=True)
+    away['lineup'][1].update(plate_appearances=1, at_bats=1)
+    cbl.batting['Away Player2'] = {'plateAppearances': 0, 'runs': 1}
+    cbl.send()
+    assert (gone['at_bats'], away['lineup'][1]['at_bats']) == (2, 1) and sb.live_status['kept'] == ['Away Player1', 'Away Player2']
+
+
+def test_someone_the_cbl_never_had_in_the_game(client):
+    """A late scratch: the name is put right, rather than one coming in for the other."""
+    cbl = CblGame(client)
+    for side, spot, name, was in (('away', 2, 'Ann Bench', 'Away Player3'), ('home', 'P', 'New Arm', 'Bo Bullpen')):
+        cbl.BENCH = {**cbl.BENCH, side: {**cbl.BENCH[side], was: ''}}                         # still on the roster
+        cbl.been[side] = [n for n in cbl.been[side] if n != was]
+        if spot == 'P':
+            cbl.arms[side] = []
+        cbl.change(side, spot, name)
+    assert waiting(client) == [('home', 'P', 'CBL: #44 New Arm is pitching, not Bullpen'), ('away', 2, 'CBL: #21 Ann Bench is batting 3rd, not Player3')]
+    for side, spot, name in (('away', 2, 'Ann Bench'), ('home', 'P', 'New Arm')):
+        assert play(client, 'live/bring-in', side=side, spot=spot, name=name)['success']
+    assert [(p['name'], p['number'], p['pitch_count']) for p in sb.game_state['home']['pitchers']] == [('New Arm', '44', 1)]
+    assert sb.game_state['away']['lineup'][2]['name'] == 'Ann Bench' and sb.game_state['away']['substituted_players'] == [] and waiting(client) == []
+    assert sb.starting_lineup('away')[2] == {'name': 'Ann Bench', 'number': '21', 'position': 'SS'} and sb.starting_pitcher('home')['name'] == 'New Arm'
+
+
+@pytest.mark.parametrize('odd', [
+    {'homePitcherId': None}, {'homePitcherId': ['x']}, {'homePitcherId': 'nobody'}, {'awayLineup': None}, {'awayLineup': ['Ann Bench'] * 8},
+    {'awayLineup': [{'id': 'Ann Bench'}] * 9}, {'awayLineup': [None] * 9, 'awayPositions': 'x'}, {'awayPositions': {'Away Player1': 3}}, {'pitcherTeams': None}])
+def test_an_odd_cbl_file_asks_nothing(client, odd):
+    cbl = CblGame(client)
+    cbl.more = odd
+    cbl.send()
+    assert waiting(client) == [] and sb.live_status['kept'] == []
+
+
+def test_a_practice_game_has_changes_to_bring_in(slabs, monkeypatch):
+    names = lambda *all_: [{'fullName': n, 'season_ab': 50 - i, 'position': 'CF'} for i, n in enumerate(all_)]
+    hitters, arms = [f'Hitter {c}' for c in 'ABCDEFGHIJ'], ['Starter', 'Reliever']
+    monkeypatch.setattr(sb, '_team_roster', lambda name: dict.fromkeys(hitters + arms, 'CF'))
+    monkeypatch.setattr(sb, 'team_entries', lambda name, kind: names(*hitters) if kind == 'batting' else [{'fullName': n, 'season_gs': 1 - i, 'position': 'P'} for i, n in enumerate(arms)])
+    monkeypatch.setattr(sb.random, 'choice', lambda some: some[0])
+    monkeypatch.setattr(sb, 'start_live', lambda game, label='': sb.live_status.update(enabled=True, game_id=str(game), last_ok=time.time(), first_sync=True, now={}, skipped=set()))
+    assert play(slabs, 'practice/start', home={'name': 'Chatham-Kent Barnstormers'}, away={'name': 'London Majors'}, inning=1)['success']
+    try:
+        play(slabs, 'ball')
+        sb.live_sync()
+        assert waiting(slabs) == []
+        play(slabs, 'change-inning')
+        sb.live_sync()
+        assert waiting(slabs) == []                                                           # a starter pitches first
+        play(slabs, 'ball')
+        play(slabs, 'change-inning')
+        sb.live_sync()
+        assert waiting(slabs) == [('home', 'P', 'CBL: Reliever is pitching for Starter')]
+        assert play(slabs, 'live/bring-in', side='home', spot='P', name='Reliever')['success']
+        play(slabs, 'manual-out')
+        sb.live_sync()
+        assert waiting(slabs) == [('away', 1, 'CBL: Hitter J is in for B, batting 2nd')]       # whoever is up
+        assert play(slabs, 'live/bring-in', side='away', spot=1, name='Hitter J')['success']
+        sb.live_sync()
+        assert waiting(slabs) == [] and sb.live_status['unmatched'] == []
+    finally:
+        play(slabs, 'practice/end')

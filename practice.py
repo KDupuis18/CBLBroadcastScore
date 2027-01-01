@@ -95,6 +95,40 @@ def finish_turn(game, base, needs_result, in_play=False, half_over=False):
     mark(game, 0 if half_over else game['outs'])
 
 
+def substitute(game):
+    """Make a change now and then for the scorer to bring in: one new pitcher for each side when it next takes the field, and one pinch hitter in a later inning."""
+    here, now = game['practice'], [game['inning'], game['top_inning']]
+    bench, began = here.get('bench') or {}, here.setdefault('began', now)
+    if now == began or game.get('game_final') or game.get('batter_done') or game['balls'] or game['strikes']:
+        return
+    up = side_batting(game)
+    field = 'home' if up == 'away' else 'away'
+    arms, order = game[field]['pitchers'], game[up]
+    if not game['outs'] and (bench.get(field) or {}).get('arm') and arms and arms[game[field]['current_pitcher_index']].get('pitch_count'):
+        here.setdefault('changes', []).append({'side': field, 'spot': 'P', **bench[field].pop('arm')})
+    elif game['outs'] and now[0] > began[0] and (bench.get(up) or {}).get('bat'):
+        here.setdefault('changes', []).append({'side': up, 'spot': order['current_batter_index'], **bench[up].pop('bat')})
+
+
+def who_is_in(game, side):
+    """A side as the practice's CBL has it: the same as here, but for the changes it has made that aren't in here yet."""
+    team, people = game[side], {}
+    for p in everyone(team) + team['pitchers']:
+        if p.get('name'):
+            people[p['name']] = {'name': p['name'], 'number': str(p.get('number') or ''), 'played': True, 'pitched': any(p['name'] == a['name'] for a in team['pitchers'])}
+    lineup = [{'name': p.get('name') or '', 'position': p.get('position') or ''} for p in team['lineup']]
+    pitcher = team['pitchers'][team['current_pitcher_index']]['name'] if team['pitchers'] else ''
+    for c in game['practice'].get('changes', []):
+        if c['side'] != side or c['name'] in people:
+            continue
+        people[c['name']] = {'name': c['name'], 'number': c['number'], 'played': True, 'pitched': c['spot'] == 'P'}
+        if c['spot'] == 'P':
+            pitcher = c['name']
+        else:
+            lineup[c['spot']] = {'name': c['name'], 'position': lineup[c['spot']]['position']}
+    return {'lineup': lineup, 'pitcher': pitcher, 'people': list(people.values())}
+
+
 def box_score(game):
     """The box score the CBL would send now: today's numbers so far, plus what has been made up since the last one.
     Returns it with how many made-up entries it used."""
@@ -139,7 +173,7 @@ def box_score(game):
                     line['bb'] += w.get('result') == 'BB'
                     line['h'] += w.get('result') in HIT_RESULTS
             pitchers.append(line)
-        box[side] = {'batters': batters, 'pitchers': pitchers}
+        box[side] = {'batters': batters, 'pitchers': pitchers, 'now': who_is_in(game, side)}
     return box, len(waiting)
 
 
