@@ -5738,7 +5738,9 @@ def test_the_last_out_puts_one_final_in_the_log(client, monkeypatch):
     g = late(client, away=2, home=1)
     g['outs'] = 2
     play(client, 'fly-out')
-    assert wait_for(lambda: g['game_final']) and len(finals(g)) == 1
+    assert wait_for(lambda: g['game_final'] and finals(g))
+    time.sleep(.05)                     # long enough for a second one to show
+    assert len(finals(g)) == 1
 
 
 # ── Presses that used to go wrong ────────────────────────────────────────────
