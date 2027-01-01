@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>On air</title>
+<!-- vMix: Add Input > Web Browser, 1920 x 1080, http://localhost:5000/onair
+     CBL Look 2: dark frames with jersey cloth set into them, logos sewn on, polished metal rings, and the league's woven tag.
+     Bug Sans is Mona Sans (c) 2022 The Mona Sans Project Authors, SIL Open Font License 1.1. -->
+<style>
+    @font-face { font-family:Bug; src:url(/brand/art/bugsans-680.woff2) format('woff2'); font-weight:680; } @font-face { font-family:Bug; src:url(/brand/art/bugsans-ext-680.woff2) format('woff2'); font-weight:680; unicode-range:U+100-24F,U+1E00-1EFF,U+2C7,U+2D8-2DD,U+20A0-20CF; }
+    @font-face { font-family:Bug; src:url(/brand/art/bugsans-800.woff2) format('woff2'); font-weight:800; } @font-face { font-family:Bug; src:url(/brand/art/bugsans-ext-800.woff2) format('woff2'); font-weight:800; unicode-range:U+100-24F,U+1E00-1EFF,U+2C7,U+2D8-2DD,U+20A0-20CF; }
+    @font-face { font-family:Wide; src:url(/brand/art/bugsans-900.woff2) format('woff2'); font-weight:900; } @font-face { font-family:Wide; src:url(/brand/art/bugsans-ext-900.woff2) format('woff2'); font-weight:900; unicode-range:U+100-24F,U+1E00-1EFF,U+2C7,U+2D8-2DD,U+20A0-20CF; }
+    * { margin:0; box-sizing:border-box; }
+    html, body { background:transparent; overflow:hidden; height:100%; }
+    #stage { position:absolute; left:0; top:0; width:1920px; height:1080px; transform-origin:0 0; color:#f7f5ef; font:680 30px/1 Bug,Arial,sans-serif; white-space:nowrap; -webkit-font-smoothing:antialiased; }
+    #air { text-transform:uppercase; } .as-is { text-transform:none; }
+    #air, #air div, #air img, #air i, #air b { position:absolute; }
+    #air .flow { position:relative; }
+    .mid { text-align:center; } .end { text-align:right; } .soft { opacity:.72; } .thin { opacity:.92; } .thin.soft { opacity:.68; }
+    .big, .name { font-weight:800; } .wd { font-family:Wide,Bug,Arial,sans-serif; font-weight:900; }
+    .f { text-shadow:0 1px 1.5px rgba(0,0,0,.55), 0 0 5px rgba(0,0,0,.25); } .chalk .f { text-shadow:none; }
+    img { object-fit:contain; } .shadow { filter:drop-shadow(0 3px 4px rgba(0,0,0,.5)); }
+
+    /* The dark frame everything is built on. A box that has been given a team's colour (--c) is jersey cloth set into it. */
+    .cloth { --rail:#16181c; background:url(/brand/art/grain.webp) 0 0/128px, linear-gradient(#202328, #111316); background-blend-mode:soft-light, normal; }
+    .cloth[style*="--c:"] { background:url(/brand/art/folds.webp) center/cover, url(/brand/art/mesh.webp) 0 0/124.8px 122.4px, var(--c); background-blend-mode:soft-light, multiply, normal; }
+    .leaf { overflow:hidden; border-radius:24px; box-shadow:0 8px 18px rgba(0,0,0,.5); }
+    /* Drawn over what is inside, so nothing goes past the frame: its rail, and the light along its edges */
+    #air .cloth::after { content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none; }
+    #air .leaf::after { box-shadow:inset 0 1.5px 0 rgba(255,255,255,.2), inset 1px 0 0 rgba(255,255,255,.07), inset -1px 0 0 rgba(255,255,255,.07), inset 0 -2px 3px rgba(0,0,0,.6); }
+    #air .leaf[style*="--c:"]::after { box-shadow:inset 0 1.5px 0 rgba(255,255,255,.2), inset 0 0 0 7px var(--rail), inset 0 0 0 8px rgba(0,0,0,.7), inset 0 5px 8px 7px rgba(0,0,0,.4); }
+    .out-r { border-radius:24px 9px 9px 24px; overflow:hidden; } .out-l { border-radius:9px 24px 24px 9px; overflow:hidden; } .out-b { border-radius:24px 24px 9px 9px; overflow:hidden; }
+    #air .out-r::after, #air .out-l::after, #air .out-b::after { box-shadow:inset 0 0 0 6px var(--rail), inset 0 0 0 7px rgba(0,0,0,.65), inset 0 4px 7px 6px rgba(0,0,0,.4); }
+    .row { border-radius:10px; overflow:hidden; } #air .row::after { box-shadow:inset 0 2px 5px rgba(0,0,0,.55), inset 0 0 0 1px rgba(0,0,0,.5); } .lost { filter:brightness(.6) saturate(.7); }
+    .red { background:linear-gradient(#383c44, #24272d); } #air .red::after { box-shadow:inset 0 1px 0 rgba(255,255,255,.18), inset 0 -1px 2px rgba(0,0,0,.4); }
+    .chalk { background:repeating-linear-gradient(45deg, rgba(0,0,0,.035) 0 1.2px, transparent 1.2px 2.6px), linear-gradient(160deg, #fbfaf6, #e9e6de); color:#1b1d24; }
+    #air .chalk::after { box-shadow:inset 0 0 0 6px var(--rail), inset 0 0 0 7px rgba(0,0,0,.5), inset 0 3px 5px 6px rgba(0,0,0,.35); }
+    .pill { height:44px; border-radius:13px; box-shadow:0 4px 9px rgba(0,0,0,.4); font-size:25px; line-height:44px; padding:0 24px; overflow:hidden; }
+    .rule { height:2px; background:linear-gradient(rgba(0,0,0,.6) 50%, rgba(255,255,255,.1) 50%); }
+    .mark { color:#ffc64a; }
+    .rim { background:url(/brand/art/rim.webp) center/100% 100%; filter:drop-shadow(0 5px 8px rgba(0,0,0,.5)); }
+    .print { filter:grayscale(1) contrast(1.25); mix-blend-mode:soft-light; }
+    .title { left:0; top:0; height:62px; display:flex; align-items:center; padding:0 26px 12px 20px; border-radius:16px 16px 0 0; background:url(/brand/art/grain.webp) 0 0/128px, linear-gradient(#26292f, #191b20); background-blend-mode:soft-light, normal; box-shadow:inset 0 1.5px 0 rgba(255,255,255,.22), 0 4px 12px rgba(0,0,0,.45); font-size:26px; line-height:34px; }
+    #air .title i { position:static; flex:none; width:15px; height:15px; margin:0 17px 0 4px; border-radius:3px; transform:rotate(45deg); background:linear-gradient(135deg, #ffd97a, #ffab1f); box-shadow:0 0 9px rgba(255,160,30,.75); } #air .title b { position:static; flex:none; width:2px; height:24px; margin:0 16px; background:rgba(255,255,255,.22); }
+
+    /* Bars come out from the left, tabs and panels from an edge, and logos and photos rise into place. They all leave together. */
+    .g { inset:0; visibility:hidden; transition:visibility 0s .62s; } .g.on { visibility:visible; transition:none; }
+    .rv { transition:clip-path .4s cubic-bezier(.65,0,.35,1) .12s, transform .4s cubic-bezier(.65,0,.35,1), opacity .22s linear; clip-path:inset(-40px calc(100% + 40px) -40px -40px round 18px); }
+    .rv.top { clip-path:inset(-40px -40px calc(100% + 40px) -40px round 18px); } .rv.bot { clip-path:inset(calc(100% + 40px) -40px -40px -40px round 18px); }
+    .rv.rise { clip-path:none; transform:translateY(46px) scale(.9); opacity:0; } .rv.pop { clip-path:none; transform:scale(.6); opacity:0; }
+    .rv.turn { clip-path:none; transform:perspective(900px) rotateY(-100deg) scale(.6); opacity:0; transition-delay:.25s; }
+    .rv.hang { background:url(/brand/art/tag.webp) center/100% 100%; filter:drop-shadow(0 2px 3px rgba(0,0,0,.45)); clip-path:none; transform:translateY(-44px); opacity:0; transition:transform .25s ease-in, opacity .1s linear .15s; }
+    .rv .rv { transition-delay:0s; transition-duration:.22s; }
+    .on:not(.swap) .rv { clip-path:inset(-40px round 0px); transform:none; opacity:1; transition:clip-path .8s cubic-bezier(.16,1,.3,1) var(--d, 0ms), transform .65s cubic-bezier(.2,1.25,.4,1) var(--d, 0ms), opacity .25s linear var(--d, 0ms); }
+    .on:not(.swap) .rv.rise, .on:not(.swap) .rv.pop, .on:not(.swap) .rv.turn, .on:not(.swap) .rv.hang { clip-path:none; } .on:not(.swap) .rv.turn { transition-duration:.8s, .8s, .1s; } .on:not(.swap) .rv.hang { transition:transform .7s cubic-bezier(.3,1.7,.45,1) var(--d, 0ms), opacity .01s linear var(--d, 0ms); }
+    /* Defensive lineup: one group of fielders goes and the next comes */
+    .page { inset:0; } .on .page:not(.now) .rv, .on:not(.swap) .page:not(.now) .rv { clip-path:inset(-40px calc(100% + 40px) -40px -40px round 18px); opacity:0; transition:clip-path .4s cubic-bezier(.65,0,.35,1), opacity .2s .2s; }
+
+    /* The ticker's words run along this */
+    .lane { overflow:hidden; } #air .lane div { left:0; top:0; font-size:27px; line-height:48px; white-space:pre; will-change:transform; }
+    #air .lane i { position:static; display:inline-block; width:12px; height:12px; border-radius:2.5px; margin:0 28px 3px; transform:rotate(45deg); background:#ffb52e; }
+
+    /* The background video comes across the camera in the team's cloth, with the broadcast's logo once, and goes on across */
+    #film { position:absolute; inset:0; overflow:hidden; visibility:hidden; } #film.in, #film.out { visibility:visible; }
+    #reel { position:absolute; inset:0; isolation:isolate; background:url(/brand/art/mesh.webp) 0 0/124.8px 122.4px, var(--c, #333); background-blend-mode:multiply, normal; }
+    #reel video { position:absolute; inset:0; width:1920px; height:1080px; object-fit:cover; mix-blend-mode:hard-light; }
+    #ident { position:absolute; left:560px; top:350px; width:800px; height:380px; opacity:0; transition:opacity .22s; filter:drop-shadow(0 10px 18px rgba(0,0,0,.5)); }
+    #film.in:not(.busy) #ident { opacity:1; transition:none; } #film.in #ident { animation:ident 1.4s cubic-bezier(.16,1,.3,1) .3s both; }
+    #film b { position:absolute; left:-40px; top:0; width:40px; height:1080px; background:linear-gradient(90deg, #0c0d0f, #2a2d33 20%, #1b1d21 75%, #8d9096 88%, #33363c); }
+    @keyframes ident { from { transform:scale(1.2); } to { transform:none; } }
+    @keyframes cross-in { from { clip-path:inset(0 100% 0 0); } to { clip-path:inset(0); } } @keyframes cross-out { from { clip-path:inset(0); } to { clip-path:inset(0 0 0 100%); } }
+    @keyframes edge { from { transform:none; } to { transform:translateX(1960px); } }
+    #film.in #reel { animation:cross-in .9s cubic-bezier(.65,0,.35,1) both; } #film.in b, #film.out b { animation:edge .91s cubic-bezier(.65,0,.35,1) both; }
+    #film.out #reel { animation:cross-out .8s cubic-bezier(.65,0,.35,1) both; } #film.out b { animation-duration:.81s; }
+    .cover { opacity:0; transition:opacity .35s .25s; } .on .cover { opacity:1; transition:opacity .35s; }
+    .preview #film #ident, .preview #film b { display:none; }
+    .preview *, .cut * { transition:none !important; animation:none !important; }
+    [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<div id="stage">
+<div id="film"><div id="reel"><video muted loop playsinline preload="auto"></video><img id="ident" src="/brand/logo" alt="" onerror="this.hidden = true"></div><b></b></div>
+<div class="g" id="air"></div>
+</div>
+<script src="/wipe.js"></script>
+<script src="/opener.js"></script>
+<script src="/brand/art/cloth.js"></script>
+<script>
+    const byId = id => document.getElementById(id), stage = byId('stage'), air = byId('air');
+    const play = location.search.includes('play'), preview = !play && location.search.includes('preview'), mirror = location.search.includes('mirror');       // play: a small screen that moves the way the real one does
+    const wait = ms => new Promise(done => setTimeout(done, ms));
+
+    /* The preview on the Graphics page is this same page, zoomed in on [x, y, width] */
+    let view = [0, 0, 1920];
+    function size() { stage.style.transform = `scale(${innerWidth / view[2]}) translate(${-view[0]}px,${-view[1]}px)`; }
+    addEventListener('resize', size); size();
+
+    let club = {};                     // the home team: its colour and logo
+    const safe = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+    const paint = colour => `--c:${Cloth.shade(colour)};`;          // marks a box as cloth in that colour
+    /* ── Parts ────────────────────────────────────────────────────────────────────────────── */
+    const at = (x, y, w, h) => `left:${x}px;top:${y}px;width:${w}px;height:${h}px;`;
+    /* A line of words. Too long for its box, it shrinks to fit. */
+    const say = (text, x, y, w, size, cls = '', css = '') => text === undefined || text === '' || text === null ? '' : `<div class="f ${cls}" style="left:${x}px;top:${y}px;width:${w}px;font-size:${size}px;padding:.06em 0;margin-top:-.06em;${css}">${safe(text)}</div>`;
+    /* Team logos are sewn patches. Each is made once, against its own team's cloth, before the graphic opens. */
+    const sewn = {}, worn = {};
+    const wears = (src, colour) => { if (src) worn[src] = colour || worn[src] || '#1a1c20'; return src; };
+    const sew = src => !src || sewn[src] || !(src in worn) ? 0 : Promise.race([wait(1500), Cloth.patch(src, worn[src]).then(made => { sewn[src] = made; }, () => {})]);
+    const img = (src, x, y, w, h, css = '', cls = '') => src ? `<img src="${safe(cls === 'shadow' && sewn[src] || src)}" class="${cls}" style="${at(x, y, w, h)}${css}">` : '';
+    const box = (cls, x, y, w, h, inside = '', css = '') => `<div class="${cls}" style="${at(x, y, w, h)}${css}">${inside}</div>`;
+    /* A box that opens: from the left, or .top, .bot, .rise or .pop. after: ms */
+    const reveal = (after, cls, x, y, w, h, inside, css = '') => box('rv ' + cls, x, y, w, h, inside, `--d:${after}ms;${css}`);
+    /* The league's woven tag, sewn into the seam along the bottom of something. y: that seam. It goes in before whatever it hangs from. */
+    const woven = (x, y, after = 950) => box('rv hang', x, y - 6, 96, 47, '', `--d:${after}ms;`);
+    /* A metal ring around cloth in a team's colour. A head comes up out of it, and a logo is sewn inside it. */
+    const MED = 96;          // from its middle to the outside of the metal
+    function medal(cx, cy, colour, shot, logo, after = 150) {
+        const r = MED, i = r - 7, size = 218, up = 46;
+        return reveal(after, 'turn', cx - r, cy - r, r * 2, r * 2, `<div class="cloth" style="${at(6, 6, r * 2 - 12, r * 2 - 12)}border-radius:50%;${paint(colour)}"></div>` + box('rim', -2, -2, r * 2 + 4, r * 2 + 4)) +
+            `<div style="${at(cx - i, cy - r - up, i * 2, r + up + i)}border-radius:0 0 ${i}px ${i}px;overflow:hidden">${shot ? reveal(after + 300, 'rise', i - size / 2, r + up + i - size + 14, size, size, img(shot, 0, 0, size, size, 'object-position:bottom;', 'shadow')) : reveal(after + 300, 'pop', i - 62, r + up - 62, 124, 124, img(logo, 0, 0, 124, 124, '', 'shadow'))}</div>`;
+    }
+    /* Nothing inside goes past the edges of the shape it is on */
+    const mask = (x, y, w, h, radius, inside) => `<div style="${at(x, y, w, h)}border-radius:${radius};overflow:hidden">${inside}</div>`;
+    const round = r => `border-radius:${Math.max(9, Math.round(r * .46))}px;`;
+    /* A special jersey can have a wordmark for wherever its logo would be faint. It is wide, so it gets a wide space around the same middle */
+    const faded = src => { const m = /[?&]faded=([^&]+)/.exec(src || ''); return m ? decodeURIComponent(m[1]) : ''; };
+    const spread = (x, y, w, h) => [x - w * .25, y + h / 2 - w * .25, w * 1.5, w * .5];
+    /* All of the wordmark inside its panel, and above the head when there is a photo in front of it */
+    function within(el) {
+        const p = el.parentElement, W = p.offsetWidth, w = Math.min(el.offsetWidth, W * .94), h = w / 3, middle = el.offsetTop + el.offsetHeight / 2;
+        const shot = [...p.querySelectorAll('img')].some(i => i.style.objectPosition.includes('bottom')) && p.offsetHeight > W * .9;
+        const x = Math.max(W * .03, Math.min(el.offsetLeft, W * .97 - w));
+        Object.assign(el.style, {left: x + 'px', top: (shot ? W * .04 : middle - h / 2) + 'px', width: w + 'px', height: h + 'px'});
+    }
+    const ghost = (src, x, y, size, seen = .15) => img(faded(src) || src, ...(faded(src) ? spread(x, y, size, size) : [x, y, size, size]), `opacity:${seen * 2.6};`, 'print').replace('<img ', faded(src) ? '<img onload="within(this)" ' : '<img ');
+    /* A title stands on the top edge of what it is about, with a lit base beside it */
+    const pill = (text, x, y, most, after = 900) => tabs([text], x, y, most, after);
+    const tabs = (all, x, y, w, after = 900) => (all = all.filter(Boolean)).length ? reveal(after, 'bot', x, y + 10, w, 52, `<div class="title" style="max-width:${w}px"><i></i>${all.map((t, i) => `<div class="flow f ${i ? 'soft' : ''}" style="min-width:0">${safe(t)}</div>`).join('<b></b>')}</div>`) : '';
+    const midPill = (text, x, y, w, after = 900, cls = 'red', h = 44) => text ? `<div class="rv" style="--d:${after}ms;${at(x, y, w, h)}"><div class="cloth ${cls} pill flow f" style="margin:0 auto;width:fit-content;max-width:100%;${h === 44 ? '' : `height:${h}px;line-height:${h}px;font-size:${Math.round(h * .58)}px;border-radius:${Math.round(h / 3.4)}px;padding:0 ${Math.round(h * .55)}px;`}">${safe(text)}</div></div>` : '';
+    /* The sponsor on white cloth */
+    const sponsor = (src, x, y, w, h, after = 800, r = 30) => src ? reveal(after, 'bot', x, y, w, h, box('cloth chalk leaf', 0, 0, w, h, `<img src="${safe(src)}" style="${at(w * .1, h * .16, w * .8, h * .68)}">`, round(r))) : '';
+    const whole = g => [g.first_name, g.last_name].filter(Boolean).join(' ');
+    /* STARTING LINEUP as Starting Lineup */
+    const calm = s => /[a-z]/.test((s || '').replace(/\d(st|nd|rd|th)\b/g, '')) ? s : String(s || '').toLowerCase().replace(/(^|[\s-])([a-z])/g, (_, a, b) => a + b.toUpperCase());
+    const big = (x, y, size, seen = .2) => ghost(club.team_logo, x, y, size, seen);          // our own logo, pressed into a wide piece of cloth
+
+    /* A lower third */
+    const LT = () => ({x: 230, y: 866, w: 1460, a: 650, sp: 236});
+    const LH = 138;
+    const brandEnd = (g, w, sp) => g.sponsor ? box('cloth chalk out-l', w - sp, 0, sp, LH, `<img src="${safe(g.sponsor)}" style="${at(28, 22, sp - 56, LH - 44)}">`) : '';
+    /* A player: the photo in the ring, the name on the team's cloth, then what about them, then the sponsor */
+    function lower(g, inside, more = {}) {
+        const {x, w, a, sp} = LT(), y = LT().y - (more.up || 0), last = g.last_name || g.first_name, first = g.last_name ? g.first_name : '', tag = [g.number && '#' + g.number, g.position].filter(Boolean).join(' '), room = w - a - (g.sponsor ? sp : 0), side = 50;          // side: where the bar comes out from behind the ring
+        return woven(x + 216, y + LH) + (more.after ? more.after(x, y, w) : '') + tabs([more.title, more.tab], x + 222, y - 58, w - 290) + reveal(250, '', x + side, y, w - side, LH, box('cloth leaf', 0, 0, w - side, LH, box('cloth out-r', 0, 0, a - side, LH, ghost(g.logo, a * .36, -130, 400), paint(g.colour)) + brandEnd(g, w - side, sp) + (inside ? `<div style="${at(a - side + 14, 0, room - 14, LH)}">${inside(room - 28)}</div>` : ''))) +
+            reveal(600, '', x + 212, y, a - 212, LH, say(first, 0, 21, a - 212 - (tag ? 140 : 24), 33, 'thin') + say(tag, a - 212 - 138, 22, 114, 30, 'end') + say(last, -2, first ? 55 : 38, a - 212 - 22, 64, 'name')) + medal(x + MED, y + LH / 2, g.colour, g.headshot, g.logo);
+    }
+    /* Stats side by side, the number over its name */
+    const stats = (rows, w, h = LH) => { const n = Math.max(1, rows.length), step = w / n; return rows.map((r, i) => 'value' in r ? say(r.value, i * step + 4, h * .22, step - 8, h * .37, 'big mid') + say(r.label, i * step + 4, h * .64, step - 8, h * .2, 'mid thin') : say(r.text, i * step + 6, h * .38, step - 12, h * .26, 'mid')).join(''); };
+    /* Anyone or anything else: a logo in the ring, then the words */
+    function strip(g, inside, more = {}) {
+        const {x, w, sp} = LT(), y = LT().y - (more.up || 0), a = 222, room = w - a - (g.sponsor ? sp : 0), side = 50;
+        return woven(x + 216, y + LH) + tabs([more.title], x + a, y - 58, room - 60) + reveal(250, '', x + side, y, w - side, LH, box('cloth leaf', 0, 0, w - side, LH, `<div style="${at(a - side, 0, room, LH)}">${inside(room - 40)}</div>` + brandEnd(g, w - side, sp))) +
+            medal(x + MED, y + LH / 2, more.colour ?? g.colour, '', more.logo);
+    }
+    /* A line that hangs under a lower third */
+    const under = (html, x, y, w, after = 900) => reveal(after, 'top', x + 326, y + LH - 10, w - 390, 60, box('cloth leaf', 0, 0, w - 390, 60, `<div style="${at(0, 10, w - 390, 50)}">${html(w - 390)}</div>`, 'border-radius:0 0 16px 16px;'));
+
+    /* The card in the bottom left corner. It sits on the bottom, however tall it is. */
+    const CARD = {x: 60, w: 470, bottom: 996};
+    function card(g, head, above, parts) {          // head: {h, html, colour}; above: what stands on the head; parts: [height, y => html]
+        const all = parts.filter(Boolean), tall = head.h + all.reduce((n, p) => n + p[0], 0), top = CARD.bottom - tall;
+        let y = head.h;
+        return woven(CARD.x + 30, CARD.bottom) + reveal(0, 'bot', CARD.x, top, CARD.w, tall, box('cloth leaf', 0, 0, CARD.w, tall, all.map(p => { const html = p[1](y); y += p[0]; return html; }).join('') + box('cloth out-b', 0, 0, CARD.w, head.h, head.html, head.colour), 'border-radius:22px;')) + mask(CARD.x, top, CARD.w, head.h - 5, '22px 22px 0 0', above);
+    }
+    const heading = (text, y) => reveal(500, 'pop', 0, y, CARD.w, 44, `<div class="cloth red pill flow f" style="margin:0 auto;width:fit-content;max-width:${CARD.w - 40}px">${safe(text)}</div>`);
+    const cardSponsor = src => src && [104, y => `<div class="cloth chalk" style="${at(0, y, CARD.w, 104)}"><img src="${safe(src)}" style="${at(50, 16, CARD.w - 100, 72)}"></div>`];
+
+    /* A full screen on the team's cloth. Over the background video, only its panels show. */
+    const FW = 1800, FH = 986, TOP = 32;
+    const sheet = (g, inside, colour = club.colour) => (g.video ? '' : woven(110, TOP + FH)) + reveal(0, 'top', 60, TOP, FW, FH, box(g.video ? '' : 'cloth leaf', 0, 0, FW, FH, g.video ? '' : colour === g.colour && g.logo ? ghost(g.logo, -170, 120, 1050, .2) : big(-170, 120, 1050), 'border-radius:24px;' + paint(colour)) + inside);
+    const titled = (text, x, y, w, size) => { const words = String(text || '').split(' '), last = words.length > 2 && words.at(-1).length < 4 ? words.slice(-2).join(' ') : words.at(-1), first = words.slice(0, words.length - last.split(' ').length).join(' '); return (first ? say(first, x, y, w, size * .62, 'thin mid') : '') + say(last, x, y + (first ? size * .66 : size * .3), w, size, 'name wd mid'); };
+    /* Title and logo down the left, and one tall panel */
+    function side(g, title, note, inside, more = {}) {
+        const w = 1130, h = 930;
+        return sheet(g, reveal(350, 'pop', 60, 40, 510, 390, img(more.logo || club.team_logo, 40, 0, 430, 390, '', 'shadow')) + reveal(500, '', 40, 450, 550, 230, titled(title, 0, 0, 550, 112)) + midPill(note, 40, 660, 550, 700, 'red', 54) + sponsor(g.sponsor, 130, 820, 370, 130, 800, 40) +
+            reveal(200, 'bot', 630, 35, w, h, box('cloth leaf', 0, 0, w, h, '', 'border-radius:24px;') + inside(w, h)));
+    }
+    /* Title across the top, and one wide panel */
+    function wide(g, title, note, inside, more = {}) {
+        const w = 1720, h = 812, room = g.sponsor ? 1360 : 1680;
+        return sheet(g, reveal(300, 'pop', 40, 14, 150, 136, img(more.logo || club.team_logo, 0, 0, 150, 136, '', 'shadow')) + reveal(400, '', 214, 22, room - 214, 120, `<div style="left:0;top:0;height:120px;width:${room - 214}px;display:flex;align-items:center;gap:30px"><div class="flow f name wd" style="font-size:68px;min-width:0;padding:.06em .08em .06em 0;overflow:visible">${safe(title)}</div>${note ? `<div class="flow cloth red pill" style="flex:none;height:50px;line-height:50px;border-radius:12px;font-size:33px">${safe(note)}</div>` : ''}</div>`) +
+            sponsor(g.sponsor, 1400, 24, 360, 116, 700, 36) + reveal(200, 'bot', 40, 160, w, h, box('cloth leaf', 0, 0, w, h, '', 'border-radius:24px;') + inside(w, h)));
+    }
+    /* A team's bar inside a panel: logo and name on its colour */
+    const teamBar = (g, s, x, y, w, h, line, after = 600) => reveal(after, '', x, y, w, h, box('cloth row', 0, 0, w, h, ghost(g[s + '_logo'], w - h * 1.6, -h * .4, h * 1.8) + say(g[s + '_first'], h + 36, h * .13, w - h - 60, h * .27, 'thin') + say(g[s + '_last'] || g[s + '_nick'], h + 34, h * .4, w - h - 60, h * .44, 'name') + say(line, w - 260, h * .32, 230, h * .34, 'end'), paint(g[s + '_colour'])) + img(g[s + '_logo'], 14, 8, h, h - 16, '', 'shadow'));
+    const badge = (src, x, y, h, w = h) => img(src, x, y, w, h, 'filter:drop-shadow(0 0 1.5px rgba(255,255,255,.8));', 'shadow');
+    const other = s => s === 'away' ? 'home' : 'away';
+
+    /* The inning and both teams' runs, down the left side */
+    const scoreLines = g => { const line = (s, i) => reveal(500 + i * 120, '', 60, 270 + i * 176, 860, 164, box('cloth row' + (g[other(s) + '_won'] ? ' lost' : ''), 0, 0, 860, 164, ghost(g[s + '_logo'], 420, -90, 380) + say(g[s + '_nick'], 216, 46, 430, 82, 'name') + say(g[s + '_R'], 670, 20, 160, 128, 'big mid'), 'border-radius:24px;' + paint(g[s + '_colour'])) + img(g[s + '_logo'], 22, 4, 176, 156, '', 'shadow')); return pill(g.tag, 60, 204, 800, 600) + line('away', 0) + line('home', 1); };
+    /* Our next home game, down the right side */
+    const nextGame = g => reveal(250, 'bot', 970, 200, 770, 760, box('cloth leaf', 0, 0, 770, 760, g.next_name ? box('cloth red out-b', 0, 0, 770, 110, say(g.next_title, 30, 24, 710, 56, 'mid')) + badge(g.next_logo, 215, 134, 270, 340) + say(g.next_name, 30, 428, 710, 92, 'name mid') + say(g.next_date, 30, 536, 710, 54, 'mid') + say(g.next_time, 30, 600, 710, 54, 'mid thin') + say(g.next_info, 30, 668, 710, 42, 'mid thin') : say(g.bye || 'See you next season', 30, 340, 710, 76, 'name mid'), 'border-radius:24px;'));
+
+    const DRAW = {
+        /* ── Lower thirds ── */
+        stats: g => lower(g, w => stats(g.rows || [], w), {title: g.heading, tab: g.tab}),
+        info(g) {
+            const two = g.line1 && g.line2, said = (t, size, w) => halves(t, size, w).filter(Boolean), rows = g.rows || [];
+            return lower(g, w => two ? said(g.line2, 34, w).length > 1 ? say(g.line1, 0, 16, w, 36) + said(g.line2, 28, w).map((l, i) => say(l, 0, 60 + i * 31, w, 28, 'thin')).join('') : say(g.line1, 0, 26, w, 40) + say(g.line2, 0, 76, w, 36, 'thin') : say(g.line1 || g.line2, 0, 48, w, 44, 'thin'), {title: g.team, tab: g.tab, up: rows.length ? 40 : 0,
+                after: (x, y, w) => rows.length ? under(w => rows.map((r, i) => { const step = w / rows.length; return say(r.label || r.text, i * step + 14, 13, step * .56 - 14, 26, 'thin end') + say(r.value, i * step + step * .56 + 10, 9, step * .44 - 14, 34, 'big'); }).join(''), x, y, w) : ''});
+        },
+        warming: g => lower(g, w => stats(g.rows || [], w), {title: g.title, tab: g.tab}),
+        change: g => lower(g, w => stats(g.rows || [], w), {title: g.title, tab: g.tab, up: g.replaces || g.stands ? 40 : 0,
+            after: (x, y, w) => g.replaces || g.stands ? under(w => say(g.replaces, 28, 11, w * (g.stands ? .56 : .94) - 30, 28, 'thin') + say(g.stands, g.replaces ? w * .57 : 28, 11, w * (g.replaces ? .43 : .94) - 28, 28, g.replaces ? 'end' : ''), x, y, w) : ''}),
+        star(g) {
+            if (g.one || !g.two) return lower({...g, first_name: g.a_first, last_name: g.a_last, headshot: g.a_shot}, w => stats(g.rows || [], w), {title: g.title, tab: g.tab});
+            const {x, y, w, sp} = LT(), room = w - (g.sponsor ? sp : 0), half = room / 2;
+            const one = (s, i) => say(g[s + '_name'], i * half + (g[s + '_shot'] ? 196 : 40), 32, half - (g[s + '_shot'] ? 212 : 60), 46, 'name') + say(g[s + '_line'], i * half + (g[s + '_shot'] ? 196 : 40), 86, half - (g[s + '_shot'] ? 212 : 60), 30, 'thin');
+            return woven(x + 40, y + LH) + reveal(0, '', x, y, w, LH, box('cloth leaf', 0, 0, w, LH, ghost(g.logo, room / 2 - 220, -150, 440) + box('', half, 24, 2, LH - 48, '', 'background:rgba(255,255,255,.35);') + (g.sponsor ? box('cloth chalk out-l', w - sp, 0, sp, LH, `<img src="${safe(g.sponsor)}" style="${at(26, 18, sp - 52, LH - 36)}">`) : ''), 'border-radius:24px;' + paint(g.colour))) +
+                ['a', 'b'].map((s, i) => g[s + '_shot'] ? mask(x, y, w, LH, '28px', reveal(400 + i * 120, 'rise', i * half + (i ? 14 : 22), 8, 170, 170, img(g[s + '_shot'], 0, 0, 170, 170, 'object-position:bottom;', 'shadow'))) : '').join('') +
+                reveal(500, '', x, y, room, LH, one('a', 0) + one('b', 1)) + tabs([g.title, g.tab], x + 214, y - 58, w - 260);
+        },
+        /* One big number beside the player */
+        record(g) {
+            return lower({...g, sponsor: ''}, w => { const s = g.sponsor ? LT().sp + 12 : 0, r = w - s; return say(g.value, 0, 18, r * .36, 100, 'name mid') + say(g.label, r * .38, 14, r * .62, 50, 'big') + halves(g.heading, 28, r * .62).filter(Boolean).map((l, i, all) => say(l, r * .38, (all.length > 1 ? 66 : 76) + i * 30, r * .62, 28, 'thin')).join(''); }, {title: g.team, tab: g.tab}) + (g.sponsor ? reveal(150, '', LT().x, LT().y, LT().w, LH, box('', 0, 0, LT().w, LH, box('cloth chalk out-l', LT().w - LT().sp, 0, LT().sp, LH, `<img src="${safe(g.sponsor)}" style="${at(26, 18, LT().sp - 52, LH - 36)}">`), 'border-radius:24px;overflow:hidden;')) : '');
+        },
+        /* ── Names, and words with a logo ── */
+        coach: g => strip(g, w => { const n = [g.line1, g.line2].filter(Boolean); return say(whole(g), 0, n.length > 1 ? 12 : 22, w, n.length > 1 ? 50 : 60, 'name') + n.map((l, i) => say(calm(l), 0, (n.length > 1 ? 67 : 88) + i * 30, w, n.length > 1 ? 26 : 32, 'thin')).join(''); }, {logo: g.league ? '/brand/art/cbl.webp' : g.logo, colour: g.league ? '' : g.colour}),
+        bar: g => strip(g, w => twoLines(g.headline, 0, LH, w, 54), {logo: g.league ? '/brand/art/cbl.webp' : g.logo, colour: g.league ? '' : g.colour}),
+        crew(g) {
+            const who = [1, 2, 3].filter(n => g['name' + n]);
+            return strip({...g, colour: '#2b2f36'}, w => who.map((n, i) => { const c = w / who.length; return (i ? box('', i * c - 12, 26, 2, LH - 52, '', 'background:rgba(255,255,255,.3);') : '') + say(g['name' + n], i * c + (i ? 12 : 0), g['sub' + n] ? 26 : 42, c - (i ? 24 : 12), who.length > 1 ? 50 : 60, 'name') + say(g['sub' + n], i * c + (i ? 12 : 0), 86, c - (i ? 24 : 12), 30, 'thin'); }).join(''), {logo: club.logo});
+        },
+        event(g) {
+            return strip({...g, colour: club.colour}, w => { const n = [[g.date, g.details].filter(Boolean).join(', '), g.link].filter(Boolean); return say(g.headline, 0, n.length > 1 ? 12 : 24, w, n.length > 1 ? 50 : 56, 'name') + n.map((l, i) => say(l, 0, (n.length > 1 ? 67 : 88) + i * 30, w, n.length > 1 ? 26 : 29, 'thin')).join(''); }, {logo: club.team_logo});
+        },
+        /* ── The card in the corner ── */
+        slab(g) {
+            const sky = g.design === 'weather', team = g.type === 'team', rows = g.rows || [], tall = rows.length > 4 ? 56 : 66;
+            const head = sky ? {h: 176, colour: paint(club.colour), html: ghost(club.team_logo, 210, -60, 330) + img(g.icon, 26, 18, 140, 140, '', 'shadow') + say(g.temp, 176, 30, 270, 84, 'name') + say(g.condition, 180, 116, 270, 32, 'thin')}
+                : {h: 170, colour: paint(g.colour), html: ghost(g.logo, 170, -70, 400) + (g.last_name && g.first_name ? say(g.first_name, 220, 30, 234, 36, 'thin') : '') + say(g.last_name || g.first_name, 218, g.first_name && g.last_name ? 62 : 50, 234, 58, 'name') + (team ? '' : say([g.number && '#' + g.number, g.position].filter(Boolean).join('  '), 220, 122, 234, 28, 'thin'))};
+            return card(g, head, sky ? '' : g.headshot ? reveal(500, 'rise', 10, 10, 200, 200, img(g.headshot, 0, 0, 200, 200, 'object-position:bottom;', 'shadow')) : reveal(500, 'pop', 26, 16, 170, 130, img(g.logo, 0, 0, 170, 130, '', 'shadow')), [
+                g.heading ? [74, y => heading(g.heading, y + 22)] : [18, () => ''],
+                ...rows.map((r, i) => [tall, y => reveal(650 + i * 100, '', 0, y, CARD.w, tall, (i ? box('rule', 34, 0, CARD.w - 68, 2) : '') + ('value' in r ? say(r.label, 34, tall / 2 - 18, r.icon ? 190 : 250, 34, 'thin') + img(r.icon, 226, 8, 52, tall - 16) + say(r.extra, 282, tall / 2 - 13, 74, 26, 'soft') + say(r.value, r.icon ? 340 : 260, tall / 2 - 25, CARD.w - 34 - (r.icon ? 340 : 260), 48, 'big end') : say(r.text, 34, tall / 2 - 18, CARD.w - 68, 34, 'thin mid')))]),
+                g.tab ? [44, y => say(g.tab, 34, y + 8, CARD.w - 68, 25, 'mid soft thin')] : [16, () => ''],
+                cardSponsor(g.sponsor)]);
+        },
+        list(g) {
+            const best = g.design === 'leaders', rows = g.rows || [], logo = g.league ? '/brand/art/cbl.webp' : g.logo, tall = Math.min(70, 440 / Math.max(1, rows.length));
+            return card(g, {h: 150, colour: paint(g.league ? '#b3202b' : g.colour), html: ghost(logo, 200, -90, 380, .12) + say(g.head1, 196, 30, 254, 40, 'thin') + say(g.head2, 194, 66, 256, 60, 'name')}, reveal(500, 'pop', 24, 14, 156, 112, img(logo, 0, 0, 156, 112, '', 'shadow')), [
+                [66, y => g.league ? say(g.heading, 34, y + 24, CARD.w - 68, 28, 'mid thin') : heading(g.heading, y + 18)],
+                ...rows.map((r, i) => [tall, y => reveal(650 + i * 100, '', 0, y, CARD.w, tall, box('rule', 34, 0, CARD.w - 68, 2) + (best ? say(i + 1, 30, tall / 2 - 17, 30, 32, 'soft') + img(r.icon, 62, 8, 60, tall - 16, '', 'shadow') + say(r.name, 134, tall / 2 - 18, 222, 34, 'thin') + say(r.value, 356, tall / 2 - 24, 82, 46, 'big end')
+                    : r.cat ? say(r.cat, 34, tall / 2 - 16, 84, 32, 'soft') + say(r.name, 124, tall / 2 - 18, 222, 34, 'thin') + say(r.num, 346, tall / 2 - 24, 92, 46, 'big end' + (r.best && g.design === 'average' ? ' mark' : ''))
+                    : say(r.name, 34, tall / 2 - 18, 236, 35) + say(r.pill, 276, tall / 2 - 14, 160, 28, 'thin end soft')))]),
+                g.tab ? [44, y => say(g.tab, 34, y + 8, CARD.w - 68, 25, 'mid soft thin')] : [14, () => ''],
+                cardSponsor(g.sponsor)]);
+        },
+        /* ── Two teams across the bottom ── */
+        between(g, middle, after = '') {
+            const x = 160, y = 756, w = 1600, h = 210, a = 650;
+            const half = (s, left) => box('cloth ' + (left ? 'out-r' : 'out-l'), left ? 0 : w - a, 0, a, h, ghost(g[s + '_logo'], left ? 120 : 40, -170, 560) + say(g[s + '_first'], left ? 280 : 30, 24, 340, 42, 'thin' + (left ? '' : ' end')) + say(g[s + '_last'], left ? 278 : 30, 66, 340, 80, 'name' + (left ? '' : ' end')) + say(g[s + '_line'] || g[s + '_record'], left ? 280 : 30, 152, 340, 38, 'thin' + (left ? '' : ' end')), '' + paint(g[s + '_colour']));
+            return woven(x + 40, y + h) + reveal(0, '', x, y, w, h, box('cloth leaf', 0, 0, w, h, middle(a, w - a * 2, h) + half('away', true) + half('home', false), 'border-radius:24px;')) +
+                mask(x, y, w, h, '28px', reveal(450, 'pop', 36, 14, 224, 182, img(g.away_logo, 0, 0, 224, 182, '', 'shadow')) + reveal(550, 'pop', w - 260, 14, 224, 182, img(g.home_logo, 0, 0, 224, 182, '', 'shadow'))) +
+                sponsor(g.sponsor, x + w / 2 - 160, y - 124, 320, 104, 900, 34) + after;
+        },
+        matchup(g) {
+            const when = String(g.date || '').split(', '), day = when.length > 2 ? when.slice(0, 2).join(', ') : g.date;
+            return DRAW.between(g, (x, w, h) => { const lines = [day, g.time].filter(Boolean); return reveal(700, 'pop', x + 40, 16, w - 80, lines.length ? 100 : 170, img(g.network_logo, 0, 0, w - 80, lines.length ? 100 : 170)) + lines.map((l, i) => say(l, x + 34, (lines.length > 1 ? 122 : 136) + i * 38, w - 68, 34, 'mid' + (i ? '' : ' thin'))).join(''); },
+                midPill(g.round || [g.venue, g.city].filter(Boolean).join(', '), 560, 976, 800, 900, 'red', 48));
+        },
+        series(g) {
+            const lines = [1, 2, 3, 4].map(n => g['line' + n]).filter(Boolean), size = [34, 32, 25, 19][lines.length - 1] || 25, gap = [0, 18, 12, 7][lines.length - 1] || 0;
+            return DRAW.between({...g, sponsor: ''}, (x, w, h) => { const rows = lines.map(l => halves(l, size, w - 40).filter(Boolean)), tall = size * 1.12, all = rows.flat().length * tall + gap * (rows.length - 1); let at = (h - all) / 2; return rows.map(r => { const out = r.map(l => { const t = say(l, x + 20, at, w - 40, size, 'mid thin'); at += tall; return t; }).join(''); at += gap; return out; }).join(''); },
+                midPill(g.title, 610, 700, 700, 900, 'red', 48) + sponsor(g.sponsor, 800, 974, 320, 80, 900, 28));
+        },
+        /* ── Small ones ── */
+        bumper: g => woven(100, 1010) + reveal(0, '', 60, 690, 660, 320, box('cloth leaf', 0, 0, 660, 320, ghost(club.team_logo, 330, 20, 460), 'border-radius:24px;' + paint(club.colour)) + reveal(400, '', 26, 26, 608, 268, box('cloth chalk leaf', 0, 0, 608, 268, `<img src="${safe(g.sponsor || club.logo)}" style="${at(40, 26, 528, 216)}">`, 'border-radius:24px;'))),
+        corner(g, inside) {
+            const s = g.sponsor ? 210 : 0, w = 350 + s, x = 1860 - w;
+            return woven(x + 24, 156) + reveal(0, '', x, 44, w, 112, box('cloth leaf', 0, 0, w, 112, (s ? `<div class="cloth chalk" style="${at(w - s, 0, s, 112)}"><img src="${safe(g.sponsor)}" style="${at(24, 18, s - 48, 76)}"></div>` : '') + box('cloth ' + (s ? 'out-r' : ''), 0, 0, s ? 350 : w, 112, ghost(club.team_logo, 130, -110, 330) + inside(350), '' + paint(club.colour)), 'border-radius:24px;'));
+        },
+        replay: g => DRAW.corner(g, w => say(g.word, 24, 20, w - 48, 72, 'name mid')),
+        count_corner: g => DRAW.corner(g, w => say(g.caption, 24, 12, w - 48, 28, 'thin mid', 'visibility:var(--caption);') + `<div class="clock big" style="${at(20, 40, w - 40, 66)}"></div>`),
+        /* Low enough to run under the scorebug */
+        ticker: g => reveal(0, '', 60, 990, 1800, 48, box('cloth leaf', 0, 0, 1800, 48, box('lane', 300, 0, g.sponsor ? 1290 : 1480, 48) + (g.sponsor ? `<div class="cloth chalk out-l" style="${at(1600, 0, 200, 48)}"><img src="${safe(g.sponsor)}" style="${at(24, 4, 152, 40)}"></div>` : '') + box('cloth red out-r', 0, 0, 316, 48, say(g.title, 30, 6, 260, 35, 'name'), ''), 'border-radius:12px;')),
+        count_bar(g) {
+            const s = g.sponsor ? 330 : 0, w = 1800;
+            return reveal(0, '', 60, 900, w, 124, box('cloth leaf', 0, 0, w, 124, say(g.line, 760, 38, w - 800 - s, 50, 'thin') + (s ? `<div class="cloth chalk out-l" style="${at(w - s, 0, s, 124)}">${say(g.presented, 40, 12, s - 74, 22, 'mid thin')}<img src="${safe(g.sponsor)}" style="${at(44, g.presented ? 38 : 16, s - 84, g.presented ? 74 : 92)}"></div>` : '') +
+                box('cloth out-r', 0, 0, 716, 124, ghost(club.team_logo, 240, -130, 400) + say(g.caption, 150, 42, 250, 42, 'thin end', 'visibility:var(--caption);') + `<div class="clock big" style="${at(416, 18, 270, 88)}"></div>`, paint(club.colour)), 'border-radius:24px;')) + mask(60, 900, w, 124, '28px', reveal(400, 'pop', 28, 11, 120, 102, img(club.team_logo, 0, 0, 120, 102, '', 'shadow')));
+        },
+        /* ── Batters, fielders and the score by inning ── */
+        due(g) {
+            const team = [1, 2, 3].filter(n => g[`p${n}_last`]), bug = !!g.bug, wait1 = bug ? 1900 : 0, lt = LT(), w = bug ? 1230 : lt.w, x = bug ? 630 : lt.x, h = 220, y = 1000 - h, s = g.sponsor ? lt.sp : 0, cell = (w - s - 24) / Math.max(1, team.length), shotW = Math.min(180, cell * .46);
+            const lined = bug ? reveal(0, '', 60, y, 546, h, box('cloth leaf', 0, 0, 546, h, ['R', 'H', 'E', 'LOB'].map((k, i) => say(k, 218 + i * 80, 14, 78, 26, 'thin mid soft')).join('') + ['away', 'home'].map((t, r) => box('cloth row', 14, 48 + r * 82, 196, 74, say(g[t + '_nick'], 82, 22, 106, 32, 'name'), paint(g[t + '_colour'])) + img(g[t + '_logo'], 18, 52 + r * 82, 72, 66, '', 'shadow') + ['R', 'H', 'E', 'LOB'].map((k, i) => say(g[`${t}_${k}`], 218 + i * 80, 58 + r * 82, 78, 56, 'big mid')).join('')).join(''), 'border-radius:24px;')) + pill(g.bug_title, 100, y - 58, 460, 500) : '';
+            return lined + woven(x + 40, y + h, wait1 + 900) + reveal(wait1, '', x, y, w, h, box('cloth leaf', 0, 0, w, h, ghost(g.logo, w - s - 460, -110, 460) + (s ? box('cloth chalk out-l', w - s, 0, s, h, `<img src="${safe(g.sponsor)}" style="${at(28, 30, s - 54, h - 60)}">`) : ''), 'border-radius:24px;' + paint(g.colour))) +
+                team.map((n, i) => { const p = k => g[`p${n}_${k}`], shot = p('shot'), left = shot ? shotW + 18 : 26, px = x + 12 + i * cell; return (i ? reveal(wait1 + 500, '', px, y + 34, 2, h - 68, box('', 0, 0, 2, h - 68, '', 'background:rgba(255,255,255,.3);')) : '') + (shot ? mask(x, y, w, h, '28px', reveal(wait1 + 450 + i * 130, 'rise', px - x + 8, h - shotW, shotW, shotW, img(shot, 0, 0, shotW, shotW, 'object-position:bottom;', 'shadow'))) : '') +
+                    reveal(wait1 + 600 + i * 130, '', px, y, cell, h, say([p('number') && '#' + p('number'), p('position')].filter(Boolean).join('  '), left, 28, cell - left - 14, 30, 'thin') + say(p('first'), left, 62, cell - left - 14, 34, 'thin') + say(p('last'), left - 2, 96, cell - left - 12, 50, 'name') + say(p('line'), left, 158, cell - left - 14, 28, 'thin')); }).join('') + tabs([g.title, g.tab], x + 40, y - 58, w - 100, wait1 + 800);
+        },
+        defense(g) {
+            const pages = [['lf', 'cf', 'rf'], ['3b', 'ss', '2b', '1b'], ['c', 'p', 'dh']], x = 160, w = 1600, h = 200, y = 800;
+            return pages.map((spots, n) => { const who = spots.filter(s => g[`f${s}_last`]), cw = (w - 30) / Math.max(1, who.length); return `<div class="page">${woven(x + 40, y + h, 700)}${reveal(200, '', x, y, w, h, box('cloth leaf', 0, 0, w, h, ghost(g.logo, w / 2 - 260, -170, 520), 'border-radius:24px;' + paint(g.colour)))}` +
+                who.map((s, i) => { const p = k => g[`f${s}_${k}`], px = x + 15 + i * cw; return mask(x, y, w, h, '28px', reveal(500 + i * 110, 'rise', px - x + 6, p('shot') ? 12 : 30, 180, p('shot') ? 188 : 140, img(p('shot') || g.logo, 0, 0, 180, p('shot') ? 188 : 140, 'object-position:bottom;', 'shadow'))) +
+                    reveal(600 + i * 110, '', px + 202, y, cw - 206, h, say([p('position'), p('number') && '#' + p('number')].filter(Boolean).join('  '), 0, 36, cw - 218, 32, 'thin') + say(p('first'), 0, 74, cw - 218, 38, 'thin') + say(p('last'), -2, 112, cw - 216, 56, 'name')); }).join('') + pill(g['title' + (n + 1)], x + 60, y - 58, 700, 700) + '</div>'; }).join('') + sponsor(g.sponsor, x + w - 290, y - 138, 250, 90, 900, 28);
+        },
+        linescore(g) {
+            const n = Math.max(9, (g.innings || []).length), w = 1600, x = 160, name = 400, tot = 92, step = (w - name - tot * 4 - 50) / n, h = 226, y = 998 - h, tx = i => w - 22 - tot * (4 - i);
+            return woven(x + 40, y + h) + reveal(0, '', x, y, w, h, box('cloth leaf', 0, 0, w, h, (g.innings || []).map((k, i) => say(k, name + 20 + i * step, 14, step, 28, 'thin mid soft')).join('') + box('cloth red', tx(0) - 6, 0, tot * 4 + 40, 50) + ['R', 'H', 'E', 'LOB'].map((k, i) => say(k, tx(i), 12, tot, 30, 'mid')).join('') +
+                ['away', 'home'].map((s, r) => { const top = 56 + r * 84; return (g[s + '_runs'] || []).map((v, i) => (g.batting === s && i === g.now ? box('cloth red', name + 22 + i * step, top + 8, step - 4, 62, '', 'border-radius:9px;') : '') + say(v, name + 20 + i * step, top + 12, step, 56, 'mid thin')).join('') + ['R', 'H', 'E', 'LOB'].map((k, i) => say(g[`${s}_${k}`], tx(i), top + 9, tot, 62, 'mid big')).join('') + (r ? box('rule', name + 20, top - 3, w - name - 50, 2) : ''); }).join(''), 'border-radius:24px;') +
+                ['away', 'home'].map((s, r) => box('cloth row', 14, 58 + r * 82, name - 14, 74, ghost(g[s + '_logo'], name - 190, -40, 170) + say(g[s + '_nick'], 116, 14, name - 146, 48, 'name'), paint(g[s + '_colour'])) + img(g[s + '_logo'], 24, 63 + r * 82, 90, 64, '', 'shadow')).join('')) +
+                pill(g.title, x + 60, y - 58, 800) + sponsor(g.sponsor, x + w - 300, y - 110, 260, 94, 900, 30);
+        },
+        /* ── Full screens ── */
+        duel(g, title, rows, note) {
+            const h = 520, half = (s, left) => box('cloth ' + (left ? 'out-r' : 'out-l'), left ? 0 : 870, 0, left ? 960 : 930, rows.length ? h : FH, ghost(g[s + '_logo'], left ? 330 : 40, rows.length ? -40 : 80, rows.length ? 600 : 780, .16), '' + paint(g[s + '_colour']));
+            const cut = rows.length ? h : 740, face = (s, left) => reveal(450 + (left ? 0 : 120), 'rise', left ? 50 : 1310, 100, 440, cut - 100, g[s + '_shot'] ? img(g[s + '_shot'], 0, 0, 440, cut - 100, 'object-position:bottom;', 'shadow') : img(g[s + '_logo'], 30, 20, 380, cut - 160, '', 'shadow'));
+            const who = (s, left) => reveal(600, '', left ? (rows.length ? 500 : 60) : (rows.length ? 930 : 940), rows.length ? 250 : 760, rows.length ? 370 : 800, 210, say(g[s + '_first'], 0, 0, rows.length ? 370 : 800, 56, 'thin ' + (rows.length ? left ? '' : 'end' : 'mid')) + say(g[s + '_last'], 0, 60, rows.length ? 370 : 800, rows.length ? 88 : 120, 'name ' + (rows.length ? left ? '' : 'end' : 'mid')));
+            const tall = Math.min(78, (FH - h - 30) / Math.max(1, rows.length));
+            return (g.video || g.cover ? '' : woven(110, TOP + FH)) + reveal(0, 'top', 60, TOP, FW, FH, box('cloth leaf', 0, 0, FW, FH, half('home', false) + half('away', true) + box('cloth', 0, rows.length ? h : 740, FW, FH - (rows.length ? h : 740), '', 'box-shadow:0 0 20px rgba(0,0,0,.55);'), 'border-radius:24px;') + `<div style="${at(0, 0, FW, cut)}overflow:hidden">${face('away', true)}${face('home', false)}</div>` + who('away', true) + who('home', false) +
+                reveal(300, 'top', 420, 0, 960, 104, box('cloth red leaf', 0, 0, 960, 96, say(title, 40, 16, 880, 64, 'name mid'), 'border-radius:0 0 20px 20px;')) + midPill(note, 600, 120, 600, 700) + sponsor(g.sponsor, rows.length ? 770 : 750, rows.length ? 408 : 560, rows.length ? 260 : 300, rows.length ? 98 : 112, 800, 34) +
+                rows.map((r, i) => reveal(700 + i * 90, '', 40, h + 14 + i * tall, FW - 80, tall, (i ? box('rule', 0, 0, FW - 80, 2) : '') + say(r.away, 40, tall * .15, 640, tall * .7, 'mid big') + say(r.label, 690, tall * .24, 340, tall * .5, 'mid thin soft') + say(r.home, 1040, tall * .15, 640, tall * .7, 'mid big'))).join(''));
+        },
+        pitchers: g => DRAW.duel(g, g.title, g.rows || [], g.note),
+        week: g => DRAW.duel(g, [g.title1, g.title2].filter(Boolean).join(' '), [], ''),
+        lineup(g) {
+            const rows = g.rows || [], label = {'1b': '1B', '2b': '2B', '3b': '3B', dh: 'DH'}, who = ['lf', 'cf', 'rf', '3b', 'ss', '2b', '1b', 'c', 'p', 'dh'].filter(s => g[`f${s}_last`]), n = Math.ceil(who.length / 2) || 1, step = Math.min(236, 1080 / n), lh = 73;
+            const line = (r, i, extra = '') => reveal(500 + i * 80, '', 24, 210 + i * lh, 552, lh, (i ? box('rule', 8, 0, 536, 2) : '') + say(r.number, 8, 18, 68, 38, 'big mid') + say(r.name, 92, 13, 366, 46) + say(r.position, 460, 20, 78, 34, 'thin end soft'));
+            return sheet(g, reveal(200, 'bot', 28, 28, 600, 944, box('cloth leaf', 0, 0, 600, 944, '', 'border-radius:24px;') + box('cloth red out-b', 0, 0, 600, 178, say(calm(g.head1), 190, 34, 380, 46, 'thin') + say(calm(g.head2), 188, 78, 382, 76, 'name'), 'border-radius:24px 24px 5px 5px;') + img(g.logo, 24, 6, 156, 156, '', 'shadow') + rows.map((r, i) => line(r, i)).join('') + (g.fp_last ? line({number: g.fp_number, name: [g.fp_first, g.fp_last].filter(Boolean).join(' '), position: 'P'}, 9) : '')) +
+                reveal(350, '', 670, 36, g.sponsor ? 780 : 1080, 90, say(calm(g.title), 0, 6, g.sponsor ? 780 : 1080, 76, 'name wd')) + sponsor(g.sponsor, 1480, 26, 290, 100, 700, 34) +
+                who.map((s, i) => { const row = Math.floor(i / n), inRow = row ? who.length - n : n, p = k => g[`f${s}_${k}`], cw = step - 18, x = 655 + (1120 - inRow * step) / 2 + (i % n) * step + 9, y = 160 + row * 420; return reveal(600 + i * 70, 'bot', x, y, cw, 392, box('cloth leaf', 0, 22, cw, 370, '', 'border-radius:20px;') + mask(0, 22, cw, 228, '20px 20px 0 0', p('shot') ? img(p('shot'), 0, 10, cw, 218, 'object-position:bottom;', 'shadow') : img(g.logo, cw / 2 - 75, 50, 150, 150, '', 'shadow')) +
+                    box('cloth red', 0, 250, cw, 40, say(label[s] || s.toUpperCase(), 18, 5, 70, 30, 'big') + say(p('number') && '#' + p('number'), cw - 100, 6, 82, 28, 'end')) + say(p('first'), 8, 300, cw - 16, 28, 'thin mid') + say(p('last'), 8, 328, cw - 16, 44, 'name mid')); }).join(''), g.colour);
+        },
+        standings(g) {
+            const cols = [['record', 'W-L', 590, 130], ['pct', 'PCT', 720, 115], ['back', 'GB', 835, 85], ['last10', 'L10', 920, 95], ['streak', 'STRK', 1015, 100]], rows = g.rows || [];
+            return side(g, g.title, g.heading, (w, h) => { const tall = Math.min(96, (h - 96) / Math.max(1, rows.length)), size = Math.min(44, tall * .5); return cols.map(([, n, x, cw]) => say(n, x, 34, cw, 30, 'mid thin soft')).join('') +
+                rows.map((r, i) => { const ours = r.away || r.home, y = 76 + i * tall, m = (tall - size) / 2; return reveal(400 + i * 70, '', 0, y, w, tall, (i ? box('rule', 40, 0, w - 80, 2) : '') + (ours ? box('cloth row', 12, 3, w - 24, tall - 4, '', paint(r.colour)) : '') + say(String(r.rank).replace('.', ''), 30, m, 50, size, 'mid') + badge(r.icon, 92, 6, tall - 12) + say(r.name, 200, m, 374, size, ours ? '' : 'thin') + cols.map(([k, , x, cw]) => say(r[k], x, m, cw, size, 'mid' + (k === 'record' ? '' : ' thin'))).join('')); }).join(''); });
+        },
+        player(g) {
+            const rows = g.rows || [];
+            return sheet(g, `<div style="${at(0, 0, 640, FH)}overflow:hidden;border-radius:0 0 0 28px">${reveal(350, 'rise', 10, 150, 630, 850, g.headshot ? img(g.headshot, 0, 0, 630, 850, 'object-position:bottom;', 'shadow') : img(g.logo, 60, 160, 500, 500, '', 'shadow'))}</div>` + (g.headshot ? reveal(300, 'pop', 40, 26, 190, 180, img(g.logo, 0, 0, 190, 180, '', 'shadow')) : '') +
+                reveal(450, '', 660, 40, 1090, 190, say([g.first_name, [g.number && '#' + g.number, g.position].filter(Boolean).join(' ')].filter(Boolean).join('   '), 4, 0, g.sponsor ? 730 : 1080, 58, 'thin') + say(g.last_name || g.first_name, 0, 62, g.sponsor ? 730 : 1080, 116, 'name')) + sponsor(g.sponsor, 1420, 46, 330, 126, 700, 38) +
+                reveal(200, 'bot', 650, 250, 1110, 716, box('cloth leaf', 0, 0, 1110, 716, '', 'border-radius:24px;') + reveal(600, '', 40, 30, 1030, 54, `<div style="left:0;top:0;height:54px;max-width:1030px;display:flex;gap:18px">${[g.title, g.tab].filter(Boolean).map((t, i) => `<div class="flow f ${i ? 'thin' : 'cloth red pill'}" style="${i ? 'font-size:32px;line-height:50px;' : 'height:50px;line-height:50px;border-radius:12px;font-size:33px;'}min-width:0">${safe(t)}</div>`).join('')}</div>`) +
+                    rows.map((r, i) => { const room = g.mark_note ? 540 : 590, tall = Math.min(150, room / Math.max(1, rows.length)); return reveal(700 + i * 100, '', 40, 106 + i * tall, 1030, tall, box('rule', 0, 0, 1030, 2) + say(r.label || r.text, 14, tall / 2 - 28, r.text ? 1000 : 640, 56, 'thin') + say(r.value, 660, tall / 2 - 46, 356, 92, 'big end' + (r.mark ? ' mark' : ''))); }).join('') + say(g.mark_note, 40, 660, 1020, 30, 'end mark')), g.colour);
+        },
+        summary(g) {
+            const heads = ['R', 'H', 'E', 'LOB'];
+            return wide(g, [g.title, g.tag].filter(Boolean).join(': '), g.heading, (w, h) => {
+                const team = (s, r) => reveal(450 + r * 120, '', 24, 66 + r * 104, w - 48, 96, box('cloth row', 0, 0, w - 48, 96, ghost(g[s + '_logo'], 560, -90, 300) + say(g[s + '_name'], 160, 20, 860, 58, 'name') + heads.map((k, i) => say(g[`${s}_${k}`], 1080 + i * 145, 11, 130, 78, 'mid big')).join(''), paint(g[s + '_colour']), ) + img(g[s + '_logo'], 22, 2, 116, 92, '', 'shadow')).replace('cloth row', g[other(s) + '_won'] ? 'cloth row lost' : 'cloth row');
+                const half = (s, x) => { const bats = [0, 1, 2].filter(i => g[`${s}_bat${i}`]), shot = g[s + '_shot'], has = g[s + '_last'], l = shot ? 250 : 40, cw = 826; return !has && !bats.length ? '' : reveal(750 + (x > 100 ? 120 : 0), '', x, 292, cw, 430, box('cloth leaf', 0, 0, cw, 430, ghost(g[s + '_logo'], 420, -40, 440) + (has ? img(shot, 20, 20, 220, 210, 'object-position:bottom;', 'shadow') + say(g[s + '_caption'], l, 28, cw - l - 30, 32, 'thin') + say([g[s + '_first'], g[s + '_last']].filter(Boolean).join(' '), l - 2, 64, cw - l - 28, 62, 'name') + say([g[s + '_line0'], g[s + '_line1']].filter(Boolean).join(', '), l, 134, cw - l - 30, 36, 'thin') + (s === 'left' ? say(g.save, l, 178, cw - l - 30, 32, 'thin') : '') : '') +
+                    (bats.length ? box('', 0, 230, cw, 200, bats.map((b, i) => say(g[`${s}_bat${b}`], 40, 20 + i * 56, 300, 42) + say(g[`${s}_did${b}`], 340, 22 + i * 56, cw - 380, 38, 'end thin')).join(''), 'background:rgba(0,0,0,.3);') : ''), 'border-radius:24px;' + paint(g[s + '_colour']))); };
+                return heads.map((k, i) => say(k, 1104 + i * 145, 22, 130, 32, 'mid thin soft')).join('') + team('away', 0) + team('home', 1) + half('left', 24) + half('right', 870) + say(g.note, 40, 744, w - 80, 42, 'mid thin'); });
+        },
+        schedule(g) {
+            const rows = g.rows || [], w = (1720 - 24) / Math.max(1, rows.length);
+            return wide(g, `${g.nick || ''} ${g.title || ''}`.trim(), g.heading, () => rows.map((r, i) => reveal(450 + i * 80, 'top', 12 + i * w, 14, w, 784, (r.home ? box('cloth row', 6, 0, w - 12, 784, '', 'border-radius:20px;' + paint(club.colour)) : i && !rows[i - 1].home ? box('', 0, 40, 2, 700, '', 'background:rgba(255,255,255,.14);') : '') + say(r.dow, 14, 34, w - 28, 38, 'mid thin') + say(r.day, 10, 78, w - 20, 118, 'mid name') +
+                (r.game ? badge(r.icon, 24, 226, 170, w - 48) + say(r.name, 14, 424, w - 28, 46, 'mid') + say(r.time, 14, 482, w - 28, 42, 'mid thin') + say(r.info, 14, 538, w - 28, 34, 'mid thin soft') + (r.tag ? box('cloth red pill', 24, 616, w - 48, 54, say(r.tag, 12, 8, w - 72, 36, 'mid'), 'border-radius:12px;') : '') : say('No game', 14, 300, w - 28, 36, 'mid thin soft')))).join(''));
+        },
+        soon(g) {
+            const half = (s, x) => reveal(450, 'pop', x + 60, 180, 420, 420, img(g[s + '_logo'], 0, 0, 420, 420, '', 'shadow')) + reveal(550, '', x, 620, 540, 260, say(g[s + '_first'], 0, 0, 540, 60, 'thin mid') + say(g[s + '_last'], 0, 62, 540, 104, 'name mid') + say(g[s + '_record'], 0, 182, 540, 54, 'mid thin'));
+            const back = `<div class="cover" style="inset:0"><div class="cloth" style="inset:0;${paint(club.colour)}"></div>${big(360, -60, 1200)}</div>`;
+            return (g.cover ? back : '') + (g.video || g.cover ? '' : woven(110, TOP + FH)) + reveal(0, 'top', 60, TOP, FW, FH, (g.cover || g.video ? '' : box('cloth leaf', 0, 0, FW, FH, big(300, -100, 1200), 'border-radius:24px;' + paint(club.colour))) + reveal(300, '', 200, 14, 1400, 130, say(g.title, 0, 8, 1400, 116, 'name mid wd')) + half('away', 20) + half('home', 1240) +
+                reveal(350, 'top', 580, 170, 640, g.sponsor ? 806 : 730, box('cloth leaf', 0, 0, 640, g.sponsor ? 806 : 730, img(g.network_logo, 110, 34, 420, 190, '', 'shadow') + say(g.caption, 20, 262, 600, 54, 'mid thin', 'visibility:var(--caption);') + box('cloth red', 0, 336, 640, 200, `<div class="clock big" style="${at(20, 16, 600, 168)}"></div>`) + say(g.note, 24, g.place ? 574 : 600, 592, 48, 'mid') + say(g.place, 24, 634, 592, 40, 'mid thin'), 'border-radius:24px;')) + sponsor(g.sponsor, 740, 866, 320, 92, 800, 34));
+        },
+        versus(g) {
+            const rows = g.rows || [];
+            return wide(g, g.title, g.heading, (w, h) => { const tall = Math.min(110, 610 / Math.max(1, rows.length)), size = Math.min(62, tall * .66), y = 184 + (610 - tall * rows.length) / 2; return teamBar(g, 'away', 24, 24, 820, 140, '', 450) + teamBar(g, 'home', 876, 24, 820, 140, '', 550) + rows.map((r, i) => reveal(650 + i * 80, '', 24, y + i * tall, w - 48, tall, (i ? box('rule', 20, 0, w - 88, 2) : '') + say(r.away, 40, (tall - size) / 2, 480, size, 'big mid' + (r.away_best ? ' mark' : '')) + (r.avg ? say(r.label, 540, tall / 2 - size * .66, 592, size * .62, 'mid thin') + say('CBL average ' + r.avg, 540, tall / 2 + size * .04, 592, size * .56, 'mid soft') : say(r.label, 540, (tall - size * .75) / 2, 592, size * .75, 'mid thin')) + say(r.home, 1152, (tall - size) / 2, 480, size, 'big mid' + (r.home_best ? ' mark' : '')))).join(''); }, {logo: '/brand/art/cbl.webp'});
+        },
+        keys(g) {
+            const sides = ['away', 'home'].filter(s => [1, 2, 3].some(n => g[s + n])), w = 820;
+            return wide(g, g.title, '', () => sides.map((s, i) => { const x = sides.length < 2 ? 450 : i ? 876 : 24; return teamBar(g, s, x, 24, w, 160, '', 450 + i * 100) + [1, 2, 3].filter(n => g[s + n]).map((n, k) => reveal(700 + k * 180, '', x, 204 + k * 196, w, 190, (k ? box('rule', 20, 0, w - 40, 2) : '') + box('cloth red', 24, 45, 100, 100, say(n, 0, 17, 96, 70, 'name mid'), 'border-radius:50%;box-shadow:0 5px 11px rgba(0,0,0,.4);') + twoLines(g[s + n], 158, 190, w - 180, 56, 'thin'))).join(''); }).join(''), {logo: '/brand/art/cbl.webp'});
+        },
+        around(g) {
+            const rows = g.rows || [], n = rows.length, across = n > 2 ? 2 : 1, down = Math.ceil(n / across);
+            return wide(g, g.title, g.heading, () => { const w = across > 1 ? 810 : 1160, h = Math.min(330, 780 / Math.max(1, down) - 16), top = 16 + (780 - down * (h + 16)) / 2 + 8;
+                return rows.map((r, i) => { const alone = across === 1 || i === n - 1 && n % 2, x = alone ? (1720 - w) / 2 : i % 2 ? 882 : 28, th = (h - 56) / 2, one = (s, y) => box('cloth row' + (r[other(s) + '_won'] ? ' lost' : ''), 0, y, w, th - 4, ghost(r[s + '_logo'], w - 360, -th * .6, th * 2.2) + say(r[s], th * 1.25 + 30, th * .24, w - th * 1.25 - 190, th * .48, 'name') + say(r[s + '_score'], w - 160, th * .13, 130, th * .7, 'big mid'), paint(r[s + '_colour'])) + badge(r[s + '_logo'], 18, y + 4, th - 12, th * 1.2);
+                    return reveal(450 + i * 110, '', x, top + Math.floor(i / across) * (h + 16), w, h, one('away', 0) + one('home', th) + `<div style="${at(0, h - 52, w, 44)}"><div class="cloth red pill flow f" style="margin:0 auto;width:fit-content;max-width:${w - 40}px">${safe(r.status)}</div></div>`); }).join(''); }, {logo: '/brand/art/cbl.webp'});
+        },
+        scoring(g) {
+            const rows = g.rows || [], cols = rows.length > 8 ? 2 : 1, down = Math.ceil(rows.length / cols), tall = Math.min(104, 780 / Math.max(1, down)), w = cols > 1 ? 826 : 1672, size = Math.min(cols > 1 ? 38 : 52, tall * .52);
+            return wide(g, g.title, g.heading, () => rows.map((r, i) => { const x = 24 + Math.floor(i / down) * 846, a = size * 3.3; return reveal(450 + i * 60, '', x, 16 + (i % down) * tall, w, tall, (i % down ? box('rule', 14, 0, w - 28, 2) : '') + box('cloth row', 4, 8, a, tall - 16, say(r.half, 8, (tall - 16 - size) / 2, a - 16, size, 'mid'), `border-radius:${Math.min(12, tall * .2)}px;` + paint(r.colour)) +
+                `<div style="left:${a + 28}px;top:0;width:${w - a - size * 4.6}px;height:${tall}px;display:flex;align-items:center;gap:${size * .5}px"><div class="flow f" style="font-size:${size}px;min-width:0;max-width:${r.how ? 56 : 100}%">${safe(r.name)}</div><div class="flow f thin soft" style="font-size:${size * .82}px;min-width:0;flex:1">${safe(r.how)}</div></div>` + say(r.score, w - size * 4 - 14, (tall - size) / 2, size * 4, size, 'end big')); }).join(''));
+        },
+        tape(g) {
+            const rows = g.rows || [];
+            const one = (s, left) => `<div style="${at(left ? 0 : 1200, 150, 600, 540)}overflow:hidden">${reveal(400, 'rise', 60, 20, 480, 520, g[s + '_shot'] ? img(g[s + '_shot'], 0, 0, 480, 520, 'object-position:bottom;', 'shadow') : img(g[s + '_logo'], 50, 60, 380, 380, '', 'shadow'))}</div>` + reveal(500, '', left ? 28 : 1222, 676, 550, 296, box('cloth leaf', 0, 0, 550, 296, ghost(g[s + '_logo'], 230, -60, 400) + say([g[s + '_first'], g[s + '_tag']].filter(Boolean).join('   '), 34, 36, 482, 46, 'thin mid') + say(g[s + '_last'], 30, 84, 490, 96, 'name mid') + say(g[s + '_line'], 34, 208, 482, 34, 'thin mid'), 'border-radius:24px;' + paint(g[s + '_colour'])));
+            const value = (v, l, x, y, size) => v ? say(v, x, y, 220, size, 'big mid') + say(l, x, y + size + 2, 220, 24, 'mid thin soft') : '';
+            return sheet(g, reveal(300, 'top', 300, 20, 1200, 120, say(g.title, 0, 8, 1200, 104, 'name mid wd')) + midPill(g.heading, 500, 142, 800, 600, 'red', 50) + one('away', true) + one('home', false) + sponsor(g.sponsor, 730, 868, 340, 112, 800, 36) +
+                reveal(250, 'bot', 602, 212, 596, g.sponsor ? 636 : 752, box('cloth leaf', 0, 0, 596, g.sponsor ? 636 : 752, '', 'border-radius:24px;') + rows.map((r, i) => { const tall = (g.sponsor ? 616 : 732) / rows.length, size = Math.min(58, tall * .56), up = l => (tall - size) / 2 - (l ? 11 : 0); return reveal(600 + i * 90, '', 0, 10 + i * tall, 596, tall, (i ? box('rule', 30, 0, 536, 2) : '') + value(r.away, r.away_label, 10, up(r.away_label), size) + say(r.label, 226, (tall - 34) / 2, 144, 34, 'mid thin soft') + value(r.home, r.home_label, 366, up(r.home_label), size)); }).join('')), club.colour);
+        },
+        bracket(g) {
+            const rounds = [], W = 1720, H = 812;
+            (g.rows || []).forEach((r, i) => (rounds[Math.min(4, Math.max(1, Math.round(Number(r.round)) || 1)) - 1] ||= []).push([r, i]));
+            const cols = Array.from(rounds, x => x || []), across = W / (cols.length || 1), most = Math.max(1, ...cols.map(c => c.length)), cw = Math.min(500, across - 64), rh = Math.min(92, 640 / most / 2 - 12), spot = [];
+            for (let c = cols.length - 1; c >= 0; c--) cols[c].forEach(([, i], n) => { const up = cols[c + 1]; spot[i] = up && cols[c].length < up.length ? spot[up[n][1]] : 100 + 690 * (n + .5) / cols[c].length; });
+            const white = 'background:rgba(255,255,255,.55);', lines = cols.slice(0, -1).flatMap((col, c) => col.map(([, i], n) => { const up = cols[c + 1], to = up[col.length > up.length ? Math.floor(n * up.length / col.length) : n]; if (!to) return ''; const x = across * (c + .5) + cw / 2, x2 = across * (c + 1.5) - cw / 2, m = (x + x2) / 2, a = spot[i], b = spot[to[1]]; return box('', x, a - 2, m - x, 4, '', white) + box('', m - 2, Math.min(a, b) - 2, 4, Math.abs(a - b) + 4, '', white) + box('', m, b - 2, x2 - m, 4, '', white); })).join('');
+            const half = (r, s, y) => r[s] ? box('cloth row' + (r[other(s) + '_won'] ? ' lost' : ''), 0, y, cw, rh, ghost(r[s + '_logo'], cw - 260, -rh * .7, rh * 2.4) + say(r[s], rh + 34, r[s + '_line'] ? rh * .14 : rh * .25, cw - rh - 116, rh * .5, 'name') + say(r[s + '_line'], rh + 36, rh * .66, cw - rh - 116, rh * .26, 'thin') + say(r[s + '_wins'], cw - 78, rh * .16, 60, rh * .7, 'big mid'), paint(r[s + '_colour'])) + badge(r[s + '_logo'], 12, y + 3, rh - 6, rh + 8) : box('cloth row', 0, y, cw, rh, say('To be decided', 28, rh * .32, cw - 56, rh * .38, 'soft thin'), '--c:#3a3c42;--e:#2a2b30;');
+            return wide(g, g.title, '', () => reveal(600, '', 0, 0, W, H, lines) + cols.map((col, c) => reveal(400 + c * 180, 'top', across * c, 24, across, 60, `<div class="cloth red pill flow f" style="margin:0 auto;width:fit-content;max-width:${across - 30}px;height:50px;line-height:50px;border-radius:12px;font-size:34px">${safe(g['head' + (c + 1)])}</div>`) + col.map(([r, i], n) => reveal(500 + c * 220 + n * 90, '', across * (c + .5) - cw / 2, spot[i] - rh - 2, cw, rh * 2 + 4, half(r, 'away', 0) + half(r, 'home', rh + 4))).join('')).join(''), {logo: '/brand/art/cbl.webp'});
+        },
+        tickets(g) {
+            return sheet(g, reveal(300, '', 60, 36, 1680, 130, say(g.title, 0, 18, g.sponsor ? 1260 : 1660, 92, 'name wd')) + sponsor(g.sponsor, 1400, 44, 340, 120, 800, 38) +
+                reveal(400, 'bot', 60, 200, 860, 640, box('cloth leaf', 0, 0, 860, 640, box('', 190, 26, 480, 480, img(g.code_image, 0, 0, 480, 480), 'background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 6px 16px rgba(0,0,0,.35);') + say(g.call, 30, 530, 800, 76, 'name mid'), 'border-radius:24px;')) +
+                reveal(700, '', 60, 860, 860, 110, say(g.link, 10, g.offer ? 4 : 28, 840, 46, 'mid as-is') + say(g.offer, 10, 58, 840, 42, 'mid thin')) + nextGame(g));
+        },
+        photo(g) {
+            return wide(g, g.title, '', (w, h) => { const tall = h - (g.caption ? 104 : 24), of = `width:${w - 48}px;height:${tall}px;`; return reveal(350, '', 24, 24, w - 48, tall, img(g.back_image, 0, 0, w - 48, tall, 'object-fit:cover;') + img(g.image, 0, 0, w - 48, tall, `object-fit:${g.crop ? 'cover' : 'contain'};`), of + 'border-radius:18px;overflow:hidden;' + (g.back_image ? '' : 'background:rgba(0,0,0,.25);')) + reveal(700, '', 40, h - 70, w - 80, 60, say(g.caption, 0, 0, w - 80, 50, 'mid')); });
+        },
+        opener: g => opening(g, STAGE),
+        sting: g => opening(g, STAGE),
+        brb(g) {
+            return sheet(g, reveal(300, '', 60, 36, 1680, 130, say(g.title, 0, 18, g.sponsor ? 1260 : 1660, 92, 'name wd')) + sponsor(g.sponsor, 1400, 44, 340, 120, 800, 38) + scoreLines(g) + reveal(700, '', 60, 640, 860, 320, img(g.network_logo, 190, 14, 480, 200, '', 'shadow') + say(g.line, 10, 244, 840, 46, 'mid')) +
+                reveal(250, 'bot', 970, 200, 770, 760, box('cloth leaf', 0, 0, 770, 760, g.due_title ? box('cloth row out-b', 0, 0, 770, 130, ghost(g.due_logo, 440, -110, 360) + say(g.due_title, 150, 32, 590, 72, 'name'), paint(g.due_colour)) + img(g.due_logo, 24, 10, 110, 110, '', 'shadow') : say(g.bye, 30, 340, 710, 76, 'name mid'), 'border-radius:24px;')) +
+                (g.due_title ? [1, 2, 3].filter(n => g[`p${n}_name`]).map((n, i) => { const p = k => g[`p${n}_${k}`], y = 340 + i * 204; return reveal(600 + i * 140, '', 970, y, 770, 204, (i ? box('rule', 30, 0, 710, 2) : '') + (p('shot') ? img(p('shot'), 20, 14, 190, 190, 'object-position:bottom;', 'shadow') : say(p('number'), 30, 56, 160, 92, 'big mid soft')) + say(p('name'), 224, 46, 520, 64, 'name') + say(p('line'), 226, 122, 516, 40, 'thin')); }).join('') : ''));
+        },
+        signoff(g) {
+            return sheet(g, reveal(300, '', 60, 36, 1680, 130, say(g.title, 0, 18, g.sponsor ? 1260 : 1660, 92, 'name wd')) + sponsor(g.sponsor, 1400, 44, 340, 120, 800, 38) + scoreLines(g) + reveal(700, '', 60, 640, 860, 320, img(g.network_logo, 210, 10, 440, 180, '', 'shadow') + say(g.link, 10, 210, 840, 44, 'mid as-is') + say(g.handle, 10, 262, 840, 44, 'mid thin as-is')) +
+                nextGame(g));
+        }
+    };
+    /* Words that are too long for one line go on two, as even as they can be */
+    const pen = document.createElement('canvas').getContext('2d');
+    function halves(text, size, w, weight = 680) {
+        pen.font = `${weight} ${size}px Bug`;
+        const wide = s => pen.measureText(s.toUpperCase()).width, words = String(text || '').split(' ');
+        if (wide(text || '') <= w || words.length < 2) return [text];
+        return words.slice(1).map((_, i) => [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')]).reduce((best, c) => Math.max(...c.map(wide)) < Math.max(...best.map(wide)) ? c : best);
+    }
+    function twoLines(text, x, h, w, size, cls = '') {
+        const [a, b] = halves(text, size, w, 680);
+        return b ? say(a, x, h / 2 - size * .88 - 4, w, size * .88, cls) + say(b, x, h / 2 + 4, w, size * .88, cls) : say(a, x, (h - size) / 2, w, size, cls);
+    }
+    const STAGE = colour => ['cloth leaf', paint(colour) + 'border-radius:24px;'];          // what the show open's cards are made of
+    const SAME = {atbats: 'stats', text_slab: 'slab', weather: 'slab', umpires: 'list', leaders: 'list', average: 'list', teamleaders: 'list', name: 'crew', guest: 'coach'};
+
+    /* What changed is changed in place, so a new number on air doesn't open the graphic again */
+    function morph(was, now) {
+        if (was.classList.contains('lane') && now.classList.contains('lane')) return was.setAttribute('style', now.getAttribute('style'));      // its words are on the move
+        if (was.tagName !== now.tagName || was.children.length !== now.children.length) return was.replaceWith(now);
+        for (const name of ['class', 'style', 'src', 'data-size', 'data-middle']) {
+            if (name === 'class' && was.classList.contains('page') && now.classList.contains('page')) continue;
+            const v = now.getAttribute(name);
+            if (v === null) was.removeAttribute(name); else if (was.getAttribute(name) !== v) was.setAttribute(name, v);
+        }
+        if (!was.children.length) { if (was.textContent !== now.textContent) was.textContent = now.textContent; return; }
+        const next = [...now.children];
+        [...was.children].forEach((x, i) => morph(x, next[i]));
+    }
+    function fit() {
+        const all = [...air.querySelectorAll('.f')];
+        all.forEach(t => { t.dataset.size ??= t.style.fontSize; t.style.fontSize = t.dataset.size; });
+        const wide = all.map(t => [t.clientWidth, t.scrollWidth, parseFloat(getComputedStyle(t).fontSize), t]);
+        for (const [room, need, now, t] of wide) if (need > room + 1 && room) {
+            t.style.fontSize = now * room / need + 'px';
+            if (t.style.top) t.style.lineHeight = now + 'px';          // still in the middle of its line
+        }
+    }
+    function fill(g) {
+        if (!club.logo) askClub();                     // its logo was still on its way when this page opened
+        const fresh = document.createElement('div');
+        fresh.innerHTML = (DRAW[SAME[g.design] || g.design] || DRAW.bar)(g);
+        if (air.children.length !== fresh.children.length) air.replaceChildren(...fresh.children);
+        else { const next = [...fresh.children]; [...air.children].forEach((x, i) => morph(x, next[i])); }
+        fit();
+        if (g.design === 'ticker') air.querySelector('.lane').items = g.items;
+        if (['soon', 'count_corner', 'count_bar'].includes(g.design)) clock(g); else clearInterval(ticking);
+        if (g.design === 'defense' && !air.querySelector('.page.now')) showGroup(fullGroups(g)[0] || 0);
+    }
+
+    /* The defensive lineup shows its groups of fielders in turn, then the scoreboard takes it off. A group with nobody in it is passed over. */
+    const EACH_GROUP = 8000;
+    let turning;
+    const fullGroups = g => [['lf', 'cf', 'rf'], ['3b', 'ss', '2b', '1b'], ['c', 'p', 'dh']].map((spots, i) => spots.some(s => g[`f${s}_last`]) ? i : -1).filter(i => i >= 0);
+    const showGroup = n => air.querySelectorAll('.page').forEach((x, i) => x.classList.toggle('now', i === n));
+    function groups(g, loop) {
+        clearInterval(turning);
+        ticker(g);
+        if (g.design !== 'defense') return;
+        const all = fullGroups(g);
+        let i = 0;
+        showGroup(all[0]);
+        turning = setInterval(() => {
+            if (!air.classList.contains('on') || !loop && i === all.length - 1) return clearInterval(turning);
+            i = (i + 1) % all.length;
+            showGroup(all[i]);
+        }, EACH_GROUP);
+    }
+
+    /* The ticker. The words cross once, then the next time around follows right behind, with whatever it is meant to say by then */
+    const TICKER_SPEED = 140;           // pixels a second
+    let passing;
+    function ticker(g) {
+        clearTimeout(passing);
+        const lane = document.querySelector('.lane');
+        if (lane) lane.replaceChildren();
+        if (g.design !== 'ticker') return;
+        const pass = from => {
+            if (!lane.isConnected || !lane.closest('.on')) return lane.replaceChildren();
+            const words = document.createElement('div');
+            for (const text of lane.items) words.append(text, document.createElement('i'));
+            lane.append(words);
+            const room = lane.clientWidth, long = words.offsetWidth, start = from ?? room;
+            words.animate([{transform: `translateX(${start}px)`}, {transform: `translateX(${-long}px)`}], {duration: (start + long) / TICKER_SPEED * 1000, fill: 'both'}).onfinish = () => words.remove();
+            passing = setTimeout(pass, Math.max(200, (start + long - room) / TICKER_SPEED * 1000));
+        };
+        passing = setTimeout(pass, preview ? 0 : 600, preview ? 0 : undefined);
+    }
+
+    /* How wide words are in the clock's lettering, for each pixel of its height */
+    const wordy = text => { pen.font = '800 100px Bug'; return Math.max(1, pen.measureText(String(text).toUpperCase()).width / 100); };
+
+    /* Counting down to a moment. Each digit has its own place, so the clock doesn't shiver as they change */
+    let ticking, ahead = 0;            // ahead: the scoreboard's clock less this one, in seconds
+    function clock(g) {
+        clearInterval(ticking);
+        const t = air.querySelector('.clock');
+        let said;
+        const tick = () => {
+            const left = g.until ? Math.ceil(g.until - Date.now() / 1000 - ahead) : 0, two = n => String(n).padStart(2, '0');
+            const text = left > 0 ? (left >= 3600 ? Math.floor(left / 3600) + ':' + two(Math.floor(left / 60) % 60) : Math.floor(left / 60)) + ':' + two(left % 60) : g.big || '';
+            if (text === said) return;
+            said = text;
+            air.style.setProperty('--caption', left > 0 || !g.until ? 'visible' : 'hidden');
+            const digits = /^[\d:]+$/.test(text), units = [...text].reduce((n, c) => n + (c === ':' ? .25 : .48), 0), size = Math.min(t.clientHeight * 1.12, (t.clientWidth - (digits ? 24 : 60)) / (digits ? units : wordy(text)));
+            t.style.cssText += `;font-size:${size}px;line-height:${t.clientHeight}px;text-align:center;letter-spacing:0;`;
+            t.innerHTML = digits ? [...text].map(c => `<span style="display:inline-block;width:${c === ':' ? .25 : .48}em">${c}</span>`).join('') : safe(text);
+            if (left <= 0) clearInterval(ticking);
+        };
+        tick();
+        if (g.until) ticking = setInterval(tick, 100);
+    }
+
+    /* Have the pictures in hand before it opens. One that won't load is left out. */
+    const loaded = {}, loading = {};
+    function load(src) {
+        if (!src || loaded[src]) return src;
+        loading[src] = loading[src] || new Promise(done => {
+            const image = new Image();
+            image.onload = () => { loaded[src] = image; done(); };
+            image.onerror = () => { done(); setTimeout(() => delete loading[src], 5000); };       // try again later
+            image.src = src;
+        });
+        return Promise.race([wait(1500), loading[src]]).then(() => loaded[src] ? src : '');
+    }
+    async function ready(g) {
+        await Promise.all((g.rows || []).flatMap(r => [load(r.icon), load(r.away_logo), load(r.home_logo)]));
+        const names = Object.keys(g).filter(k => /(^|_)(logo|headshot|sponsor|image|shot|icon)$/.test(k));
+        const found = await Promise.all(names.map(k => load(g[k])));
+        for (const t of [g, ...(g.rows || [])]) for (const k of Object.keys(t)) { const m = /^(.*?)(logo|icon)$/.exec(k); if (m && t[m[1] + 'colour'] && !/network|weather/.test(m[1])) wears(t[k], t[m[1] + 'colour']); }
+        for (const k of ['logo', 'next_logo', 'due_logo']) if (g[k] && g.design !== 'weather') wears(g[k], g[k.replace('logo', 'colour')]);
+        wears(club.team_logo, club.colour);
+        await Promise.all([...names.map(k => g[k]), ...(g.rows || []).flatMap(r => [r.away_logo, r.home_logo]), club.team_logo].map(sew));
+        return {...g, ...Object.fromEntries(names.map((k, i) => [k, found[i]]))};
+    }
+
+    /* The background video goes up before the graphic and comes down after it. It stays up between two graphics that both have it. */
+    const film = byId('film'), reel = film.querySelector('video');
+    let resting;
+    function thread(g) { if (g && g.video && reel.getAttribute('src') !== g.video) reel.src = g.video; }
+    function roll(g) {
+        clearTimeout(resting);
+        if (!g || !g.video) {
+            if (!film.classList.contains('in')) return;
+            film.className = preview || stage.classList.contains('cut') ? '' : 'out busy';
+            resting = setTimeout(() => { film.className = ''; reel.pause(); }, 820);
+            return;
+        }
+        thread(g);
+        reel.play().catch(() => {});            // a page that isn't allowed to play it still has its first picture
+        if (!film.classList.contains('in')) film.className = '';         // its logo opens it, even after a graphic without a video
+        film.classList.add('in');
+    }
+
+    /* A different graphic, player, team or choice of stats goes out and comes back in. New numbers just change. */
+    const who = g => JSON.stringify([g.design, g.key]);
+    let want = null, shown = null, busy = false;
+    const wipe = makeWipe(stage, '800 100px/1 Bug,sans-serif');
+    /* Under a wipe: what was up is gone, and g is up if there is one */
+    function change(g) {
+        document.querySelectorAll('.g.on').forEach(x => x.classList.remove('on'));
+        roll(g);
+        if (!g) return;
+        film.classList.add('busy');
+        fill(g);
+        air.classList.add('on');
+        groups(g);
+    }
+    const sameBoard = (a, b) => a.design === 'lineup' && b.design === 'lineup' && a.sponsor === b.sponsor && !a.video === !b.video;
+    async function settle() {
+        if (busy) return;
+        busy = true;
+        try {
+            for (;;) {
+                const next = want;
+                wipe.from(shown, next);
+                if (next && (!shown || who(next) !== who(shown)) && !wipe.near(next)) { await wait(40); continue; }
+                if (shown && next && who(next) !== who(shown) && sameBoard(next, shown)) {
+                    const g = await ready(next), el = air;                // the old names stay until the new pictures are here
+                    if (!shown || !want || who(want) !== who(next)) continue;
+                    el.classList.add('swap');
+                    await wait(300);
+                    if (shown) {
+                        fill(g);
+                        shown = next;
+                        await wait(60);
+                    }
+                    el.classList.remove('swap');
+                    if (shown) await wait(900);
+                } else if (shown && (!next || who(next) !== who(shown))) {
+                    const both = wipe.can('in', next) && wipe.full(shown), g = both && await ready(next);     // from one full screen to another, one wipe does
+                    if (both && (!shown || !want || who(want) !== who(next))) continue;
+                    if ((both || wipe.can('out', shown)) && await wipe.over(both ? 'in' : 'out', both ? next : shown)) {
+                        const still = both && want && who(want) === who(next);
+                        wipe.under(() => change(still ? g : null));
+                        shown = still ? next : null;
+                        await wipe.done();
+                        continue;
+                    }
+                    if (!shown) continue;                                   // everything was cut while the wipe was on its way
+                    const up = film.classList.contains('in');
+                    air.classList.remove('on');
+                    shown = null;
+                    await wait(up ? 380 : 620);
+                    if (up && !(want && want.video)) { roll(null); await wait(840); } else if (up) await wait(240);
+                } else if (next && !shown) {
+                    const g = await ready(next);
+                    if (!want || who(want) !== who(next)) continue;         // changed its mind while loading
+                    if (wipe.can('in', next) && await wipe.over('in', next)) {
+                        if (want && who(want) === who(next)) { wipe.under(() => change(g)); shown = next; }
+                        await wipe.done();
+                        continue;
+                    }
+                    if (!want || who(want) !== who(next)) continue;
+                    if (next.video && !film.classList.contains('in')) {
+                        roll(next);
+                        await wait(1500);
+                        if (!want || who(want) !== who(next)) continue;
+                    } else roll(want);
+                    film.classList.add('busy');
+                    fill(g);
+                    groups(g);
+                    stage.getBoundingClientRect();
+                    air.classList.add('on');
+                    shown = next;
+                    await wait(1200);
+                } else if (next && JSON.stringify(next) !== JSON.stringify(shown)) {
+                    fill(await ready(next));
+                    if (next.video) film.classList.add('busy');
+                    roll(next);
+                    shown = next;
+                } else if (!next && film.classList.contains('in')) roll(null);           // taken off before the graphic was up
+                else break;
+            }
+        } finally { busy = false; }
+    }
+
+    /* Roll break: everything off at once, with no animation */
+    let lastCut;
+    function cut() {
+        wipe.stop();
+        stage.classList.add('cut');
+        document.querySelectorAll('.g.on').forEach(x => x.classList.remove('on'));
+        roll(null); film.className = '';
+        shown = null;
+        stage.getBoundingClientRect();
+        stage.classList.remove('cut');
+    }
+    async function follow() {
+        let heard = Date.now(), look;
+        for (;;) {
+            const stop = new AbortController(), limit = setTimeout(() => stop.abort(), 3000);
+            try {
+                const state = await (await fetch('/api/onair' + (location.pathname.endsWith('2') ? '?screen=2' : '?screen=1') + (mirror ? '&mirror' : ''), {signal: stop.signal, cache: 'no-store'})).json();
+                heard = Date.now();
+                if (look !== undefined && state.brand !== look) return location.reload();         // another look or logo was chosen
+                look = state.brand;
+                want = state.on ? state.graphic : null;
+                ahead = state.now - Date.now() / 1000;
+                if (state.cut && lastCut !== undefined && state.cut !== lastCut) cut();
+                lastCut = state.cut;
+                thread(state.graphic);
+                wipe.meet(state.graphic);
+                wipe.roll(state.roll, mirror);
+                if (state.graphic) ready(state.graphic);        // pictures are waiting before the button is pressed
+            } catch (e) {
+                /* Nothing can take it off once the scoreboard is gone, so take it off here */
+                if (Date.now() - heard > 8000) { want = null; wipe.roll(null); }
+            }
+            clearTimeout(limit);
+            settle();
+            await wait(200);
+        }
+    }
+    const askClub = () => fetch('/brand/club', {cache: 'no-store'}).then(r => r.json()).then(c => { club = c; byId('reel').style.cssText = paint(c.colour); }).catch(() => {});
+    const font = Promise.all([askClub(), document.fonts ? Promise.race([Promise.all(['680 30px Bug', '800 30px Bug', '900 30px Wide'].map(f => document.fonts.load(f))), wait(2000)]) : 0]);
+    /* Tonight's two logos are sewn before anything asks for them */
+    fetch('/api/scorebug', {cache: 'no-store'}).then(r => r.json()).then(async s => { for (const t of [s.away, s.home]) await sew(wears(t.logo, t.colour)); }).catch(() => {});
+    /* Put g up as it ends up, with nothing moving */
+    async function hold(g, current) {
+        const drawn = g && await ready(g);
+        if (!current()) return;
+        cut();
+        want = g;
+        if (!g) return;
+        stage.classList.add('cut');
+        change(drawn);
+        shown = g;
+        stage.getBoundingClientRect();
+        stage.classList.remove('cut');
+        for (const a of stage.getAnimations({subtree: true})) try { a.finish(); } catch (e) { /* one that never ends */ }
+    }
+    /* What a small screen is told: come on, go off (and then show what is loaded again), hold still, or follow along */
+    async function perform({graphic: g, act, view: part}, current) {
+        await font;
+        if (!current()) return;
+        if (part) { view = part; size(); }
+        if (g) { thread(g); wipe.meet(g); }
+        if (act === 'still') return hold(g, current);
+        if (act === 'in') cut();
+        want = act === 'out' ? null : g;
+        settle();
+        if (act !== 'out') return;
+        while (busy) await wait(100);
+        await wait(700);
+        if (current() && g) hold(g, current);
+    }
+    if (preview || play) {
+        document.body.classList.toggle('preview', preview);
+        let turn = 0;
+        addEventListener('message', async e => {
+            if (e.origin === location.origin && e.data && e.data.roll) {                     // try the break roll-out
+                wipe.roll({...e.data.roll, id: 0});
+                await wait(1200);
+                wipe.roll({...e.data.roll, id: Date.now(), age: 0});
+                setTimeout(() => wipe.roll({...e.data.roll, id: 0}), 5600);
+                return;
+            }
+            if (e.origin === location.origin && e.data && e.data.wipe) {                     // try its wipe
+                wipe.stop(); wipe.meet(e.data.wipe);
+                for (let i = 0; i < 50 && !wipe.can('in', e.data.wipe); i++) await wait(100);
+                if (!wipe.can('in', e.data.wipe)) return;
+                const was = view;
+                view = [0, 0, 1920]; size();
+                wipe.over('in', e.data.wipe);
+                await wipe.done();
+                if (view[2] === 1920) { view = was; size(); }
+                return;
+            }
+            if (e.origin !== location.origin || !e.data || e.data.graphic === undefined) return;
+            const mine = ++turn;
+            if (play) return perform(e.data, () => mine === turn);
+            await font;
+            const g = e.data.graphic && await ready(e.data.graphic);
+            if (mine !== turn) return;
+            const same = g && e.data.loop && air.classList.contains('on');       // still typing: stay on the group that is up
+            document.querySelectorAll('.g.on').forEach(x => x.classList.remove('on'));
+            roll(g);
+            if (!g) return;
+            if (e.data.view) { view = e.data.view; size(); }
+            fill(g);
+            air.classList.add('on');
+            if (!same || g.design !== 'defense') groups(g, e.data.loop);
+        });
+        parent.postMessage('slab ready', location.origin);
+    } else font.then(follow, follow);
+</script>
+</body>
+</html>

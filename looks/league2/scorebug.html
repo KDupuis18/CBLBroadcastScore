@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scorebug</title>
+<!-- vMix: Add Input > Web Browser, 1920 x 1080, http://localhost:5000/scorebug
+     CBL Look 2: two strips of jersey cloth and a dial, in the top left corner, with the league's woven tag on the seam. The cloth, the
+     metal and the lights are pictures of a model lit in a studio; cloth.js dyes the cloth and sews on the logos. -->
+<style>
+    @font-face { font-family:Bug; src:url(/brand/art/bugsans-680.woff2) format('woff2'); font-weight:680; } @font-face { font-family:Bug; src:url(/brand/art/bugsans-ext-680.woff2) format('woff2'); font-weight:680; unicode-range:U+100-24F,U+1E00-1EFF,U+2C7,U+2D8-2DD,U+20A0-20CF; }
+    @font-face { font-family:Bug; src:url(/brand/art/bugsans-800.woff2) format('woff2'); font-weight:800; } @font-face { font-family:Bug; src:url(/brand/art/bugsans-ext-800.woff2) format('woff2'); font-weight:800; unicode-range:U+100-24F,U+1E00-1EFF,U+2C7,U+2D8-2DD,U+20A0-20CF; }
+    @font-face { font-family:Wide; src:url(/brand/art/bugsans-900.woff2) format('woff2'); font-weight:900; } @font-face { font-family:Wide; src:url(/brand/art/bugsans-ext-900.woff2) format('woff2'); font-weight:900; unicode-range:U+100-24F,U+1E00-1EFF,U+2C7,U+2D8-2DD,U+20A0-20CF; }
+    * { margin:0; box-sizing:border-box; }
+    html, body { background:transparent; overflow:hidden; height:100%; }
+    #stage { position:absolute; left:0; top:0; width:1920px; height:1080px; transform-origin:0 0; }
+    #mover { position:absolute; left:56px; top:48px; transition:transform .75s cubic-bezier(.16,1,.3,1) .6s; } #mover.away { transform:translateX(-640px); transition:transform .5s cubic-bezier(.6,0,.4,1); } .cut #mover { transition:none; }
+    .bug { position:absolute; width:484px; height:200px; color:#fff; font:800 20px/1 Bug,Arial,sans-serif; -webkit-font-smoothing:antialiased; visibility:hidden; } .bug.ready { visibility:visible; }
+    .bug div, .bug img, .bug span.p, .bug svg { position:absolute; } .bug img { display:block; max-width:none; } .bug img:not([src]) { visibility:hidden; }
+    .bug .n { white-space:nowrap; text-align:center; }
+    .bug .tw { background-image:url(/brand/art/twill.png); background-size:24px 24px; -webkit-background-clip:text; background-clip:text; color:transparent; -webkit-text-fill-color:transparent; }          /* letters cut from twill */
+    .bug .lift { filter:drop-shadow(0 1px .6px rgba(0,0,0,.6)) drop-shadow(0 0 2.5px rgba(0,0,0,.3)); }
+    .bug .ln { display:flex; justify-content:space-between; width:154px; height:25px; line-height:25px; left:0; top:0; white-space:pre; font-weight:680; text-transform:uppercase; } .bug .ln i { font-style:normal; opacity:.72; margin-right:5px; }
+    .bug .sheen { opacity:0; background-image:linear-gradient(105deg, rgba(255,255,255,0) 30%, rgba(255,255,255,.34) 50%, rgba(255,255,255,0) 70%); background-size:60% 100%; background-repeat:no-repeat; mix-blend-mode:screen; }
+    .bug .dim { background:linear-gradient(90deg, rgba(0,0,0,0) 14%, #000 27%); opacity:0; }
+    .bug .mid { left:0; top:0; width:0; height:0; }
+
+    /* What hangs under it: the same dark frame, with cloth or white twill set into it */
+    .frame { background:url(/brand/art/grain.webp) 0 0/128px, linear-gradient(#202328, #111316); background-blend-mode:soft-light, normal; box-shadow:inset 0 -1px 0 rgba(255,255,255,.09), inset 1px 0 0 rgba(255,255,255,.07), inset -1px 0 0 rgba(255,255,255,.07), inset 0 -3px 4px rgba(0,0,0,.5), 0 6px 14px rgba(0,0,0,.5); }
+    .well, .twill { overflow:hidden; border-radius:7px; } .well::after, .twill::after { content:''; position:absolute; inset:0; border-radius:inherit; box-shadow:inset 0 2px 4px rgba(0,0,0,.6), inset 0 0 1px 1px rgba(0,0,0,.35); pointer-events:none; }
+    .well { background:url(/brand/art/folds.webp) center/cover, url(/brand/art/mesh.webp) 0 0/124.8px 122.4px, var(--c, #33363d); background-blend-mode:soft-light, multiply, normal; }
+    .twill { background:repeating-linear-gradient(45deg, rgba(0,0,0,.035) 0 1px, transparent 1px 2.1px), linear-gradient(160deg, #fbfaf6, #e9e6de); } .twill img { object-fit:contain; }
+    .f { white-space:nowrap; text-transform:uppercase; } .small { font-weight:680; } .soft { opacity:.74; } .mid-t { text-align:center; } .end { text-align:right; } .cut-out { text-shadow:0 1px 1px rgba(0,0,0,.6), 0 0 4px rgba(0,0,0,.35); }
+    #banner { left:60px; top:150px; width:380px; height:44px; border-radius:0 0 14px 14px; transition:transform .5s cubic-bezier(.16,1,.3,1), visibility 0s; } #banner span { position:absolute; left:58px; bottom:5px; width:310px; font-size:18px; line-height:22px; text-align:center; } #banner.shut, #banner.behind { transform:translateY(-50px); visibility:hidden; transition:transform .35s cubic-bezier(.6,0,.9,.5), visibility 0s .35s; }
+    #plate { left:326px; top:174px; width:148px; height:66px; border-radius:14px; transition:transform .6s cubic-bezier(.16,1,.3,1), visibility 0s; } #plate .twill { left:6px; right:6px; bottom:6px; top:6px; border-radius:9px; } #plate img { left:10px; top:5px; width:116px; height:44px; }
+    #plate.shut { transform:translateY(-120px); visibility:hidden; transition:transform .4s cubic-bezier(.6,0,.9,.5), visibility 0s .4s; } #plate.low:not(.shut) { transform:translateY(24px); }
+    #under { left:-30px; top:152px; width:350px; height:330px; overflow:hidden; } #under > div { left:36px; top:0; width:308px; border-radius:0 0 16px 16px; } #under .head { left:112px; top:16px; width:182px; font-size:18px; line-height:22px; }
+    #corner { position:absolute; right:60px; top:44px; width:210px; height:104px; object-fit:contain; object-position:right top; opacity:0; transition:opacity .4s; } #corner.faded { opacity:.45; } #corner.solid { opacity:.95; } .cut #corner { transition:none; }
+    [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<div id="stage">
+<img id="corner" src="/brand/logo" alt="" onerror="this.hidden = true">
+<div id="mover"><div class="bug" data-b="bug">
+<div id="plate" class="frame shut"><div class="twill"><img id="sponsor"></div></div><div id="banner" class="frame shut"><span class="f" id="says"></span></div><div id="under"></div>
+<div data-b="clip" style="left:-40px;top:-30px;width:440px;height:240px;overflow:hidden"><div data-b="rows" style="left:40px;top:30px;width:400px;height:200px">
+<img src="/brand/art/shb.webp" width="468" height="218" style="left:-34px;top:-25px;width:468px;height:218px;"><div data-b="tag" style="left:20px;top:153px;width:96px;height:47px"><img src="/brand/art/tag.webp" width="96" height="47" style="left:0px;top:0px;width:96px;height:47px;filter:drop-shadow(0 2px 2.5px rgba(0,0,0,.38))"></div>
+<div data-b="bgA" style="left:0;top:9px;width:400px;height:75px;border-radius:20px 0 0 0;background:#16181c"></div><div data-b="bgH" style="left:0;top:84px;width:400px;height:75px;border-radius:0 0 0 20px;background:#16181c"></div><img data-b="imA" width="402" height="77" style="left:-2px;top:7px;width:402px;height:77px;"><img data-b="imH" width="402" height="77" style="left:-2px;top:84px;width:402px;height:77px;">
+<div class="dim" data-b="dimA" style="left:4px;top:13px;width:396px;height:69px;border-radius:16px 0 0 3px"></div><div class="sheen" data-b="shA" style="left:4px;top:13px;width:396px;height:69px;border-radius:16px 0 0 3px"></div>
+<div class="lift" style="left:82px;top:10.5px;width:150px;height:50px"><div class="tw" data-b="abA" style="left:0;top:0;height:50px;line-height:50px;font-size:34.294px;white-space:nowrap">LDN</div></div>
+<div class="lift" style="left:82px;top:50.75px;width:154px;height:25px;opacity:.94"><div data-b="lnA" style="left:0;top:0;width:154px;height:25px"><div class="ln tw" data-b="lA0" style="font-size:17.147px;opacity:0"><span><i></i><span></span></span><span></span></div><div class="ln tw" data-b="lA1" style="font-size:17.147px;opacity:0"><span><i></i><span></span></span><span></span></div></div></div>
+<div class="lift" style="left:178px;top:3.5px;width:200px;height:88px"><div data-b="scA" style="left:0;top:0;width:200px;height:88px;transform-origin:50% 50%"><div class="n tw" data-b="nA0" style="left:0;top:0;width:200px;height:88px;line-height:88px;font-size:60.357px;opacity:0"></div><div class="n tw" data-b="nA1" style="left:0;top:0;width:200px;height:88px;line-height:88px;font-size:60.357px;opacity:0"></div></div></div>
+<div class="dim" data-b="dimH" style="left:4px;top:86px;width:396px;height:69px;border-radius:3px 0 0 16px"></div><div class="sheen" data-b="shH" style="left:4px;top:86px;width:396px;height:69px;border-radius:3px 0 0 16px"></div>
+<div class="lift" style="left:82px;top:83.5px;width:150px;height:50px"><div class="tw" data-b="abH" style="left:0;top:0;height:50px;line-height:50px;font-size:34.294px;white-space:nowrap">CKB</div></div>
+<div class="lift" style="left:82px;top:123.75px;width:154px;height:25px;opacity:.94"><div data-b="lnH" style="left:0;top:0;width:154px;height:25px"><div class="ln tw" data-b="lH0" style="font-size:17.147px;opacity:0"><span><i></i><span></span></span><span></span></div><div class="ln tw" data-b="lH1" style="font-size:17.147px;opacity:0"><span><i></i><span></span></span><span></span></div></div></div>
+<div class="lift" style="left:178px;top:76.5px;width:200px;height:88px"><div data-b="scH" style="left:0;top:0;width:200px;height:88px;transform-origin:50% 50%"><div class="n tw" data-b="nH0" style="left:0;top:0;width:200px;height:88px;line-height:88px;font-size:60.357px;opacity:0"></div><div class="n tw" data-b="nH1" style="left:0;top:0;width:200px;height:88px;line-height:88px;font-size:60.357px;opacity:0"></div></div></div>
+<div data-b="wclip" style="left:-2px;top:7px;width:402px;height:154px;overflow:hidden;border-radius:21px 0 0 21px;visibility:hidden"><div data-b="whole" style="left:0;top:0;width:402px;height:154px"><img data-b="imW" width="402" height="154" style="left:0px;top:0px;width:402px;height:154px;"><div class="sheen" data-b="shW" style="left:6px;top:6px;width:396px;height:142px"></div>
+<div class="lift" style="left:18.5px;top:20px;width:281.1px;height:72px"><div data-b="hr" style="left:0;top:0;width:281.1px;height:72px;font-family:Wide,Arial,sans-serif;font-weight:900;font-size:49.383px"><div class="tw" style="left:0.00px;top:0;width:40.15px;height:72px;line-height:72px;text-align:center;opacity:0">H</div><div class="tw" style="left:40.15px;top:0;width:40.10px;height:72px;line-height:72px;text-align:center;opacity:0">O</div><div class="tw" style="left:80.25px;top:0;width:46.62px;height:72px;line-height:72px;text-align:center;opacity:0">M</div><div class="tw" style="left:126.86px;top:0;width:32.40px;height:72px;line-height:72px;text-align:center;opacity:0">E</div><div class="tw" style="left:167.28px;top:0;width:36.99px;height:72px;line-height:72px;text-align:center;opacity:0">R</div><div class="tw" style="left:204.27px;top:0;width:37.04px;height:72px;line-height:72px;text-align:center;opacity:0">U</div><div class="tw" style="left:241.30px;top:0;width:39.75px;height:72px;line-height:72px;text-align:center;opacity:0">N</div></div></div>
+<div class="lift" style="left:6px;top:90px;width:306px;height:28px"><div class="n tw" data-b="hrs" style="left:0;top:0;width:306px;height:28px;line-height:28px;font-size:19.204px;font-weight:680;white-space:pre"></div></div><div data-b="more" style="left:6px;top:6px;width:310px;height:142px"></div></div></div>
+</div></div>
+<div data-b="dial" class="mid" style="left:400px;top:84px"><img src="/brand/art/shd.webp" width="236" height="236" style="left:-118px;top:-118px;width:236px;height:236px;"><img src="/brand/art/bezel.webp" width="176" height="176" style="left:-88px;top:-88px;width:176px;height:176px;">
+<img data-b="out0" src="/brand/art/out0.webp" width="220" height="220" style="left:-110px;top:-110px;width:220px;height:220px;opacity:0"><img data-b="out1" src="/brand/art/out1.webp" width="220" height="220" style="left:-110px;top:-110px;width:220px;height:220px;opacity:0"><img data-b="out2" src="/brand/art/out2.webp" width="220" height="220" style="left:-110px;top:-110px;width:220px;height:220px;opacity:0"><img data-b="chase0" src="/brand/art/out0.webp" width="220" height="220" style="left:-110px;top:-110px;width:220px;height:220px;opacity:0"><img data-b="chase1" src="/brand/art/out1.webp" width="220" height="220" style="left:-110px;top:-110px;width:220px;height:220px;opacity:0"><img data-b="chase2" src="/brand/art/out2.webp" width="220" height="220" style="left:-110px;top:-110px;width:220px;height:220px;opacity:0">
+<div data-b="front" style="left:-68px;top:-68px;width:136px;height:136px"><div class="mid" style="left:68px;top:68px"><img src="/brand/art/front.webp" width="136" height="136" style="left:-68px;top:-68px;width:136px;height:136px;"><img data-b="on1" src="/brand/art/on1.webp" width="220" height="220" style="left:-110px;top:-110px;width:220px;height:220px;opacity:0"><img data-b="on2" src="/brand/art/on2.webp" width="220" height="220" style="left:-110px;top:-110px;width:220px;height:220px;opacity:0"><img data-b="on3" src="/brand/art/on3.webp" width="220" height="220" style="left:-110px;top:-110px;width:220px;height:220px;opacity:0">
+<div data-b="innb" style="left:-50px;top:0;width:100px;height:0"><div class="n" data-b="inn" style="left:0px;top:-31px;width:100px;height:44px;line-height:44px;font-size:30.178px;font-weight:800;">1</div></div>
+<svg data-b="dn" width="14" height="8" viewBox="0 0 14 8" style="left:-7px;top:8px"><path d="M1 0h12a.8.8 0 0 1 .6 1.3l-6 6a.9.9 0 0 1-1.2 0l-6-6A.8.8 0 0 1 1 0z" fill="#fff"></path></svg><svg data-b="up" width="14" height="8" viewBox="0 0 14 8" style="left:-7px;top:-22.3px;opacity:0"><path d="M1 8h12a.8.8 0 0 0 .6-1.3l-6-6a.9.9 0 0 0-1.2 0l-6 6A.8.8 0 0 0 1 8z" fill="#fff"></path></svg>
+<div data-b="count" style="left:0;top:11.5px;width:0;height:54px;font-size:37.037px"><div data-b="cb" class="mid"><div class="n" data-b="nb0" style="left:0;top:0;height:54px;line-height:54px;text-align:left;opacity:0"></div><div class="n" data-b="nb1" style="left:0;top:0;height:54px;line-height:54px;text-align:left;opacity:0"></div></div><div data-b="cd" class="mid"><div class="n" style="left:0;top:0;height:54px;line-height:54px">-</div></div><div data-b="cs" class="mid"><div class="n" data-b="ns0" style="left:0;top:0;height:54px;line-height:54px;text-align:left;opacity:0"></div><div class="n" data-b="ns1" style="left:0;top:0;height:54px;line-height:54px;text-align:left;opacity:0"></div></div></div>
+<div class="n" data-b="word" style="left:-60px;top:5.5px;width:120px;height:62px;line-height:62px;font-size:42.524px;font-weight:800;opacity:0;color:#ffd34d"></div>
+<div data-b="run0" class="mid"><div style="left:-7px;top:-7px;width:14px;height:14px;border-radius:7px;opacity:0;background:radial-gradient(circle,#fffbe8 0 24%,rgba(255,190,60,.85) 42%,rgba(255,160,20,0) 72%)"></div><div style="left:-7px;top:-7px;width:14px;height:14px;border-radius:7px;opacity:0;background:radial-gradient(circle,#fffbe8 0 24%,rgba(255,190,60,.85) 42%,rgba(255,160,20,0) 72%)"></div><div style="left:-7px;top:-7px;width:14px;height:14px;border-radius:7px;opacity:0;background:radial-gradient(circle,#fffbe8 0 24%,rgba(255,190,60,.85) 42%,rgba(255,160,20,0) 72%)"></div><div style="left:-7px;top:-7px;width:14px;height:14px;border-radius:7px;opacity:0;background:radial-gradient(circle,#fffbe8 0 24%,rgba(255,190,60,.85) 42%,rgba(255,160,20,0) 72%)"></div><div style="left:-7px;top:-7px;width:14px;height:14px;border-radius:7px;opacity:0;background:radial-gradient(circle,#fffbe8 0 24%,rgba(255,190,60,.85) 42%,rgba(255,160,20,0) 72%)"></div><div style="left:-7px;top:-7px;width:14px;height:14px;border-radius:7px;opacity:0;background:radial-gradient(circle,#fffbe8 0 24%,rgba(255,190,60,.85) 42%,rgba(255,160,20,0) 72%)"></div></div><div data-b="run1" class="mid"><div style="left:-7px;top:-7px;width:14px;height:14px;border-radius:7px;opacity:0;background:radial-gradient(circle,#fffbe8 0 24%,rgba(255,190,60,.85) 42%,rgba(255,160,20,0) 72%)"></div><div style="left:-7px;top:-7px;width:14px;height:14px;border-radius:7px;opacity:0;background:radial-gradient(circle,#fffbe8 0 24%,rgba(255,190,60,.85) 42%,rgba(255,160,20,0) 72%)"></div><div style="left:-7px;top:-7px;width:14px;height:14px;border-radius:7px;opacity:0;background:radial-gradient(circle,#fffbe8 0 24%,rgba(255,190,60,.85) 42%,rgba(255,160,20,0) 72%)"></div><div style="left:-7px;top:-7px;width:14px;height:14px;border-radius:7px;opacity:0;background:radial-gradient(circle,#fffbe8 0 24%,rgba(255,190,60,.85) 42%,rgba(255,160,20,0) 72%)"></div><div style="left:-7px;top:-7px;width:14px;height:14px;border-radius:7px;opacity:0;background:radial-gradient(circle,#fffbe8 0 24%,rgba(255,190,60,.85) 42%,rgba(255,160,20,0) 72%)"></div><div style="left:-7px;top:-7px;width:14px;height:14px;border-radius:7px;opacity:0;background:radial-gradient(circle,#fffbe8 0 24%,rgba(255,190,60,.85) 42%,rgba(255,160,20,0) 72%)"></div></div><div data-b="run2" class="mid"><div style="left:-7px;top:-7px;width:14px;height:14px;border-radius:7px;opacity:0;background:radial-gradient(circle,#fffbe8 0 24%,rgba(255,190,60,.85) 42%,rgba(255,160,20,0) 72%)"></div><div style="left:-7px;top:-7px;width:14px;height:14px;border-radius:7px;opacity:0;background:radial-gradient(circle,#fffbe8 0 24%,rgba(255,190,60,.85) 42%,rgba(255,160,20,0) 72%)"></div><div style="left:-7px;top:-7px;width:14px;height:14px;border-radius:7px;opacity:0;background:radial-gradient(circle,#fffbe8 0 24%,rgba(255,190,60,.85) 42%,rgba(255,160,20,0) 72%)"></div><div style="left:-7px;top:-7px;width:14px;height:14px;border-radius:7px;opacity:0;background:radial-gradient(circle,#fffbe8 0 24%,rgba(255,190,60,.85) 42%,rgba(255,160,20,0) 72%)"></div><div style="left:-7px;top:-7px;width:14px;height:14px;border-radius:7px;opacity:0;background:radial-gradient(circle,#fffbe8 0 24%,rgba(255,190,60,.85) 42%,rgba(255,160,20,0) 72%)"></div><div style="left:-7px;top:-7px;width:14px;height:14px;border-radius:7px;opacity:0;background:radial-gradient(circle,#fffbe8 0 24%,rgba(255,190,60,.85) 42%,rgba(255,160,20,0) 72%)"></div></div><div data-b="run3" class="mid"><div style="left:-7px;top:-7px;width:14px;height:14px;border-radius:7px;opacity:0;background:radial-gradient(circle,#fffbe8 0 24%,rgba(255,190,60,.85) 42%,rgba(255,160,20,0) 72%)"></div><div style="left:-7px;top:-7px;width:14px;height:14px;border-radius:7px;opacity:0;background:radial-gradient(circle,#fffbe8 0 24%,rgba(255,190,60,.85) 42%,rgba(255,160,20,0) 72%)"></div><div style="left:-7px;top:-7px;width:14px;height:14px;border-radius:7px;opacity:0;background:radial-gradient(circle,#fffbe8 0 24%,rgba(255,190,60,.85) 42%,rgba(255,160,20,0) 72%)"></div><div style="left:-7px;top:-7px;width:14px;height:14px;border-radius:7px;opacity:0;background:radial-gradient(circle,#fffbe8 0 24%,rgba(255,190,60,.85) 42%,rgba(255,160,20,0) 72%)"></div><div style="left:-7px;top:-7px;width:14px;height:14px;border-radius:7px;opacity:0;background:radial-gradient(circle,#fffbe8 0 24%,rgba(255,190,60,.85) 42%,rgba(255,160,20,0) 72%)"></div><div style="left:-7px;top:-7px;width:14px;height:14px;border-radius:7px;opacity:0;background:radial-gradient(circle,#fffbe8 0 24%,rgba(255,190,60,.85) 42%,rgba(255,160,20,0) 72%)"></div></div></div></div>
+<div data-b="back" style="left:-68px;top:-68px;width:136px;height:136px;visibility:hidden"><img src="/brand/art/blank.webp" width="136" height="136" style="left:0px;top:0px;width:136px;height:136px;"><img data-b="pinB" src="/brand/art/cbl.webp" width="112" height="112" style="left:12px;top:12px;width:112px;height:112px;visibility:inherit"><img data-b="pinS" src="/brand/art/cbl.webp" width="80" height="80" style="left:28px;top:10px;width:80px;height:80px;visibility:hidden"><div class="n" data-b="brk" style="left:8px;top:97px;width:120px;height:28px;line-height:28px;font-size:19.204px;font-weight:800;visibility:hidden;letter-spacing:.6px">END 6</div></div>
+<div data-b="flash" style="left:-67px;top:-67px;width:134px;height:134px;border-radius:67px;opacity:0;background:radial-gradient(circle at 34% 24%,rgba(255,255,255,.75),rgba(255,255,255,.12) 55%,rgba(255,255,255,0) 72%)"></div>
+</div>
+</div></div>
+</div>
+<script src="/brand/art/cloth.js"></script>
+<script>
+    const byId = id => document.getElementById(id), stage = byId('stage'), mover = byId('mover');
+    const preview = location.search.includes('preview');
+    const wait = ms => new Promise(done => setTimeout(done, ms));
+
+    /* The preview on the Graphics page is this same page, zoomed in on the scorebug */
+    function size() { if (preview) stage.style.transform = `scale(${Math.min(innerWidth / 640, innerHeight / 350)}) translate(-16px,-26px)`; }
+    addEventListener('resize', size); size();
+
+    const safe = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+    const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, lerp = (a, b, t) => a + (b - a) * t;
+    const ease = {
+        line: t => t, out: t => 1 - (1 - t) ** 3, out4: t => 1 - (1 - t) ** 4, out5: t => 1 - (1 - t) ** 5, in: t => t ** 3,
+        both: t => t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2, soft: t => t < .5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2,
+        back: t => 1 + 2.5 * (t - 1) ** 3 + 1.5 * (t - 1) ** 2, swing: t => 1 - Math.exp(-5.2 * t) * Math.cos(11 * t) * (1 - t ** 4)
+    };
+    /* Long text shrinks to fit its box */
+    function fit(root) {
+        root.querySelectorAll('.f').forEach(t => {
+            t.style.fontSize = t.dataset.size = t.dataset.size ?? t.style.fontSize;
+            if (t.scrollWidth > t.clientWidth + 1) t.style.fontSize = parseFloat(getComputedStyle(t).fontSize) * t.clientWidth / t.scrollWidth + 'px';
+        });
+    }
+    /* A special jersey can have a wordmark for wherever its logo would be faint */
+    const faded = src => { const m = /[?&]faded=([^&]+)/.exec(src || ''); return m ? decodeURIComponent(m[1]) : ''; };
+
+    /* ── Everything that moves, on one clock ──────────────────────────────────────────────── */
+    const clock = {
+        items: [], t: performance.now(),
+        /* fn(how far, in time) for ms. Another one with the same key takes its place. */
+        play(ms, fn, o = {}) {
+            if (o.key) for (const i of this.items) if (i.key === o.key) i.dead = true;
+            this.items.push({s: this.t + (o.delay || 0), d: ms, fn, ease: o.ease || ease.out, key: o.key, end: o.end});
+        },
+        at(ms, fn, key) { this.play(0, null, {delay: ms, end: fn, key}); },
+        stop(key) { for (const i of this.items) if (i.key === key) i.dead = true; },
+        step(t) {
+            this.t = t;
+            for (let k = 0; k < this.items.length; k++) {
+                const i = this.items[k];
+                if (i.dead || t < i.s) continue;
+                const p = i.d ? clamp((t - i.s) / i.d) : 1;
+                if (i.fn) i.fn(i.ease(p), p);
+                if (p >= 1) { i.dead = true; if (i.end) i.end(); }
+            }
+            this.items = this.items.filter(i => !i.dead);
+        }
+    };
+    (function beat(t) { if (clock.items.length) clock.step(t); else clock.t = t; requestAnimationFrame(beat); })(performance.now());
+
+    /* ── The scorebug itself: sizes are in its own pixels, from its top left ──────────────── */
+    const CAP = .729, CX = 400, BASE = {1: [36.5, -8], 2: [0, -43.5], 3: [-36.5, -8], 0: [0, 26]}, ARC = [7, 127, 247];
+    const pen = document.createElement('canvas').getContext('2d');
+    const wide = (text, weight) => { pen.font = `${weight} 100px Bug`; return pen.measureText(String(text).toUpperCase()).width / 100; };
+    const $ = {};
+    document.querySelectorAll('[data-b]').forEach(e => { $[e.dataset.b] = e; });
+    const LETTERS = ['abA', 'abH', 'scA', 'scH', 'lnA', 'lnH'];
+
+    const bug = {
+        layer: {}, turned: 0, S: {score: [0, 0], inning: 1, top: true, balls: 0, strikes: 0, outs: 0, on: [false, false, false], line: [['', '', ''], ['', '', '']]}, up: false,
+        css(name, o) { Object.assign($[name].style, o); },
+
+        /* Everything in place at once, with no movement */
+        set(s) {
+            clock.items = [];
+            Object.assign(this.S, s);
+            const S = this.S;
+            for (const i of [0, 1]) { this.score(i, S.score[i], true); this.line(i, S.line[i], true); this.css(i ? 'shH' : 'shA', {opacity: 0}); }
+            this.cx = null; this.count(S.balls, S.strikes, true); this.outs(S.outs, true); this.bases(S.on, [], true); this.half(S.inning, S.top, true);
+            this.slide(0); this.tag(1); this.dial(1); this.whole(0); this.pin(s.final ? 'Final' : ''); this.face(s.final ? 180 : 0);
+            for (const k of LETTERS) this.css(k, {opacity: 1, transform: 'none'});
+            for (const i of [0, 1, 2]) this.css('chase' + i, {opacity: 0});
+            for (const i of [0, 1, 2, 3]) [...$['run' + i].children].forEach(d => { d.style.opacity = 0; });
+            this.css('count', {opacity: 1}); this.css('word', {opacity: 0});
+            this.up = true;
+        },
+        /* Off, with nothing moving */
+        park() { clock.items = []; this.slide(412); this.dial(0); this.tag(0); this.whole(0); this.up = false; },
+
+        slide(x) { this.css('rows', {transform: `translateX(${x}px)`}); this.css('clip', {visibility: x > 409 ? 'hidden' : 'inherit'}); },
+        dial(k, deg = 0) { this.css('dial', {transform: `scale(${k}) rotate(${deg}deg)`, visibility: k < .02 ? 'hidden' : 'inherit'}); },
+        tag(p) { this.css('tag', {transform: `translateY(${lerp(-40, 0, p)}px)`}); },
+        /* The dial turns over like a coin: the game at 0, the league's pin at 180 */
+        face(deg) {
+            this.turned = deg;
+            const front = Math.cos(deg * Math.PI / 180) >= 0, edge = Math.abs(Math.sin(deg * Math.PI / 180)), flat = a => Math.abs(a % 360) < .01 ? 'none' : `perspective(520px) rotateY(${a}deg)`;
+            this.css('front', {visibility: front ? 'inherit' : 'hidden', transform: flat(deg)}); this.css('back', {visibility: front ? 'hidden' : 'inherit', transform: flat(deg - 180)});
+            this.css('flash', {opacity: (Math.max(0, edge - .55) * .55).toFixed(3)});
+        },
+        flip(to, ms = 620) { const a = this.turned; if (a !== to) clock.play(ms, v => this.face(lerp(a, to, v)), {ease: ease.both, key: 'flip', end: () => this.face((to % 360 + 360) % 360)}); },
+        pin(words) { $.brk.textContent = String(words).toUpperCase(); $.brk.style.fontSize = (words.length > 6 ? 11.5 : 14) / CAP + 'px'; this.css('pinB', {visibility: words ? 'hidden' : 'inherit'}); this.css('pinS', {visibility: words ? 'inherit' : 'hidden'}); this.css('brk', {visibility: words ? 'inherit' : 'hidden'}); },
+
+        /* Two copies of each number: the old one leaves as the new one lands */
+        swap(name, text) { const n = this.layer[name] = 1 - (this.layer[name] || 0), a = $[name + n]; if (text !== undefined) a.textContent = text; return [a, $[name + (1 - n)]]; },
+        score(side, n, still) {
+            this.S.score[side] = n;
+            const k = side ? 'nH' : 'nA', [a, b] = this.swap(k, n), size = Math.min(1, 84 / (wide(n, 800) * 44 / CAP));
+            if (still) { clock.stop(k); clock.stop(k + 'o'); a.style.opacity = 1; a.style.transform = `scale(${size})`; b.style.opacity = 0; return; }
+            clock.play(170, v => { b.style.opacity = 1 - v; b.style.transform = `translateY(${-9 * v}px) scale(${size})`; }, {key: k + 'o'});
+            a.style.opacity = 0;
+            clock.play(380, (v, p) => { a.style.opacity = clamp(p * 5); a.style.transform = `scale(${lerp(1.75, 1, v) * size})`; }, {key: k, delay: 110, ease: ease.out4});
+            this.sheen(side ? 'shH' : 'shA', 190);
+        },
+        sheen(k, delay = 0) { clock.play(780, (v, p) => this.css(k, {opacity: Math.sin(Math.PI * p), backgroundPosition: `${lerp(150, -60, p)}% 0`}), {key: k, delay, ease: ease.line, end: () => this.css(k, {opacity: 0})}); },
+        /* The batter or pitcher: [batting spot, name, figure] */
+        line(side, v, still) {
+            this.S.line[side] = v;
+            const k = side ? 'lH' : 'lA', [a, b] = this.swap(k), s = a.children, w = (wide(v[0], 680) + wide(v[1], 680) + wide(v[2], 680)) * 12.5 / CAP + (v[0] ? 5 : 0) + (v[2] ? 12 : 0);
+            s[0].children[0].textContent = v[0]; s[0].children[0].hidden = !v[0]; s[0].children[1].textContent = v[1]; s[1].textContent = v[2];
+            a.style.fontSize = (12.5 / CAP * Math.min(1, 154 / w)).toFixed(2) + 'px';
+            if (still) { clock.stop(k); clock.stop(k + 'o'); a.style.opacity = 1; a.style.transform = 'none'; b.style.opacity = 0; return; }
+            clock.play(200, q => { b.style.opacity = 1 - q; b.style.transform = `translateY(${-8 * q}px)`; }, {key: k + 'o'});
+            a.style.opacity = 0;
+            clock.play(320, (q, p) => { a.style.opacity = clamp(p * 1.6); a.style.transform = `translateY(${8 * (1 - q)}px)`; }, {key: k, delay: 120});
+        },
+        figure(side, text) { this.S.line[side][2] = text; const k = side ? 'lH' : 'lA'; $[k + this.layer[k]].children[1].textContent = text; },
+        count(b, s, still) {
+            const S = this.S, px = 27 / CAP, w = c => wide(c, 800) * px, dash = w('-') * .94, spots = () => { const t = w(b) + dash + w(s); return [-t / 2, w(b) - t / 2, w(b) + dash - t / 2]; };
+            const to = spots(), was = this.cx || to, place = q => { this.cx = to.map((v, i) => lerp(was[i], v, q)); ['cb', 'cd', 'cs'].forEach((k, i) => this.css(k, {transform: `translateX(${this.cx[i]}px)`})); };
+            const one = (k, n, old) => {
+                if (!still && n === old) return;
+                const [a, o] = this.swap(k, n);
+                if (still) { for (const x of ['', 'o', 'g']) clock.stop(k + x); Object.assign(a.style, {opacity: 1, transform: 'none', textShadow: 'none'}); o.style.opacity = 0; return; }
+                clock.play(190, v => { o.style.opacity = 1 - v; o.style.transform = `translateY(${-13 * v}px)`; }, {key: k + 'o'});
+                clock.play(300, (v, p) => { a.style.opacity = clamp(p * 2.2); a.style.transform = `translateY(${13 * (1 - v)}px)`; }, {key: k, delay: 50, ease: ease.back});
+                clock.play(900, v => { a.style.textShadow = `0 0 ${10 * (1 - v)}px rgba(255,236,190,${.95 * (1 - v)})`; }, {key: k + 'g', delay: 50});
+            };
+            one('nb', b, S.balls); one('ns', s, S.strikes);
+            S.balls = b; S.strikes = s;
+            if (still) { clock.stop('cx'); place(1); } else clock.play(260, place, {key: 'cx'});
+        },
+        arc(i, p) {
+            const d = 126 * p, shape = `conic-gradient(from ${ARC[i] - 9}deg, #000 ${d}deg, transparent ${d + 5}deg)`;
+            this.css('out' + i, p >= 1 ? {webkitMaskImage: 'none', maskImage: 'none', opacity: 1} : p <= 0 ? {opacity: 0} : {opacity: 1, webkitMaskImage: shape, maskImage: shape});
+        },
+        outs(n, still) {
+            const was = this.S.outs;
+            this.S.outs = n;
+            for (const i of [0, 1, 2]) {
+                const on = i < n;
+                if (still) { clock.stop('arc' + i); clock.stop('lit' + i); this.arc(i, on ? 1 : 0); this.css('out' + i, {filter: 'none'}); continue; }
+                if (on === i < was) continue;
+                if (!on) { clock.play(360, v => this.css('out' + i, {opacity: 1 - v}), {key: 'arc' + i, delay: i * 60, end: () => this.arc(i, 0)}); continue; }
+                clock.play(460, v => this.arc(i, v), {key: 'arc' + i, ease: ease.both});
+                clock.play(900, v => this.css('out' + i, {filter: v < 1 ? `brightness(${1 + .5 * (1 - v)}) drop-shadow(0 0 ${7 * (1 - v)}px rgba(255,248,230,.9))` : 'none'}), {key: 'lit' + i, delay: 330});
+            }
+        },
+        light(b, on, delay = 0) {
+            const k = 'on' + b;
+            clock.play(on ? 200 : 260, v => this.css(k, {opacity: (on ? v : 1 - v).toFixed(3)}), {key: k, delay});
+            clock.play(on ? 760 : 260, (v, p) => this.css(k, {filter: p >= 1 ? 'none' : on ? `hue-rotate(${-16 * Math.max(0, 1 - p * 3.4)}deg) drop-shadow(0 0 ${6 * (1 - v)}px rgba(255,150,20,${.95 * (1 - v)}))` : `hue-rotate(${-16 * p}deg)`}), {key: k + 'g', delay});
+        },
+        /* runs: [[from, to], …] with 0 for home plate. Each one goes around as a spark, and its base lights as it gets there. */
+        bases(on, runs, still) {
+            const was = this.S.on, arrive = {};
+            this.S.on = on.map(Boolean);
+            if (still) { for (const b of [1, 2, 3]) { clock.stop('on' + b); clock.stop('on' + b + 'g'); this.css('on' + b, {opacity: on[b - 1] ? 1 : 0, filter: 'none'}); } return; }
+            runs.forEach(([from, to], i) => {
+                const path = [from];
+                while (path.length < 2 || path[path.length - 1] !== to) path.push((path[path.length - 1] + 1) % 4);
+                this.spark(i, path, i * 40);
+                arrive[to] = i * 40 + 170 * (path.length - 1);
+            });
+            for (const b of [1, 2, 3]) {
+                const had = was[b - 1], left = runs.some(r => r[0] === b), got = on[b - 1];
+                if (had && (left || !got)) this.light(b, false);
+                if (got && (!had || left)) clock.at(Math.max(0, (arrive[b] || 0) - 40), () => this.light(b, true), 'at' + b); else clock.stop('at' + b);
+            }
+        },
+        spark(i, path, delay = 0, leg = 170) {
+            const e = $['run' + i % 4], tot = leg * (path.length - 1);
+            const at = u => { const k = clamp(u, 0, path.length - 1.0001), a = BASE[path[Math.floor(k)]], b = BASE[path[Math.floor(k) + 1]]; return [lerp(a[0], b[0], k % 1), lerp(a[1], b[1], k % 1)]; };
+            clock.play(tot + 130, (v, p) => {
+                const u = p * (tot + 130) / leg;
+                [...e.children].forEach((d, n) => { const q = u - n * .11, [x, y] = at(Math.max(0, q)); d.style.transform = `translate(${x}px,${y}px) scale(${1 - n * .1})`; d.style.opacity = q < 0 || u > path.length - 1 + .11 * n ? 0 : (1 - n * .13) * clamp((path.length - .3 - u) * 2); });
+            }, {key: 'run' + i % 4, delay, ease: ease.line, end: () => [...e.children].forEach(d => { d.style.opacity = 0; })});
+        },
+        /* The arrow points at the team that is up, and the other one's cloth goes into the shade */
+        half(inning, top, still) {
+            Object.assign(this.S, {inning, top});
+            $.inn.textContent = inning; $.inn.style.fontSize = (String(inning).length > 1 ? 17.5 : 22) / CAP + 'px';
+            this.css('innb', {transform: `translateY(${top ? 11.5 : 0}px)`}); this.css('up', {opacity: top ? 1 : 0}); this.css('dn', {opacity: top ? 0 : 1});
+            const to = top ? 0 : 1, from = this.shade ?? to, put = v => { const q = this.shade = lerp(from, to, v); this.css('dimA', {opacity: this.S.final ? 0 : .34 * q}); this.css('dimH', {opacity: this.S.final ? 0 : .34 * (1 - q)}); };
+            if (still) put(1); else clock.play(700, put, {key: 'shade', ease: ease.soft});
+        },
+        /* One piece of cloth over both teams */
+        whole(p) { this.css('whole', {transform: `translateX(${lerp(404, 0, p)}px)`}); this.css('wclip', {visibility: p < .004 ? 'hidden' : 'inherit'}); },
+        /* A word in the dial, where the count was */
+        word(text, ms) {
+            $.word.textContent = text;
+            clock.play(170, v => this.css('count', {opacity: 1 - v}), {key: 'count'});
+            clock.play(360, (v, p) => this.css('word', {opacity: clamp(p * 4), transform: `scale(${lerp(1.9, 1, v)})`}), {key: 'word', delay: 90, ease: ease.out4});
+            clock.at(ms, () => { clock.play(200, v => this.css('word', {opacity: 1 - v}), {key: 'word'}); clock.play(260, v => this.css('count', {opacity: v}), {key: 'count', delay: 120}); });
+        },
+
+        /* On: the dial rolls in, the cloth is drawn out from behind it, the letters are stamped on, and the pin turns over to the game */
+        open() {
+            const S = this.S, final = S.final;
+            this.set(S); this.pin(final ? 'Final' : ''); this.face(180); this.slide(412); this.tag(0); this.dial(0);
+            for (const i of [0, 1, 2]) this.arc(i, 0);
+            for (const b of [1, 2, 3]) this.css('on' + b, {opacity: 0});
+            for (const k of LETTERS) this.css(k, {opacity: 0});
+            clock.play(560, (v, p) => this.dial(p ? Math.max(.03, lerp(.2, 1, v)) : 0, lerp(-70, 0, ease.out(p))), {key: 'dial', ease: ease.back});
+            clock.play(820, v => this.slide(lerp(412, 0, v)), {key: 'slide', delay: 430, ease: ease.out5});
+            const come = (k, delay) => clock.play(420, (v, p) => this.css(k, {opacity: clamp(p * 1.5), transform: `translateX(${16 * (1 - v)}px)`}), {key: k, delay});
+            const stamp = (k, delay) => clock.play(360, (v, p) => this.css(k, {opacity: clamp(p * 4), transform: `scale(${lerp(1.7, 1, v)})`}), {key: k, delay, ease: ease.out4});
+            come('abA', 800); come('abH', 870); come('lnA', 900); come('lnH', 970); stamp('scA', 1120); stamp('scH', 1220);
+            clock.play(700, v => this.tag(v), {key: 'tag', delay: 1180, ease: ease.swing});
+            if (final) return 2000;
+            clock.at(1650, () => this.flip(360, 680));
+            clock.at(2200, () => { [1, 2, 3].filter(b => S.on[b - 1]).forEach((b, i) => this.light(b, true, i * 110)); const n = S.outs; S.outs = 0; this.outs(n); });
+            return 2500;
+        },
+        close() {
+            if (!this.S.final) { this.pin(''); this.flip(this.turned > 180 ? 540 : 180, 480); }
+            clock.play(300, v => this.tag(1 - v), {key: 'tag', delay: 200, ease: ease.in});
+            clock.play(520, v => this.slide(412 * v), {key: 'slide', delay: 360, ease: ease.in});
+            clock.play(360, v => this.dial(Math.max(0, 1 - v), 60 * v), {key: 'dial', delay: 900, ease: ease.in});
+            this.up = false;
+        }
+    };
+
+    /* The teams' cloth, dyed and sewn before it is shown. The bigger piece for a home run is made ready behind it. */
+    const TEAM = ['away', 'home'], worn = [];
+    async function dress(g) {
+        await Promise.all(TEAM.map(async (side, i) => {
+            const t = g[side], key = t.colour + '|' + t.logo;
+            $[i ? 'abH' : 'abA'].textContent = t.abbr; $[i ? 'abH' : 'abA'].style.fontSize = Math.min(25, 150 / wide(t.abbr, 800) * CAP) / CAP + 'px';
+            if (worn[i] === key) return;
+            worn[i] = key;
+            $[i ? 'bgH' : 'bgA'].style.background = Cloth.shade(t.colour);
+            try {
+                const src = await Cloth.piece(i ? 'row-h.webp' : 'row-a.webp', t.colour, t.logo, [46, i ? 36.5 : 40.5, 58]);
+                if (worn[i] !== key) return;
+                const im = $[i ? 'imH' : 'imA'];
+                im.src = src;
+                await im.decode();
+            } catch { if (worn[i] === key) setTimeout(() => { if (worn[i] === key) worn[i] = ''; }, 15000); }          // plain colour until it can be made
+            whole(t).catch(() => {});
+        }));
+    }
+    const whole = t => Cloth.piece('row-w.webp', t.colour, faded(t.logo) || t.logo, faded(t.logo) ? [200, 77, 330, 150] : [308, 77, 176], true);
+
+    /* ── What hangs under it ──────────────────────────────────────────────────────────────── */
+    const at = (x, y, w, h) => `left:${x}px;top:${y}px;width:${w}px;${h ? `height:${h}px;` : ''}`;
+    const words = (text, x, y, w, cap, cls = '', css = '') => `<div class="f ${cls}" style="${at(x, y - cap * .55, w, cap * 2.1)}line-height:${cap * 2.1}px;font-size:${cap / CAP}px;${css}">${safe(text)}</div>`;          // y: the top of its capitals
+    const dye = colour => `--c:${Cloth.shade(colour)};`;
+    const well = (y, h, colour, inside) => `<div class="well" style="${at(6, y, 296, h)}${colour ? dye(colour) : ''}">${inside}</div>`;
+    const sewn = (t, x, y, size) => t.logo ? `<img class="sewn" data-src="${safe(t.logo)}" data-on="${safe(t.colour)}" style="${at(x, y, size, size)}object-fit:contain;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.55))">` : '';
+    const patch = (src, y, h) => `<div class="twill" style="${at(6, y, 296, h)}"><img src="${safe(src)}" style="${at(20, 7, 256, h - 14)}"></div>`;
+    const hang = (title, h, inside) => `<div class="frame" style="height:${h}px;transform:translateY(-101%)"><div class="head f">${safe(title)}</div>${inside}</div>`;
+    const row = (t, y, inside) => well(y, 40, t.colour, sewn(t, 8, 4, 32) + words(t.abbr, 50, 12.5, 90, 15, 'cut-out') + inside);
+    const DROPS = {
+        games: g => hang(g.status, 136, TEAM.map((s, i) => row(g[s], 44 + i * 44, words(g[s].runs, 206, 9.5, 80, 21, 'end cut-out'))).join('')),
+        due: g => hang('Due up', 160, well(44, 110, g.colour, g.batters.map((b, i) => words(b.order, 12, 14 + i * 34, 24, 13, 'small soft') + words(b.name, 38, 13 + i * 34, 158, 15, 'cut-out') + words(b.line, 196, 14.5 + i * 34, 88, 12, 'small end cut-out')).join(''))),
+        line: g => hang('', 136, [['H', 156], ['E', 200], ['LOB', 246]].map(([k, x]) => words(k, x, 20, 48, 12, 'small mid-t soft')).join('') + TEAM.map((s, i) => row(g[s], 44 + i * 44, [['H', 150], ['E', 194], ['LOB', 240]].map(([k, x]) => words(g[s][k], x, 11, 48, 18, 'mid-t cut-out')).join(''))).join(''))
+    };
+    DROPS.series = DROPS.games;
+    const under = byId('under');
+    const tuck = () => byId('banner').classList.toggle('behind', !!under.firstElementChild);          // the playoff line waits behind until it is clear again
+    /* Put something up under it. It comes down from behind, and goes back up with lift(). */
+    function lower(html, key) {
+        const box = document.createElement('div');
+        box.innerHTML = html;
+        const it = box.firstElementChild;
+        it.dataset.key = key;
+        under.append(it); tuck();
+        it.querySelectorAll('.sewn').forEach(i => Cloth.patch(i.dataset.src, i.dataset.on).catch(() => i.dataset.src).then(src => { i.src = src; }));
+        fit(it);
+        clock.play(600, v => { it.style.transform = `translateY(${-101 * (1 - v)}%)`; }, {key: 'hang' + key, ease: ease.out5});
+        return it;
+    }
+    const lift = it => { if (it && !it.going) { it.going = true; clock.play(380, v => { it.style.transform = `translateY(${-101 * v}%)`; }, {key: 'hang' + it.dataset.key, ease: ease.in, end: () => { it.remove(); tuck(); }}); } };
+    let board = null, lastBoard = 0;
+    async function drops(s) {
+        if (!s) { board = null; under.querySelectorAll('[data-key=drop]').forEach(lift); return; }
+        if (s.id === lastBoard) return;
+        lastBoard = s.id;
+        const mine = board = {};
+        const old = [...under.querySelectorAll('[data-key=drop]')];
+        old.forEach(lift);
+        if (old.length) await wait(450);
+        for (const g of s.games) {
+            if (board !== mine) return;
+            const it = lower(DROPS[s.kind](g), 'drop');
+            await wait(s.seconds * 1000 - 450);
+            if (board !== mine) return;
+            lift(it);
+            await wait(450);
+        }
+        if (board === mine) board = null;
+    }
+
+    /* ── Plays ────────────────────────────────────────────────────────────────────────────── */
+    /* In ms: when the second half comes, when it starts to go, and when it has gone. The scoreboard keeps the scorebug up for at least as long as these take. */
+    const TIMES = {hr: {next: 4700, close: 11100, trot: 11900, step: 340, end: 13700}, k: {tick: 1700, close: 6500, end: 7000}, m: {tick: 2000, close: 6000, end: 6900}, f: {close: 2850, end: 3300}};
+    let now = null, playing = null, next = null;
+    const later = (ms, what) => clock.at(ms, what);
+    const stamp = (e, delay, from = 2, ms = 340) => clock.play(ms, (v, p) => { e.style.opacity = clamp(p * 4); e.style.transform = `scale(${lerp(from, 1, v)})`; }, {delay, ease: ease.out4});
+    const rise = (e, delay) => { e.style.opacity = 0; clock.play(380, (v, p) => { e.style.opacity = clamp(p * 1.5); e.style.transform = `translateY(${9 * (1 - v)}px)`; }, {delay}); };
+    /* The team's cloth is drawn over both rows while the dial turns to the league's pin */
+    async function cover(team) {
+        const mine = playing;
+        $.imW.removeAttribute('src'); $.whole.style.background = `linear-gradient(${Cloth.shade(team.colour)}, ${Cloth.shade(team.colour)}) 6px 6px/396px 142px no-repeat`; $.more.innerHTML = '';
+        for (const e of [...$.hr.children, $.hrs]) e.style.opacity = 0;
+        clock.play(560, v => bug.whole(v), {key: 'whole', delay: 430, ease: ease.out5});
+        const src = await whole(team).catch(() => '');
+        if (!src || playing !== mine) return;
+        $.imW.src = src;
+        await $.imW.decode().catch(() => {});
+        if (playing === mine) $.whole.style.background = '';
+    }
+    const PLAY = {
+        hr(h, g, team, t, prev) {
+            const type = String(h.type || '').replace(/\s*home ?run\s*$/i, ''), slam = /slam/i.test(type);
+            cover(team);
+            for (let j = 0; j < 9; j++) later(j * 95, () => { const b = j % 3 + 1; bug.light(b, true); later(150, () => bug.light(b, false)); });
+            for (let j = 0; j < 2; j++) for (const i of [0, 1, 2]) clock.play(430, (v, p) => bug.css('chase' + i, {opacity: Math.sin(Math.PI * p)}), {delay: 60 + j * 560 + i * 185, ease: ease.line});
+            later(120, () => { bug.pin(''); bug.flip(540, 1050); });
+            $.hrs.textContent = (slam ? 'Grand slam' : /solo/i.test(type) ? 'Solo shot' : type ? type.replace(/run$/i, 'run shot') : '').toUpperCase();
+            [...$.hr.children].forEach((e, i) => stamp(e, 760 + i * 52)); rise($.hrs, 1330);
+            bug.sheen('shW', 1350); later(3000, () => bug.sheen('shW'));
+            /* Then who hit it, and the sponsor */
+            const brand = g.hr_sponsor, y = brand ? 15 : 46;
+            $.more.innerHTML = words(h.name, 20, y, 262, 25, 'cut-out', 'opacity:0;') + words(h.label, 20, y + 36, 262, 12.5, 'small cut-out', 'opacity:0;') + (brand ? `<div class="twill" style="${at(18, 75, 196, 58)}opacity:0"><img src="${safe(brand)}" style="${at(14, 7, 168, 44)}"></div>` : '');
+            fit($.more);
+            clock.play(260, v => { for (const e of [...$.hr.children, $.hrs]) e.style.opacity = 1 - v; }, {delay: t.next - 260});
+            [...$.more.children].forEach((e, i) => rise(e, t.next + i * 130)); later(t.next + 500, () => bug.sheen('shW'));
+            /* It is drawn back, everyone comes around, and the runs go up as they cross the plate */
+            const runners = [0, ...[1, 2, 3].filter(n => prev.bases[n - 1])], before = prev[h.side].runs, side = TEAM.indexOf(h.side);
+            Object.assign(playing, {runs: before});
+            later(t.close, () => clock.play(520, v => bug.whole(1 - v), {key: 'whole', ease: ease.in}));
+            later(t.close + 60, () => { bug.bases(prev.bases, [], true); bug.flip(360, 620); });
+            [1, 2, 3, 4].forEach(n => later(t.trot + (n - 1) * t.step, () => {
+                const from = runners.map(b => b + n - 1).filter(b => b < 4), to = from.map(b => b + 1);
+                bug.bases([1, 2, 3].map(b => to.includes(b)), from.map(b => [b, (b + 1) % 4]));
+                const runs = playing.runs + to.filter(b => b > 3).length;
+                if (runs !== playing.runs) { playing.runs = runs; later(150, () => bug.score(side, runs)); }
+            }));
+        },
+        m(h, g, team, t) {
+            cover(team);
+            later(120, () => { bug.pin(''); bug.flip(180, 620); });
+            $.more.innerHTML = words(h.name, 20, 15, 262, 18, 'cut-out', 'opacity:0;') + words(h.label, 20, 42, 262, 12.5, 'small cut-out', 'opacity:0;') + `<div style="${at(20, 62, 240, 84)}transform-origin:0 50%;opacity:0">${words(h.count - 1, 0, 14, 240, 48, 'tally cut-out')}</div>`;
+            fit($.more);
+            [...$.more.children].forEach((e, i) => rise(e, 800 + i * 140)); bug.sheen('shW', 1500);
+            later(t.close, () => { clock.play(520, v => bug.whole(1 - v), {key: 'whole', ease: ease.in}); if (!now.final) bug.flip(360, 620); });
+        },
+        k(h, g, team, t) {
+            bug.word('K', 1500);
+            const it = lower(hang('Strikeout', g.k_sponsor ? 166 : 104, well(44, 54, team.colour, sewn(team, 9, 7, 40) + words(h.name, 60, 18, 160, 18, 'cut-out') + `<div style="${at(226, 6, 60, 42)}">${words(h.count - 1 || '', 0, 9, 60, 24, 'tally end cut-out')}</div>`) + (g.k_sponsor ? patch(g.k_sponsor, 102, 58) : '')), 'play');
+            later(t.close, () => lift(it));
+        },
+        f(h, g, team, t) {          /* only the sponsor, under the score */
+            const it = lower(hang('Foul ball', 118, patch(g.f_sponsor || team.logo, 44, 68)), 'play');
+            later(t.close, () => lift(it));
+        }
+    };
+    function play(h, g, prev) {
+        if (playing) halt(); else if (bug.held) settle();
+        const t = TIMES[h.kind];
+        playing = {kind: h.kind, id: h.id, side: h.side};
+        PLAY[h.kind](h, g, g[h.side], t, prev);
+        if (t.tick) later(t.tick, () => {               // the total goes up by one
+            const n = document.querySelector('.tally');
+            if (n) { n.textContent = h.count; fit(n.parentNode); clock.play(450, v => { n.style.transform = `scale(${lerp(1.6, 1, v)})`; }); }
+        });
+        later(t.end, () => { playing = null; follow(now); milestone(); });
+    }
+    /* Stop whatever is playing, and show how things are */
+    function halt() {
+        if (!playing) return;
+        playing = null;
+        under.querySelectorAll('[data-key=play]').forEach(i => i.remove());
+        tuck(); settle();
+    }
+    const spot = t => { const m = /^(\d+)\. (.*)$/.exec(t.name || ''), p = /^P: (\d+)$/.exec(t.stat ?? ''); return m ? [m[1], m[2], String(t.stat ?? '')] : ['', t.name || '', t.name ? p ? p[1] + ' P' : String(t.stat ?? '') : '']; };
+    const how = g => ({score: TEAM.map(s => g[s].runs), inning: g.inning, top: g.top, balls: g.balls, strikes: g.strikes, outs: g.outs, on: g.bases.map(Boolean), line: TEAM.map(s => spot(g[s])), final: g.final});
+    function settle() {
+        bug.held = false;
+        const up = [...under.querySelectorAll('[data-key=drop]')];          // one that is out stays out
+        if (bug.up) { bug.set(how(now)); up.forEach(i => { if (i.going) { i.remove(); tuck(); } else i.style.transform = 'none'; }); } else Object.assign(bug.S, how(now));
+    }
+    function milestone() { const m = next; next = null; if (m && now.on) play(m, now, now); }
+    const seen = {}, loaded = {};
+    function newPlay(g, prev) {
+        for (const src of [g.hr_sponsor, g.k_sponsor, g.f_sponsor]) if (src && !loaded[src]) (loaded[src] = new Image()).src = src;
+        const ids = {play: g.play ? g.play.id : 0, milestone: g.milestone ? g.milestone.id : 0, foul: g.foul ? g.foul.id : 0};
+        const from = {hr: 'play', k: 'play', m: 'milestone', f: 'foul'};
+        if (playing && playing.id && playing.id !== ids[from[playing.kind]]) halt();             // undone
+        const fresh = what => seen[what] !== undefined && ids[what] !== seen[what] && g[what] && g[what].fresh && g.on;
+        if (fresh('play')) play(g.play, g, prev);
+        if (next && next.id !== ids.milestone) next = null;
+        if (fresh('milestone')) next = g.milestone;
+        const foul = fresh('foul');
+        Object.assign(seen, ids);
+        if (!playing) milestone();
+        if (foul && !playing) play(g.foul, g, prev);         // a foul ball never cuts off anything else
+    }
+    if (preview) addEventListener('message', e => {
+        if (e.origin !== location.origin || !e.data || !now) return;
+        const bat = now.top ? 'away' : 'home', field = now.top ? 'home' : 'away', name = 'Player Name';
+        const h = {hr: {side: bat, type: '3-run home run', name, label: '12th home run of the season'}, k: {side: field, name, count: 7}, m: {side: bat, name, count: 100, label: 'Career Hits'},
+                   f: {side: bat}}[e.data.play];
+        if (h) play({...h, kind: e.data.play, id: 0}, now, {...now, bases: [true, true, false]});
+    });
+
+    /* ── Keeping up with the game ─────────────────────────────────────────────────────────── */
+    /* Who went where: the runners who were furthest along scored, if anyone did, and whoever is new came from the plate */
+    function moves(was, on, scored) {
+        const runs = [], had = [3, 2, 1].filter(b => was[b - 1]), to = [3, 2, 1].filter(b => on[b - 1]);
+        for (; scored > 0 && had.length; scored--) runs.push([had.shift(), 0]);
+        for (const b of to) { const i = had.findIndex(r => r <= b); if (i < 0) { if (!runs.some(r => r[0] === 0)) runs.push([0, b]); continue; } const r = had.splice(i, 1)[0]; if (r !== b) runs.push([r, b]); }
+        return runs;
+    }
+    /* Three out: the dial turns over to END 6 under the league's pin, and back to the new half once it has been read */
+    function turnOver(from) {
+        const delay = playing && playing.kind === 'k' ? 1500 : 0, words = (from.top ? 'Mid ' : 'End ') + from.inning;
+        bug.held = true;
+        bug.outs(3);
+        for (const j of [0, 1]) clock.play(360, (v, p) => { for (const i of [0, 1, 2]) bug.css('out' + i, {filter: p < 1 ? `brightness(${1 + .6 * Math.sin(Math.PI * p)}) drop-shadow(0 0 ${6 * Math.sin(Math.PI * p)}px rgba(255,248,230,.9))` : 'none'}); }, {delay: delay + 480 + j * 380, ease: ease.line});
+        later(delay + 1150, () => { bug.pin(words); bug.flip(180, 620); });
+        later(delay + 1800, () => {
+            const s = how(now);
+            bug.bases(s.on, [], true); bug.count(s.balls, s.strikes, true); bug.half(s.inning, s.top); s.line.forEach((l, i) => bug.line(i, l));
+            clock.play(0, null, {key: 'back', delay: 3600, end: back});
+            bug.held = 'over';                       // a pitch turns it back sooner
+        });
+    }
+    function back() { clock.stop('back'); bug.held = false; if (bug.up && !now.final) { bug.outs(now.outs); bug.flip(360, 620); follow(now); } }
+    function follow(g) {
+        const s = how(g), S = bug.S, big = playing && (playing.kind === 'hr' || playing.kind === 'm'), still = !bug.up;
+        const up = s.score.map((n, i) => n - S.score[i]);
+        s.score.forEach((n, i) => { if (playing && playing.kind === 'hr' && TEAM[i] === playing.side) return; if (up[i]) bug.score(i, n, still || up[i] < 0); });
+        if (bug.held === 'over' && (g.balls || g.strikes || g.outs || g.bases.some(Boolean))) return back();
+        if (bug.held) return;
+        if (s.final !== !!S.final) { S.final = s.final; if (still) return; bug.half(s.inning, s.top, true); if (!big) { bug.pin(s.final ? 'Final' : ''); bug.flip(s.final ? 180 : 360, 620); } }
+        const over = s.top !== S.top || s.inning !== S.inning;
+        if (over && !still && !big && !s.final && (S.top ? !s.top && s.inning === S.inning : s.top && s.inning === S.inning + 1)) return turnOver({...S});
+        if (over) bug.half(s.inning, s.top, still);
+        s.line.forEach((l, i) => {
+            const was = S.line[i];
+            if (l[0] === was[0] && l[1] === was[1]) { if (l[2] !== was[2]) bug.figure(i, l[2]); return; }
+            if (over || still || l[0] || was[0] || !l[1] || !was[1] || s.final) return bug.line(i, l, still);
+            bug.line(i, ['', 'Now pitching', '']); bug.S.line[i] = l; bug.sheen(i ? 'shH' : 'shA', 60);               // somebody came in
+            clock.at(1500, () => bug.line(i, spot(now[TEAM[i]])), 'relief' + i);
+        });
+        if (s.balls !== S.balls || s.strikes !== S.strikes) bug.count(s.balls, s.strikes, still);
+        if (s.outs !== S.outs) bug.outs(s.outs, still);
+        if (!(playing && playing.kind === 'hr') && s.on.some((b, i) => b !== S.on[i])) bug.bases(s.on, over ? [] : moves(S.on, s.on, Math.max(0, up[s.top ? 0 : 1])), still);
+    }
+
+    /* On and off. It only slides out of the way of a full screen, and is back once that is off. */
+    let shown = false;
+    function show(on, aside) {
+        if (on === shown) return;
+        shown = on;
+        if (on && bug.up) return void mover.classList.remove('away');
+        if (on) {
+            stage.classList.add('cut'); mover.classList.remove('away'); mover.getBoundingClientRect(); stage.classList.remove('cut');
+            Object.assign(bug.S, how(now));
+            bug.held = true;
+            const ms = bug.open();
+            later(ms, () => { bug.held = false; follow(now); });
+            return;
+        }
+        next = null; board = null;
+        halt();
+        under.querySelectorAll('[data-key]').forEach(lift);
+        if (aside) { if (bug.held) settle(); mover.classList.add('away'); } else if (mover.classList.contains('away')) bug.park(); else { const was = bug.turned; if (bug.held === true) settle(); else bug.held = false; if (was === 180) bug.face(180); clock.stop('back'); bug.close(); }
+    }
+    function extras(g) {
+        const on = shown || preview, series = g.banner && club.name && g.banner !== club.name;           // it only has something to say in the playoffs
+        if (series && byId('says').textContent !== g.banner) { byId('says').textContent = g.banner; fit(byId('banner')); }
+        const open = (id, yes) => { const e = byId(id), is = !e.classList.contains('shut'); if (yes === is || e.waiting && yes) return; if (!yes) { e.waiting = false; e.classList.add('shut'); return; } e.waiting = true; clock.at(bug.held === true ? 1700 : 0, () => { if (e.waiting) { e.waiting = false; e.classList.remove('shut'); } }, 'open ' + id); };
+        open('banner', !!(on && series)); byId('plate').classList.toggle('low', !!series);
+        if (g.sponsor && byId('sponsor').getAttribute('src') !== g.sponsor) byId('sponsor').src = g.sponsor;
+        open('plate', !!(on && g.sponsor));
+        byId('corner').className = g.on || preview ? g.corner || '' : '';
+    }
+    function fill(g) {
+        const prev = now;
+        now = g;
+        if (!prev) { Object.assign(bug.S, how(g)); if (preview) bug.set(how(g)); else bug.park(); document.querySelector('.bug').classList.add('ready'); }
+        newPlay(g, prev || g);
+        show(g.on || preview, g.aside || (prev && prev.aside));
+        drops((g.on || preview) && g.scores);
+        follow(g);
+        extras(g);
+        if (clock.items.length > 600) { clock.items = []; settle(); }          // a page nobody can see doesn't draw, so nothing in it ends
+    }
+
+    /* Roll break: off at once, with no animation */
+    let lastCut, club = {};
+    function cut(g) {
+        if (!preview && g.cut && lastCut !== undefined && g.cut !== lastCut) {
+            stage.classList.add('cut');
+            shown = false; next = null; board = null; playing = null; bug.held = false;
+            under.replaceChildren(); tuck(); bug.park();
+            for (const id of ['banner', 'plate']) { byId(id).style.transition = 'none'; byId(id).classList.add('shut'); byId(id).waiting = false; byId(id).getBoundingClientRect(); byId(id).style.transition = ''; }
+            stage.getBoundingClientRect();
+            stage.classList.remove('cut');
+        }
+        lastCut = g.cut;
+    }
+    /* If the scoreboard stops answering, the last score stays up until it is back */
+    (async () => {
+        await Promise.race([Promise.all(['680 20px Bug', '800 20px Bug', '900 20px Wide'].map(f => document.fonts.load(f))), wait(3000)]).catch(() => {});
+        let look;
+        for (;;) {
+            const quit = new AbortController(), limit = setTimeout(() => quit.abort(), 3000);
+            try {
+                if (!club.name) club = await (await fetch('/brand/club', {signal: quit.signal, cache: 'no-store'})).json();
+                const g = await (await fetch('/api/scorebug', {signal: quit.signal, cache: 'no-store'})).json();
+                if (look !== undefined && g.look !== look) return location.reload();
+                look = g.look;
+                const ready = dress(g);
+                if (!now) await Promise.race([ready, wait(4000)]);
+                cut(g); fill(g);
+            } catch (e) { if (!(e instanceof TypeError) && e.name !== 'AbortError' && e.name !== 'SyntaxError') console.error(e); /* asked again below */ }
+            clearTimeout(limit);
+            await wait(preview ? 1000 : 60);
+        }
+    })();
+</script>
+</body>
+</html>

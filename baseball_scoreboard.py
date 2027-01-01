@@ -5892,7 +5892,7 @@ def brand_club():
 @app.route('/brand/art/<name>')
 def look_art(name):
     path = brand.art(broadcast()['look'], name)
-    return send_file(path, mimetype={'.woff2': 'font/woff2', '.svg': 'image/svg+xml'}.get(os.path.splitext(name)[1]), max_age=0) if path else (jsonify({'error': 'Not found'}), 404)
+    return send_file(path, mimetype={'.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.js': 'text/javascript'}.get(os.path.splitext(name)[1]), max_age=0) if path else (jsonify({'error': 'Not found'}), 404)
 
 def look_has(key, usual):
     """Something a look says about itself in its look.json."""

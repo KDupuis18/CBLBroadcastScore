@@ -8,7 +8,7 @@ each graphic fills where that isn't the usual one; colour, for the posts and rep
 dark_logos, when the graphics sit on dark panels and need each team's logo for a dark background; bug, the shape of
 the scorebug's preview; and plays, the plays its scorebug has an animation for besides the usual ones: bb for a walk, dp
 for a double play. place says the scorebug can sit in either corner, bottom or top, and which one is usual; clears are the
-graphics it makes way for at the bottom, strips are the ones that open in its own place, and views_top the views that are different with it at the top. league marks the
+graphics it makes way for at the bottom (any one in the list also has it make way for full screens), strips are the ones that open in its own place, and views_top the views that are different with it at the top. league marks the
 look for teams that have none of their own. Another team can use any look: it is recoloured for them, and never carries the first team's logo.
 """
 import os

@@ -7494,6 +7494,31 @@ def test_the_cable_14_look(owner):
         assert bug()['on']
 
 
+def test_the_cbl_look_2(owner):
+    import graphics
+    owner.save(team_name='Welland Jackfish', look='league2')
+    setup_game(owner)
+    bug, options = lambda: owner.get('/api/scorebug').get_json(), lambda: owner.get('/api/graphics/options').get_json()
+    page, scorebug = owner.get('/onair1').get_data(as_text=True), owner.get('/scorebug').get_data(as_text=True)
+    drawn = set(re.findall(r'^        (\w+)(?:\(g\) \{|: g => )', page.split('const DRAW = {')[1].split('const SAME')[0], re.M))
+    same = dict(re.findall(r"(\w+): '(\w+)'", page.split('const SAME = {')[1].split('}')[0]))
+    assert {same.get(d, d) for d in graphics.DESIGNS} <= drawn                       # nothing falls back to a plain bar
+    assert graphics.DESIGNS.keys() - options()['views'].keys() <= set(graphics.MOVING)    # and each has its own part of the screen in the previews
+    cloth = owner.get('/brand/art/cloth.js')
+    assert cloth.status_code == 200 and cloth.mimetype == 'text/javascript'          # a browser won't run it as anything else
+    asked = {*re.findall(r'/brand/art/[\w.-]+', page + scorebug), *(f'/brand/art/{f}' for f in re.findall(r"'([\w-]+\.(?:webp|png))'", cloth.get_data(as_text=True) + scorebug)), '/brand/art/cbl.webp'}
+    assert len(asked) > 20
+    for path in asked:
+        assert owner.get(path).status_code == 200, path
+    assert owner.get('/brand/club').get_json()['place'] == options()['bug_place'] == '' and options()['bug_plays'] == []
+    # The scorebug is in the top corner, so only full screens have it make way
+    for design, stays in (('matchup', True), ('batter', True), ('ticker', True), ('starting-soon', False)):
+        owner.get(f'/api/slab/show?preset={design}')
+        assert (bug()['on'], bug()['aside']) == (stays, not stays), design
+        owner.get('/api/slab/hide')
+        assert bug()['on']
+
+
 def test_an_all_white_logo_is_navy_on_the_white_plates(owner):
     from PIL import Image, ImageDraw
     def upload(colour):
@@ -7518,7 +7543,7 @@ def test_setup_starts_each_team_on_a_look(owner):
     looks = {t['id']: t['look'] for t in d['teams']}
     assert (looks.pop('CHATHAMKENTBARNSTORMERS'), looks.pop('LONDONMAJORS'), looks.pop('HAMILTONCARDINALS')) == ('barnstormers', 'majors', 'cable14')
     assert set(looks.values()) == {'league'} == {d['league_look']}
-    assert {k['id']: k['place'] for k in d['looks']} == {'barnstormers': '', 'cable14': '', 'league': 'bottom', 'majors': ''}
+    assert {k['id']: k['place'] for k in d['looks']} == {'barnstormers': '', 'cable14': '', 'league': 'bottom', 'league2': '', 'majors': ''}
     for k in d['looks']:
         assert owner.get('/brand/look/' + k['id']).status_code == 200
 
@@ -7630,7 +7655,7 @@ def test_full_screens_can_use_a_wipe(slabs):
         save(wipe_in='', wipe_out='')
     script = slabs.get('/wipe.js')
     assert script.status_code == 200 and script.mimetype == 'text/javascript'
-    for page in ('onair.html', 'looks/cable14/onair.html', 'looks/league/onair.html', 'looks/majors/onair.html'):
+    for page in ('onair.html', 'looks/cable14/onair.html', 'looks/league/onair.html', 'looks/league2/onair.html', 'looks/majors/onair.html'):
         with open(os.path.join(ROOT, page), encoding='utf-8') as f:
             assert '<script src="/wipe.js">' in f.read()
 
@@ -7836,7 +7861,7 @@ def test_show_open_and_bumpers(slabs, monkeypatch):
     assert up()
     script = slabs.get('/opener.js').get_data(as_text=True)
     assert 'opening' in script
-    for page in ('onair.html', 'looks/cable14/onair.html', 'looks/league/onair.html', 'looks/majors/onair.html'):
+    for page in ('onair.html', 'looks/cable14/onair.html', 'looks/league/onair.html', 'looks/league2/onair.html', 'looks/majors/onair.html'):
         with open(page, encoding='utf-8') as f:
             assert '<script src="/opener.js">' in f.read()
 
