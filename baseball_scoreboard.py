@@ -4238,6 +4238,20 @@ def commentary():
                     'final': bool(g.get('game_final')), 'bases': g['bases'] if outs < 3 else empty_bases(), 'note': note,
                     'line': {'innings': line['innings'], 'away': line['away_line'], 'home': line['home_line']}})
 
+def batter_numbers(p, slab, source):
+    """{stat: number} for the batter, from one of the picks on the Game tab."""
+    picked = {**dict.fromkeys(STAT_PICKS, NO_STAT), **slab_values(slab, source, slab_subject(slab))} if source in graphics.RECENT or source in ON_BASE_LEAST or source == 'other' else {
+        **batter_stat_line(p, 'season' if source == 'info' else source, last_in_cbl(p.get('name') or '', 'bat')[1] if source == 'last_season' else None), 'K': p.get('game_stats', {}).get('K') or 0}
+    picked.setdefault('H-AB', f"{picked['H']}-{picked['AB']}")
+    return picked
+
+def offered_numbers():
+    """What goes under each stat on the Game tab: this batter's own, from the numbers picked there even when the graphic has to show others."""
+    p, source = current_batter()[1] or {}, batter_graphic['source']
+    offers = panel_offers(source) if p.get('name') else ()
+    picked = batter_numbers(p, graphics.clean(BATTER_LOWER_THIRD), source) if offers else {}
+    return {s: str(picked[s]) for s in offers if picked.get(s) not in (None, '', NO_STAT)}
+
 def current_batter_fields():
     """Field/value pairs behind /api/currentbatter.*"""
     side, p = current_batter()
@@ -4246,9 +4260,7 @@ def current_batter_fields():
     gs = p.get('game_stats', {})
     slab, choice = settle_auto(BATTER_LOWER_THIRD)
     source, stats = (choice['source'], choice['stats']) if choice else ('season', USUAL['bat']['season'])
-    picked = {**dict.fromkeys(STAT_PICKS, NO_STAT), **slab_values(slab, source, slab_subject(slab))} if source in graphics.RECENT or source in ON_BASE_LEAST or source == 'other' else {
-        **batter_stat_line(p, 'season' if source == 'info' else source, last_in_cbl(p.get('name') or '', 'bat')[1] if source == 'last_season' else None), 'K': gs.get('K') or 0}
-    picked.setdefault('H-AB', f"{picked['H']}-{picked['AB']}")
+    picked = batter_numbers(p, slab, source)
     info = about(p, team['name']) if source == 'info' else {}
     season = batter_stat_line(p, 'season')
     name = (p.get('name') or '').strip()
@@ -4353,7 +4365,7 @@ def send_vmix_commands(commands):
 
 @app.route('/api/batter-graphic', methods=['GET'])
 def get_batter_graphic():
-    return jsonify({**panel_state(), 'max_slots': MAX_STAT_SLOTS, 'preview': current_batter_fields(), 'note': panel_note()})
+    return jsonify({**panel_state(), 'numbers': safely('The numbers under the stats', offered_numbers, {}), 'max_slots': MAX_STAT_SLOTS, 'preview': current_batter_fields(), 'note': panel_note()})
 
 @app.route('/api/batter-graphic', methods=['POST'])
 def set_batter_graphic():
@@ -4375,7 +4387,7 @@ def set_batter_graphic():
     if 'layout' in data:
         vmix = send_vmix_commands(vmix_config['single_line_commands' if data['layout'] == 'single'
                                               else 'full_layout_commands'])
-    return jsonify({'success': True, **panel_state(), 'vmix': vmix, 'preview': current_batter_fields(), 'note': panel_note()})
+    return jsonify({'success': True, **panel_state(), 'numbers': safely('The numbers under the stats', offered_numbers, {}), 'vmix': vmix, 'preview': current_batter_fields(), 'note': panel_note()})
 
 
 # ============================================================================

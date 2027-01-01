@@ -124,10 +124,11 @@
         .col-mid > .card.results { flex:1; } body.simple .col-mid > .card.results, body.live .col-mid > .card.results { flex:none; }
         .result-grid.settling, .out-row.settling { pointer-events:none; opacity:.45; }
         #cbl-note { margin-top:10px; padding:10px 12px; border-radius:6px; background:var(--bad-bg); color:var(--bad); font-size:14px; font-weight:600; }
-        #cbl-note.soft { background:var(--well); color:var(--muted); } #cbl-note[hidden], #all-buttons[hidden], #quick[hidden] { display:none; }
-        #all-buttons { width:100%; margin-top:8px; padding:9px; border:0; background:none; color:var(--link); font-size:14px; font-weight:600; cursor:pointer; }
+        #cbl-note.soft { background:var(--well); color:var(--muted); } #cbl-note[hidden], #quick[hidden] { display:none; }
+        #all-buttons { flex:1; padding:9px; border:0; background:none; color:var(--link); font-size:14px; font-weight:600; cursor:pointer; }
         .quick-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
         .quick-grid button { min-height:52px; padding:6px 4px; border-radius:6px; border:1px solid var(--line); background:var(--raised); color:var(--text); font-size:14px; font-weight:600; cursor:pointer; }
+        body.every .quick-grid, body.every #quick .card-title, body.every #quick .btn { display:none; } body.every #quick .bg-head { margin:0; }
         .quick-grid .on { background:#e0162b; border-color:#e0162b; color:#fff; }
         .btn-foul { background:var(--raised); border:1px solid var(--line); width:100%; padding:12px; }
 
@@ -148,6 +149,7 @@
         .seg button.on, .chip.on { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
         .chips { display:grid; grid-template-columns:repeat(auto-fill,minmax(52px,1fr)); gap:5px; }
         .chip { min-height:42px; padding:8px 0; border:1px solid var(--line); border-radius:5px; background:var(--well); color:var(--muted); font-family:var(--num); font-size:16px; font-weight:600; cursor:pointer; }
+        .chip small { display:block; min-height:1.15em; font-size:12px; line-height:1.15; font-weight:600; color:var(--text); } .chip.on small { color:inherit; }
         .bg-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px; } .bg-head .card-title { margin:0; } .bg-head .seg { flex:0 1 220px; }
         #bg-source { display:grid; grid-template-columns:repeat(4,1fr); gap:1px; background:var(--line); } #bg-source button { border:0; background:var(--well); }
         #bg-source button.on { background:var(--accent); }
@@ -266,6 +268,40 @@
             .col-mid > .card:first-child { flex:none !important; }
             .result-grid { flex:none; }
             .result-btn { min-height:74px; }
+        }
+        /* iPad on its side, or a small laptop: the whole Game tab without scrolling, down to the 660 points Safari's bars leave */
+        @media (min-width:901px) and (max-height:860px) {
+            #game-tab .game-layout { grid-template-columns:248px minmax(0,1fr) 244px; gap:8px; grid-template-rows:minmax(0,1fr); min-height:0; height:calc(100vh - 66px); margin-bottom:-6px; }
+            #live-panel { min-height:0; overflow-y:auto; } #game-tab .col-left > .card:not(#live-panel) { flex:none; }
+            body.every #live-panel .card-title, body.every #live-panel label.note { display:none !important; }
+            #pitch-count-input, #pitch-count-input ~ .btn, #game-tab .score-btn { height:36px; min-height:0; }
+            #game-tab { --tall:calc(11vh - 24px); }
+            #game-tab .col-left, #game-tab .col-mid, #game-tab .col-right { gap:8px; }
+            #game-tab .card { padding:8px; }
+            #game-tab .card-title { margin-bottom:3px; }
+            #game-tab .player-name { font-size:24px; } #game-tab .player-detail { margin-top:0; } #game-tab .player-game-line { margin-top:1px; }
+            #game-tab .player-divider { margin:6px 0; } #game-tab .batter-stats { margin-top:5px; } #game-tab .stat-item { padding:1px 0; }
+            #game-tab .scoreboard-table td { font-size:26px; padding:0 4px; } #game-tab .team-name { font-size:21px !important; }
+            #game-tab .inning-display { font-size:17px; margin-top:0; }
+            #game-tab .run-btn { min-height:40px; padding:2px 6px; font-size:14px; line-height:1.15; }
+            #live-panel .btn { padding:7px 4px !important; } #live-panel label.note { margin:4px 0 !important; }
+            #game-tab .mid-top { margin-bottom:7px; gap:7px; } #game-tab .mid-top button { padding:9px 4px; font-size:14px; }
+            #game-tab .result-grid { gap:6px; } #game-tab .out-row { gap:6px; margin-top:6px; }
+            #game-tab .result-btn, #game-tab .out-btn-full { min-height:max(45px, var(--tall)); padding:2px; }
+            #game-tab .result-btn .main-text, #game-tab .out-btn-full .main-text { font-size:25px; margin-bottom:0; }
+            #cbl-note { margin-top:7px; padding:6px 10px; font-size:13px; line-height:1.25; }
+            #all-buttons { padding:5px; font-size:13px; }
+            #game-tab .bg-head { margin-bottom:5px; } #game-tab .bg-head .seg button, #quick .btn { padding:6px 12px !important; font-size:13px; }
+            .quick-grid { gap:5px; } .quick-grid button { min-height:max(34px, calc(var(--tall) - 12px)); padding:2px; font-size:13px; line-height:1.15; }
+            #bg-source button, #bg-games button { padding:7px 2px; font-size:13px; } #bg-games { margin-top:4px; }
+            #bg-stats { gap:4px; grid-template-columns:repeat(7,1fr); } #bg-stats:not(:empty) { margin-top:5px; } #bg-stats .chip { min-height:36px; padding:2px 0; font-size:14px; line-height:1.1; }
+            #bg-stats:not(:empty) + .bg-preview { display:none; }          /* the lit stats say the same thing */
+            #game-tab .bg-preview { margin-top:5px; padding:4px 8px; min-height:30px; font-size:16px; } #bg-note { margin-top:3px !important; line-height:1.2; }
+            #game-tab .bso-row { margin-bottom:5px; } #game-tab .bso-val { font-size:36px; }
+            #game-tab .count-btn { padding:11px 4px; } #game-tab .count-btns, #game-tab .foul-row { gap:6px; margin-bottom:6px; } #game-tab .in-play, #game-tab .foul-row { margin-bottom:0; } #game-tab .in-play { margin-top:6px; }
+            #game-tab .btn-foul { padding:9px 4px; font-size:15px; } #game-tab .btn-ibb { font-size:13px; }
+            #bases { margin-top:8px !important; padding-top:7px !important; } #bases .spare { display:none !important; } #diamond { zoom:.86; }
+            #bases .moves { margin-top:7px !important; padding-top:6px !important; } #game-tab .runner-row button { min-height:38px; }
         }
         /* iPad held upright: results across the top, then the score beside the count */
         @media (min-width:701px) and (max-width:900px) {
@@ -427,10 +463,9 @@
                     <button class="out-btn-full" onclick="recordGIDP()"><span class="main-text">GIDP</span><span class="sub-text">Double play</span></button>
                 </div>
                 <div id="cbl-note" role="status" hidden></div>
-                <button id="all-buttons" hidden onclick="allButtons()"></button>
             </div>
             <div class="card" id="quick" hidden>
-                <div class="bg-head"><div class="card-title">Graphics</div><button class="btn" style="padding:8px 14px;" onclick="quickGraphic('')">Clear</button></div>
+                <div class="bg-head"><div class="card-title">Graphics</div><button id="all-buttons" onclick="allButtons()"></button><button class="btn" style="padding:8px 14px;" onclick="quickGraphic('')">Clear</button></div>
                 <div class="quick-grid" id="quick-grid"></div>
             </div>
             <div class="card">
@@ -507,9 +542,9 @@
                 </div>
 
                 <!-- Base Diamond -->
-                <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line);">
-                    <div style="font-size:12px;color:var(--muted);margin-bottom:8px;font-weight:700;">Bases</div>
-                    <div style="position:relative;width:142px;height:142px;margin:0 auto;">
+                <div id="bases" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line);">
+                    <div class="spare" style="font-size:12px;color:var(--muted);margin-bottom:8px;font-weight:700;">Bases</div>
+                    <div id="diamond" style="position:relative;width:142px;height:142px;margin:0 auto;">
                         <!-- Second base (top) -->
                         <button id="base-second" onclick="toggleBase('second')" style="position:absolute;top:0;left:50%;transform:translateX(-50%) rotate(45deg);width:42px;height:42px;border:3px solid var(--faint);background:var(--panel);cursor:pointer;border-radius:4px;transition:background 0.15s,border-color 0.15s;"></button>
                         <div id="base-label-second" class="on-base" style="top:9px;left:50%;"></div>
@@ -529,14 +564,14 @@
                             <line x1="113" y1="65" x2="65" y2="113" stroke="var(--raised)" stroke-width="2"/>
                         </svg>
                     </div>
-                    <div style="display:flex;justify-content:space-between;margin-top:6px;padding:0 4px;">
+                    <div class="spare" style="display:flex;justify-content:space-between;margin-top:6px;padding:0 4px;">
                         <span style="font-size:12px;color:var(--muted);">3B</span>
                         <span style="font-size:12px;color:var(--muted);">2B</span>
                         <span style="font-size:12px;color:var(--muted);">1B</span>
                     </div>
                     <!-- Baserunner Controls -->
-                    <div style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px;">
-                        <div style="font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:700;">Move runner</div>
+                    <div class="moves" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px;">
+                        <div class="spare" style="font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:700;">Move runner</div>
                         <div class="runner-row">
                             <button onclick="moveRunner('first','second')">1st→2nd</button>
                             <button onclick="moveRunner('second','third')">2nd→3rd</button>
@@ -2333,8 +2368,8 @@
         document.querySelectorAll('#bg-source button').forEach(b => b.classList.toggle('on', b.dataset.v === (games ? 'games' : bg.source)));
         document.querySelectorAll('#bg-games button').forEach(b => b.classList.toggle('on', b.dataset.v === bg.source));
         byId('bg-games').hidden = !games;
-        const chips = bg.offers.map(s => `<button class="chip" data-v="${s}">${s}</button>`).join('');
-        if (chips !== bgChips) byId('bg-stats').innerHTML = bgChips = chips;
+        const chips = bg.offers.map(s => `<button class="chip" data-v="${s}">${s}<small></small></button>`).join('');
+        if (chips !== bgChips) { byId('bg-stats').innerHTML = bgChips = chips; bgBatterKey = ''; }
         document.querySelectorAll('#bg-layout button').forEach(b => b.classList.toggle('on', b.dataset.v === bg.layout));
         document.querySelectorAll('#bg-stats button').forEach(b => b.classList.toggle('on', bg.stats.includes(b.dataset.v)));
         const side = gameState.top_inning ? 'away' : 'home', t = gameState[side];
@@ -2342,7 +2377,8 @@
         const key = JSON.stringify([bg, side, p.name, p.at_bats, p.hits, p.rbi, p.runs, p.sb, p.season_ab, p.career_games, gameState.bases, Math.floor(Date.now() / 10000)]);
         if (key !== bgBatterKey) { bgBatterKey = key; api('/api/batter-graphic').then(d => d.preview && showPreview(d)); }
     }
-    function showPreview({preview: f, note}) {
+    function showPreview({preview: f, note, numbers, source}) {
+        if (source === gameState.batter_graphic.source) byId('bg-stats').querySelectorAll('button').forEach(b => b.lastChild.textContent = numbers[b.dataset.v] || '–');
         const n = byId('bg-note');
         n.className = 'note'; n.textContent = note;
         let html = `<span class="t">${esc(f.stat_title)}</span>`;
@@ -2367,8 +2403,8 @@
     byId('bg-games').onclick = e => e.target.dataset.v && setGraphic({source: e.target.dataset.v});
     byId('bg-layout').onclick = e => e.target.dataset.v && setGraphic({layout: e.target.dataset.v});
     byId('bg-stats').onclick = e => {
-        const s = e.target.dataset.v; if (!s) return;
-        const now = gameState.batter_graphic.stats;
+        const chip = e.target.closest('button'); if (!chip) return;
+        const s = chip.dataset.v, now = gameState.batter_graphic.stats;
         const next = now.includes(s) ? now.filter(x => x !== s) : [...now, s];
         if (!next.length) return showToast('Keep at least one stat', 'var(--raised)');
         if (next.length > 4) return showToast('Four stats is the most. Tap one to remove it first.', 'var(--raised)');
@@ -2396,9 +2432,9 @@
             frozen: `The CBL box score hasn't changed in ${l.still} minutes. Score everything here until it moves again.`}[l.state] || '';
         note.hidden = !text; note.className = l.state === 'waiting' ? 'soft' : '';
         if (note.textContent !== text) note.textContent = text;
-        byId('all-buttons').hidden = l.state !== 'live';
         byId('all-buttons').textContent = now ? 'Show every scoring button' : 'Show fewer buttons';
         byId('quick').hidden = l.state !== 'live';
+        document.body.classList.toggle('every', !now);
         if (!byId('quick-grid').children.length) byId('quick-grid').innerHTML = Object.entries(QUICK).map(([id, name]) => `<button data-id="${id}" onclick="quickGraphic('${id}')">${name}</button>`).join('');
         for (const b of byId('quick-grid').children) b.classList.toggle('on', gameState.quick.up.includes(b.dataset.id));
     }
@@ -2434,7 +2470,7 @@
             html += '<p class="note" style="margin-bottom:8px;">Off. Stats come from the result buttons.</p><button class="btn" style="width:100%;" onclick="openTab(\'setup\')">Connect to a CBL game</button>';
         } else {
             html += l.error ? `<p class="note bad">${esc(l.error)}</p>`
-                : `<p class="note good">${l.age === null ? 'Connecting…' : 'Connected'}</p>`;
+                : l.state === 'frozen' ? '<p class="note bad">Connected, but not moving</p>' : `<p class="note good">${l.age === null ? 'Connecting…' : 'Connected'}</p>`;
             if (l.age !== null && l.age > 60) html += `<p class="note bad">Last update ${Math.round(l.age / 60)} min ago</p>`;
             if (l.kept.length) html += `<p class="note">Your entry is ahead of the CBL: ${esc(l.kept.join(', '))}</p>`;
             if (l.unmatched.length) html += `<p class="note">In the CBL box score but not your lineup: ${esc(l.unmatched.join(', '))}</p>`;

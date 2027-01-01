@@ -485,7 +485,9 @@ Every scoring button comes back by itself, with a message under them saying why,
 
 The graphics make room for them, and are still on the Graphics page. Score everything until the message goes away, then the page goes back to the short version.
 
-**Show scorebug** under Move runner is always there. It is red while the scorebug is up.
+With the iPad on its side, the whole tab fits on the screen without scrolling.
+
+**Show scorebug** under the runner buttons is always there. It is red while the scorebug is up.
 
 Balls, strikes, outs, runs, errors, base runners and your pitch count are never changed by the CBL. The result buttons always work:
 

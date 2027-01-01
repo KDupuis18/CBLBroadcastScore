@@ -1442,6 +1442,22 @@ def test_the_ipad_gets_every_button_back_when_the_cbl_stops(client, monkeypatch)
     sb.live_disconnect()
 
 
+def test_the_batters_own_number_is_under_each_stat(client):
+    setup_game(client)
+    pick = lambda source: json.loads(client.post('/api/batter-graphic', json={'source': source}).data)
+    p = away(0)
+    p.update(at_bats=3, hits=2, plate_appearances=3, rbi=4)
+    d = pick('today')
+    assert set(d['numbers']) <= set(d['offers']) and (d['numbers']['H-AB'], d['numbers']['RBI'], d['numbers']['HR']) == ('2-3', '4', '0')
+    season = pick('season')['numbers']
+    assert season['AVG'] == sb.batter_stat_line(p, 'season')['AVG'] and 'H-AB' not in season
+    assert json.loads(client.get('/api/batter-graphic').data)['numbers'] == season
+    for source in ('last_season', 'career', 'last_5', 'other'):
+        assert isinstance(pick(source)['numbers'], dict)
+    for source in ('info', 'auto'):
+        assert pick(source)['numbers'] == {}         # these choose for themselves
+
+
 def test_the_graphics_on_the_ipads_game_tab(client):
     setup_game(client)
     quick = lambda: json.loads(client.get('/api/state').data)['quick']
