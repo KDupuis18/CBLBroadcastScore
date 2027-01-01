@@ -1383,6 +1383,7 @@ game_state = {
     'last_play': None,           # {'batter': lineup index, 'result': 'GO'}: who gets the RBI if a runner then scores
     'record': {},                # who was pitching for each side when the lead last changed hands
     'put_on_by': {},             # {runner: the pitcher who let them on}
+    'placed': '',                # the runner this half inning started with, in extra innings, until they have reached base by themselves
     'walk_to': {},               # {'name': the pitcher a walk goes to, when it isn't the one on the mound}
     'last_foul': {},             # {'at', 'side'} of the last one the scorebug played
     'last_extra': {},            # {'at', 'side', 'kind'} of the last walk or double play, for a look that has an animation for it
@@ -1767,6 +1768,8 @@ def save_config_endpoint():
                 one_of(data[way], ['match', *(w['id'] for w in wipes.all())], 'wipe')
         if 'program' in data:
             one_of(data['program'], ('vmix', 'obs'), 'broadcast program')
+        if 'extra_innings' in data:
+            one_of(data['extra_innings'], ('', 'empty'), 'extra innings rule')
         if 'wipe_player' in data:
             one_of(data['wipe_player'], ('', 'on'), 'wipe')
         if 'break_sound' in data:
@@ -2417,11 +2420,39 @@ def count_pitch(**stats):
     if pitcher:
         for stat, n in {'pitch_count': 1, **stats}.items():
             pitcher[stat] += n
+        owners, placed = game_state.setdefault('put_on_by', {}), game_state.get('placed')
+        if placed and not owners.get(placed):       # belongs to whoever throws the first pitch of the inning
+            owners[placed] = pitcher.get('name', '')
     return pitcher
 
 def put_on(runner):
     """A new runner belongs to whoever is pitching, even after that pitcher leaves."""
     game_state.setdefault('put_on_by', {})[runner] = (active_pitcher() or {}).get('name', '')
+    if runner == game_state.get('placed'):
+        game_state['placed'] = ''
+
+def runner_in_extras():
+    """Whether extra innings start with a runner on second in this game. The CBL does that in every game but the playoffs."""
+    if setting(load_config(), 'extra_innings') == 'empty' or setup_state()['playoff'] == 'yes':
+        return False
+    return not playoff_games(int(season_year(SUPABASE_SEASON)))[1]
+
+def start_half():
+    """Empty the bases for a new half inning. In extra innings whoever finished that team's last time up starts on second."""
+    game_state['bases'], game_state['placed'] = empty_bases(), ''
+    if game_state['inning'] > regulation() and safely('The extra innings runner', runner_in_extras, False):
+        team = batting_team()
+        runner = runner_label(team, team['lineup'][(team['current_batter_index'] - 1) % 9])
+        game_state['bases']['second'] = game_state['placed'] = runner
+        game_state.setdefault('put_on_by', {}).pop(runner, None)
+        team['placed'] = (team.get('placed') or 0) + 1
+    trigger_vmix_bases()
+
+def taken_off(*runners):
+    """Runners removed by hand. If the one an extra inning started with is among them, it is as if they were never there."""
+    if game_state.get('placed') and game_state['placed'] in runners:
+        batting_team()['placed'] -= 1
+        game_state['placed'] = ''
 
 def responsible_for(runner):
     """The pitcher charged if this runner scores."""
@@ -2435,6 +2466,8 @@ def charge_runs(runners):
         pitcher = responsible_for(runner) if runner else active_pitcher()
         if pitcher:
             pitcher['runs_allowed'] += 1
+            if runner and runner == game_state.get('placed'):       # the CBL doesn't count this run as earned
+                pitcher['unearned'] = (pitcher.get('unearned') or 0) + 1
             this_request.setdefault('charged', []).append(pitcher.get('name', ''))
 
 def add_out():
@@ -2568,7 +2601,7 @@ def winning_run(reply):
 
 # What the CBL box score fills in. Pitch counts are always the scorer's.
 CBL_BATTING = ('at_bats', 'plate_appearances', 'hits', 'rbi', 'runs', 'sb', 'game_stats', 'at_bat_log')
-CBL_PITCHING = ('outs_recorded', 'strikeouts', 'walks', 'hits_allowed', 'runs_allowed')
+CBL_PITCHING = ('outs_recorded', 'strikeouts', 'walks', 'hits_allowed', 'runs_allowed', 'unearned')
 
 def posted_first(play):
     """Whether the CBL's lines have this play already. For a run or an out, they add up to more than has been scored here."""
@@ -2917,6 +2950,7 @@ def remove_runner():
     """Take a runner off without recording an out."""
     base = one_of((request.json or {}).get('base'), empty_bases(), 'base')
     save_state_to_history()
+    taken_off(game_state['bases'][base])
     game_state['bases'][base] = None
     trigger_vmix_bases()
     return jsonify({'success': True, 'bases': game_state['bases']})
@@ -2940,6 +2974,7 @@ def toggle_base():
     base = one_of(data.get('base'), empty_bases(), 'base')
     save_state_to_history()
     if game_state['bases'][base]:
+        taken_off(game_state['bases'][base])
         game_state['bases'][base] = None
     else:
         # Use provided name or generic
@@ -2951,6 +2986,7 @@ def toggle_base():
 @app.route('/api/clear-bases', methods=['POST'])
 def clear_bases():
     save_state_to_history()
+    taken_off(*game_state['bases'].values())
     game_state['bases'] = empty_bases()
     trigger_vmix_bases()
     return jsonify({'success': True})
@@ -2986,12 +3022,13 @@ def manual_inning():
     cancel_advance()                # or the sides would change again when its wait ends
     if game_state.get('batter_done') or game_state.get('batter_leads_off'):
         finish_batter()
+    taken_off(*game_state['bases'].values())
     game_state['last_half'] = game_state['last_play'] = None
     game_state['inning'], game_state['top_inning'] = inning, bool(data.get('top'))
     game_state['game_final'] = game_state['walk_off'] = False
     game_state['outs'] = 0
     clear_count()
-    game_state['bases'] = empty_bases()
+    start_half()
     return jsonify({'success': True})
 
 def before_today(player, blank):
@@ -3016,6 +3053,7 @@ def reset_game():
     slabs.innings_done(clear=True)
     for key in ('record', 'put_on_by'):
         game_state[key] = {}
+    game_state['placed'] = ''
     setup_state()['looks'] = {}
     team_library.dress({})             # special jerseys are for one game
     game_state['batter_done'] = game_state['batter_leads_off'] = game_state['walk_off'] = False
@@ -3042,7 +3080,7 @@ def reset_game():
     for team in [game_state['away'], game_state['home']]:
         team['lineup'] = [before_today(p, init_player()) for p in team['lineup']]
         team['pitchers'] = [before_today(p, init_pitcher()) for p in team['pitchers'][:1]]      # the starter
-        team['inning_runs'], team['lob'] = [], 0
+        team['inning_runs'], team['lob'], team['placed'] = [], 0, 0
         team['substituted_players'] = []
     
     game_state['last_play'] = None
@@ -3554,6 +3592,8 @@ def keep_runners(team):
         if not any(p is player for p in team['lineup']):
             player = team['lineup'][spot]
         old, bases[base] = bases[base], runner_label(team, player)
+        if old == game_state.get('placed'):
+            game_state['placed'] = bases[base]
         owners[bases[base]] = before.get(old, '')
 
 
@@ -3747,8 +3787,6 @@ def change_inning():
     game_state['outs'] = 0
     game_state['last_play'] = None
     clear_count()
-    game_state['bases'] = empty_bases()
-    trigger_vmix_bases()
 
     # A finished game stays on the inning it ended in
     away_runs, home_runs = game_state['away']['score']['R'], game_state['home']['score']['R']
@@ -3759,9 +3797,12 @@ def change_inning():
             game_state['inning'] += 1
     game_state['last_half'] = {'inning': ended, 'top': not was_bottom, 'next': batting_team()['current_batter_index'], 'at': time.time()}
 
-    if game_state['game_final']:
-        game_over()
-        print(f"[Game Final] {game_state['away']['name']} {away_runs} - {game_state['home']['name']} {home_runs}")
+    if not game_state['game_final']:
+        return start_half()
+    game_state['bases'] = empty_bases()
+    trigger_vmix_bases()
+    game_over()
+    print(f"[Game Final] {game_state['away']['name']} {away_runs} - {game_state['home']['name']} {home_runs}")
 
 
 # ============================================================================
@@ -4134,6 +4175,35 @@ def player_table(p, kind):
         rows.append({'label': 'Career', 'cells': total})
     return {'heads': BATTING_TABLE if kind == 'batting' else PITCHING_TABLE, 'rows': rows, 'loading': not ready}
 
+def joined(name, team_name):
+    """When and from where someone who is new to a team this season came: 'December 2, in a trade from the Kitchener Panthers'.
+    '' for everyone else, and while it isn't known who was here before. It never waits for the CBL."""
+    roster = team_standing(team_name)
+    came = (roster.get(cbl_feed.match_name(name, roster)) or {}).get('came')
+    if not came:
+        return ''
+    day, year = datetime.strptime(came['day'], '%Y-%m-%d'), _num(season_year(SUPABASE_SEASON))
+    day = f'{day:%B} {day.day}'
+    if came['trade']:
+        return f'{day}, in a trade' + (f" from the {came['team']}" if came['team'] else '')
+    if not all([career_ready(kind) for kind in ('batting', 'pitching')]):
+        return ''
+    past, earlier = {}, False
+    for kind in ('batting', 'pitching'):
+        seasons = _career_seasons.get(kind, {})
+        for y, line in seasons.get(cbl_feed.match_name(name, seasons) or '', {}).get('years', {}).items():
+            if int(y) < year:
+                past.setdefault(int(y), set()).update(t for t in line.get('teams', ()) if t)
+        earlier = earlier or elsewhere.earlier(name, _career_found.get(kind, {}), year)
+    if not past:
+        return day if earlier else f'{day}, new to the CBL'
+    last, teams = max(past), sorted(past[max(past)])
+    if last < _num(season_year(LAST_SEASON)):
+        return f'{day}, last in the CBL in {last}'
+    if not teams or _match_team(team_name, CBL_TEAM_NAMES) in [_match_team(t, CBL_TEAM_NAMES) for t in teams]:
+        return ''                       # signed again by the team they were with
+    return f"{day}, after last season with the {' and '.join(teams)}"
+
 @app.route('/api/player', methods=['GET', 'POST'])
 def player_page():
     """One player for the pop-up on the commentators' screen. A POST keeps how to say the name."""
@@ -4152,7 +4222,8 @@ def player_page():
     return jsonify({'name': p['name'], 'number': p.get('number', ''), 'position': 'Pitcher' if role == 'pitch' else p.get('position', ''), 'team': team['name'],
                     'colour': get_team_assets(team['name'])['primary'], 'photo': shot['url'] if shot else row.get('headshot_url') or '',
                     'say': say_name(team, p), 'own': cbl_feed.career_name(p['name']) in names_said.own,
-                    'facts': profiles.facts(row, page) + [['Before', other_leagues.sentence(line)] for line in [elsewhere.line(p['name'], role)] if line], 'games': profiles.games(page, kind, other), 'against': other, 'waiting': bool(row) and page is None,
+                    'facts': [['Joined', came] for came in [safely('How they joined', lambda: joined(p['name'], team['name']), '')] if came]
+                    + profiles.facts(row, page) + [['Before', other_leagues.sentence(line)] for line in [elsewhere.line(p['name'], role)] if line], 'games': profiles.games(page, kind, other), 'against': other, 'waiting': bool(row) and page is None,
                     'close': [t.split(': ', 1)[1] for t in nearly_there() if t.startswith(p['name'] + ' (')], 'table': player_table(p, kind)})
 
 NEARLY = {'hr': 1, 'rbi': 3, 'sb': 1, 'h': 2, 'k': 5}      # how close to a milestone is worth a mention: what a good game could bring
@@ -8986,10 +9057,11 @@ def up_so_far():
     return team['lineup'] + team.get('substituted_players', [])
 
 def trips_scored():
-    """How many at-bats the team batting has finished, going by what was scored here: each is a run, an out, left on, or on base now."""
+    """How many at-bats the team batting has finished, going by what was scored here: each is a run, an out, left on, or on base now.
+    The runners extra innings start with didn't bat."""
     team = batting_team()
     return (team['score']['R'] + 3 * (game_state['inning'] - 1) + game_state['outs'] + (team.get('lob') or 0)
-            + sum(1 for runner in game_state['bases'].values() if runner))
+            + sum(1 for runner in game_state['bases'].values() if runner) - (team.get('placed') or 0))
 
 def live_apply(box, force=False):
     """Merge a parsed box score into both teams."""
@@ -9448,8 +9520,8 @@ def reads_now():
     half, reads, done = half_over(), all_reads(), slabs.innings_done()
     n = ads.number(*half) if half else ads.number(g['inning'], g['top_inning']) - 1
     start = (g.get('last_half') or {}).get('next', 0)
-    # The words stay up until the first batter is done. Nobody is on base until then, so they are in nobody's way
-    fresh = bool(half) or not (g['outs'] or g.get('batter_done') or any(g['bases'].values()) or batting_team()['current_batter_index'] != start)
+    # The words stay up until the first batter is done. Nobody has reached base until then, so they are in nobody's way
+    fresh = bool(half) or not (g['outs'] or g.get('batter_done') or any(r and r != g.get('placed') for r in g['bases'].values()) or batting_team()['current_batter_index'] != start)
     inning = n // 2 + 1
     missed = [r for r in reads.get((inning - 1) * 2, []) if r['inning'] and inning not in done]
     if fresh:
@@ -10129,7 +10201,7 @@ def run_checks(out):
                 f'{some(list(dict.fromkeys(back)))}: the CBL has someone of that name from years ago. Say if it is them on the New players tab' if back else ''])))
         pitch = time_words(setup['first_pitch'])
         check('Game', 'First pitch', 'good' if pitch else 'look', pitch or 'No time, so Starting soon can’t count down')
-        check('Game', 'Length', 'good', f'{regulation()} innings')
+        check('Game', 'Length', 'good', f"{regulation()} innings, then {'a runner on second' if runner_in_extras() else 'extra innings with the bases empty'}")
         umps = [u for u in setup['umpires'].values() if u]
         check('Game', 'Umpires', 'good' if umps else 'look', f'{len(umps)} named' if umps else 'None named')
         crew = [c['name'] for c in setup['broadcasters'] if c['name']]

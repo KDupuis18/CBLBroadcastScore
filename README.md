@@ -67,6 +67,7 @@ How a game ends:
 
 - By itself, 15 seconds after the last out or a walk-off, so there is time to put a runner in or press **Undo**. After a walk-off, scoring another pitch means the game goes on.
 - **Innings** in Game setup is 9, or 7 for a doubleheader. A tie plays on either way.
+- In extra innings each half starts with a runner on second by itself, as the CBL plays it: the player who bats just before the first one up. The run isn't earned if they score. If someone runs for them, make the change as usual, or tap second base to take them off and tap it again to choose another runner. Playoff games start with the bases empty. **Settings > Extra innings start with** turns it off for a game played another way.
 - **Controls > End Game** is for one that is called. The final is whatever the score is then.
 - **Undo** brings back a game that ended by mistake. Until then, plays are refused.
 
@@ -422,7 +423,7 @@ Open `http://<this PC's IP>:5000/stats` on their laptop, tablet or monitor. It u
 
 - Solid green is the batter at the plate. Pale green is on deck and in the hole. After the third out, the first three batters for the other team are pale green.
 - Batters' season numbers include today. Pitchers' season numbers are coming into today.
-- Click or tap a player for everything about them: today, this season, every season back to 2010, career, their last five games, how they've done against tonight's opponent this season, age, hometown, awards, and any milestone they are close to. It stops above the countdown, so a break is never covered.
+- Click or tap a player for everything about them: today, this season, every season back to 2010, career, their last five games, how they've done against tonight's opponent this season, age, hometown, awards, and any milestone they are close to. For someone new to the team this season, **Joined** says when and how: in a trade, from another CBL team, or new to the CBL. It stops above the countdown, so a break is never covered.
 - How to say a name is in gold beside it, from the CBL. To add or fix one, open the player and type it under **How to say it**. It is kept on this PC for every game. Save it blank to go back to the CBL's.
 - While the ads play, the bottom of the page counts down the time left in the break, and turns red for the last 15 seconds. It follows the vMix List chosen under Ad breaks, or the ads page in OBS, whether or not the scoreboard fills it.
 - The rest of the time, the space under the lineups shows the next break, how the runs scored, who is close to a milestone, the weather, season series and umpires, and the other CBL scores. As substitutes and relievers are added above, it shows fewer lines so the page still fits.

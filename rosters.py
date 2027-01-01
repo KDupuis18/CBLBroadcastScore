@@ -46,15 +46,28 @@ def changes(move):
     return [] if not now or re.match('exercised', str(words), re.I) else [(n, now) for n in named(words)]
 
 
+def _came(move):
+    """{day, trade, team} for someone a transaction brought in: when, and who they were traded from."""
+    day = str(move.get('date') or '')[:10]
+    if move.get('type') not in ('signing', 'trade') or not re.fullmatch(r'\d{4}-\d\d-\d\d', day):
+        return None
+    return {'day': day, 'trade': move['type'] == 'trade', 'team': ' '.join(str(cbl_feed.group(move, 'tradeMetadata').get('other_team') or '').split())}
+
+
 def after(start, moves):
-    """{career name: {name, status}} for one team, from its starting roster and its transactions in any order."""
+    """{career name: {name, status}} for one team, from its starting roster and its transactions in any order.
+    came says how anyone who was brought in since got there."""
     team = {cbl_feed.career_name(name): {'name': name, 'status': status} for name, status in start}
     # On the same day a release counts last, as it does on the CBL's page
     for move in sorted(moves, key=lambda m: (str(m.get('date') or '')[:10], MOVES.get(m.get('type')) == GONE)):
         for name, now in changes(move):
             key = cbl_feed.match_name(name, team)
             key = key if key in team else cbl_feed.career_name(name)
-            team[key] = {'name': name if now == ACTIVE or key not in team else team[key]['name'], 'status': now}
+            was, came = team.get(key, {}), _came(move) if now == ACTIVE else None
+            team[key] = {**was, 'name': name if now == ACTIVE or not was else was['name'], 'status': now}
+            # Some trades are listed as a signing as well
+            if came and not (was.get('came', {}).get('trade') and was['came']['day'] == came['day']):
+                team[key]['came'] = came
     return team
 
 

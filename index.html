@@ -889,6 +889,8 @@
         <input class="set-input gap" id="cfg-abbrev">
         <label class="set-label" for="cfg-program">Broadcast program</label>
         <select class="set-input gap" id="cfg-program" onchange="saveSettings()"><option value="vmix">vMix</option><option value="obs">OBS, which hides everything that only works with vMix</option></select>
+        <label class="set-label" for="cfg-extras">Extra innings start with</label>
+        <select class="set-input gap" id="cfg-extras" onchange="saveSettings()"><option value="">A runner on second, except in the playoffs (the CBL’s rule)</option><option value="empty">The bases empty</option></select>
         <a class="add-btn" href="/setup" style="display:block;text-align:center;text-decoration:none;">Broadcast name, logo and graphic look</a>
         <details class="note" id="version" style="margin-top:12px;" hidden><summary style="min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;"><b></b><span style="text-decoration:underline;">What’s new</span></summary><ul style="margin:0 0 8px 18px;"></ul></details>
         <button class="add-btn" onclick="checkUpdates(this)" style="width:100%;margin-top:8px;">Check for updates</button>
@@ -1190,6 +1192,9 @@
                 const lbl = document.getElementById('base-label-' + b);
                 if (lbl) lbl.textContent = bases[b] || '';
             });
+            const half = gameState.inning + (gameState.top_inning ? 't' : 'b');
+            if (extraHalf && extraHalf !== half && gameState.placed) showToast(`Extra innings: ${gameState.placed} starts on second`, 'var(--good-bg)', 6000);
+            extraHalf = half;
 
             document.getElementById('balls-num').textContent   = gameState.balls;
             document.getElementById('strikes-num').textContent = gameState.strikes;
@@ -1521,6 +1526,7 @@
             set('cfg-team-name',   cfg.team_name);
             set('cfg-abbrev',      cfg.home_team_abbrev);
             byId('cfg-program').value = cfg.program === 'obs' ? 'obs' : 'vmix';
+            byId('cfg-extras').value = cfg.extra_innings === 'empty' ? 'empty' : '';
             api('/api/update').then(u => { byId('update-early').checked = !!u.early; const b = byId('go-back'); b.hidden = !u.back; b.dataset.to = /^\d/.test(u.back) ? `version ${u.back}` : u.back; b.textContent = `Go back to ${b.dataset.to}`; if (u.words) byId('update-words').textContent = u.words;
                 const v = byId('version'); v.hidden = !u.version; if (!u.version) return;
                 v.querySelector('b').textContent = `Version ${u.version}${u.date ? `, released ${u.date}` : ''}`; v.querySelector('ul').innerHTML = u.new.map(n => `<li>${esc(n)}</li>`).join(''); });
@@ -1563,6 +1569,7 @@
             team_name:               get('cfg-team-name'),
             home_team_abbrev:        get('cfg-abbrev'),
             program:                 get('cfg-program'),
+            extra_innings:           get('cfg-extras'),
             cbl_stats_url:           get('cfg-cbl-stats-url'),
             vmix_host:               get('cfg-vmix-host'),
             vmix_port:               parseInt(get('cfg-vmix-port')) || 8088,
@@ -1802,6 +1809,7 @@
     }
 
     /* Base controls */
+    let extraHalf = '';              // the half inning last seen, to say so once when a new one starts with a runner on
     async function toggleBase(base) {
         const bases = gameState.bases || {};
         if (bases[base]) {

@@ -6067,7 +6067,7 @@ def test_seven_innings_and_umpires_stay_for_a_doubleheader_only(client):
     assert setup()['innings'] == 9 and not any(setup()['umpires'].values())
     setup_game(client, innings=setup()['innings'])
     length = next(c for c in client.get('/api/gameday').get_json()['checks'] if c['name'] == 'Length')
-    assert sb.regulation() == 9 and length['detail'] == '9 innings'
+    assert sb.regulation() == 9 and length['detail'] == '9 innings, then a runner on second'
 
 
 def test_a_milestone_is_in_the_auto_save_before_the_next_press(client):
@@ -8052,3 +8052,116 @@ def test_a_lower_third_knows_when_a_ticker_is_on_the_other_screen(slabs):
     assert strip(1) and not strip(2)
     slabs.get('/api/slab/hide?screen=2')
     assert not strip(1)
+
+
+def extras(c, inning=10, top=True, **setup):
+    """The game at the start of a half inning, got to the way a scorer does. The eighth hitter was the last one up for that side."""
+    if setup:
+        setup_game(c, **setup)
+    for side in ('away', 'home'):
+        sb.game_state[side]['current_batter_index'] = 8
+    sb.game_state.update(inning=inning if not top else inning - 1, top_inning=not top, game_final=False)
+    assert c.post('/api/change-inning').get_json()['success']
+    return sb.game_state
+
+
+def test_extra_innings_start_with_a_runner_on_second(slabs):
+    press = lambda path, **data: slabs.post(f'/api/{path}', json=data).get_json()
+    g = extras(slabs)
+    assert (g['inning'], g['top_inning'], g['bases']) == (10, True, {'first': None, 'second': 'Player8', 'third': None})
+    # Nobody has batted yet, so what the announcer has to read is still up, and he never counts as a trip to the plate
+    assert sb.trips_scored() == 27 and sb.reads_now() is not None
+    # He belongs to whoever starts the inning, and the CBL doesn't count his run as earned
+    press('ball')
+    press('add-player-entry', role='pitcher', team='home', name='Rel Iever', number='40')
+    press('hit', type='single')
+    if g['bases']['third']:
+        press('move-runner', **{'from': 'third', 'to': 'scores'})
+    first, second = g['home']['pitchers']
+    assert (first['runs_allowed'], first['unearned'], second['runs_allowed'], g['away']['score']['R']) == (1, 1, 0, 1)
+    assert next(p for p in g['away']['lineup'] if p['name'] == 'Away Player8')['runs'] == 1
+    # The next side gets its own, and one who is stranded is left on base
+    press('change-inning')
+    assert (g['inning'], g['top_inning'], g['bases']['second'], g['away']['lob']) == (10, False, 'Hitter9', 1)
+    press('undo')
+    assert g['top_inning'] and g['bases']['first'] == 'Player9' and g['away']['placed'] == 1
+
+
+def test_when_extra_innings_start_empty(slabs, monkeypatch):
+    on = lambda **how: extras(slabs, **how)['bases']['second']
+    assert on(inning=9) is None and on(inning=10) == 'Player8' and on(inning=12, top=False) == 'Hitter8'
+    # A seven inning game gets there in the 8th
+    assert on(inning=7, innings=7) is None and on(inning=8, innings=7) == 'Player8'
+    # Never in the playoffs, which the scoreboard knows from the schedule or from being told
+    sb.setup_state().update(innings=9, playoff='yes')
+    assert on() is None
+    sb.setup_state()['playoff'] = 'auto'
+    day = sb.game_state['game_date'] = f'{sb.season_year(sb.SUPABASE_SEASON)}-08-20'
+    monkeypatch.setattr(sb.playoffs, 'games', lambda year: [{'day': day, 'away': 'London Majors', 'home': sb.game_state['home']['name'], 'away_score': None, 'home_score': None}])
+    assert sb.playoff_games(int(day[:4]))[1] and on() is None
+    sb.setup_state()['playoff'] = 'no'
+    assert on() == 'Player8'
+    # A league that plays it another way can turn it off
+    monkeypatch.setattr(sb, 'load_config', lambda was=sb.load_config: {**was(), 'extra_innings': 'empty'})
+    assert on() is None
+    assert slabs.post('/api/config/save', json={'extra_innings': 'sometimes'}).get_json()['success'] is False
+
+
+def test_how_a_new_player_got_here(slabs, monkeypatch):
+    import rosters
+    year = int(sb.season_year(sb.SUPABASE_SEASON))
+    move = lambda kind, words, day, **deal: {'type': kind, 'description': words, 'date': day, 'tradeMetadata': deal or None}
+    deal = lambda name, **more: {'acquired_players': [{'name': name}], 'sent_players': [], **more}
+    team = rosters.after([('Old Hand', 'active'), ('Hurt Hand', 'injured')], [
+        move('trade', 'Trade', '2026-12-02', **deal('Pat Trade', other_team='Kitchener Panthers')), move('signing', 'Sign Pat Trade', '2026-12-02'),
+        move('trade', 'Trade', '2026-12-03', **deal('Kit Unknown')), move('signing', 'Sign Away Player1', '2026-11-14'), move('signing', 'Sign Back Again', '2026-11-05'),
+        move('signing', 'Sign Other Team', '2026-11-06'), move('signing', 'Sign Long Away', '2026-11-07'), move('signing', 'Sign Same Name', '2026-11-08'),
+        move('signing', 'Sign No Date', ''), move('return-from-injured-list', 'Move from Injured List. Hurt Hand', '2026-11-09')])
+    assert team['pat trade']['came'] == {'day': '2026-12-02', 'trade': True, 'team': 'Kitchener Panthers'} and not any('came' in team[n] for n in ('old hand', 'hurt hand', 'no date'))
+    monkeypatch.setattr(rosters, '_kept', {sb.SUPABASE_SEASON: (0, {'LONDONMAJORS': team})})
+    says = lambda name: sb.joined(name, 'London Majors')
+    assert says('Pat Trade') == 'December 2, in a trade from the Kitchener Panthers' and says('Kit Unknown') == 'December 3, in a trade'
+    assert {says(n) for n in ('Old Hand', 'Hurt Hand', 'No Date', 'Nobody Known')} == {''}
+    # Until every season has been read nobody is called new
+    assert says('Away Player1') == ''
+    played = lambda *years: {'years': {y: {'teams': list(teams)} for y, *teams in years}}
+    found = {'back again': played((year - 1, 'London Majors')), 'other team': played((year - 2, 'London Majors'), (year - 1, 'Guelph Royals', 'Barrie Baycats'), (year, 'London Majors')),
+             'long away': played((year - 3, 'London Majors')), 'same name': {'years': {year: {'teams': ['London Majors']}}, 'before': {2011: {'teams': ['London Majors']}}}}
+    monkeypatch.setattr(sb, 'career_ready', lambda kind, wait=0: True)
+    monkeypatch.setattr(sb, '_career_seasons', {'batting': {}, 'pitching': found})
+    monkeypatch.setattr(sb, '_career_found', {'batting': {}, 'pitching': found})
+    assert says('Away Player1') == 'November 14, new to the CBL' and says('Back Again') == ''
+    assert says('Other Team') == 'November 6, after last season with the Barrie Baycats and Guelph Royals'
+    assert says('Long Away') == f'November 7, last in the CBL in {year - 3}' and says('Same Name') == 'November 8'
+    # It is the first thing in the commentators' pop-up
+    monkeypatch.setattr(sb, 'find_career', lambda *a, **k: None)
+    facts = slabs.get('/api/player', query_string={'side': 'away', 'name': 'Away Player1', 'role': 'bat'}).get_json()['facts']
+    assert facts[0] == ['Joined', 'November 14, new to the CBL']
+
+
+def test_taking_the_extra_innings_runner_off(slabs):
+    g = extras(slabs)
+    for press, data in (('toggle-base', {'base': 'second'}), ('remove-runner', {'base': 'second'}), ('clear-bases', {})):
+        assert (g['bases']['second'], g['away']['placed'], g['placed'], sb.trips_scored()) == ('Player8', 1, 'Player8', 27)
+        slabs.post(f'/api/{press}', json=data)
+        assert (g['bases']['second'], g['away']['placed'], g['placed'], sb.trips_scored()) == (None, 0, '', 27)
+        slabs.post('/api/undo')
+    # Setting the inning by hand puts one on too, and never counts two
+    slabs.post('/api/manual-inning', json={'inning': 10, 'top': True})
+    assert (g['bases']['second'], g['away']['placed']) == ('Player8', 1)
+    slabs.post('/api/manual-inning', json={'inning': 9, 'top': True})
+    assert (g['bases']['second'], g['away']['placed']) == (None, 0)
+    # A pinch runner for him is still the one the inning started with, and batting for himself later makes him a runner like any other
+    g = extras(slabs)
+    with sb.keep_runners(g['away']):
+        g['away']['lineup'][7] = {**sb.init_player(), 'name': 'Quick Legs'}
+    assert g['bases']['second'] == g['placed'] == 'Legs'
+    slabs.post('/api/ball')
+    assert g['put_on_by']['Legs'] == 'Bo Bullpen'
+    sb.put_on('Legs')
+    with sb.app.app_context():
+        sb.charge_runs(['Legs'])
+    assert g['placed'] == '' and not g['home']['pitchers'][0].get('unearned')
+    # A new game starts without any of it
+    slabs.post('/api/reset')
+    assert sb.game_state['placed'] == '' and sb.game_state['away']['placed'] == 0

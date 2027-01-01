@@ -2,6 +2,11 @@
 
 The newest version comes first, and its number is the one the scoreboard shows. Fixes and small additions, such as one new button, change the third number (1.11.2). Major changes change the second (1.12).
 
+## 1.12.10 (January 1, 2027)
+
+- Extra innings start with a runner on second by themselves, as the CBL plays them: the player who bats just before the first one up. Playoff games start with the bases empty. Settings has a choice to turn it off
+- Commentators: a player who is new this season now shows when and how they joined, such as a trade from Kitchener on December 2
+
 ## 1.12.9 (January 1, 2027)
 
 - New: a roster for each team under More > Teams. Change a player's number, position, name pronunciation, height, hometown and more, add someone the CBL hasn't listed, or take someone off. Your changes are used everywhere in place of the CBL's
