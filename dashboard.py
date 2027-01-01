@@ -4,6 +4,7 @@ The panel presses the same plain web addresses a Stream Deck does, and asks /api
 DashBoard's own JavaScript (Rhino), so it keeps to the old kind: var and function, no arrows or template strings."""
 import io
 import json
+import os
 import re
 import xml.etree.ElementTree as ET
 from html import escape
@@ -16,10 +17,10 @@ FILL = (('standings', 'League standings'), ('team-comparison', 'Team comparison'
 TYPED = (('player', 'Player or #', 1, {'player-interview': 'name1'}), ('interviewer', 'Interviewer', 1, {'player-interview': 'name2'}), ('singer', 'Anthem singer', 1, {'anthem': 'name'}),
          ('words', 'Words for the full line', 3, {'full-line': 'headline'}))
 # The In game and More tabs, a row at a time. Nothing that fills the screen is on the first
-IN_GAME = (('Batter', (('batter', 'Batter'), ('at-bats', 'At-bats so far'), ('batter-info', 'Batter info'), ('batter-average', 'Batter and CBL average'))),
+IN_GAME = (('Batter', (('batter', 'Batter'), ('at-bats', 'At-bats so far'), ('batter-info', 'Batter info'), ('batter-average', 'Batter and CBL'))),
            ('Pitcher', (('pitcher', 'Pitcher'), ('pitching-change', 'New pitcher'), ('warming-up', 'Warming up'))),
            ('Game', (('due-up', 'Due up'), ('linescore', 'Linescore'), ('record', 'Record'), ('replay', 'Replay'), ('leaders-home', 'Home team leaders'), ('leaders-away', 'Away team leaders'))),
-           ('CBL leaders', (('leaders-hr', 'Home runs'), ('leaders-rbi', 'RBI'), ('leaders-avg', 'Batting average'), ('leaders-sb', 'Stolen bases'), ('leaders-k', 'Strikeouts'), ('leaders-era', 'ERA'))))
+           ('CBL leaders', (('leaders-hr', 'Home runs'), ('leaders-rbi', 'RBI'), ('leaders-avg', 'Average'), ('leaders-sb', 'Stolen bases'), ('leaders-k', 'Strikeouts'), ('leaders-era', 'ERA'))))
 AFTER = ('player-of-the-game', 'interview', 'game-summary', 'scoring-summary', 'schedule', 'event', 'tickets', 'sign-off')
 MORE = (('Between innings', (('crew', 'Commentary'), ('defense-home', 'Home defence'), ('defense-away', 'Away defence'), ('sponsor-bumper', 'Sponsor bumper'), ('to-break', 'Going to break'), ('from-break', 'Back from break'))),
         ('Around the league', (('around', ''), ('around-last', ''), ('series', ''), ('tape', ''), ('bracket', ''), ('compared', ''))),
@@ -29,7 +30,9 @@ MORE = (('Between innings', (('crew', 'Commentary'), ('defense-home', 'Home defe
 SCORING = (('Ball', 'ball', ''), ('Strike', 'strike', ''), ('Foul', 'foul', ''), ('Out', 'in-play', '{"out": true}'), *(key for side in ('away', 'home') for key in (
     (f'{side.title()} run', 'team-score', json.dumps({'team': side, 'stat': 'R', 'delta': 1})), (f'{side.title()} error', 'team-score', json.dumps({'team': side, 'stat': 'E', 'delta': 1})),
     (f'{side.title()} HR', 'hit', json.dumps({'type': 'hr', 'team': side})))), ('Undo', 'undo', ''))
-SIZES = {'touch': {'across': 5, 'down': 5, 'side': 260, 'foot': 110, 'text': 20, 'gap': 8, 'score': 80, 'plate': 68, 'now': 50}, 'mouse': {'across': 6, 'down': 5, 'side': 190, 'foot': 66, 'text': 14, 'gap': 4, 'score': 48, 'plate': 46, 'now': 34}}
+PICTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'panel_pictures')          # what each graphic looks like, with made-up names
+SPOTS = 24                      # on the Yours tab
+SIZES = {'touch': {'side': 260, 'foot': 110, 'text': 20, 'gap': 8, 'score': 80, 'plate': 68, 'now': 50, 'shot': '.9'}, 'mouse': {'side': 190, 'foot': 66, 'text': 14, 'gap': 4, 'score': 48, 'plate': 46, 'now': 34, 'shot': '.7'}}
 # The same for every team, so a colour always means the same thing. Red is only ever for what is on air, and a team's own colour goes around the buttons.
 LOWER, FULL, ON, READY = 'bg#2B343C;fg#FFFFFF', 'bg#2C4C6B;fg#FFFFFF', 'bg#E0162B;fg#FFFFFF', 'bg#1E7B34;fg#FFFFFF'
 PLAY, LOCKED = 'bg#4A3F6B;fg#FFFFFF', 'bg#1B2127;fg#6F7A83'
@@ -40,7 +43,7 @@ HEAD = 92                       # how tall the strip along the top is
 SCRIPT = r'''
 var PORT = '%(port)s', GIVEN = '%(given)s', REMEMBER = 'scoreboard-address.txt';
 var showing = 'stats', sendTo = 1, locked = true, plates = {away: '', home: ''};
-var painted = {}, heard = 0, asked = 0, said = 0, pictured = '', starting = true;
+var yours = [], painted = {}, heard = 0, asked = 0, said = 0, pictured = '', starting = true;
 
 var base = function () {
     var a = String(params.getValue('address', 0)).replace(/\s/g, '').replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
@@ -125,10 +128,24 @@ var people = function (all) {
     }
     colour('pick-player', up ? '%(on)s' : '%(lower)s');
 };
+var shot = function (name) { return 'bg-u:' + base() + '/api/dashboard-art/graphic/' + name + '.jpg;bg-fill:fit;bg-align:center'; };
+/* The Yours tab: graphics saved on the Graphics page, filled in as they are made, so the panel never has to be downloaded again for one */
+var own = function (all, up) {
+    var i, y;
+    yours = all || [];
+    for (i = 0; i < SPOTS; i++) {
+        y = yours[i];
+        words('y-' + i, y ? y.name : ''); colour('y-' + i, !y ? '%(quiet)s' : up[y.id] ? '%(on)s' : y.full ? '%(full)s' : '%(lower)s');
+        if (heard) { colour('pic-y-' + i, shot(y ? y.picture : 'blank')); }
+    }
+    words('yours-note', yours.length > SPOTS ? (yours.length - SPOTS) + ' more are on the Graphics page' : yours.length ? 'Saved on the Graphics page' : 'Graphics you save on the Graphics page show up here');
+};
+var mine = function (i) { if (yours[i]) { press('/api/slab/toggle?preset=' + yours[i].id); } };
 var picture = function () {
     var url = base() + '/api/dashboard-art/CBL.jpg';
     if (pictured !== url) { pictured = url; ogscript.setStyle('head', 'bg-u:' + url + ';bg-fill:crop;bg-align:west');
         ogscript.setStyle('_top', 'bg-u:' + base() + '/api/dashboard-art/back/CBL.jpg;bg-fill:crop;bg-align:center');
+        for (var id in PICTURES) { ogscript.setStyle('pic-' + id, shot(PICTURES[id])); }
         for (var i = 0; i < PAGES.length; i++) { ogscript.setStyle(PAGES[i], 'bg-u:' + base() + '/api/dashboard-art/page/CBL.jpg;bg-fill:tile'); }
     }
 };
@@ -153,7 +170,8 @@ var paint = function (d) {
         words('screen-' + n, 'Screen ' + n + ': ' + (s.on ? s.name : 'clear'));
         colour('screen-' + n, s.on ? '%(on)s' : '%(quiet)s');
     }
-    people(d.players); lights(d.lights);
+    people(d.players); lights(d.lights); own(d.yours, up);
+    if (d.cue_picture) { colour('pic-cue', shot(d.cue_picture)); }
     words('now-batter', d.now_batter); words('now-pitcher', d.now_pitcher); words('now-bases', d.now_bases);
     words('s-pitching-change', d.fielding + ' pitching change');
     colour('bug', d.bug ? '%(on)s' : '%(lower)s');
@@ -186,7 +204,7 @@ var tick = function () {
         colour('bug', '%(lower)s'); words('inning', ''); words('count', ''); words('outs', ''); words('away', ''); words('home', '');
         colour('away', '%(quiet)s'); colour('home', '%(quiet)s');
         for (i = 1; i <= 2; i++) { words('screen-' + i, 'Screen ' + i); colour('screen-' + i, '%(quiet)s'); }
-        words('cue', ''); words('break', ''); people(null); lights(null);
+        words('cue', ''); words('break', ''); people(null); lights(null); own(null, {});
         words('now-batter', ''); words('now-pitcher', ''); words('now-bases', '');
     }
     if (said && now - said > 6000) { said = 0; words('message', ''); }
@@ -212,12 +230,17 @@ var begin = function () {
 '''
 
 
+def picture_of(preset):
+    """The little picture of a graphic: its own if it has one, or else its design's."""
+    return next((n for n in (preset['id'], preset['slab'].get('design') or 'slab') if re.fullmatch(r'[\w-]+', n) and os.path.isfile(os.path.join(PICTURES, f'{n}.jpg'))), 'blank')
+
+
 def _plain(text):
     """Without the characters a file like this can't hold."""
     return re.sub('[^\t\\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]', '', str(text or ''))
 
 
-def _face(name):
+def face(name):
     """A button's words. DashBoard only wraps them onto a second line if they are written as HTML."""
     name = _plain(name)
     return f'<html><center>{escape(name)}</center></html>' if len(name) > 12 else name
@@ -310,7 +333,8 @@ def panel(presets, address, port, size='touch', full=(), ready=()):
     fit, port = SIZES.get(size) or SIZES['touch'], int(port)
     side, foot, gap = fit['side'], fit['foot'], fit['gap']
     own = {p['id'] for p in presets} - set(ready)
-    presets = [p for p in presets if re.fullmatch(r'[\w-]+', p['id'])]
+    presets = [p for p in presets if p['id'] not in own]              # the Yours tab asks for those
+    shots = {}
     usual = f"size:{fit['text']};font:bold;txt-align:center;"
     pages, keys, made_so_far = [], [], []
     root = ET.Element('abs', contexttype='opengear', id='_top', keepalive='true', style=f'bg{BACK};')
@@ -333,7 +357,7 @@ def panel(presets, address, port, size='touch', full=(), ready=()):
     def button(to, name, path, id='', style=LOWER, does='', **where):
         made_so_far.append(name)
         id = id or f'b-{len(made_so_far)}'
-        made = ET.SubElement(to, 'button', buttontype='push', name=_face(name), id=id, style=f"{usual}look:round;bdr:thick;bdr{EDGE};{style};", **where)
+        made = ET.SubElement(to, 'button', buttontype='push', name=face(name), id=id, style=f"{usual}look:round;bdr:thick;bdr{EDGE};{style};", **where)
         ET.SubElement(made, 'task', tasktype='ogscript').text = does or f"press('{path}');"
 
     cell = {'fill': 'both', 'weightx': '1.0', 'weighty': '1.0', 'insets': f'{gap},{gap},{gap},{gap}'}
@@ -373,7 +397,8 @@ def panel(presets, address, port, size='touch', full=(), ready=()):
         title(root, name, top=str(top + gap), width=str(side - 2 * gap), height='38', **{k: str(int(v) + gap) for k, v in at.items()})
         table = ET.SubElement(root, 'table', width=str(side), **{**where, 'top': str(top + 44)}, **at)
         if cue:
-            label(ET.SubElement(table, 'tr'), '', 'cue', **{**cell, 'weighty': '0.8'})
+            label(ET.SubElement(table, 'tr'), '', 'pic-cue', **{**cell, 'weighty': '0.9'})
+            label(ET.SubElement(table, 'tr'), '', 'cue', **{**cell, 'weighty': '0.6'})
         for words, path, id, style in items:
             button(ET.SubElement(table, 'tr'), words, path, id, style, **cell)
 
@@ -389,9 +414,22 @@ def panel(presets, address, port, size='touch', full=(), ready=()):
         return ET.SubElement(tabs, 'abs', name=name, id=pages[-1])
 
     def graphic(to, p, name='', words=None, **where):
+        shots[p['id']] = picture_of(p)
         path = f"/api/slab/toggle?preset={p['id']}"
         does = f"typed('{path}', {json.dumps(words)});" if words else ''
         button(to, name or p['name'], path, f"p-{p['id']}", FULL if p['slab'].get('design') in full else LOWER, does, **where)
+
+    def pictured(table, ids, heading=''):
+        """A row of little pictures, and the row for the buttons under them, with what the two are at the left."""
+        above, under = ET.SubElement(table, 'tr'), ET.SubElement(table, 'tr')
+        if heading:
+            title(above, face(heading) if ' ' in heading else heading, **{**cell, 'weightx': '.75', 'rowspan': '2'})
+        for id in [*ids, *[''] * (across - len(ids))]:
+            seen = id and (id in byid or id == 'player' or id.startswith('y-'))
+            if id == 'player':
+                shots[id] = 'player'
+            ET.SubElement(above, 'label' if seen else 'blank', **({'name': '', 'id': f'pic-{id}', 'style': f'{usual}bg#1B2127;'} if seen else {}), **{**cell, 'weighty': fit['shot'], 'insets': f'{gap},{gap},0,{gap}'})
+        return under
 
     # Pre-show: what is used every game, then what fills time, then the boxes to type in
     across = 6
@@ -401,7 +439,8 @@ def panel(presets, address, port, size='touch', full=(), ready=()):
         if heading:
             title(ET.SubElement(table, 'tr'), heading, **thin)
         for start in range(0, len(group), across):
-            tr, line = ET.SubElement(table, 'tr'), group[start:start + across]
+            line = group[start:start + across]
+            tr = pictured(table, [id or 'player' for id, _ in line])
             for id, name in line:
                 if not id:
                     button(tr, name, '', 'pick-player', LOWER, 'pickPlayer();', **cell)
@@ -414,15 +453,14 @@ def panel(presets, address, port, size='touch', full=(), ready=()):
     names, boxes = ET.SubElement(table, 'tr'), ET.SubElement(table, 'tr')
     for id, name, wide, _ in TYPED:
         title(names, name, **{**thin, 'colspan': str(wide)})
-        ET.SubElement(boxes, 'param', oid=id, expand='true', style='size:18;', **{**cell, 'weighty': '0.55', 'colspan': str(wide)})
+        ET.SubElement(boxes, 'param', oid=id, expand='true', style='size:18;', **{**cell, 'weighty': '0.7', 'colspan': str(wide)})
 
     # A table whose rows each say what they are at the left
     def rows(name, id, groups):
         table = ET.SubElement(sheet(name, id), 'table', left='0', top='0', right='0', bottom='0')
         for heading, group in groups:
             for start in range(0, max(1, len(group)), across):
-                tr = ET.SubElement(table, 'tr')
-                title(tr, _face(heading) if ' ' in heading else heading, **{**cell, 'weightx': '.75'})
+                tr = pictured(table, [i for i, _ in group[start:start + across]], heading)
                 line = [(byid[i], name) if i in byid else None for i, name in group[start:start + across]]
                 for found in line:
                     if found:
@@ -441,20 +479,26 @@ def panel(presets, address, port, size='touch', full=(), ready=()):
 
     rows('In game', 'game', IN_GAME)
 
-    for when, mine in (('After the game', [byid[i] for i in AFTER if i in byid]), ('Yours', [p for p in presets if p['id'] in own])):
-        many = fit['across'] * fit['down']              # more than this is another tab, so the buttons stay a good size
-        for n in range(-(-len(mine) // many)):
-            table = ET.SubElement(sheet(f'{when} {n + 1}' if len(mine) > many else when, f'{when.split()[0].lower()}-{n + 1}'), 'table', left='0', top='0', right='0', bottom='0')
-            for row in range(fit['down']):              # the empty rows too, so a button is the same size on every tab
-                tr, first_one = ET.SubElement(table, 'tr'), n * many + row * fit['across']
-                for spot in range(first_one, first_one + fit['across']):
-                    if spot < len(mine):
-                        graphic(tr, mine[spot], **cell)
-                    else:
-                        ET.SubElement(tr, 'blank', **cell)
+    table = ET.SubElement(sheet('After the game', 'after'), 'table', left='0', top='0', right='0', bottom='0')
+    for start in range(0, 4 * across, across):              # empty rows too, so a button is the same size on every tab
+        mine = [i for i in AFTER[start:start + across] if i in byid]
+        tr = pictured(table, mine)
+        for i in mine:
+            graphic(tr, byid[i], **cell)
+        for _ in range(across - len(mine)):
+            ET.SubElement(tr, 'blank', **cell)
+
+    # Yours: empty places, filled in once the panel is connected
+    page = sheet('Yours', 'yours')
+    label(page, '', 'yours-note', 'size:14;txt-align:west;fg#C9D3DA', left='8', top='0', right='8', height='28')
+    table = ET.SubElement(page, 'table', left='0', top='28', right='0', bottom='0')
+    for start in range(0, SPOTS, across):
+        tr = pictured(table, [f'y-{n}' for n in range(start, start + across)])
+        for n in range(start, start + across):
+            button(tr, '', '', f'y-{n}', QUIET, f'mine({n});', **cell)
 
     # More: everything else
-    listed = own.union(AFTER, (id for id, _ in (*PRE_SHOW, *FILL)), (id for _, group in (*IN_GAME, *MORE) for id, _ in group))
+    listed = set().union(AFTER, (id for id, _ in (*PRE_SHOW, *FILL)), (id for _, group in (*IN_GAME, *MORE) for id, _ in group))
     other = [(p['id'], p['name'].replace('First pitch countdown', 'Countdown')) for p in presets if p['id'] not in listed]
     rows('More', 'more', [(heading, group or other) for heading, group in MORE if group or other])
 
@@ -482,7 +526,7 @@ def panel(presets, address, port, size='touch', full=(), ready=()):
     button(row, 'Everything off now', '/api/roll-break', style=BREAK, **cell)
 
     values = {'port': port, 'given': address, 'on': ON, 'warn': BREAK, 'lower': LOWER, 'full': FULL, 'quiet': QUIET, 'ready': READY, 'play': PLAY, 'locked': LOCKED, 'chosen': CHOSEN}
-    lists = {'PRESETS': [p['id'] for p in presets], 'FULL': {p['id']: True for p in presets if p['slab'].get('design') in full}, 'PAGES': pages, 'KEYS': keys}
+    lists = {'PRESETS': [p['id'] for p in presets], 'FULL': {p['id']: True for p in presets if p['slab'].get('design') in full}, 'PAGES': pages, 'KEYS': keys, 'PICTURES': shots, 'SPOTS': SPOTS}
     api.text = ''.join(f'\nvar {k} = {json.dumps(v)};' for k, v in lists.items()) + re.sub(r'%\((\w+)\)s', lambda m: str(values[m[1]]), SCRIPT)
     ET.indent(root)
     return ET.tostring(root, encoding='UTF-8', xml_declaration=True)

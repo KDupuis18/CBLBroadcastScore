@@ -4,7 +4,9 @@ The newest version comes first, and its number is the one the scoreboard shows. 
 
 ## 1.12.6 (January 1, 2027)
 
-- DashBoard panel: an In game tab with the batter, pitcher, game and CBL leaders graphics in rows, and nothing that fills the screen. Your own graphics have a tab too
+- DashBoard panel: an In game tab with the batter, pitcher, game and CBL leaders graphics in rows, and nothing that fills the screen
+- DashBoard panel: a Yours tab for graphics you saved yourself. They show up on it by themselves, with nothing to download again
+- DashBoard panel: a little picture above each button shows what the graphic looks like, and the next item in the rundown has one too
 - DashBoard panel: make a pitching change by typing a name or number. It finds the pitcher on the CBL roster
 - DashBoard panel: every panel now wears the CBL's colours and logo, so there is no team to pick
 - DashBoard panel: who is up, who is pitching and their pitch count, and who is on base, under the score

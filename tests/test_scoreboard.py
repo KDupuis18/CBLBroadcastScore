@@ -26,7 +26,7 @@ for f in os.listdir(ROOT):
         shutil.copy(os.path.join(ROOT, f), _work)
 for f in ('manual.pdf', 'no-photo.svg', 'CHANGES.md'):
     shutil.copy(os.path.join(ROOT, f), _work)
-for f in ('weather_icons', 'wordmarks', 'looks', 'fonts', 'wipes', 'league_sponsors', 'jerseys'):
+for f in ('weather_icons', 'wordmarks', 'looks', 'fonts', 'wipes', 'league_sponsors', 'jerseys', 'panel_pictures'):
     shutil.copytree(os.path.join(ROOT, f), os.path.join(_work, f))
 sys.path.insert(0, _work)
 os.chdir(_work)
@@ -3401,21 +3401,20 @@ def test_what_a_control_panel_shows(plan):
 def test_the_dashboard_panel_has_every_graphic(slabs):
     import xml.etree.ElementTree as ET
     import dashboard
-    made = slabs.post('/api/graphics/presets', json={'name': 'Tom & "Jo" <b>\'s', 'slab': {'design': 'matchup'}}).get_json()['preset']['id']
-    presets = sb.slabs.all()['presets']
-    for size, most in (('touch', 25), ('mouse', 30)):
+    slabs.post('/api/graphics/presets', json={'name': 'Tom & "Jo" <b>\'s', 'slab': {'design': 'matchup'}})          # on the Yours tab, not in the file
+    for size in ('touch', 'mouse'):
         r = slabs.get(f'/api/dashboard-panel?size={size}&address=10.0.0.7";x')
         assert f'Scoreboard {size}.grid' in r.headers['Content-Disposition']
         root = ET.fromstring(r.data)
         assert root.find('meta/params/param').get('value') == '10.0.0.7x' and "GIVEN = '10.0.0.7x'" in root.find('meta/api').text and '%(' not in root.find('meta/api').text
         ids = [b.get('id') for b in root.iter('button') if (b.get('id') or '').startswith('p-')]
-        assert sorted(ids) == sorted('p-' + p['id'] for p in presets) and 'p-' + made in ids
-        assert all(len(list(tab.iter('button'))) <= most for tab in root.find('tab') if tab.get('id') != 'page-players')
+        assert sorted(ids) == sorted('p-' + p['id'] for p in sb.graphics.READY_MADE)
+        assert all(len(list(tab.iter('button'))) <= 25 for tab in root.find('tab') if tab.get('id') != 'page-players')
         spots = [b for b in root.iter('button') if b.get('id').startswith('pl-')]
         assert len(spots) == 20 and spots[0].find('task').text == "player('away', '1');"
         assert slabs.post('/api/slab/hide?panel=1').status_code == 200
         for b in root.iter('button'):               # each presses an address the scoreboard has
-            if b.get('id').startswith(('pl-', 'as-', 'to-')) or b.get('id') == 'lock':
+            if b.get('id').startswith(('pl-', 'as-', 'to-', 'y-')) or b.get('id') == 'lock':
                 continue
             task = b.find('task').text
             if b.get('id').startswith('s-') or b.get('id') == 'pick-player':
@@ -3426,6 +3425,10 @@ def test_the_dashboard_panel_has_every_graphic(slabs):
         script = root.find('meta/api').text                             # everything it recolours is there
         there = {e.get('id') for e in root.iter()}
         assert 'locked = true' in script and json.loads(re.search(r'var KEYS = (.*);', script)[1]) == [i.get('id') for i in root.iter('button') if i.get('id').startswith('s-')]
+        pictures = json.loads(re.search(r'var PICTURES = (.*);', script)[1])            # each graphic has its little picture above it
+        assert {'pic-' + k for k in pictures} <= there and set(pictures) == {i[2:] for i in ids} | {'player'} and 'blank' not in pictures.values()
+        for name in {*pictures.values(), 'blank'}:
+            assert slabs.get(f'/api/dashboard-art/graphic/{name}.jpg').status_code == 200, name
         for name in ('PAGES', 'KEYS'):
             assert set(json.loads(re.search(rf'var {name} = (.*);', script)[1])) <= there
         assert set(re.findall(r"(?:words|colour)\('([\w-]+)',", script)) <= there
@@ -3460,6 +3463,20 @@ def test_the_dashboard_panel_scores_the_game(slabs):
     assert panel()['away_runs'] == 0
     press('Out')
     assert count() == (0, 0, 1)
+
+
+def test_your_own_graphics_on_the_dashboard_panel(slabs):
+    import dashboard
+    yours = lambda: json.loads(slabs.get('/api/panel').data)['yours']
+    assert yours() == []
+    save = lambda **d: slabs.post('/api/graphics/presets', json=d).get_json()['preset']['id']
+    made = save(name='Tom & Jo <b>', slab={'design': 'matchup'})            # there at once, without downloading the panel again
+    assert yours() == [{'id': made, 'name': 'Tom & Jo <b>', 'picture': 'matchup', 'full': False}]
+    save(name='A much longer name than that', slab={'design': 'standings'})
+    assert yours()[1]['name'].startswith('<html>') and yours()[1]['full'] and yours()[1]['picture'] == 'standings'
+    for design in sb.graphics.DESIGNS:                                     # any of them has a picture
+        assert dashboard.picture_of({'id': 'x', 'slab': {'design': design}}) != 'blank', design
+    assert slabs.get('/api/dashboard-art/graphic/..%2Fconfig.jpg').status_code == 404
 
 
 def test_who_is_up_on_the_dashboard_panel(client):

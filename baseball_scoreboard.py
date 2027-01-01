@@ -8461,7 +8461,11 @@ def control_panel():
             out['presets'].append(loaded['preset'])
     items = [i for s in running_order.all()['sections'] for i in s['items']]
     cue = next((i for i in items if i['id'] == running_order.all()['cue']), None)
-    out['cue'] = safely('The panel', lambda: rundown_item(cue, {p['id']: p for p in slabs.all()['presets']})['name'], '') if cue else ''
+    saved, ready = slabs.all()['presets'], {p['id'] for p in graphics.READY_MADE}
+    cued = safely('The panel', lambda: rundown_item(cue, {p['id']: p for p in saved}), None) if cue else None
+    out['cue'] = cued['name'] if cued else ''
+    out['cue_picture'] = dashboard.picture_of({'id': cued['preset'] or cued['design'], 'slab': {'design': cued['design']}}) if cued else 'blank'
+    out['yours'] = [{'id': p['id'], 'name': dashboard.face(p['name']), 'picture': dashboard.picture_of(p), 'full': p['slab'].get('design') in graphics.FULL_SCREEN} for p in saved if p['id'] not in ready]
     for side in ('away', 'home'):
         out[f'{side}_style'] = dashboard.plate(on_air_colour(f[f'{side}_team']))
     out.update(safely('Who is up', panel_now, {'now_batter': '', 'now_pitcher': '', 'now_bases': '', 'fielding': ''}))
@@ -8486,6 +8490,11 @@ def dashboard_art(team, part='top'):
         logo, texture = (p if os.path.isfile(p) else '' for p in (os.path.join(brand.LOOKS, 'league', 'art', f) for f in ('cbl.webp', 'wear.webp')))
         _panel_art[part] = {'page': lambda: dashboard.cloth(dashboard.STEEL), 'back': lambda: dashboard.backdrop(dashboard.STEEL, texture), 'top': lambda: dashboard.art(dashboard.RED, logo, texture)}[part]()
     return Response(_panel_art[part], mimetype='image/jpeg', headers={'Cache-Control': 'no-cache'})
+
+@app.route('/api/dashboard-art/graphic/<name>.jpg')
+def dashboard_graphic(name):
+    """What a graphic looks like, above its button on the DashBoard panel."""
+    return send_from_directory(dashboard.PICTURES, f'{name}.jpg', max_age=3600)
 
 def remember_dashboard():
     """From here on the pre-game check looks for the panel."""
