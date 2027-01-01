@@ -3182,6 +3182,22 @@ def new_pitcher(team, typed):
         raise NotRight(f"{who['name']} is already pitching")
     return who, bool(found)
 
+def warm_up(typed, on_air):
+    """Choose who is warming up from what was typed, without touching the game. True if it is someone else than before.
+    It can be either team's pitcher, as the side at bat gets one ready too. A number is always the side in the field's."""
+    chosen, parts = slabs.warming(), plain(typed.replace('#', ' ')).split()
+    name = ' '.join(p for p in parts if not p.isdecimal())
+    if chosen['name'] and (name in (plain(chosen['name']), plain(last_name(chosen['name']))) if name else on_air and parts == [chosen['number']]):
+        return False                                # the sides may have changed since, and it is still them
+    sides = [side_pitching(), 'away' if side_pitching() == 'home' else 'home']
+    side, (who, listed) = sides[0], new_pitcher(game_state[sides[0]], typed)
+    if name and not listed:
+        other, found = new_pitcher(game_state[sides[1]], typed)
+        if found:
+            side, who = sides[1], other
+    slabs.warming({'team': game_state[side]['name'], **who})
+    return True
+
 @app.route('/api/add-player-entry', methods=['POST'])
 def add_player_entry():
     """Bring in a substitute: a new pitcher, or a new hitter in the current batter's spot.
@@ -7555,8 +7571,10 @@ def slab_button(action):
         preset = slabs.find(request.args['preset']) if request.args.get('preset') else ''
         typed = {k: v for k, v in request.args.items() if k not in ('preset', 'screen', 'panel')}          # on the DashBoard panel
         screens = slabs.screens_with(preset) if preset else [asked_screen()]
+        who = words(typed.pop('who', ''))
+        another = bool(who) and warm_up(who, bool(slabs.on_air.intersection(screens)))
         now = [(slabs.live(n) or {}).get('slab', {}).get('text', {}) for n in slabs.on_air.intersection(screens)]
-        retyped = any(graphics.same_words(text, typed) is False for text in now)          # so new words take the place of the old ones
+        retyped = another or any(graphics.same_words(text, typed) is False for text in now)          # so new words take the place of the old ones
         if action == 'hide' and not preset and not request.args.get('screen'):
             screens = graphics.SCREENS
         if action == 'hide' or action == 'toggle' and slabs.on_air.intersection(screens) and not retyped:

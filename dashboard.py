@@ -18,7 +18,7 @@ TYPED = (('player', 'Player or #', 1, {'player-interview': 'name1'}), ('intervie
          ('words', 'Words for the full line', 3, {'full-line': 'headline'}))
 # The In game and More tabs, a row at a time. Nothing that fills the screen is on the first
 IN_GAME = (('Batter', (('batter', 'Batter'), ('at-bats', 'At-bats so far'), ('batter-info', 'Batter info'), ('batter-average', 'Batter and CBL'))),
-           ('Pitcher', (('pitcher', 'Pitcher'), ('pitching-change', 'New pitcher'), ('warming-up', 'Warming up'))),
+           ('Pitcher', (('pitcher', 'Pitcher'), ('warming-up', 'Warming up'), ('pitching-change', 'New pitcher'))),
            ('Game', (('due-up', 'Due up'), ('linescore', 'Linescore'), ('record', 'Record'), ('replay', 'Replay'), ('leaders-home', 'Home team leaders'), ('leaders-away', 'Away team leaders'))),
            ('CBL leaders', (('leaders-hr', 'Home runs'), ('leaders-rbi', 'RBI'), ('leaders-avg', 'Average'), ('leaders-sb', 'Stolen bases'), ('leaders-k', 'Strikeouts'), ('leaders-era', 'ERA'))))
 AFTER = ('player-of-the-game', 'interview', 'game-summary', 'scoring-summary', 'schedule', 'event', 'tickets', 'sign-off')
@@ -174,6 +174,7 @@ var paint = function (d) {
     if (d.cue_picture) { colour('pic-cue', shot(d.cue_picture)); }
     words('now-batter', d.now_batter); words('now-pitcher', d.now_pitcher); words('now-bases', d.now_bases);
     words('s-pitching-change', d.fielding + ' pitching change');
+    words('box-warming', '<html><center>Warming up<br>Name or #</center></html>'); words('box-newpitcher', '<html><center>New ' + d.fielding + ' pitcher<br>Name or #</center></html>');
     colour('bug', d.bug ? '%(on)s' : '%(lower)s');
     words('s-away-run', d.away + ' run'); words('s-home-run', d.home + ' run'); words('s-away-error', d.away + ' error'); words('s-home-error', d.home + ' error'); words('s-away-hr', d.away + ' HR'); words('s-home-hr', d.home + ' HR');
     words('away', d.away + '  ' + d.away_runs + '   E' + d.away_errors); words('home', d.home + '  ' + d.home_runs + '   E' + d.home_errors);
@@ -343,7 +344,7 @@ def panel(presets, address, port, size='touch', full=(), ready=()):
     given = ET.SubElement(meta, 'params')
     address = re.sub(r'[^\w.:-]', '', str(address or '')) or 'localhost'
     ET.SubElement(given, 'param', access='1', maxlength='0', name='Scoreboard PC address', oid='address', type='STRING', value=address, widget='text')
-    for id, name in (*((id, name) for id, name, _, _ in TYPED), ('newpitcher', 'New pitcher')):
+    for id, name in (*((id, name) for id, name, _, _ in TYPED), ('warming', 'Warming up'), ('newpitcher', 'New pitcher')):
         ET.SubElement(given, 'param', access='1', maxlength='0', name=name, oid=id, type='STRING', value='', widget='text')
     ET.SubElement(meta, 'ogscript', handles='onload', id='begin', name='Start', targetid='_top').text = 'begin();'
     ET.SubElement(meta, 'ogscript', handles='onchange', id='moved', name='New address', oid='address').text = 'moved();'
@@ -425,6 +426,9 @@ def panel(presets, address, port, size='touch', full=(), ready=()):
         if heading:
             title(above, face(heading) if ' ' in heading else heading, **{**cell, 'weightx': '.75', 'rowspan': '2'})
         for id in [*ids, *[''] * (across - len(ids))]:
+            if id.startswith('box-'):                           # says what goes in the box under it
+                label(above, '', id, f"size:{min(15, fit['text'] - 4)};bg{EDGE};fg#FFFFFF", **{**cell, 'weighty': fit['shot'], 'insets': f'0,{gap},0,{gap}'})
+                continue
             seen = id and (id in byid or id == 'player' or id.startswith('y-'))
             if id == 'player':
                 shots[id] = 'player'
@@ -459,6 +463,17 @@ def panel(presets, address, port, size='touch', full=(), ready=()):
     def rows(name, id, groups):
         table = ET.SubElement(sheet(name, id), 'table', left='0', top='0', right='0', bottom='0')
         for heading, group in groups:
+            if heading == 'Pitcher':                           # who is warming up never touches the game, and a pitching change is locked with the scoring
+                arm, warm, new = (i for i, _ in group)
+                tr = pictured(table, [arm, 'box-warming', warm, 'box-newpitcher', '', new], heading)
+                for i, name in group:
+                    if i != arm:
+                        ET.SubElement(tr, 'param', oid='warming' if i == warm else 'newpitcher', expand='true', style='size:18;', **cell)
+                    if i == new:
+                        keys.append('s-pitching-change')
+                        button(tr, 'Pitching change', '', keys[-1], LOCKED, 'newPitcher();', **cell)
+                    graphic(tr, byid[i], name, {'who': 'warming'} if i == warm else None, **cell)
+                continue
             for start in range(0, max(1, len(group)), across):
                 tr = pictured(table, [i for i, _ in group[start:start + across]], heading)
                 line = [(byid[i], name) if i in byid else None for i, name in group[start:start + across]]
@@ -468,12 +483,6 @@ def panel(presets, address, port, size='touch', full=(), ready=()):
                     else:
                         ET.SubElement(tr, 'blank', **cell)
                 left = across - len(line)
-                if heading == 'Pitcher':                       # type who is coming in, then press
-                    title(tr, 'Name or #', **cell)
-                    ET.SubElement(tr, 'param', oid='newpitcher', expand='true', style='size:18;', **cell)
-                    keys.append('s-pitching-change')
-                    button(tr, 'Pitching change', '', keys[-1], LOCKED, 'newPitcher();', **cell)
-                    left -= 3
                 for _ in range(left):
                     ET.SubElement(tr, 'blank', **cell)
 

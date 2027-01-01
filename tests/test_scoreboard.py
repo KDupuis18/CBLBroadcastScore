@@ -3511,6 +3511,29 @@ def test_a_pitching_change_on_the_dashboard_panel(client, monkeypatch):
     assert bring('Smith 24')['success'] and arm('away') == ('Joe Smith', '24') and arm('home') == ('Cal Closer', '55')
 
 
+def test_warming_up_on_the_dashboard_panel(client, monkeypatch):
+    setup_game(client)
+    monkeypatch.setattr(sb, '_pitching_rosters', {'LONDONMAJORS': [{'fullName': 'Joe Smith'}], 'BARNSTORMERS': [{'fullName': 'Cal Closer'}, {'fullName': 'Sid Setup'}]})
+    monkeypatch.setattr(sb, '_batting_rosters', {})
+    monkeypatch.setattr(sb, '_match_team', lambda name, among: next((k for k in among if k.startswith(name.upper().replace(' ', '')[:6])), None))
+    monkeypatch.setattr(sb, 'jersey_numbers', lambda team, wait=5: {'Joe Smith': '24'} if 'London' in team else {'Cal Closer': '55'})
+    press = lambda who: json.loads(client.get('/api/slab/toggle', query_string={'preset': 'warming-up', 'panel': '1', 'who': who}).data)
+    now, arm = lambda: (sb.slabs.warming()['name'], sb.slabs.warming()['number']), sb.active_pitcher()['name']
+    client.get('/api/slab/hide')
+    sb.slabs.warming({})
+    assert 'Choose who' in press('')['error']
+    assert press('55')['on'] and now() == ('Cal Closer', '55')
+    assert press('setup')['on'] and now() == ('Sid Setup', '')             # someone else, in one press
+    assert not press('Sid Setup')['on'] and now() == ('Sid Setup', '')     # the same one takes it down
+    assert press('smith')['on'] and sb.slabs.warming() == {'team': 'London Majors', 'name': 'Joe Smith', 'number': '24'}        # the side at bat has one ready
+    assert press('Un Listed')['on'] and sb.slabs.warming()['team'] == 'Barnstormers'
+    sb.game_state['outs'] = 3                                            # the sides change, and it is still them
+    assert not press('Un Listed')['on'] and sb.slabs.warming()['team'] == 'Barnstormers'
+    assert sb.active_pitcher()['name'] == arm                            # and nobody ever came into the game
+    sb.game_state['outs'] = 0
+    assert 'already pitching' in press(arm)['error']
+
+
 def test_the_lights_on_the_dashboard_panel(client, monkeypatch):
     lights = lambda: {k: v[0] for k, v in json.loads(client.get('/api/panel').data)['lights'].items()}
     monkeypatch.setitem(sb.vmix_config, 'enabled', False)

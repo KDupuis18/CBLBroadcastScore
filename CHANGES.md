@@ -2,6 +2,10 @@
 
 The newest version comes first, and its number is the one the scoreboard shows. Fixes and small additions, such as one new button, change the third number (1.11.2). Major changes change the second (1.12).
 
+## 1.12.7 (January 1, 2027)
+
+- DashBoard panel: a box for who is warming up, separate from the one for a new pitcher. Type a name or number and press Warming up: it only shows the graphic, and never puts them in the game. Download the panel again to get it
+
 ## 1.12.6 (January 1, 2027)
 
 - DashBoard panel: an In game tab with the batter, pitcher, game and CBL leaders graphics in rows, and nothing that fills the screen
