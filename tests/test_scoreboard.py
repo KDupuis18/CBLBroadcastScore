@@ -1442,6 +1442,27 @@ def test_the_ipad_gets_every_button_back_when_the_cbl_stops(client, monkeypatch)
     sb.live_disconnect()
 
 
+def test_the_graphics_on_the_ipads_game_tab(client):
+    setup_game(client)
+    quick = lambda: json.loads(client.get('/api/state').data)['quick']
+    get = lambda url: json.loads(client.get(url).data)
+    client.get('/api/slab/hide'), client.get('/api/scorebug/hide')
+    arm = sb.active_pitcher()
+    assert quick()['up'] == [] and quick()['bug'] is False and quick()['side'] == sb.side_pitching() == 'home'
+    get('/api/scorebug/toggle')
+    assert quick()['bug'] is True
+    for show in ('today', 'stats'):
+        assert get(f'/api/player/toggle/{quick()["side"]}/P?as={show}')['success'] and quick()['up'] == ['pitcher-' + show]
+    get(f'/api/player/toggle/{quick()["side"]}/P?as=stats')
+    assert quick()['up'] == []
+    assert get('/api/scorebug/due')['success'] and quick()['up'] == ['bug-due']
+    get('/api/scorebug/due')
+    sb.slabs.warming({'team': sb.game_state['home']['name'], 'name': arm['name'], 'number': ''})
+    assert quick()['warming'] == ''                  # he is in the game now
+    sb.game_state['outs'] = 3
+    assert quick()['side'] == 'away'
+
+
 def test_four_picked_stats_have_a_headline_and_a_number(client):
     setup_game(client)
     away(0).update(season_ab=15, season_h=4, season_hr=2, season_rbi=9, season_sb=3)

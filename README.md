@@ -476,14 +476,16 @@ Press **Find today's game** on Game setup once the CBL scorekeeper has opened th
 2. When the ball is put in play, tap **In play, out** or **In play, safe**. That counts the pitch and brings up the next batter. Safe puts the batter on first; move the runners for anything more.
 3. The batter's line is looked up after each at-bat and every 20 seconds, and appears once the CBL scorekeeper has entered it.
 
-While the CBL keeps up, the Game tab only shows what you need: the count, the bases, **1B**, **2B**, **3B**, **HR**, **BB**, **K**, **HBP** and **DP**, and a set of graphics to put up with one tap. Tap **Show every scoring button** to see the rest.
+While the CBL keeps up, the Game tab only shows what you need: the count, the bases, **1B**, **2B**, **3B**, **HR**, **BB**, **K**, **HBP** and **DP**, and a set of graphics to put up with one tap. Tap one again to take it off. **Warming up** asks who it is, and never puts them in the game. Tap **Show every scoring button** to see the rest.
 
 Every scoring button comes back by itself, with a message under them saying why, when:
 
 - the CBL hasn't answered for a little over a minute, or
 - the box score hasn't changed in 5 minutes while at least 4 batters finished on your iPad. A rain delay doesn't count, as nobody bats in one.
 
-Score everything until the message goes away, then the page goes back to the short version.
+The graphics make room for them, and are still on the Graphics page. Score everything until the message goes away, then the page goes back to the short version.
+
+**Show scorebug** under Move runner is always there. It is red while the scorebug is up.
 
 Balls, strikes, outs, runs, errors, base runners and your pitch count are never changed by the CBL. The result buttons always work:
 

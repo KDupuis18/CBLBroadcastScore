@@ -2032,7 +2032,7 @@ def get_state():
                     'colors': {side: {k: get_team_assets(game_state[side]['name'])[k] for k in ('primary', 'secondary', 'logo')}
                                for side in ('away', 'home')},
                     'live': live_public_status(),
-                    'graphics_up': [(slabs.live(n) or {}).get('preset') for n in sorted(slabs.on_air)],
+                    'quick': safely('The iPad graphics', quick_now, {'up': [], 'bug': False, 'side': 'home', 'warming': ''}),
                     'runner_labels': [runner_label(batting_team(), p) for p in batting_team()['lineup']],
                     'vmix': {**vmix_link, 'enabled': vmix_config['enabled'], 'program': vmix_config['program'],
                              'address': f"{vmix_config['host']}:{vmix_config['port']}"},
@@ -7657,6 +7657,19 @@ def players_now():
             out[side]['players'].append({'spot': spot, 'name': p.get('name') or '', 'number': str(p.get('number') or ''), 'position': 'P' if role == 'pitch' else p.get('position') or '',
                                          'up': side == batting and p is now, 'on': 'air' if air else 'loaded' if mine else '', 'show': (air or (mine or [(0, '')])[0])[1]})
     return out
+
+def quick_now():
+    """For the graphics on the iPad's Game tab: what is up, whether the scorebug is, whose pitcher it is, and who was last warming up."""
+    arm, warm, up = active_pitcher() or {}, slabs.warming()['name'], []
+    for n in sorted(slabs.on_air):
+        live = slabs.live(n) or {}
+        if live.get('preset'):
+            up.append(live['preset'])
+        elif live and arm.get('name') and (live['slab'].get('name'), live['slab'].get('role')) == (arm['name'], 'pitch'):
+            up.append('pitcher-' + player_shown(live['slab']))
+    if time.time() < out_of_town['until']:
+        up.append('bug-' + out_of_town['kind'])
+    return {'up': up, 'bug': slabs.bug()['on'], 'side': side_pitching(), 'warming': '' if plain(warm) == plain(arm.get('name')) else warm}
 
 @app.route('/api/player/<any(load, show, toggle):action>/<side>/<spot>', methods=['GET', 'POST'])
 def player_button(action, side, spot):

@@ -134,6 +134,7 @@
         .runner-row { display:flex; gap:5px; margin-bottom:6px; }
         .runner-row button { flex:1; min-height:44px; padding:4px 2px; border:none; border-radius:6px; background:var(--raised); color:var(--link); font-size:13px; font-weight:700; cursor:pointer; }
         .runner-row .home { background:var(--good-bg); color:var(--good); }
+        .runner-row #bug-toggle { color:var(--text); } .runner-row #bug-toggle.on { background:#e0162b; color:#fff; }
         .runner-row .dim { color:var(--muted); }
         .practice { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:-6px 0 8px; padding:3px 4px 3px 12px; border-radius:8px; background:#2c2409; color:var(--accent); font-size:14px; }
         .update { background:#0d2a3f; color:#a9d8f8; }
@@ -429,7 +430,7 @@
                 <button id="all-buttons" hidden onclick="allButtons()"></button>
             </div>
             <div class="card" id="quick" hidden>
-                <div class="bg-head"><div class="card-title">Graphics</div><button class="btn" style="padding:8px 14px;" onclick="quickGraphic('hide')">Clear</button></div>
+                <div class="bg-head"><div class="card-title">Graphics</div><button class="btn" style="padding:8px 14px;" onclick="quickGraphic('')">Clear</button></div>
                 <div class="quick-grid" id="quick-grid"></div>
             </div>
             <div class="card">
@@ -545,6 +546,7 @@
                             <button onclick="advanceAllRunners()">WP / PB / Balk</button>
                             <button class="dim" onclick="clearBases()">Clear bases</button>
                         </div>
+                        <div class="runner-row"><button id="bug-toggle" onclick="quickGraphic('bug')">Scorebug</button></div>
                         <div id="sponsor-due" role="status" hidden><b id="sponsor-due-text"></b><span><button onclick="answerSponsor(false)">Skip</button><button id="sponsor-show" onclick="answerSponsor(true)">Show it now</button></span></div>
                     </div>
                 </div>
@@ -2376,8 +2378,9 @@
 
     /* ── Live player stats ───────────────────────────────────────────────── */
     let liveHtml = '', simple = null;
-    const QUICK = {batter: 'Batter', 'at-bats': 'At-bats so far', pitcher: 'Pitcher', 'due-up': 'Due up', linescore: 'Linescore', 'pitching-change': 'New pitcher', 'warming-up': 'Warming up', replay: 'Replay',
-        'leaders-home': 'Home leaders', 'leaders-away': 'Away leaders', 'leaders-hr': 'HR leaders', 'leaders-avg': 'AVG leaders'};
+    const QUICK = {batter: 'Batter', 'pitcher-today': 'Pitcher today', 'pitcher-stats': 'Pitcher season', 'warming-up': 'Warming up',
+        'due-up': 'Due up', 'leaders-home': 'Home leaders', 'leaders-away': 'Away leaders', 'leaders-hr': 'HR leaders',
+        'leaders-avg': 'AVG leaders', 'leaders-era': 'ERA leaders', 'bug-due': 'Due up<br>in scorebug', 'bug-games': 'Other scores<br>in scorebug'};
     const wantsAll = () => { try { return localStorage.allButtons === '1'; } catch (e) { return false; } };
     /* Fewer buttons while the CBL box score keeps up, and all of them as soon as it doesn't */
     function renderSimple(l) {
@@ -2395,16 +2398,27 @@
         if (note.textContent !== text) note.textContent = text;
         byId('all-buttons').hidden = l.state !== 'live';
         byId('all-buttons').textContent = now ? 'Show every scoring button' : 'Show fewer buttons';
-        byId('quick').hidden = !l.enabled;
-        if (!byId('quick-grid').children.length) byId('quick-grid').innerHTML = Object.entries(QUICK).map(([id, name]) => `<button data-id="${id}" onclick="quickGraphic('toggle', '${id}')">${name}</button>`).join('');
-        for (const b of byId('quick-grid').children) b.classList.toggle('on', gameState.graphics_up.includes(b.dataset.id));
+        byId('quick').hidden = l.state !== 'live';
+        if (!byId('quick-grid').children.length) byId('quick-grid').innerHTML = Object.entries(QUICK).map(([id, name]) => `<button data-id="${id}" onclick="quickGraphic('${id}')">${name}</button>`).join('');
+        for (const b of byId('quick-grid').children) b.classList.toggle('on', gameState.quick.up.includes(b.dataset.id));
     }
     function allButtons() {
         try { localStorage.allButtons = wantsAll() ? '' : '1'; } catch (e) { return; }
         renderSimple(gameState.live);
     }
-    async function quickGraphic(action, id) {
-        const d = await api(`/api/slab/${action}` + (id ? '?preset=' + id : ''), undefined, 'GET', 8);
+    async function quickGraphic(id) {
+        const q = gameState.quick, [kind, what] = id.split('-');
+        let url = '/api/slab/toggle?preset=' + id;
+        if (!id) url = '/api/slab/hide';
+        else if (id === 'bug') url = '/api/scorebug/toggle';
+        else if (kind === 'bug') url = '/api/scorebug/' + (what === 'games' ? 'scores' : what);
+        else if (kind === 'pitcher') url = `/api/player/toggle/${q.side}/P?as=${what}`;
+        else if (id === 'warming-up' && !q.up.includes(id)) {           // it only shows them, and never puts them in the game
+            const who = prompt('Who is warming up? Type a name or a number', q.warming);
+            if (!who || !who.trim()) return;
+            url += '&who=' + encodeURIComponent(who.trim());
+        }
+        const d = await api(url, undefined, 'GET', 8);
         if (d.success === false) showToast(d.error || 'That could not be shown', 'var(--bad-bg)', 4000);
         updateDisplay();
     }
@@ -2413,6 +2427,8 @@
         byId('in-play').hidden = !l.enabled;
         document.body.classList.toggle('live', l.enabled);
         renderSimple(l);
+        byId('bug-toggle').classList.toggle('on', gameState.quick.bug);
+        byId('bug-toggle').textContent = gameState.quick.bug ? 'Hide scorebug' : 'Show scorebug';
         let html = '<div class="card-title">Live player stats</div>';
         if (!l.enabled) {
             html += '<p class="note" style="margin-bottom:8px;">Off. Stats come from the result buttons.</p><button class="btn" style="width:100%;" onclick="openTab(\'setup\')">Connect to a CBL game</button>';

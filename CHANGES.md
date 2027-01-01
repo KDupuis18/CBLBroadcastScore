@@ -4,7 +4,8 @@ The newest version comes first, and its number is the one the scoreboard shows. 
 
 ## 1.12.8 (January 1, 2027)
 
-- iPad: while the CBL box score is connected and keeping up, the Game tab only shows the buttons you need, with a set of graphics to put up in one tap
+- iPad: while the CBL box score is connected and keeping up, the Game tab only shows the buttons you need, with a set of graphics to put up in one tap: the batter, the pitcher today or this season, who is warming up, due up, leaders, and the scorebug's due up and other scores
+- iPad: a button under Move runner shows or hides the scorebug
 - Every scoring button comes back by itself if the CBL stops answering, or if its box score stops moving while the game goes on. The page says why, and goes back once the CBL does
 
 ## 1.12.7 (January 1, 2027)
