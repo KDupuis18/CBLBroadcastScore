@@ -51,7 +51,7 @@ python baseball_scoreboard.py
 
 The first run opens a four step setup page: your team, your broadcast (name, logo, ticket link, ballpark, weather city), the graphic look, and connections. Only the team is needed. Open it again from **Settings > Broadcast name, logo and graphic look**. After that, every new game opens on **Game setup**.
 
-Settings, team files and saved games stay on this PC (`config.json`, `career_history.json`, `team_library/`, `saved_games/`, `headshots/`, `sponsors/`, `branding/`, `sponsor_report/`, `graphics.json`, `rundown.json`, `playoffs.json`, `ads/`, `ads.json`, `ad_report.json`, `pronunciations.json`, `other_leagues.json`, `situations.json`, `report_delivery.json`, `reports/`, `problem_reports/`, `backups/`) and are not committed to git. One that is damaged doesn't stop the scoreboard: it opens without it and keeps a copy ending in `.unreadable`.
+Settings, team files and saved games stay on this PC (`config.json`, `career_history.json`, `team_library/`, `saved_games/`, `headshots/`, `sponsors/`, `branding/`, `sponsor_report/`, `graphics.json`, `rundown.json`, `playoffs.json`, `ads/`, `ads.json`, `ad_report.json`, `pronunciations.json`, `roster_edits.json`, `other_leagues.json`, `situations.json`, `report_delivery.json`, `reports/`, `problem_reports/`, `backups/`) and are not committed to git. One that is damaged doesn't stop the scoreboard: it opens without it and keeps a copy ending in `.unreadable`.
 
 ## Game day
 
@@ -306,7 +306,7 @@ Full screen graphics can use them too. **Graphics > Scorebug and wipes** sets wh
 
 **A wipe of the player.** Set **Player full screens come on with** to "A wipe of the player" and the Player full screen comes on with a wipe made from that player: their photo cut out in front, a faded close-up behind, their name, number, position, logo and team colours. It is drawn as it plays, so there is nothing to make for each player. **Preview the wipe**, under Clear, plays it before it goes on air. Changing only the numbers of a player who is already up doesn't play it again.
 
-- Upload action photos on the **Teams** tab, under **Player photos**. It lists the roster and who still needs one. Choose or drop a pile of photos, or a folder of them: files named after the player are matched, and you check the names before anything is uploaded. Naming one by hand works too: type **Action photo**, with the player's name as the label. The background comes off on this PC, and other people and a ball in the air are left out. Use the biggest file you have, with all of the player in the picture. PNGs that are already cut out are left alone.
+- Upload action photos on the **Teams** tab, under **Roster**, which shows who still needs one. Choose or drop a pile of photos, or a folder of them: files named after the player are matched, and you check the names before anything is uploaded. Naming one by hand works too: type **Action photo**, with the player's name as the label. The background comes off on this PC, and other people and a ball in the air are left out. Use the biggest file you have, with all of the player in the picture. PNGs that are already cut out are left alone.
 - The newest photo goes in front and the one before it is the close-up. With one, the close-up is the headshot. With none, the headshot is used for both. With no photo at all, the graphic comes on like the others.
 
 ## OBS instead of vMix
@@ -470,11 +470,13 @@ Put the matching `...On` commands under **Full** so the elements come back.
 
 ## Rosters
 
-Nobody types these in. The scoreboard starts from the roster the CBL set for each team this season, then follows every signing, release, trade and move to or from the inactive and injured lists, and looks again as the season goes on. Only active players are suggested for lineups, pitching changes and practice games.
+**More > Teams** shows each team's roster. **Edit** changes a player's number, position, how to say their name, bats, throws, height, weight, hometown, college and birthday, and whether they are on the team. What you type is used in place of the CBL's everywhere, and clearing a box goes back to the CBL's. **Add a player** is for someone the CBL hasn't listed. Numbers, positions and who is on the team start over each season. The rest is kept. A new number shows in tonight's lineup straight away, and two players with the same number are marked.
 
-Someone who isn't on the list yet can still play: type the name in full. The pre-game check points out anyone who isn't on the CBL's active roster.
+You don't have to type anything. The scoreboard starts from the roster the CBL set for each team this season, then follows every signing, release, trade and move to or from the inactive and injured lists, and looks again as the season goes on. Only active players are suggested for lineups, pitching changes and practice games.
 
-Jersey numbers come from the team's latest game this season, and before that from the CBL's list of players, which doesn't have everyone. A player who changed teams can still show the old number until the CBL updates it.
+Someone who isn't on the list yet can still play: add them on the Teams tab, or just type the name in full in the lineup. The pre-game check points out anyone who isn't on the CBL's active roster.
+
+Jersey numbers come from the team's latest game this season, and before that from the CBL's list of players, which doesn't have everyone. A player who changed teams can still show the old number until the CBL updates it or you change it.
 
 ## Live player stats
 

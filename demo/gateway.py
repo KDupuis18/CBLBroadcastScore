@@ -36,7 +36,7 @@ COOKIE = 'cbl_demo'
 # What each scoreboard needs. Its settings, games and pictures are made in the visitor's own folder
 SHARED = ('looks', 'league_sponsors', 'wipes', 'fonts', 'wordmarks', 'jerseys', 'weather_icons', 'backgrounds', 'icons')
 PARTS = ('.py', '.html', '.js', '.json', '.svg', '.pdf', '.csv', '.md', '.txt', '.webp')
-KEPT_OUT = ('config.json', 'career_history.json', 'graphics.json', 'rundown.json', 'playoffs.json', 'ads.json', 'ad_report.json', 'pronunciations.json',
+KEPT_OUT = ('config.json', 'career_history.json', 'graphics.json', 'rundown.json', 'playoffs.json', 'ads.json', 'ad_report.json', 'pronunciations.json', 'roster_edits.json',
             'other_leagues.json', 'situations.json', 'report_delivery.json', 'shortcuts.txt')
 PASS_ON = ('Accept', 'Content-Type', 'Range', 'If-Range', 'If-None-Match', 'If-Modified-Since', 'User-Agent', 'Sec-Fetch-Site')
 ENVIRONMENT = ('PATH', 'LANG', 'LC_ALL', 'TZ', 'HTTPS_PROXY', 'https_proxy', 'NO_PROXY', 'no_proxy', 'REQUESTS_CA_BUNDLE', 'SSL_CERT_FILE')

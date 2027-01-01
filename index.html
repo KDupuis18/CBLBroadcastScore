@@ -322,6 +322,8 @@
         .person { display:flex; align-items:center; gap:8px; min-height:48px; padding:4px 0; border-top:1px solid var(--line); }
         .person div { flex:1; min-width:0; overflow-wrap:anywhere; } .person .note { display:block; } .person .has { color:var(--good); } .person .none { color:var(--bad); }
         .person .btn { padding:8px 12px; } .person img { width:64px; height:48px; object-fit:cover; border-radius:5px; } .person select { flex:1.4; min-width:0; }
+        .person .num { width:30px; text-align:right; font-family:var(--num); font-size:19px; } #photo-off summary { margin-top:16px; padding:10px 0; cursor:pointer; }
+        #player-box .resume-box { overflow:auto; padding:22px 26px; } #player-box h2 { font-size:28px; } #player-box .fields { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin:10px 0; align-items:start; } #player-box .wide { grid-column:span 2; } #player-box label span { display:block; }
         #photo-drop { margin-top:10px; padding:12px; border:2px dashed var(--line); border-radius:9px; display:flex; flex-wrap:wrap; align-items:center; gap:8px; } #photo-drop.over { border-color:var(--link); }
         .looks { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; } .looks .on { background:var(--link); color:#10180f; }
         @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
@@ -2808,24 +2810,24 @@
             : `<div style="display:grid;grid-template-columns:minmax(0,1fr) 80px 90px 90px;gap:8px;">
                 <label class="note">Name<input class="f" id="te-name" value="${esc(v.name)}"></label><label class="note">Abbr<input class="f" id="te-abbr" maxlength="4" value="${esc(v.abbr)}"></label>${colours}</div>
             <div style="display:flex;gap:8px;margin-top:10px;"><button class="btn go" onclick="saveTeam()">Save team</button>${v.saved ? '<button class="btn risk" onclick="deleteTeam()">Delete team</button>' : ''}</div>`}
+            ${look || !t ? '' : `<div style="display:flex;align-items:center;gap:8px;margin:22px 0 4px;"><h2 style="flex:1;">Roster</h2><button class="btn" id="ro-add">Add a player</button></div><p class="note" id="photo-sum">Checking the roster</p>
+            <div id="photo-drop"><button class="btn" id="ph-pick">Choose photos</button><button class="btn" id="ph-folder">Choose a folder</button><span class="note">Or drop them here. Photos named after the player are matched for you, such as Yuri Yokoyama 2.jpg.</span>
+                <input type="file" id="ph-files" multiple hidden accept=".png,.jpg,.jpeg,.webp"><input type="file" id="ph-dir" webkitdirectory hidden></div>
+            <div id="photo-new"></div><div class="people" id="photo-list"></div><div id="photo-off"></div>`}
             ${look && look.supplied ? '' : `<h2 style="margin:20px 0 4px;">Files${look ? ' for this jersey' : ''}</h2><p class="note" style="margin-bottom:8px;">${look ? 'Choose this jersey in Game setup and every graphic uses these. Anything not uploaded here comes from the regular look. The next new game goes back to regular.' : "These come back whenever you pick this team. The newest logo, background and video are sent to vMix. Label a headshot with the player's name to use it on the batter graphic. Label action photos the same way for the player's wipe: the newest is in front and the one before it is behind."}</p>
             <div style="display:flex;flex-wrap:wrap;gap:8px;"><select class="f" style="width:160px;" id="as-kind" aria-label="File type">${Object.entries(KINDS).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select>
                 <input class="f" style="flex:1;min-width:160px;" id="as-label" placeholder="Label (player's name for a headshot or action photo)" aria-label="Label"><input type="file" id="as-file" multiple hidden accept=".png,.jpg,.jpeg,.webp,.gif,.mp4,.mov,.webm"><button class="btn" id="as-btn">Upload files</button></div>`}
             <div class="note bad" id="te-msg" style="margin-top:8px;"></div>
             <div class="assets">${files.map(a => `<div class="asset">${/\.(mp4|mov|webm)$/.test(a.file) ? `<video src="${a.url}" muted preload="metadata"></video>` : `<img src="${a.url}" alt="${esc(a.label)}" loading="lazy">`}<div>${esc(a.label)}<br><span class="note">${KINDS[a.kind]}</span></div>${a.supplied ? '' : `<button class="btn risk" style="padding:6px 10px;" onclick="deleteAsset('${a.id}')">Delete</button>`}</div>`).join('')}</div>
             ${look || !v.supplied || !v.supplied.length ? '' : `<h2 style="margin:22px 0 4px;">Already included</h2><p class="note">These come from the CBL or with the scoreboard, and every graphic uses them. Replace one to use your own.</p>
-            <div class="assets">${v.supplied.map((a, i) => `<div class="asset${a.replaced ? ' old' : ''}"><img class="${a.paper}" src="${esc(a.url)}" alt="" loading="lazy"><div>${esc(a.name)}<br><span class="note">${a.replaced ? 'Yours is used instead' : esc(a.about)}</span></div><div class="acts">${a.kind ? `<button class="btn" onclick="replaceFile('${a.kind}')">Replace</button>` : ''}<a class="btn" href="${esc(a.get)}" target="_blank" rel="noopener">Get file</a></div></div>`).join('')}</div>`}
-            ${look || !t ? '' : `<h2 style="margin:22px 0 4px;">Player photos</h2><p class="note" id="photo-sum">Checking the roster</p>
-            <div id="photo-drop"><button class="btn" id="ph-pick">Choose photos</button><button class="btn" id="ph-folder">Choose a folder</button><span class="note">Or drop them here. Photos named after the player are matched for you, such as Yuri Yokoyama 2.jpg.</span>
-                <input type="file" id="ph-files" multiple hidden accept=".png,.jpg,.jpeg,.webp"><input type="file" id="ph-dir" webkitdirectory hidden></div>
-            <div id="photo-new"></div><div class="people" id="photo-list"></div>`}`;
+            <div class="assets">${v.supplied.map((a, i) => `<div class="asset${a.replaced ? ' old' : ''}"><img class="${a.paper}" src="${esc(a.url)}" alt="" loading="lazy"><div>${esc(a.name)}<br><span class="note">${a.replaced ? 'Yours is used instead' : esc(a.about)}</span></div><div class="acts">${a.kind ? `<button class="btn" onclick="replaceFile('${a.kind}')">Replace</button>` : ''}<a class="btn" href="${esc(a.get)}" target="_blank" rel="noopener">Get file</a></div></div>`).join('')}</div>`}`;
         dropPicked();
         if (!look && t) photoList(t);
         if (!byId('as-btn')) return;
         byId('as-btn').onclick = () => byId('as-file').click();
         byId('as-file').onchange = e => uploadAssets([...e.target.files]);
     }
-    /* Player photos: who has one, and matching a pile of files to the roster before anything is uploaded */
+    /* Roster: who is on the team, what is known about them, who has a photo, and matching a pile of files to the roster before anything is uploaded */
     let roster = [], picked = [], onePlayer = '';
     function dropPicked() { picked.forEach(p => URL.revokeObjectURL(p.url)); picked = []; }
     async function photoList(t) {
@@ -2835,8 +2837,19 @@
         const some = roster.filter(p => p.action).length, none = roster.filter(p => !p.action && !p.headshot).length;
         byId('photo-sum').textContent = !roster.length ? "The CBL has no roster for this team yet. Anyone in tonight's lineup shows here too." : `${some} of ${roster.length} have an action photo. ${none ? `${none} ${none === 1 ? 'has' : 'have'} no photo at all.` : 'Everyone has at least a headshot.'}`
             + (d.strays && d.strays.length ? ` Labelled with a name that is not on the roster: ${d.strays.join(', ')}.` : '');
-        byId('photo-list').innerHTML = roster.map((p, i) => `<div class="person"><div><b>${esc(p.name)}</b>${p.number ? ' #' + esc(p.number) : ''}<span class="note ${p.action ? 'has' : p.headshot ? '' : 'none'}">${p.action ? `${p.action} action photo${p.action === 1 ? '' : 's'}${p.headshot ? '' : ', no headshot'}` : p.headshot ? 'Headshot only' : 'No photo'}</span></div><button class="btn" data-one="${i}" aria-label="Add a photo of ${esc(p.name)}">Add</button></div>`).join('');
-        byId('photo-list').onclick = e => { const b = e.target.closest('[data-one]'); if (b) { onePlayer = roster[b.dataset.one].name; byId('ph-files').click(); } };
+        const photo = p => p.action ? `${p.action} action photo${p.action === 1 ? '' : 's'}${p.headshot ? '' : ', no headshot'}` : p.headshot ? 'Headshot only' : 'No photo';
+        const twin = (p, out) => !out && p.number && roster.filter(q => q !== p && q.number === p.number).map(q => q.name).join(', ');
+        const off = d.off || [], person = (p, i, out) => `<div class="person"><b class="num">${esc(p.number)}</b><div><b>${esc(p.name)}</b><span class="note">${esc([out ? whyOff(p) : p.position, p.tonight ? "Only in tonight's lineup" : '', Object.keys(p.mine).length ? 'Edited' : ''].filter(Boolean).join(', '))}</span>${twin(p, out) ? `<span class="note none">Same number as ${esc(twin(p, out))}</span>` : ''}${out ? '' : `<span class="note ${p.action ? 'has' : p.headshot ? '' : 'none'}">${photo(p)}</span>`}</div>${out ? '' : `<button class="btn" data-one="${i}" aria-label="Add a photo of ${esc(p.name)}">Photo</button>`}<button class="btn" data-edit="${out ? roster.length + i : i}" aria-label="Edit ${esc(p.name)}">Edit</button></div>`;
+        byId('photo-list').innerHTML = roster.map((p, i) => person(p, i)).join('');
+        const shown = byId('photo-off').querySelector('details[open]');
+        byId('photo-off').innerHTML = off.length ? `<details${shown ? ' open' : ''}><summary>Not on the active roster (${off.length})</summary><div class="people">${off.map((p, i) => person(p, i, true)).join('')}</div></details>` : '';
+        byId('photo-list').onclick = byId('photo-off').onclick = e => {
+            const b = e.target.closest('[data-one],[data-edit]');
+            if (!b) return;
+            if (b.dataset.edit) return editPlayer(t, [...roster, ...off][b.dataset.edit]);
+            onePlayer = roster[b.dataset.one].name; byId('ph-files').click();
+        };
+        byId('ro-add').onclick = () => editPlayer(t, null);
         byId('ph-pick').onclick = () => { onePlayer = ''; byId('ph-files').click(); };
         byId('ph-folder').onclick = () => { onePlayer = ''; byId('ph-dir').click(); };
         for (const id of ['ph-files', 'ph-dir']) byId(id).onchange = e => { const files = [...e.target.files]; e.target.value = ''; pickPhotos(files, onePlayer); };
@@ -2844,6 +2857,50 @@
         drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
         drop.ondragleave = () => drop.classList.remove('over');
         drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); pickPhotos([...e.dataTransfer.files], ''); };
+    }
+    const STANDING = {active: 'Active', inactive: 'Inactive list', injured: 'Injured list', gone: 'Released or traded'};
+    const whyOff = p => p.mine.status === 'off' ? 'You took them off' : STANDING[p.standing] || 'Not listed';
+    /* One player's details. Each box holds what is used now, and the CBL's is shown where it is different */
+    function editPlayer(t, p) {
+        const mine = p ? p.mine : {}, cbl = p ? p.cbl : {}, now = k => mine[k] || cbl[k] || '', box = document.createElement('div');
+        const hands = {'': 'Not known', L: 'Left', R: 'Right', S: 'Switch'};
+        const field = (k, label, more = '') => `<label class="note">${label}<input class="f" name="${k}" value="${esc(now(k))}" ${more}>${mine[k] && cbl[k] && mine[k] !== cbl[k] ? `<span>CBL: ${esc(cbl[k])}</span>` : ''}</label>`;
+        const pick = (k, label, from) => `<label class="note">${label}<select class="f" name="${k}">${Object.entries(from).map(([v, n]) => `<option value="${v}"${v === now(k) ? ' selected' : ''}>${n}</option>`).join('')}</select>${mine[k] && cbl[k] && mine[k] !== cbl[k] ? `<span>CBL: ${esc(from[cbl[k]] || cbl[k])}</span>` : ''}</label>`;
+        box.id = 'player-box'; box.className = 'resume-back';
+        box.innerHTML = `<form class="resume-box big" role="dialog" aria-modal="true" aria-labelledby="pl-title"><h2 id="pl-title">${p ? esc(p.name) : 'Add a player'}</h2>
+            <div class="fields">${p ? '' : '<label class="note wide">First and last name<input class="f" name="name" maxlength="60" required></label>'}
+                ${field('number', 'Number', 'inputmode="numeric" maxlength="3"')}${field('position', 'Position', 'maxlength="15" placeholder="P, SS, 1B/OF" autocapitalize="characters"')}
+                ${p ? `<label class="note wide">On the team<select class="f" name="status"><option value="">${p.standing ? `Follow the CBL (${STANDING[p.standing] || p.standing})` : 'Not listed by the CBL'}</option>${[['active', 'Yes'], ['off', 'No']].map(([v, n]) => `<option value="${v}"${mine.status === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}
+                ${field('say', 'How to say it', 'maxlength="60" placeholder="wuh-KEEN"').replace('"note"', '"note wide"')}
+                ${pick('bats', 'Bats', hands)}${pick('throws', 'Throws', hands)}${field('height', 'Height', 'maxlength="8" placeholder="6-2"')}${field('weight', 'Weight (lb)', 'inputmode="numeric" maxlength="3"')}
+                ${field('hometown', 'Hometown', 'maxlength="60"').replace('"note"', '"note wide"')}${field('college', 'College', 'maxlength="60"').replace('"note"', '"note wide"')}${field('birthdate', 'Birthday', 'type="date"').replace('"note"', '"note wide"')}</div>
+            <p class="note">${p ? "Clear a box to go back to the CBL's." : 'They show in lineups, pitching changes and every graphic.'}</p><p class="note bad" id="pl-msg" role="alert"></p>
+            <div class="btns"><button class="btn go">${p ? 'Save' : 'Add player'}</button>${Object.keys(mine).length ? `<button class="btn risk" type="button" id="pl-reset">${p.standing ? "Use the CBL's" : 'Remove'}</button>` : ''}<button class="btn" type="button" id="pl-no">Cancel</button></div></form>`;
+        document.body.appendChild(box);
+        const form = box.firstElementChild, close = () => box.remove();
+        const send = async more => {
+            const go = form.querySelector('.go');
+            go.disabled = true;
+            const d = await api('/api/teams/roster', {team: t.name, name: p ? p.name : form.elements.name.value, ...more});
+            go.disabled = false;
+            if (!d.success) return byId('pl-msg').textContent = d.error;
+            close(); showToast(more.reset ? (p.standing ? "Back to the CBL's" : 'Removed') : 'Saved', 'var(--good-bg)'); photoList(t);
+        };
+        box.onkeydown = e => { if (e.key === 'Escape') close(); };
+        byId('pl-no').onclick = close;
+        if (byId('pl-reset')) byId('pl-reset').onclick = () => send({reset: true});
+        form.onsubmit = e => {
+            e.preventDefault();
+            const changes = p ? {} : {status: 'active'};
+            for (const el of form.querySelectorAll('.fields [name]')) {
+                const k = el.name, v = el.value.trim();
+                if (k === 'name') continue;
+                if (k === 'status') { if (v !== (mine.status || '')) changes.status = v; }
+                else if (v !== now(k)) changes[k] = v === (cbl[k] || '') ? '' : v;
+            }
+            send({changes});
+        };
+        form.querySelector('input').focus();
     }
     /* Whose photo a file is, from its name: a full name either way around, or a last name only one player has */
     function whose(file) {

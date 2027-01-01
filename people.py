@@ -76,10 +76,25 @@ def details(name, team=''):
     fits = _cached(('player details',), _load_players, {}).get(cbl_feed.career_name(name), [])
     if len(fits) > 1:
         fits = [f for f in fits if plain(f[0]) == plain(team)]
-    return fits[0][1] if len(fits) == 1 else {}
+    found, mine = fits[0][1] if len(fits) == 1 else {}, typed(name, team)
+    if mine:
+        line = {**found.get('row', {}), **mine}
+        return {**found, 'height': height(line.get('height')), 'weight': weight(line.get('weight')), 'hometown': hometown(line), 'row': line}
+    return found
+
+
+def typed(name, team=''):
+    """What someone typed over the CBL's line on the Teams tab. The scoreboard puts its own in place of this."""
+    return {}
 
 
 def row(name, team=''):
+    """A player's line: the CBL's, with anything typed on the Teams tab in place of it. {} when there is neither."""
+    mine = typed(name, team)
+    return {**listing(name, team), **mine} if mine else listing(name, team)
+
+
+def listing(name, team=''):
     """The CBL's whole line for a player, or {}. A player spelled another way is found when only one fits."""
     found = _cached(('player details',), _load_players, {})
     fits = found.get(cbl_feed.match_name(name, found)) or []

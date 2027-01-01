@@ -583,6 +583,70 @@ def test_rosters_follow_the_transactions(client, monkeypatch):
     assert names('OTHER') and sb.settle_rosters({'A': []}, season) == {'A': []}
 
 
+def test_roster_edits_go_over_the_cbls(client, monkeypatch, tmp_path):
+    import people
+    import roster_edits
+    setup_game(client)
+    monkeypatch.setattr(sb, 'roster_typed', roster_edits.Edits(str(tmp_path)))
+    monkeypatch.setattr(sb, 'names_said', sb.profiles.Names(str(tmp_path)))
+    monkeypatch.setattr(sb, '_batting_rosters', {'LONDONMAJORS': [{'fullName': 'Al One', 'position': 'SS', 'season_ab': 9}, {'fullName': 'Bo Two', 'position': 'OF'}]})
+    monkeypatch.setattr(sb, '_pitching_rosters', {'LONDONMAJORS': [{'fullName': 'Cy Three'}]})
+    monkeypatch.setattr(sb, '_batting_cache_full', {'al one': {'fullName': 'Al One', 'season_ab': 9}})
+    monkeypatch.setattr(sb, '_pitching_season_cache_full', {})
+    monkeypatch.setattr(sb, 'season_stats', lambda kind, wait=0: True)
+    monkeypatch.setattr(sb, '_jersey_cache', {('London Majors', sb.SUPABASE_SEASON): (time.time(), {'Al One': '17', 'Cy Three': '17'})})
+    line = {'first_name': 'Al', 'last_name': 'One', 'bats': 'L', 'height': '6.01', 'weight': '200', 'birthplace': 'Sarnia', 'home_state_province': 'ON', 'pronunciation': 'Al Wun'}
+    monkeypatch.setitem(people._kept, ('player details',), (time.time() + 99, {'al one': [('London Majors', {'height': "6'1\"", 'weight': '200 lbs', 'hometown': 'Sarnia, Ontario', 'row': line})]}))
+
+    def edit(name, team='London Majors', **more):
+        r = client.post('/api/teams/roster', json={'team': team, 'name': name, **more})
+        return r.get_json()
+    listed = lambda key='players': {p['name']: p for p in client.get('/api/teams/photos?team=London Majors').get_json()[key]}
+    suggested = lambda: {p['name']: (p['number'], p['position']) for p in sb.roster_players('London Majors')}
+    al = listed()['Al One']
+    assert al['mine'] == {} and {k: al['cbl'][k] for k in ('number', 'position', 'height', 'weight', 'hometown', 'bats', 'say')} == \
+        {'number': '17', 'position': 'SS', 'height': "6'1\"", 'weight': '200', 'hometown': 'Sarnia, Ontario', 'bats': 'L', 'say': 'Al Wun'}
+
+    sb.game_state['away']['name'] = 'London Majors'
+    sb.game_state['away']['lineup'][0].update(name='Al One', number='17')
+    assert edit('Al One', changes={'number': '44', 'position': '1b/of', 'height': '6 3', 'hometown': 'Paris, France', 'bats': 'S', 'say': 'Al WAHN'})['success']
+    assert suggested()['Al One'] == ('44', '1B/OF') and sb.game_state['away']['lineup'][0]['number'] == '44'
+    assert sb.number_and_position('London Majors', 'Al One')[0] == '44'
+    assert people.details('Al One', 'London Majors')['height'] == "6'3\"" and people.details('Al One')['hometown'] == 'Paris, France' and people.details('Al One')['weight'] == '200 lbs'
+    assert dict(sb.profiles.facts(people.row('Al One', 'London Majors'), None))['Bats'] == 'Switch' and 'WAHN' in sb.names_said.said('Al One', 'London Majors')
+    assert listed()['Al One']['mine']['number'] == '44' and listed()['Al One']['cbl']['number'] == '17'
+    monkeypatch.setattr(cbl_feed, 'fetch_lineups', lambda game: {s: {'name': 'London Majors', 'lineup': [{'name': 'Al One', 'number': '17'}], 'pitcher': {'name': 'Cy Three', 'number': '17'}, 'roster': []} for s in ('away', 'home')})
+    filled = client.get('/api/cbl-lineups?game_id=1').get_json()['away']
+    assert filled['lineup'][0]['number'] == '44' and filled['pitcher']['number'] == '17'
+
+    # On, off, and from the bullpen to the field
+    assert edit('New Arm', changes={'status': 'active', 'position': 'P', 'number': '00'})['success'] and edit('Bo Two', changes={'status': 'off'})['success']
+    names = lambda kind: [e['fullName'] for e in sb.team_entries('London Majors', kind)]
+    assert names('pitching') == ['Cy Three', 'New Arm'] and names('batting') == ['Al One'] and suggested()['New Arm'] == ('00', 'P')
+    assert sb.new_pitcher(sb.game_state['away'], '00')[0]['name'] == 'New Arm'
+    assert 'Bo Two' in listed('off') and 'Bo Two' not in listed()
+    edit('Cy Three', changes={'position': 'CF'}), edit('Al One', changes={'position': 'P'})
+    assert names('pitching') == ['New Arm', 'Al One'] and names('batting') == ['Al One', 'Cy Three']           # someone with at bats is still a hitter
+    assert sb.team_entries('Guelph Royals', 'batting') == []
+
+    for bad in ({'number': 'x'}, {'position': '??'}, {'height': 'tall'}, {'weight': 'x'}, {'birthdate': '2999-01-01'}, {'bats': 'Q'}):
+        assert not edit('Al One', changes={**bad, 'college': 'Nope'})['success']
+    assert not edit('Al', changes={'number': '1'})['success'] and not edit('Al One', team='', changes={})['success']
+    assert listed()['Al One']['cbl']['college'] == '' and 'college' not in listed()['Al One']['mine']
+
+    # It is there after a restart, and next season only what is about the person is kept
+    again = roster_edits.Edits(str(tmp_path))
+    assert again.of('LONDONMAJORS', 'Al One', sb.SUPABASE_SEASON)['number'] == '44'
+    later = again.of('LONDONMAJORS', 'Al One', '2099 Summer')
+    assert 'number' not in later and later['height'] == "6'3\"" and 'status' not in again.of('LONDONMAJORS', 'Bo Two', '2099 Summer')
+    assert again.line('Al One', 'GUELPHROYALS')['height'] == "6'3\""             # he was traded
+    for name in ('Al One', 'Bo Two', 'Cy Three', 'New Arm'):
+        assert edit(name, reset=True)['success']
+    assert sb.roster_typed.all == {} and sb.names_said.own == {} and suggested() == {'Al One': ('17', 'SS'), 'Bo Two': ('', 'OF'), 'Cy Three': ('17', 'P')}
+    (tmp_path / 'roster_edits.json').write_text('{"LONDONMAJORS": [1], "X": {"a b": 3}}')
+    assert sb.team_entries('London Majors', 'batting') and roster_edits.Edits(str(tmp_path)).team('X', '') == {}
+
+
 def test_full_day_list_adds_games_missing_from_live(monkeypatch):
     base = {'gameDate': '2027-06-02', 'awayTeam': 'A', 'homeTeam': 'B'}
 

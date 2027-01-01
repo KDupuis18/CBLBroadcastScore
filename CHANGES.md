@@ -4,6 +4,7 @@ The newest version comes first, and its number is the one the scoreboard shows. 
 
 ## 1.12.9 (January 1, 2027)
 
+- New: a roster for each team under More > Teams. Change a player's number, position, name pronunciation, height, hometown and more, add someone the CBL hasn't listed, or take someone off. Your changes are used everywhere in place of the CBL's
 - Rosters follow the CBL's signings, releases, trades and inactive list, so lineups, pitching changes and practice games only suggest players who are on the team now
 - Jersey numbers come in from the CBL before a team's first game. After that, what they wore in their latest game is used
 

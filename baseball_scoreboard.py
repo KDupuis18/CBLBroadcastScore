@@ -48,6 +48,7 @@ import highlights
 import scoring
 import league
 import people
+import roster_edits
 import rosters
 import manual
 import other_leagues
@@ -3200,7 +3201,7 @@ def new_pitcher(team, typed):
     if not name and not number:
         raise NotRight('Type a name or a number first')
     numbers = jersey_numbers(team['name'], wait=0)
-    listed = [e['fullName'] for table in (_pitching_rosters, _batting_rosters) for e in table.get(_match_team(team['name'], table), [])]
+    listed = [e['fullName'] for kind in ('pitching', 'batting') for e in team_entries(team['name'], kind)]
     known = {plain(n): n for n in (*numbers, *listed)}
     worn = {plain(n): str(v) for n, v in numbers.items()}
     wanted = plain(name)
@@ -4019,6 +4020,7 @@ def due_up_output(fmt):
     return jsonify({'error': 'Use .csv, .xml or .json'}), 404
 
 names_said = profiles.Names(BESIDE)
+roster_typed = roster_edits.Edits(BESIDE)       # what was changed on the Teams tab
 
 def say_name(team, p):
     """How to say a player's name, or '' if it is said the way it is spelled."""
@@ -4509,6 +4511,7 @@ def team_photos():
     if not team_name:
         return jsonify({'players': [], 'strays': []})
     players = {plain(p['name']): {k: str(p.get(k) or '') for k in ('name', 'number', 'position')} for p in roster_players(team_name)}
+    listed = set(players)
     for side in ('away', 'home'):               # someone new can be in tonight's lineup before the CBL lists them
         if _norm_team_id(game_state[side]['name']) == _norm_team_id(team_name):
             for p in game_state[side]['lineup'] + game_state[side]['pitchers']:
@@ -4519,9 +4522,58 @@ def team_photos():
     for p in players.values():
         key = name_key(p['name'])
         p.update(action=labels['action'][key], headshot='yours' if labels['headshot'][key] else 'cbl' if cbl_photo(team_name, p['name']) else '')
-    known = {name_key(p['name']) for p in players.values()}
+    off = {plain(p['name']): {'name': p['name'], 'number': '', 'position': p['position']} for p in team_standing(team_name).values() if p['status'] != rosters.ACTIVE}
+    off.update({plain(p['name']): {'name': p['name'], 'number': '', 'position': ''} for p in typed_about(team_name).values()})
+    off = {k: p for k, p in off.items() if k not in players}
+    numbers = {plain(n): v for n, v in jersey_numbers(team_name, wait=0, typed=False).items()}
+    positions = {plain(e['fullName']): 'P' if kind == 'pitching' else e.get('position') or '' for kind in ('pitching', 'batting') for e in team_entries(team_name, kind, typed=False)}
+    for p in [*players.values(), *off.values()]:
+        p.update(roster_details(team_name, p['name'], numbers, positions), tonight=plain(p['name']) in players and plain(p['name']) not in listed)
+    known = {name_key(p['name']) for p in [*players.values(), *off.values()]}
     strays = sorted({a['label'] for a in (saved or {}).get('assets', []) if a['kind'] in labels and name_key(a['label']) not in known})
-    return jsonify({'players': sorted(players.values(), key=lambda p: split_name(p['name'])[::-1]), 'strays': strays})
+    in_order = lambda some: sorted(some.values(), key=lambda p: split_name(p['name'])[::-1])
+    return jsonify({'players': in_order(players), 'off': in_order(off), 'strays': strays})
+
+def roster_details(team_name, name, numbers, positions):
+    """{cbl, mine, standing} for a player on the Teams tab: what the CBL has, and what was typed in place of it."""
+    standing = team_standing(team_name)
+    line = people.listing(name, team_name) or people.listing(name)
+    theirs = standing.get(cbl_feed.match_name(name, standing)) or {}
+    cbl = {row: str(line.get(at) or '') for row, at in roster_edits.LINE.items()}
+    cbl.update(number=str(numbers.get(plain(name)) or theirs.get('number') or ''), position=positions.get(plain(name)) or theirs.get('position') or str(line.get('position') or '').upper(),
+               height=people.height(line.get('height')), weight=people.weight(line.get('weight')).split(' ')[0], hometown=people.hometown(line), birthdate=cbl['birthdate'][:10], say=str(line.get('pronunciation') or ''))
+    mine = {k: v for k, v in roster_typed.of(roster_key(team_name), name, SUPABASE_SEASON).items() if k in roster_edits.FIELDS}
+    said = names_said.own.get(cbl_feed.career_name(name))
+    return {'cbl': cbl, 'mine': {**mine, **({'say': said} if said else {})}, 'standing': theirs.get('status') or (rosters.ACTIVE if plain(name) in positions else '')}
+
+@app.route('/api/teams/roster', methods=['POST'])
+def edit_roster():
+    """{team, name, changes: {field: value}} keeps what was typed about a player, or adds one. A blank goes back to the CBL's. {reset: true} clears all of it."""
+    d = request.json or {}
+    team_name, name = (' '.join(str(d.get(k) or '').split())[:60] for k in ('team', 'name'))
+    def change():
+        if not team_name or len(name.split()) < 2:
+            raise ValueError("Type the player's first and last name")
+        typed = d.get('changes') if isinstance(d.get('changes'), dict) else {}
+        if d.get('reset') is True:
+            typed = dict.fromkeys((*roster_edits.FIELDS, 'say'), '')
+        number = lambda: number_listed(team_name, name)
+        say, before, changes = typed.get('say'), number(), roster_typed.check(typed)
+        roster_typed.keep(roster_key(team_name), name, SUPABASE_SEASON, changes)
+        if say is not None:
+            names_said.say(name, say)
+        after = number()
+        if after and after != before:               # tonight's lineup shows it straight away
+            with changing_game():
+                for side in ('away', 'home'):
+                    if roster_key(game_state[side]['name']) == roster_key(team_name):
+                        for p in game_state[side]['lineup'] + game_state[side]['pitchers']:
+                            if p.get('name') and cbl_feed.career_name(p['name']) == cbl_feed.career_name(name):
+                                p['number'] = after
+    return _slab_reply(change)
+
+def number_listed(team_name, name):
+    return next((str(v) for n, v in jersey_numbers(team_name, wait=0).items() if cbl_feed.career_name(n) == cbl_feed.career_name(name)), '')
 
 @app.route('/api/teams/<team_id>/assets/<asset_id>', methods=['DELETE'])
 def delete_team_asset(team_id, asset_id):
@@ -4802,14 +4854,50 @@ def _team_roster(team_name):
     until = time.time() + 6
     for kind in ('batting', 'pitching'):
         season_stats(kind, wait=max(0, until - time.time()))
-    roster = {e['fullName']: 'P' for e in _pitching_rosters.get(_match_team(team_name, _pitching_rosters), [])}
-    roster.update({e['fullName']: e.get('position', '')
-                   for e in _batting_rosters.get(_match_team(team_name, _batting_rosters), [])})
+    roster = {e['fullName']: 'P' for e in team_entries(team_name, 'pitching')}
+    roster.update({e['fullName']: e.get('position', '') for e in team_entries(team_name, 'batting')})
     return roster
+
+def roster_key(team_name):
+    """What a team's typed roster details are kept under."""
+    return _match_team(team_name, CBL_TEAM_NAMES) or _norm_team_id(team_name)
+
+def typed_about(team_name):
+    """{career name: what was typed on the Teams tab} for a team this season."""
+    return roster_typed.team(roster_key(team_name), SUPABASE_SEASON)
+
+def typed_line(name, team=''):
+    return roster_typed.line(name, roster_key(team) if team else '')
+
+people.typed = typed_line
+
+def team_entries(team_name, kind, typed=True):
+    """A team's pitchers or hitters. What was typed on the Teams tab can add one, take one off, or move one between the two."""
+    table, other = (_pitching_rosters, _batting_rosters) if kind == 'pitching' else (_batting_rosters, _pitching_rosters)
+    listed = table.get(_match_team(team_name, table)) or []
+    mine = typed_about(team_name) if typed else {}
+    if not mine:
+        return listed
+    out, here, stats = [], set(), season_table(kind)
+    for e in listed:
+        p = mine.get(cbl_feed.match_name(e['fullName'], mine)) or {}
+        here.add(p.get('name'))
+        moved = p.get('position') and (p['position'] == 'P') != (kind == 'pitching') and not season_row(stats, e['fullName'])
+        if p.get('status') != roster_edits.OFF and not moved:
+            out.append({**e, 'position': p['position']} if p.get('position') else e)
+    elsewhere_listed = {cbl_feed.career_name(e['fullName']) for e in other.get(_match_team(team_name, other)) or []}
+    for p in mine.values():
+        if p['name'] in here or p.get('status') == roster_edits.OFF:
+            continue
+        if not p.get('position' if cbl_feed.match_name(p['name'], elsewhere_listed) in elsewhere_listed else 'status'):
+            continue                                # already listed as the other kind, or not on the team
+        if (p.get('position') == 'P') == (kind == 'pitching'):
+            out.append({**(season_row(stats, p['name']) or {}), 'fullName': p['name'], 'position': p.get('position', '')})
+    return out
 
 _jersey_cache = {}      # (team, season) -> (time, {name: number})
 
-def jersey_numbers(team_name, wait=5):
+def jersey_numbers(team_name, wait=5, typed=True):
     """From the team's latest game, looked up again every ten minutes, then the CBL's list for anyone who wasn't in it.
     Names still work without them, so this never waits long."""
     key = (team_name, SUPABASE_SEASON)
@@ -4822,7 +4910,15 @@ def jersey_numbers(team_name, wait=5):
         loading = _in_background(('numbers', *key), load)
         if loading and wait:
             loading.join(wait)
-    return rosters.numbers(team_standing(team_name), _jersey_cache.get(key, (0, {}))[1])
+    found = rosters.numbers(team_standing(team_name), _jersey_cache.get(key, (0, {}))[1])
+    return own_numbers(team_name, found) if typed else found
+
+def own_numbers(team_name, found):
+    """{name: number} with the ones typed on the Teams tab in place of the CBL's."""
+    mine = typed_about(team_name)
+    found = {n: v for n, v in found.items() if (mine.get(cbl_feed.match_name(n, mine)) or {}).get('status') != roster_edits.OFF} if mine else found
+    spelled = {cbl_feed.career_name(n): n for n in found}
+    return {**found, **{spelled.get(cbl_feed.match_name(p['name'], spelled), p['name']): p['number'] for p in mine.values() if p.get('number') and p.get('status') != roster_edits.OFF}}
 
 def team_standing(team_name):
     """{career name: {name, status, position, number}} for a team, as last looked up."""
@@ -4837,14 +4933,15 @@ def team_roster():
 
 def roster_players(team_name):
     roster, numbers, standing = _team_roster(team_name), jersey_numbers(team_name), team_standing(team_name)
-    numbers = {n: v for n, v in numbers.items() if rosters.status(standing, n) in ('', rosters.ACTIVE)}         # the latest game can have someone released since
+    here = {plain(n) for n in roster}
+    numbers = {n: v for n, v in numbers.items() if plain(n) in here or rosters.status(standing, n) in ('', rosters.ACTIVE)}         # the latest game can have someone released since
     return [{'name': n, 'number': numbers.get(n, ''), 'position': roster.get(n, '')}
             for n in sorted(set(roster) | set(numbers))]
 
 def number_and_position(team_name, name):
     """What is known already, from tonight's lineups and then the CBL. The on-air pages ask for this, so it never waits."""
     p = next(filter(None, (player_in_game(team_name, name, role)[1] for role in ('bat', 'pitch'))), {})
-    listed = [e for table in (_batting_rosters, _pitching_rosters) for e in table.get(_match_team(team_name, table), [])] if team_name else []
+    listed = [e for kind in ('batting', 'pitching') for e in team_entries(team_name, kind)] if team_name else []
     found = next((e for e in listed if plain(e['fullName']) == plain(name)), None)
     numbers = jersey_numbers(team_name, wait=0) if team_name else {}
     return (str(p.get('number') or '') or next((str(n) for who, n in numbers.items() if plain(who) == plain(name)), ''),
@@ -5559,7 +5656,7 @@ def prepare_bullpens():
         return
     _bullpens = teams
     for name in teams:
-        for entry in _pitching_rosters.get(_match_team(name, _pitching_rosters)) or []:
+        for entry in team_entries(name, 'pitching'):
             headshot_path({'name': name}, entry['fullName'])
 
 def cut_out(path):
@@ -8777,7 +8874,12 @@ def weather_output(fmt):
 def cbl_lineups():
     """Today's lineups from the CBL. Returns a draft; nothing is applied to the game."""
     try:
-        return jsonify({'success': True, **cbl_feed.fetch_lineups(request.args.get('game_id', ''))})
+        found = cbl_feed.fetch_lineups(request.args.get('game_id', ''))
+        for side in ('away', 'home'):
+            team = found[side]
+            for p in [*team['lineup'], team['pitcher'], *team['roster']]:
+                p['number'] = roster_typed.of(roster_key(team['name']), p['name'], SUPABASE_SEASON).get('number') or p['number']
+        return jsonify({'success': True, **found})
     except cbl_feed.FeedError as e:
         return jsonify({'success': False, 'error': str(e)})
 
@@ -9063,8 +9165,8 @@ def practice_side(entry, name):
     """A side for the practice game: the lineup typed in Game setup, or one picked from the CBL roster. Also its bullpen."""
     roster = _team_roster(name)
     typed = [b for b in entry.get('lineup') or [] if b.get('name')]
-    lineup = typed if len(typed) >= 9 else practice.pick_lineup(_batting_rosters.get(_match_team(name, _batting_rosters), []))
-    arms = [e for e in _pitching_rosters.get(_match_team(name, _pitching_rosters), []) if e['fullName'] in roster]
+    lineup = typed if len(typed) >= 9 else practice.pick_lineup(team_entries(name, 'batting'))
+    arms = [e for e in team_entries(name, 'pitching') if e['fullName'] in roster]
     starters = sorted(arms, key=lambda e: -(e.get('season_gs') or 0))[:4]
     starter = (entry.get('pitcher') or {}).get('name') or (random.choice(starters)['fullName'] if starters else '')
     if len(lineup) < 9 or not starter:
@@ -9869,6 +9971,7 @@ def restore_backup():
         slabs, running_order = graphics.Presets(beside['graphics.json']), rundown.Rundown(beside['rundown.json'])
         sponsor_time, ad_breaks = airtime.Airtime(beside['sponsor_report']), ads.Ads(os.path.dirname(beside['ads.json']))
         names_said.__init__(os.path.dirname(beside['ads.json']))
+        roster_typed.__init__(os.path.dirname(beside['ads.json']))
         elsewhere.__init__(os.path.dirname(beside['ads.json']))
         for kind in list(_career_found):
             join_careers(kind, load_career_history())
@@ -9906,8 +10009,8 @@ def new_players():
     team = request.args.get('team') or names['home']
     team = team if team in teams else teams[0]
     ready, year, found = stats_are_in(), _num(season_year(SUPABASE_SEASON)), {}
-    for role, table in (('bat', _batting_rosters), ('pitch', _pitching_rosters)):
-        for e in table.get(_match_team(team, table), []):
+    for role, kind in (('bat', 'batting'), ('pitch', 'pitching')):
+        for e in team_entries(team, kind):
             if role == 'pitch' or (e.get('position') or '').upper() != 'P':
                 found.setdefault((cbl_feed.career_name(e['fullName']), role), (e['fullName'], None))
     for side in names:
@@ -10004,7 +10107,7 @@ def run_checks(out):
         check('Game', f'{short} lineup', 'bad' if not batters else 'look' if wrong else 'good', '; '.join(w[0].upper() + w[1:] for w in wrong) if batters else 'No lineup yet')
         arm = _current_pitcher(side)
         check('Game', f'{short} starter', 'good' if arm['name'] else 'bad', arm['name'] or 'No starting pitcher yet')
-        listed = {plain(e['fullName']) for table in (_batting_rosters, _pitching_rosters) for e in table.get(_match_team(team['name'], table), [])}
+        listed = {plain(e['fullName']) for kind in ('batting', 'pitching') for e in team_entries(team['name'], kind)}
         for name in dict.fromkeys([p['name'] for p in batters] + ([arm['name']] if arm['name'] else [])):
             if listed and plain(name) not in listed:
                 unknown.append(name)
