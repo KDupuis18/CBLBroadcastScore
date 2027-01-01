@@ -1,11 +1,11 @@
 # What's new
 
-The newest version comes first, and its number is the one the scoreboard shows. Fixes and small additions, such as one new button, change the third number (1.11.2). Major changes change the second (1.12).
+The newest version comes first, and its number is the one the scoreboard shows. Fixes and small additions, such as one new button, change the third number (1.11.2). Major changes change the second (1.12), and the biggest the first (2.0).
 
-## 1.12.10 (January 1, 2027)
+## 2.0 (January 1, 2027)
 
-- New pitchers and substitutes in one tap. When the CBL has a change that isn't in the scoreboard yet, the Game tab says who it is. Bring in puts them in the right spot, and Skip leaves the lineup as it is. Practice games have a few to try
 - New look: CBL Look 2. A modern scorebug for the top left corner, with each team on its own jersey cloth and the bases, inning, count and outs in a round metal dial, and every other graphic to match. Any team can pick it in Game setup
+- New pitchers and substitutes in one tap. When the CBL has a change that isn't in the scoreboard yet, the Game tab says who it is. Bring in puts them in the right spot, and Skip leaves the lineup as it is. Practice games have a few to try
 - Extra innings start with a runner on second by themselves, as the CBL plays them: the player who bats just before the first one up. Playoff games start with the bases empty. Settings has a choice to turn it off
 - Commentators: a player who is new this season now shows when and how they joined, such as a trade from Kitchener on December 2
 - The manual under Help, and its two cards to print, are up to date with new pictures: rosters, scoring with the CBL connected, graphics from the iPad, all five scorebugs and the DashBoard panel
