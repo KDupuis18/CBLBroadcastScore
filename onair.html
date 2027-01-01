@@ -1944,7 +1944,7 @@
             const word = g.condition.split(' '), cut = Math.ceil(word.length / 2), two = word.length > 1, wide = put('w-temp', g.temp);
             for (const [id, words, mid] of [['w-one', word.slice(0, cut), two ? 688 : 702], ['w-two', word.slice(cut), 717]]) {
                 byId(id).setAttribute('x', 308 + wide + 12); byId(id).dataset.mid = mid;
-                put(id, words.join(' ').toUpperCase(), 218 - wide);
+                put(id, words.join(' ').toUpperCase(), 206 - wide);
             }
         }
         const team = g.type === 'team', badge = !team && (g.position || g.number);

@@ -16,6 +16,7 @@ The newest version comes first, and its number is the one the scoreboard shows. 
 - Fixed: scoring from the DashBoard panel now starts the break after the third out, keeps the pitchers of record and says when a run wins the game, the same as the iPad
 - Fixed: on the iPad, the reminder that an inning's sponsor hasn't run covered some of the stat buttons and made the Game tab scroll while the CBL was connected. It is under the bases now
 - Fixed: in the Barnstormers TV look, First Pitch In on Starting soon and the inning on Rain delay were printed over the logo. They sit under it again
+- Fixed: in the Barnstormers TV look, longer weather such as A mix of sun and cloud ran to the very edge of its panel
 - Fixed: in the Cable 14 look, a team whose logo is white for dark backgrounds, such as London's, couldn't be seen on the white panels of the leaders, schedule, sign-off and tickets
 - Fixed: early in the season, Starting pitchers had no numbers for either pitcher when one of them was new to the CBL. Last season's are shown for the one who has them, and the same goes for two players side by side
 - Tale of the tape says which season each player's numbers are from when they aren't the same one

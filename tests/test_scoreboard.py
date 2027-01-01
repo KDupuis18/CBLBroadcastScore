@@ -2744,6 +2744,13 @@ def test_the_countdown_is_clear_of_the_logo():
     assert f'<g class="{moved}">' in page[page.index('id="air-soon"'):page.index('id="air-bumper"')] and added and moved not in added
 
 
+def test_the_weather_words_stop_short_of_the_edge():
+    """A mix of sun and cloud ran right up to the edge of the silver panel, which ends at 537."""
+    with open(os.path.join(ROOT, 'onair.html'), encoding='utf-8') as f:
+        start, gap, room = map(int, re.search(r"setAttribute\('x', (\d+) \+ wide \+ (\d+)\); byId\(id\)\.dataset\.mid = mid;\s+put\(id, .+?, (\d+) - wide\);", f.read()).groups())
+    assert start + gap + room <= 530
+
+
 def test_names_stop_short_of_the_numbers():
     """In the CBL's leaders, where a long name ran into the number."""
     with open(os.path.join(ROOT, 'looks', 'league2', 'onair.html'), encoding='utf-8') as f:
