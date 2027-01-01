@@ -2,6 +2,16 @@
 
 The newest version comes first, and its number is the one the scoreboard shows. Fixes and small additions, such as one new button, change the third number (1.11.2). Major changes change the second (1.12).
 
+## 1.12.6 (January 1, 2027)
+
+- DashBoard panel: an In game tab with the batter, pitcher, game and CBL leaders graphics in rows, and nothing that fills the screen. Your own graphics have a tab too
+- DashBoard panel: make a pitching change by typing a name or number. It finds the pitcher on the CBL roster
+- DashBoard panel: every panel now wears the CBL's colours and logo, so there is no team to pick
+- DashBoard panel: who is up, who is pitching and their pitch count, and who is on base, under the score
+- DashBoard panel: lights for vMix or OBS, the iPad and the CBL's stats, which turn red if one stops answering
+- DashBoard panel: typing new words for a graphic that is on air changes them with one press. Download the panel again to get all this
+- Season graphics pressed right after the scoreboard starts say last season's numbers are still loading, not that there are none
+
 ## 1.12.5 (December 31, 2026)
 
 - Barnstormers TV look: the slabs and lower thirds sit closer to the bottom of the screen. While a ticker or countdown bar is on the other screen they step up to make room for it

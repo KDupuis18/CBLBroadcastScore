@@ -25,7 +25,7 @@ import uuid
 import xml.etree.ElementTree as ET
 import threading
 import traceback
-from urllib.parse import parse_qs, parse_qsl, quote, urlencode, urlparse
+from urllib.parse import parse_qsl, quote, urlencode
 from xml.sax.saxutils import escape
 
 try:
@@ -3152,12 +3152,49 @@ def edit_pitcher_stats():
         p['stats_locked'] = True
     return jsonify({'success': True})
 
+def side_pitching():
+    """After the third out it is already the next half's."""
+    return 'home' if game_state['top_inning'] != (game_state['outs'] >= 3) else 'away'
+
+def number_name(p):
+    return f"#{p['number']} {p['name']}" if p.get('number') else p.get('name') or ''
+
+def new_pitcher(team, typed):
+    """({name, number}, whether the CBL lists them) for a pitcher's name, a number or both. It only uses what is loaded already, so a play never waits."""
+    parts = typed.replace('#', ' ').split()
+    number = next((p for p in parts if p.isdecimal()), '')
+    name = ' '.join(p for p in parts if p != number)
+    if not name and not number:
+        raise NotRight('Type a name or a number first')
+    numbers = jersey_numbers(team['name'], wait=0)
+    listed = [e['fullName'] for rosters in (_pitching_rosters, _batting_rosters) for e in rosters.get(_match_team(team['name'], rosters), [])]
+    known = {plain(n): n for n in (*numbers, *listed)}
+    worn = {plain(n): str(v) for n, v in numbers.items()}
+    wanted = plain(name)
+    found = [n for n in known if n == wanted] or [n for n in known if n.split()[-1:] == [wanted]] if name else [n for n in known if worn.get(n) == number]
+    found = [n for n in found if worn.get(n) == number] or found if number else found
+    if len(found) > 1:
+        raise NotRight(f'More than one player fits {typed}. Type the full name')
+    if not found and not name:
+        raise NotRight(f"Nobody the CBL lists for {team['name']} wears {number}. Type the name")
+    who = {'name': known[found[0]] if found else name, 'number': number or (worn.get(found[0], '') if found else '')}
+    if team['pitchers'] and plain(team['pitchers'][team['current_pitcher_index']].get('name')) == plain(who['name']):
+        raise NotRight(f"{who['name']} is already pitching")
+    return who, bool(found)
+
 @app.route('/api/add-player-entry', methods=['POST'])
 def add_player_entry():
-    """Bring in a substitute: a new pitcher, or a new hitter in the current batter's spot."""
-    data = request.json or {}
-    team, role = game_state[one_of(data.get('team'), ('away', 'home'), 'team')], one_of(data.get('role'), ('pitcher', 'batter'), 'kind of player')
-    who = {'name': words(data.get('name')), 'number': words(data.get('number'), 4)}
+    """Bring in a substitute: a new pitcher, or a new hitter in the current batter's spot.
+    The DashBoard panel sends who, a pitcher's name or number as it was typed, in place of the team, name and number."""
+    data, note = request.json or {}, ''
+    role = one_of(data.get('role'), ('pitcher', 'batter'), 'kind of player')
+    if 'who' in data:
+        role, side = one_of(role, ('pitcher',), 'kind of player'), side_pitching()
+        who, listed = new_pitcher(game_state[side], words(data['who']))
+        note = f"Now pitching for {game_state[side]['name']}: {number_name(who)}" + ('' if listed else '. Not on the CBL roster, so check the spelling')
+    else:
+        side, who = one_of(data.get('team'), ('away', 'home'), 'team'), {'name': words(data.get('name')), 'number': words(data.get('number'), 4)}
+    team = game_state[side]
     save_state_to_history()
     if role == 'pitcher':
         leaving = active_pitcher() if team is fielding_team() else None
@@ -3183,7 +3220,7 @@ def add_player_entry():
         with keep_runners(team):
             team['lineup'][idx] = player
         threading.Thread(target=hydrate_player, args=(player,), daemon=True).start()
-    return jsonify({'success': True})
+    return jsonify({'success': True, **({'note': note} if note else {})})
 
 @app.route('/api/game-line-mode', methods=['GET'])
 def get_game_line_mode():
@@ -6283,7 +6320,7 @@ def team_leaders_graphic(slab):
             tied = sum(f[1] == found[0][1] for f in found) - 1
             rows.append({'cat': pick, 'name': found[0][2] + (f' +{tied}' if tied else ''), 'num': found[0][1], 'best': True})
     if not rows:
-        raise NothingToShow(f"There are no {season_year(SUPABASE_SEASON if slab['source'] == 'season' else LAST_SEASON)} numbers yet")
+        raise NothingToShow(no_numbers(slab))
     return {'colour': on_air_colour(team), 'head1': split_team(team)[1] or team, 'head2': 'Leaders', 'league': False, 'logo': circle_logo(team),
             'heading': f"{'Batting' if slab['stat'] == 'bat' else 'Pitching'}, {source_titles()[slab['source']]}", 'tab': '', 'rows': rows, 'key': [team, slab['stat'], slab['source']]}
 
@@ -6958,13 +6995,18 @@ def leaders(pick, source, team_name=''):
             found.append((number, wording, p['fullName'], p['teamName']))
     return sorted(found, key=lambda f: (f[0] if pick in ('ERA', 'WHIP') else -f[0], plain(f[2])))
 
+def no_numbers(slab):
+    this_season = slab['source'] == 'season'
+    loading = this_season and (season_rows('bat', 'last_season') is None or not league.table(LAST_SEASON, finished=True))            # they would be up in its place
+    return f"There are no {season_year(SUPABASE_SEASON if this_season else LAST_SEASON)} numbers yet" + (". Last season's are still loading, so try again in a moment" if loading else '')
+
 def leaders_graphic(slab):
     """The top five in the CBL, or on one of tonight's teams, with a line for anyone tied with fifth."""
     names, pick = both_teams(), slab['stat']
     team = names.get(slab['of'], '')
     found = leaders(pick, slab['source'], team)
     if not found:
-        raise NothingToShow(f"There are no {season_year(SUPABASE_SEASON if slab['source'] == 'season' else LAST_SEASON)} numbers yet")
+        raise NothingToShow(no_numbers(slab))
     top = found[:5]
     tied = sum(1 for f in found[5:] if f[1] == top[-1][1])
     return {'colour': on_air_colour(team or names['home']), 'head1': graphics.LEADERS[pick][0], 'head2': 'Leaders', 'league': not team, 'logo': circle_logo(team) if team else '',
@@ -7511,16 +7553,19 @@ def slab_button(action):
     These are GET so a plain web address works."""
     def press():
         preset = slabs.find(request.args['preset']) if request.args.get('preset') else ''
+        typed = {k: v for k, v in request.args.items() if k not in ('preset', 'screen', 'panel')}          # on the DashBoard panel
         screens = slabs.screens_with(preset) if preset else [asked_screen()]
+        now = [(slabs.live(n) or {}).get('slab', {}).get('text', {}) for n in slabs.on_air.intersection(screens)]
+        retyped = any(graphics.same_words(text, typed) is False for text in now)          # so new words take the place of the old ones
         if action == 'hide' and not preset and not request.args.get('screen'):
             screens = graphics.SCREENS
-        if action == 'hide' or action == 'toggle' and slabs.on_air.intersection(screens):
+        if action == 'hide' or action == 'toggle' and slabs.on_air.intersection(screens) and not retyped:
             slabs.on_air.difference_update(screens)
             if not preset and 1 in screens:
                 _roll['id'] = 0                         # Clear takes the roll-out off too
             return {'on': False}
         if preset:
-            slabs.say(preset, {k: v for k, v in request.args.items() if k not in ('preset', 'screen', 'panel')})          # what was typed on the DashBoard panel
+            slabs.say(preset, typed)
             screen = slabs.show(preset)
         else:
             screen = asked_screen()
@@ -8380,6 +8425,28 @@ def rundown_state():
     return {**plan, 'usual': usual, 'cued': cued, 'auto': auto, 'screens': [{'on': s['on'], 'graphic': s['graphic'] if s['on'] else None} for s in screens],
             'note': _rundown_note['text'] if time.time() - _rundown_note['at'] < 8 else ''}
 
+def panel_now():
+    """Who is up, who is pitching and who is on, in words."""
+    batter, pitcher, fielding = current_batter()[1], active_pitcher() or {}, game_state[side_pitching()]
+    on = [f'{short} {game_state["bases"][base]}' for base, short in (('first', '1st'), ('second', '2nd'), ('third', '3rd')) if game_state['bases'][base]]
+    named, thrown = batter and batter.get('name'), pitcher.get('pitch_count') or 0
+    return {'now_batter': f"Up: {number_name(batter)}, {batter.get('hits') or 0} for {batter.get('at_bats') or 0}" if named and batter.get('plate_appearances') else f'Up: {number_name(batter)}' if named else 'No batter',
+            'now_pitcher': f"Pitching: {number_name(pitcher)}, {thrown} pitch{'' if thrown == 1 else 'es'}" if pitcher.get('name') else 'No pitcher',
+            'now_bases': ', '.join(on) if on else 'Bases empty',
+            'fielding': fielding['abbr'] or team_abbr(fielding['name'])}
+
+def panel_lights():
+    """{light: (state, words)}. good, bad, or '' for something that hasn't been used since the scoreboard started, so it can't have dropped out."""
+    now, program = time.time(), 'OBS' if uses_obs() else 'vMix'
+    pages = [at for page, at in list(_page_seen.items()) if page != 'ads']
+    gone = vmix_config['enabled'] and vmix_link['seen'] and not vmix_link['ok'] or bool(pages) and any(now - at > 5 for page, at in list(_page_seen.items()) if page in ('scorebug', 'screen 1'))
+    used = bool(pages) or vmix_config['enabled'] and vmix_link['seen']
+    pads = list(_scoring_from.values())
+    live = live_public_status()
+    stale = now - league.updated > 300 or live['enabled'] and live['error']
+    say = lambda name, used, bad: ('bad', f'{name} LOST') if used and bad else ('good', f'{name} OK') if used else ('', f'{name} not used')
+    return {'vmix': say(program, used, gone), 'ipad': say('iPad', pads, pads and now - max(pads) > 10), 'cbl': say('Stats', league.updated or live['enabled'], stale)}
+
 @app.route('/api/panel', methods=['GET', 'POST'])
 def control_panel():
     """What a control panel such as Ross DashBoard shows, asked for once a second. Small and flat, and it only looks: nothing here counts as a page or vMix being open.
@@ -8397,6 +8464,8 @@ def control_panel():
     out['cue'] = safely('The panel', lambda: rundown_item(cue, {p['id']: p for p in slabs.all()['presets']})['name'], '') if cue else ''
     for side in ('away', 'home'):
         out[f'{side}_style'] = dashboard.plate(on_air_colour(f[f'{side}_team']))
+    out.update(safely('Who is up', panel_now, {'now_batter': '', 'now_pitcher': '', 'now_bases': '', 'fielding': ''}))
+    out['lights'] = safely('The lights', panel_lights, {})
     out['players'] = safely('The players', players_now, {})
     left = safely('The time left in the break', break_left)
     out['break'] = '' if not left or left['seconds'] is None else '{}:{:02}'.format(*divmod(round(left['seconds']), 60))
@@ -8406,38 +8475,17 @@ def control_panel():
 def own_address():
     return jsonify({'address': pc_address()})
 
-@app.route('/api/dashboard-teams')
-def dashboard_teams():
-    return jsonify({'teams': [{k: t[k] for k in ('id', 'name')} for t in (dashboard.LEAGUE, *panel_teams())]})
-
-def panel_teams():
-    return [{'id': k, 'name': name, 'colour': on_air_colour(name)} for k, (name, _) in CBL_TEAM_NAMES.items()]
-
-_panel_art = {}                 # team -> (what it was made from, the picture)
+_panel_art = {}                 # which -> the picture
 
 @app.route('/api/dashboard-art/<team>.jpg')
 @app.route('/api/dashboard-art/<any(back, page):part>/<team>.jpg')
 def dashboard_art(team, part='top'):
-    """The DashBoard panel's pictures, for the league or one team: the strip along the top, what is behind everything, and the cloth behind the buttons.
-    A logo that isn't on this PC yet is left out until it is."""
-    club = next((t for t in (dashboard.LEAGUE, *panel_teams()) if t['id'] == team), None)
-    if not club:
-        return jsonify({'error': 'Not found'}), 404
-    here = os.path.join(brand.LOOKS, 'league', 'art')
-    city, texture = (p if os.path.isfile(p) else '' for p in (os.path.join(here, f'city-{team}.webp'), os.path.join(here, 'wear.webp')))
-    if part != 'top':
-        made_from, key = (club['colour'],), (team, part)
-        if _panel_art.get(key, ('',))[0] != made_from:
-            _panel_art[key] = made_from, dashboard.cloth(club['colour']) if part == 'page' else dashboard.backdrop(club['colour'], city, texture)
-        return Response(_panel_art[key][1], mimetype='image/jpeg', headers={'Cache-Control': 'no-cache'})
-    logo = os.path.join(here, 'cbl.webp')
-    if club is not dashboard.LEAGUE:
-        logo = parse_qs(urlparse(safely('A team logo', lambda: bug_logo(club['name']), '')).query).get('path', [''])[0]
-    logo = logo if os.path.isfile(logo) else ''
-    made_from = (club['colour'], logo, logo and os.path.getmtime(logo))
-    if _panel_art.get(team, ('',))[0] != made_from:
-        _panel_art[team] = made_from, dashboard.art(club['colour'], logo, city, texture)
-    return Response(_panel_art[team][1], mimetype='image/jpeg', headers={'Cache-Control': 'no-cache'})
+    """The DashBoard panel's pictures: the strip along the top, what is behind everything, and the cloth behind the buttons.
+    They are always the league's. Panels from before 1.12.6 ask for a team's."""
+    if part not in _panel_art:
+        logo, texture = (p if os.path.isfile(p) else '' for p in (os.path.join(brand.LOOKS, 'league', 'art', f) for f in ('cbl.webp', 'wear.webp')))
+        _panel_art[part] = {'page': lambda: dashboard.cloth(dashboard.STEEL), 'back': lambda: dashboard.backdrop(dashboard.STEEL, texture), 'top': lambda: dashboard.art(dashboard.RED, logo, texture)}[part]()
+    return Response(_panel_art[part], mimetype='image/jpeg', headers={'Cache-Control': 'no-cache'})
 
 def remember_dashboard():
     """From here on the pre-game check looks for the panel."""
@@ -8450,8 +8498,7 @@ def dashboard_panel():
     """The Ross DashBoard panel with tonight's graphics on it. ?size=touch or mouse, ?address= is this PC as DashBoard will reach it."""
     size = 'mouse' if request.args.get('size') == 'mouse' else 'touch'
     remember_dashboard()
-    made = dashboard.panel(sorted(slabs.all()['presets'], key=lambda p: not p['every_game']), request.args.get('address') or 'localhost', PORT, size,
-                           panel_teams(), request.args.get('team'), graphics.FULL_SCREEN, [p['id'] for p in graphics.READY_MADE])
+    made = dashboard.panel(sorted(slabs.all()['presets'], key=lambda p: not p['every_game']), request.args.get('address') or 'localhost', PORT, size, graphics.FULL_SCREEN, [p['id'] for p in graphics.READY_MADE])
     return send_file(io.BytesIO(made), mimetype='application/xml', as_attachment=True, download_name=f'Scoreboard {size}.grid', max_age=0)
 
 @app.after_request

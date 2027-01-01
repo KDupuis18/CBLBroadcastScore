@@ -347,6 +347,12 @@ def role_of(spec):
     return 'team' if spec['type'] == 'team' else spec['role']
 
 
+def same_words(text, typed):
+    """Whether what was typed is what a graphic says already. None when nothing was typed that it has a place for."""
+    typed = {k: v for k, v in typed.items() if k in text}
+    return all(_text(v) == text[k] for k, v in typed.items()) if typed else None
+
+
 class Presets:
     """The saved slabs and the one on now, kept in a file so both survive a restart."""
     def __init__(self, path):

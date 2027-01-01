@@ -3407,7 +3407,7 @@ def test_the_dashboard_panel_has_every_graphic(slabs):
         r = slabs.get(f'/api/dashboard-panel?size={size}&address=10.0.0.7";x')
         assert f'Scoreboard {size}.grid' in r.headers['Content-Disposition']
         root = ET.fromstring(r.data)
-        assert root.find('meta/params/param').get('value') == '10.0.0.7x' and "GIVEN = '10.0.0.7x/CBL'" in root.find('meta/api').text and '%(' not in root.find('meta/api').text
+        assert root.find('meta/params/param').get('value') == '10.0.0.7x' and "GIVEN = '10.0.0.7x'" in root.find('meta/api').text and '%(' not in root.find('meta/api').text
         ids = [b.get('id') for b in root.iter('button') if (b.get('id') or '').startswith('p-')]
         assert sorted(ids) == sorted('p-' + p['id'] for p in presets) and 'p-' + made in ids
         assert all(len(list(tab.iter('button'))) <= most for tab in root.find('tab') if tab.get('id') != 'page-players')
@@ -3419,21 +3419,22 @@ def test_the_dashboard_panel_has_every_graphic(slabs):
                 continue
             task = b.find('task').text
             if b.get('id').startswith('s-') or b.get('id') == 'pick-player':
-                assert task.startswith(('score(', 'pickPlayer('))
+                assert task.startswith(('score(', 'newPitcher(', 'pickPlayer('))
                 continue
             path = re.match(r"(?:press|typed)\('(/api/[^']+)'", task)[1]
             assert slabs.get(path + ('&' if '?' in path else '?') + 'panel=1').status_code == 200, path
         script = root.find('meta/api').text                             # everything it recolours is there
         there = {e.get('id') for e in root.iter()}
         assert 'locked = true' in script and json.loads(re.search(r'var KEYS = (.*);', script)[1]) == [i.get('id') for i in root.iter('button') if i.get('id').startswith('s-')]
-        for name in ('EDGES', 'TITLES', 'KEYS'):
+        for name in ('PAGES', 'KEYS'):
             assert set(json.loads(re.search(rf'var {name} = (.*);', script)[1])) <= there
         assert set(re.findall(r"(?:words|colour)\('([\w-]+)',", script)) <= there
     assert slabs.get('/api/slab/show?preset=nothing').status_code == 400
     assert 'no preset' in json.loads(slabs.get('/api/slab/show?preset=nothing&panel=1').data)['error']
     page = open(os.path.join(ROOT, 'graphics.html'), encoding='utf-8').read()
     ready = {p['id'] for p in sb.graphics.READY_MADE}
-    assert {id for id, _ in (*dashboard.PRE_SHOW, *dashboard.FILL) if id} | {id for _, ids in (*dashboard.WHEN, *dashboard.MORE) for id in ids} <= ready
+    assert {id for id, _ in (*dashboard.PRE_SHOW, *dashboard.FILL) if id} | {id for _, row in (*dashboard.IN_GAME, *dashboard.MORE) for id, _ in row} | set(dashboard.AFTER) <= ready
+    assert not {p['slab'].get('design') for p in sb.graphics.READY_MADE if p['id'] in {id for _, row in dashboard.IN_GAME for id, _ in row}} & set(sb.graphics.FULL_SCREEN)
     assert all(title in page for title in ('Pre-show', 'During the game', 'After the game'))
     assert slabs.get('/api/address').get_json()['address']
 
@@ -3461,6 +3462,55 @@ def test_the_dashboard_panel_scores_the_game(slabs):
     assert count() == (0, 0, 1)
 
 
+def test_who_is_up_on_the_dashboard_panel(client):
+    setup_game(client)
+    panel = lambda: json.loads(client.get('/api/panel').data)
+    d = panel()
+    assert (d['now_batter'], d['now_pitcher'], d['now_bases'], d['fielding']) == ('Up: #1 Away Player1', 'Pitching: #31 Bo Bullpen, 0 pitches', 'Bases empty', 'CKB')
+    play(client, 'hit', type='single')
+    play(client, 'next-batter')
+    d = panel()
+    assert d['now_batter'] == 'Up: #2 Away Player2' and d['now_pitcher'].endswith(', 1 pitch') and d['now_bases'] == '1st Player1'
+
+
+def test_a_pitching_change_on_the_dashboard_panel(client, monkeypatch):
+    setup_game(client)
+    bring = lambda who: json.loads(client.post('/api/add-player-entry?panel=1', json={'role': 'pitcher', 'who': who}).data)
+    roster = {'LONDONMAJORS': [{'fullName': n} for n in ('Joe Smith', 'Tom Smith', 'Ren\u00e9 Roy')], 'BARNSTORMERS': [{'fullName': 'Cal Closer'}]}
+    monkeypatch.setattr(sb, '_pitching_rosters', roster)
+    monkeypatch.setattr(sb, '_batting_rosters', {})
+    monkeypatch.setattr(sb, '_match_team', lambda name, among: next((k for k in among if k.startswith(name.upper().replace(' ', '')[:6])), None))
+    monkeypatch.setattr(sb, 'jersey_numbers', lambda team, wait=5: {'Joe Smith': '24', 'Ren\u00e9 Roy': '8'} if 'London' in team else {'Cal Closer': '55'})
+    arm = lambda side: (lambda t: (t['pitchers'][t['current_pitcher_index']]['name'], t['pitchers'][t['current_pitcher_index']]['number']))(sb.game_state[side])
+    d = bring('55')                       # the top half, so the home team is pitching
+    assert d['success'] and d['note'] == 'Now pitching for Barnstormers: #55 Cal Closer' and arm('home') == ('Cal Closer', '55')
+    assert 'already pitching' in bring('closer')['error'] and 'wears 77' in bring('77')['error'] and 'Type a name' in bring(' # ')['error']
+    d = bring('New Guy 61')
+    assert arm('home') == ('New Guy', '61') and 'check the spelling' in d['note']
+    play(client, 'undo')
+    assert arm('home') == ('Cal Closer', '55')
+    sb.game_state['outs'] = 3                        # between halves it is the other side's pitcher
+    assert 'More than one' in bring('smith')['error']
+    assert bring('Smith 24')['success'] and arm('away') == ('Joe Smith', '24') and arm('home') == ('Cal Closer', '55')
+
+
+def test_the_lights_on_the_dashboard_panel(client, monkeypatch):
+    lights = lambda: {k: v[0] for k, v in json.loads(client.get('/api/panel').data)['lights'].items()}
+    monkeypatch.setitem(sb.vmix_config, 'enabled', False)
+    monkeypatch.setattr(sb, '_page_seen', {})
+    monkeypatch.setattr(sb, '_scoring_from', {})
+    monkeypatch.setattr(sb.league, 'updated', 0)
+    assert lights() == {'vmix': '', 'ipad': '', 'cbl': ''}                 # never used, so nothing is lost
+    now = time.time()
+    sb._page_seen.update({'scorebug': now, 'screen 1': now})
+    sb._scoring_from['10.0.0.9'] = now
+    monkeypatch.setattr(sb.league, 'updated', now)
+    assert lights() == {'vmix': 'good', 'ipad': 'good', 'cbl': 'good'}
+    sb._page_seen['scorebug'], sb._scoring_from['10.0.0.9'] = now - 20, now - 20
+    monkeypatch.setattr(sb.league, 'updated', now - 900)
+    assert lights() == {'vmix': 'bad', 'ipad': 'bad', 'cbl': 'bad'}
+
+
 def test_words_typed_on_the_dashboard_panel(slabs):
     get = lambda path: slabs.get(path).get_json()
     for side in ('away', 'home'):
@@ -3469,6 +3519,10 @@ def test_words_typed_on_the_dashboard_panel(slabs):
     sb.game_state['home']['lineup'][1].update(name='Sam Reyes', number='12', position='CF', season_ab=100, season_hits=30, season_games=30)
     up = lambda: next(g['graphic'] for g in [slabs.get('/api/onair').get_json()])
     assert get('/api/slab/show?preset=full-line&headline=Fireworks+%26+hot+dogs')['success'] and 'Fireworks & hot dogs' in json.dumps(up())
+    slabs.get('/api/slab/hide')
+    assert get('/api/slab/toggle?preset=full-line&headline=Fireworks+%26+hot+dogs')['on'] and get('/api/slab/toggle?preset=full-line&headline=Rain+soon')['on'] and 'Rain soon' in json.dumps(up())
+    assert not get('/api/slab/toggle?preset=full-line&headline=Rain+soon')['on']                                  # the same words take it down
+    assert get('/api/slab/show?preset=full-line&headline=Fireworks+%26+hot+dogs')['success']
     slabs.get('/api/slab/hide')
     assert get('/api/slab/show?preset=full-line')['success'] and 'Fireworks & hot dogs' in json.dumps(up())          # an empty box leaves it
     assert 'featured player' in get('/api/slab/show?preset=player-interview')['error']
@@ -3519,33 +3573,13 @@ def test_choosing_the_screen_for_a_graphic(slabs):
     assert move('gone', 1).status_code == 400
 
 
-def test_the_dashboard_panel_wears_a_teams_colours(slabs, tmp_path, monkeypatch):
-    import io
-    import xml.etree.ElementTree as ET
+def test_the_dashboard_panel_is_the_leagues(slabs):
     from PIL import Image
-    import dashboard
-    teams = [t['id'] for t in slabs.get('/api/dashboard-teams').get_json()['teams']]
-    assert len(teams) == 10 and teams[0] == 'CBL'
-    for asked, picked in (('LONDONMAJORS', 'LONDONMAJORS'), ('nobody', 'CBL'), ('', 'CBL')):
-        root = ET.fromstring(slabs.get('/api/dashboard-panel?team=' + asked).data)
-        choice = root.findall('meta/params/param')[1]
-        assert len(choice) == 10 and teams[int(choice.get('value'))] == picked and root.find("abs[@id='head']/label").get('name') == choice.get('strvalue')
-        full = [b for b in root.iter('button') if dashboard.FULL in b.get('style')]
-        assert full and all(b.get('id').startswith('p-') for b in full)
-    logo = str(tmp_path / 'logo.png')
-    Image.new('RGBA', (300, 300), '#00ff00').save(logo)
-    look = lambda team: Image.open(io.BytesIO(slabs.get(f'/api/dashboard-art/{team}.jpg').data)).convert('RGB').getpixel((56, 46))
-    monkeypatch.setattr(sb, 'bug_logo', lambda name: 'https://example.com/logo.png')
-    assert look('LONDONMAJORS')[1] < 90                                  # its logo isn't on this PC yet
-    monkeypatch.setattr(sb, 'bug_logo', lambda name: sb.web_picture(logo))
-    assert look('LONDONMAJORS')[1] > 200                                 # and now it is
-    for team in teams:
-        assert slabs.get(f'/api/dashboard-art/{team}.jpg').status_code == 200, team
-    assert slabs.get('/api/dashboard-art/nobody.jpg').status_code == 404
-    for colour in ('#000825', '#c8102e', '#2ab56a', '#4c81bb'):          # headings can be read, and nothing is the red of on air
-        theme = dashboard._theme({'id': 'x', 'name': 'x', 'colour': colour})
-        assert 30 < dashboard._light(theme['edge']) < 150 and theme['edge'] not in dashboard.ON
-    assert '#111111' in dashboard.plate('#ffd200') and '#FFFFFF' in dashboard.plate('#000825')
+    made = slabs.get('/api/dashboard-panel').data
+    assert b'Canadian Baseball League' in made and b'oid="team"' not in made
+    for path in ('CBL', 'back/CBL', 'page/CBL', 'LONDONMAJORS'):              # the last is a panel from before 1.12.6
+        r = slabs.get(f'/api/dashboard-art/{path}.jpg')
+        assert r.status_code == 200 and Image.open(io.BytesIO(r.data)).size[0] > 400, path
 
 
 def test_rundown_order_and_restart(plan, tmp_path):
@@ -4971,7 +5005,7 @@ def test_ad_settings(vmix):
     ready = lambda: {a['name'] for a in c.get('/api/ads').get_json()['ads'] if a['ready']}
     day = str(sb.game_state['game_date'])[:10]
     assert len(ready()) == 3
-    assert change('ad', name='Promo.mov', dates='Jan 1')['success'] and 'Promo.mov' not in ready()
+    assert change('ad', name='Promo.mov', dates=f'{datetime.date.fromisoformat(day) - datetime.timedelta(days=3):%B %d}')['success'] and 'Promo.mov' not in ready()
     assert 'Type dates like' in change('ad', name='Promo.mov', dates='sometimes')['error']
     assert change('ad', name='Promo.mov', dates=f'from Jan 1 to {datetime.date.fromisoformat(day):%B %d}')['success'] and 'Promo.mov' in ready()
     assert change('ad', name='Hardware.mp4', off=True)['success'] and 'Hardware.mp4' not in ready()
