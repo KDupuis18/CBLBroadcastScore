@@ -352,7 +352,8 @@
         standings(g) {
             const cols = [['record', 'W-L', 590, 130], ['pct', 'PCT', 720, 115], ['back', 'GB', 835, 85], ['last10', 'L10', 920, 95], ['streak', 'STRK', 1015, 100]], rows = g.rows || [];
             return side(g, g.title, g.heading, (w, h) => { const tall = Math.min(96, (h - 96) / Math.max(1, rows.length)), size = Math.min(44, tall * .5); return cols.map(([, n, x, cw]) => say(n, x, 34, cw, 30, 'mid thin soft')).join('') +
-                rows.map((r, i) => { const ours = r.away || r.home, y = 76 + i * tall, m = (tall - size) / 2; return reveal(400 + i * 70, '', 0, y, w, tall, (i ? box('rule', 40, 0, w - 80, 2) : '') + (ours ? box('cloth row', 12, 3, w - 24, tall - 4, '', paint(r.colour)) : '') + say(String(r.rank).replace('.', ''), 30, m, 50, size, 'mid') + badge(r.icon, 92, 6, tall - 12) + say(r.name, 200, m, 390, size, ours ? '' : 'thin') + cols.map(([k, , x, cw]) => say(r[k], x, m, cw, size, 'mid' + (k === 'record' ? '' : ' thin'))).join('')); }).join(''); });
+                rows.map((r, i) => { const ours = r.away || r.home, y = 76 + i * tall, m = (tall - size) / 2; return reveal(400 + i * 70, '', 0, y, w, tall, (i && !rows[i - 1].cut ? box('rule', 40, 0, w - 80, 2) : '') + (ours ? box('cloth row', 12, 3, w - 24, tall - 4, '', paint(r.colour)) : '') + say(String(r.rank).replace('.', ''), 30, m, 50, size, 'mid') + badge(r.icon, 92, 6, tall - 12) + say(r.name, 200, m, 390, size, ours ? '' : 'thin') + cols.map(([k, , x, cw]) => say(r[k], x, m, cw, size, 'mid' + (k === 'record' ? '' : ' thin'))).join('')); }).join('') +
+                rows.map((r, i) => r.cut ? reveal(700 + i * 70, '', 12, 76 + (i + 1) * tall - 3, w - 24, 6, box('', 0, 0, w - 24, 6, '', 'background:#d8232f;border-radius:3px;')) : '').join(''); });
         },
         player(g) {
             const rows = g.rows || [];

@@ -2082,7 +2082,7 @@ def get_state():
                     'runner_labels': [runner_label(batting_team(), p) for p in batting_team()['lineup']],
                     'vmix': {**vmix_link, 'enabled': vmix_config['enabled'], 'program': vmix_config['program'],
                              'address': f"{vmix_config['host']}:{vmix_config['port']}"},
-                    'practice': is_practice(), 'star_ask': safely('Player of the game', star_wanted, False), 'update': None if game_under_way() else {k: updates.state()[k] for k in ('count', 'one_click', 'next', 'ask', 'held', 'failed')}, 'milestone_waiting': safely('Milestones', milestone_waiting), 'inning_sponsor_due': safely('The inning sponsor', inning_sponsor_due),
+                    'other_final': safely('The out of town finals', other_final), 'practice': is_practice(), 'star_ask': safely('Player of the game', star_wanted, False), 'update': None if game_under_way() else {k: updates.state()[k] for k in ('count', 'one_click', 'next', 'ask', 'held', 'failed')}, 'milestone_waiting': safely('Milestones', milestone_waiting), 'inning_sponsor_due': safely('The inning sponsor', inning_sponsor_due),
                     'inning_sponsor_now': safely('The inning sponsor', inning_sponsor_now),
                     'autosave_error': autosave_error, 'unfinished_game': safely('The unfinished game', unfinished_summary)})
 
@@ -6815,6 +6815,16 @@ def photo_graphic(slab):
     return {'title': slab['text']['title'] or us, 'caption': slab['text']['caption'], 'image': web_picture(image), 'back_image': web_picture(back) if os.path.isfile(back) else '',
             'crop': slab['source'] == 'fill', 'colour': on_air_colour(us), 'key': [slab['image']]}
 
+PLAYOFF_LINE_FROM = 30          # games a team, on average, before the standings show who is in
+PLAYOFF_TEAMS = 5               # how many made it in 2026
+
+def playoff_spots(last=False):
+    """How many teams make the playoffs: what was chosen on the Game day page, or as many as last season. 0 for no line."""
+    chosen = setting(load_config(), 'playoff_spots')
+    if not last and chosen.isdigit():
+        return int(chosen)
+    return sum(t.get('clinchedPlayoffBerth') is True for t in league.table(LAST_SEASON, finished=True)) or (0 if last else PLAYOFF_TEAMS)
+
 def standings_graphic(slab):
     names, last = both_teams(), slab['source'] == 'last_season'
     season = LAST_SEASON if last else SUPABASE_SEASON
@@ -6828,8 +6838,15 @@ def standings_graphic(slab):
                      **{side: _norm_team_id(name) == _norm_team_id(names[side]) for side in ('away', 'home')}})
     if not rows:
         raise NothingToShow(f'The CBL has no {season_year(season)} standings yet')
+    table = league.table(season, finished=last)[:len(rows)]
+    played = sum((t.get('wins') or 0) + (t.get('losses') or 0) for t in table) / len(rows)
+    spots, clinched = playoff_spots(last) if last or played >= PLAYOFF_LINE_FROM else 0, [t.get('clinchedPlayoffBerth') is True for t in table]
+    for i, r in enumerate(rows):
+        r['cut'] = i + 1 == spots < len(rows)
+        if clinched[i]:
+            r['name'] = f"x-{r['name']}"
     return {'colour': on_air_colour(names['home']), 'away_colour': on_air_colour(names['away']), 'home_colour': on_air_colour(names['home']),
-            'title': slab['text']['title'] or 'CBL Standings', 'heading': f'{season_year(season)} Season', 'rows': rows, 'key': [season, *names.values()]}
+            'title': slab['text']['title'] or 'CBL Standings', 'heading': f'{season_year(season)} Season' + (', x-Clinched playoffs' if any(clinched) else ''), 'rows': rows, 'key': [season, *names.values()]}
 
 def lineup_graphic(slab):
     """The batting order, and whoever starts at each position on the field. A position nobody is listed at has no card."""
@@ -8164,6 +8181,7 @@ def scorebug_milestone(bug):
             'count': int(m['milestone'] or 0), 'label': label, 'fresh': 0 <= time.time() - told < 5}
 
 SCORE_SECONDS, DUE_SECONDS, LINE_SECONDS = 5, 10, 8       # each out of town game, due up, and hits, errors and left on
+FINAL_SECONDS = 8               # one on its own, just gone final
 out_of_town = {'id': 0, 'until': 0, 'kind': 'games', 'seconds': SCORE_SECONDS, 'games': []}     # what the last press of a button slid out
 
 def other_games():
@@ -8173,12 +8191,56 @@ def other_games():
         return {_match_team(game_state[s]['name'], teams) for s in ('away', 'home')} == teams       # "Barnstormers" is enough
     return [g for g in todays_games() if not ours(g)]
 
+def score_card(g):
+    return {'status': g['status'], **{s: {'abbr': team_abbr(g[s]), 'colour': on_air_colour(g[s]), 'logo': bug_logo(g[s]), 'runs': g[f'{s}_score']} for s in ('away', 'home')}}
+
 def other_scores():
     """Today's other games that have a score: the ones being played, then the finals."""
     games = [g for g in other_games() if g['away_score'] != '']
-    return [{'status': g['status'], **{s: {'abbr': team_abbr(g[s]), 'colour': on_air_colour(g[s]), 'logo': bug_logo(g[s]), 'runs': g[f'{s}_score']}
-                                       for s in ('away', 'home')}}
-            for g in sorted(games, key=lambda g: g['status'].startswith('Final'))]
+    return [score_card(g) for g in sorted(games, key=lambda g: g['status'].startswith('Final'))]
+
+_finals = {}                    # {which game: 0 while it is being played, when it went final, or None once that has been answered}
+_finals_lock = threading.Lock()
+
+def other_final(answer=''):
+    """The newest CBL game to go final that hasn't been shown or skipped, for the iPad and the Graphics page to ask about.
+    One that was over before the scoreboard first saw it isn't news. answer is the id of one that has been dealt with."""
+    now, found = time.time(), None
+    seed = ((game_state.get('practice') or {}).get('others') or {}).get('seed')
+    games = {' '.join((g['away'], g['home'], g['start'], *([str(seed)] if seed else []))): g for g in other_games()}
+    with _finals_lock:
+        for key, g in games.items():
+            over = g['status'].startswith('Final')
+            if key not in _finals:
+                _finals[key] = None if over else 0
+            elif over and _finals[key] == 0:
+                _finals[key] = now
+        if answer in _finals:
+            _finals[answer] = None
+        waiting = [(at, key) for key, at in _finals.items() if at and now - at < ASK_SECONDS and key in games]
+    bug = slabs.bug()
+    if waiting and bug['on'] and bug['finals'] and setup_state()['complete'] and not game_state.get('game_final'):
+        key = max(waiting)[1]
+        g = games[key]
+        first, second = ('home', 'away') if g['home_score'] > g['away_score'] else ('away', 'home')
+        found = {'id': key, 'text': f"{g['status']}: {nickname(g[first])} {g[f'{first}_score']}, {nickname(g[second])} {g[f'{second}_score']}"}
+    return found
+
+@app.route('/api/scorebug/final', methods=['POST'])
+def answer_other_final():
+    """{"id", "show"}: slide that final out of the scorebug, or leave it. Either way it isn't asked about again."""
+    data = request.json or {}
+    key = str(data.get('id') or '')
+    game = next((g for g in other_games() if key.startswith(' '.join((g['away'], g['home'], g['start'])))), None)
+    if data.get('show'):
+        if not game or not game['status'].startswith('Final'):
+            return jsonify({'success': False, 'error': 'That game has no final score any more'})
+        if not slabs.bug()['on']:
+            return jsonify({'success': False, 'error': 'The scorebug is hidden. Show it first'})
+        now = time.time()
+        out_of_town.update(id=now, until=now + FINAL_SECONDS + .5, kind='games', seconds=FINAL_SECONDS, games=[score_card(game)])
+    other_final(answer=key)
+    return jsonify({'success': True})
 
 def bug_due():
     """The next three batters, for the scorebug."""
@@ -8271,7 +8333,7 @@ def scorebug_button(action):
 @app.route('/api/scorebug/settings', methods=['POST'])
 def scorebug_settings():
     data = request.json or {}
-    return jsonify({'success': True, **slabs.bug(**{k: data[k] for k in ('sponsor', 'hr_sponsor', 'k_sponsor', 'f_sponsor', 'homeruns', 'strikeouts', 'milestones', 'breaks', 'every_foul', 'extras', 'corner') if k in data})})
+    return jsonify({'success': True, **slabs.bug(**{k: data[k] for k in ('sponsor', 'hr_sponsor', 'k_sponsor', 'f_sponsor', 'homeruns', 'strikeouts', 'milestones', 'finals', 'breaks', 'every_foul', 'extras', 'corner') if k in data})})
 
 # ── Going to break ────────────────────────────────────────────────────────────
 BREAK_DELAY = 3                # seconds the scorebug stays up after a half inning ends, or until what is playing in it is done
@@ -8597,7 +8659,7 @@ def graphics_state():
                     'decisions': {'picked': saved['decisions'], 'found': safely('The pitchers of record', pitchers_of_record, {'win': '', 'loss': '', 'save': ''}), 'ahead': (game_state.get('record') or {}).get('ahead', ''),
                                   'pitchers': {s: [p['name'] for p in game_state[s]['pitchers'] if p.get('name')] for s in ('away', 'home')}},
                     'warming': saved['warming'], 'coaches': safely('The coaches', coaches_now, {}), 'bug': saved['bug'], 'live': live, 'screens': [{'live': slabs.live(n), 'air': on_air(n)} for n in graphics.SCREENS], 'fields': slab_fields(live['slab'] if live else None),
-                    'inning': game_state['inning'], 'players': safely('The players', players_now, {})})
+                    'other_final': safely('The out of town finals', other_final), 'inning': game_state['inning'], 'players': safely('The players', players_now, {})})
 
 def teams_playing():
     return [game_state[s]['name'] for s in ('home', 'away') if setup_state()['complete'] and game_state[s]['name'] not in ('Home', 'Away', '')]
@@ -10162,6 +10224,11 @@ def playoffs_state():
             if data.get('tonight') in ('auto', 'yes', 'no'):
                 for state in (game_state, *undo_history):
                     state.setdefault('setup', {})['playoff'] = data['tonight']
+            if 'spots' in data:
+                spots = str(data['spots'])
+                if spots not in ('', *map(str, range(0, LEAGUE_TEAMS))):
+                    raise ValueError('Choose how many teams make the playoffs')
+                save_config({**load_config(), 'playoff_spots': spots})
             if str(data.get('round')) in ('1', '2', '3', '4'):
                 saved = playoff_settings()
                 chosen = saved.setdefault(year, {}).setdefault(str(data['round']), {})
@@ -10175,7 +10242,7 @@ def playoffs_state():
             return reply
     found, _ = playoff_games(int(year))
     now = playoff_now()
-    return jsonify({'success': True, 'year': year, 'answered': playoffs.games(int(year)) is not None, 'choice': setup_state()['playoff'], 'best_of': playoffs.BEST_OF,
+    return jsonify({'success': True, 'year': year, 'spots': setting(load_config(), 'playoff_spots'), 'usual_spots': playoff_spots(True) or PLAYOFF_TEAMS, 'answered': playoffs.games(int(year)) is not None, 'choice': setup_state()['playoff'], 'best_of': playoffs.BEST_OF,
                     'tonight': {k: now[k] for k in ('label', 'words', 'best')} if now else None,
                     'rounds': [{'name': r['name'], 'best': r['best'], 'series': [{'teams': [nickname(t) if t else 'TBD' for t in s['teams']], 'wins': [s['wins'][t] for t in s['teams']],
                                                                                  'words': playoffs.words(s, r['best'], nickname)} for s in r['series']]}

@@ -586,6 +586,7 @@
                         <div class="runner-row"><button id="bug-toggle" onclick="quickGraphic('bug')">Scorebug</button></div>
                         <div id="sponsor-due" class="due" role="status" hidden><b id="sponsor-due-text"></b><span><button onclick="answerSponsor(false)">Skip</button><button class="go" onclick="answerSponsor(true)">Show it now</button></span></div>
                         <div id="cbl-change" class="due" role="status" hidden><b id="cbl-change-text"></b><span><button onclick="answerChange(true)">Skip</button><button class="go" onclick="answerChange(false)">Bring in</button></span></div>
+                        <div id="other-final" class="due" role="status" hidden><b id="other-final-text"></b><span><button onclick="answerFinal(false)">Skip</button><button class="go" onclick="answerFinal(true)">Show it</button></span></div>
                     </div>
                 </div>
             </div>
@@ -1059,7 +1060,7 @@
     .due span { display:grid; grid-template-columns:1fr 1.6fr; gap:8px; margin-top:4px; }
     .due button { min-height:38px; border:0; border-radius:8px; font-size:15px; font-weight:700; cursor:pointer; background:var(--raised); color:var(--text); }
     .due .go { background:var(--accent); color:var(--on-accent); }
-    @media (min-width:901px) { body.sponsor-due #milestone-overlay, body.cbl-change #milestone-overlay { left:calc(50% - 134px); } }
+    @media (min-width:901px) { body.sponsor-due #milestone-overlay, body.cbl-change #milestone-overlay, body.other-final #milestone-overlay { left:calc(50% - 134px); } }
     @media (min-width:901px) and (max-height:680px) { .due { margin-top:5px; padding:3px 8px 4px; } .due b { font-size:13px; line-height:1.15; } .due button { min-height:35px; } }      /* room for a name that takes three lines */
     /* As the break ends, over the bottom of whichever tab is open. Nobody is scoring then */
     #sponsor-now { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); z-index:10000; width:min(680px, calc(100vw - 32px)); box-sizing:border-box;
@@ -1078,7 +1079,7 @@
     @media (max-width:900px) {
         .due { position:fixed; left:12px; right:12px; bottom:0; z-index:9998; margin:0; padding:4px 6px 4px 14px; border-radius:10px 10px 0 0; border-bottom:0; display:flex; align-items:center; }
         .due b { flex:1; font-size:16px; } .due span { width:240px; margin:0; }
-        body.sponsor-due #milestone-overlay, body.cbl-change #milestone-overlay { bottom:60px; } body.sponsor-due #game-tab, body.cbl-change #game-tab { padding-bottom:56px; }
+        body.sponsor-due #milestone-overlay, body.cbl-change #milestone-overlay, body.other-final #milestone-overlay { bottom:60px; } body.sponsor-due #game-tab, body.cbl-change #game-tab, body.other-final #game-tab { padding-bottom:56px; }
         body.cbl-change #sponsor-due { display:none; }                    /* one at a time */
     }
 </style>
@@ -1253,6 +1254,7 @@
 
             remindSponsor(gameState.inning_sponsor_due);
             askChange(gameState.live.changes[0]);
+            askFinal(gameState.other_final);
             askSponsor(gameState.inning_sponsor_now);
 
             // Always check for new milestones regardless of active tab
@@ -1334,6 +1336,22 @@
         if (!c || byId('cbl-change-text').textContent === text) return;
         byId('cbl-change-text').textContent = text;
         box.classList.add('settling'); clearTimeout(box.settle); box.settle = setTimeout(() => box.classList.remove('settling'), 800);
+    }
+    /* Another CBL game just went final. The other two come first, as they are about this game */
+    function askFinal(f) {
+        const box = byId('other-final'), text = f ? f.text : '';
+        box.hidden = !f || !byId('cbl-change').hidden || !byId('sponsor-due').hidden;
+        document.body.classList.toggle('other-final', box.getClientRects().length > 0);
+        if (box.hidden || byId('other-final-text').textContent === text) return;
+        byId('other-final-text').textContent = text;
+        box.classList.add('settling'); clearTimeout(box.settle); box.settle = setTimeout(() => box.classList.remove('settling'), 800);
+    }
+    async function answerFinal(show) {
+        const f = gameState.other_final;
+        if (!f || byId('other-final').classList.contains('settling')) return;
+        const d = await api('/api/scorebug/final', {id: f.id, show});
+        if (!d.success) return showToast(d.error, 'var(--bad-bg)');
+        askFinal(gameState.other_final = null);
     }
     async function answerChange(skip) {
         const c = gameState.live.changes[0];

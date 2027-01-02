@@ -2610,7 +2610,7 @@ def test_scorebug(slabs, tmp_path):
     assert slabs.get('/api/scorebug/toggle').get_json()['on'] is False and look()['on'] is False
     slabs.post('/api/scorebug/settings', json={'sponsor': 'commentary', 'hr_sponsor': 'inning', 'homeruns': False})
     assert graphics.Presets(str(tmp_path / 'graphics.json')).bug() == {
-        'on': False, 'homeruns': False, 'strikeouts': True, 'milestones': True, 'breaks': True, 'sponsor': 'commentary', 'hr_sponsor': 'inning', 'k_sponsor': '', 'f_sponsor': 'foul-balls', 'every_foul': False, 'extras': True, 'corner': 'faded'}      # kept over a restart
+        'on': False, 'homeruns': False, 'strikeouts': True, 'milestones': True, 'finals': True, 'breaks': True, 'sponsor': 'commentary', 'hr_sponsor': 'inning', 'k_sponsor': '', 'f_sponsor': 'foul-balls', 'every_foul': False, 'extras': True, 'corner': 'faded'}      # kept over a restart
     assert slabs.get('/api/scorebug/show').get_json()['on'] is True and slabs.get('/api/graphics').get_json()['bug']['on']
     assert slabs.get('/api/scorebug/blink').status_code == 404
 
@@ -4190,6 +4190,66 @@ def test_standings_graphic(slabs, monkeypatch):
     # Last season's
     monkeypatch.setattr(sb.league, '_teams', {sb.LAST_SEASON: {'B': {'rank': 2, 'teamName': 'B'}, 'A': {'rank': 1, 'teamName': 'A'}}})
     assert [r['rank'] for r in preview(slabs, 'standings', source='last_season')['graphic']['rows']] == ['1.', '2.']
+
+
+def test_the_standings_show_who_is_in(slabs, monkeypatch):
+    setup_game(slabs)
+    monkeypatch.setattr(sb.league, 'refresh', lambda season: None)
+    monkeypatch.setattr(sb, 'PLAYOFFS_PATH', os.devnull)
+    names = [n for n, _ in sb.CBL_TEAM_NAMES.values()]
+    table = lambda each, clinched: [{'rank': i + 1, 'teamId': sb._norm_team_id(n), 'teamName': n, 'wins': each - i, 'losses': i, 'clinchedPlayoffBerth': i < clinched} for i, n in enumerate(names)]
+    monkeypatch.setattr(sb.league, '_teams', {sb.LAST_SEASON: {t['teamId']: t for t in table(48, 6)}})
+    ask = lambda **over: (lambda g: ([r['name'] for r in g['rows'] if r['cut']], [r['name'] for r in g['rows'] if r['name'].startswith('x-')], g['heading']))(preview(slabs, 'standings', **over)['graphic'])
+    now = lambda each, clinched: monkeypatch.setattr(sb.league, '_standings', (sb.SUPABASE_SEASON, table(each, clinched)))
+    now(29, 0)
+    assert ask()[:2] == ([], []) and 'x-' not in ask()[2]                    # too early to say
+    now(30, 0)
+    assert ask()[:2] == ([names[5]], [])                                     # as many as made it last season
+    now(40, 2)
+    assert ask()[1] == ['x-' + n for n in names[:2]] and ask()[2].endswith('x-Clinched playoffs')
+    choose = lambda n: json.loads(slabs.post('/api/playoffs', json={'spots': n}).data)
+    assert choose('8')['spots'] == '8' and ask()[0] == [names[7]]
+    assert choose('0')['success'] and ask()[0] == [] and len(ask()[1]) == 2
+    assert slabs.post('/api/playoffs', json={'spots': '40'}).status_code == 400
+    assert ask(source='last_season')[0] == ['x-' + names[5]]                 # what really happened, whatever was chosen for this year
+    choose('')
+
+
+def test_another_game_going_final(slabs, monkeypatch):
+    import league
+    game = lambda away, home, a, h, status: {'away': away, 'home': home, 'away_score': a, 'home_score': h, 'status': status, 'start': '7:05 PM'}
+    setup_game(slabs)
+    monkeypatch.setattr(sb, '_finals', {})
+    slabs.post('/api/scorebug/show')
+    tonight = [game('Barrie Baycats', 'Guelph Royals', 5, 3, 'Top 9th'), game('Welland Jackfish', 'Hamilton Cardinals', 1, 2, 'Final')]
+    monkeypatch.setattr(league, 'games', lambda: tonight)
+    asked = lambda: json.loads(slabs.get('/api/state').data)['other_final']
+    assert asked() is None                                                  # one was over before this began
+    tonight[0] = game('Barrie Baycats', 'Guelph Royals', 5, 6, 'Final/10')
+    first = asked()
+    assert first['text'] == 'Final/10: Royals 6, Baycats 5' and json.loads(slabs.get('/api/graphics').data)['other_final'] == first
+    # Not while the scorebug is off, or with the reminder turned off
+    slabs.post('/api/scorebug/hide')
+    assert asked() is None and 'hidden' in slabs.post('/api/scorebug/final', json={'id': first['id'], 'show': True}).get_json()['error']
+    slabs.post('/api/scorebug/show'), slabs.post('/api/scorebug/settings', json={'finals': False})
+    assert asked() is None
+    slabs.post('/api/scorebug/settings', json={'finals': True})
+    assert asked() == first and slabs.post('/api/scorebug/final', json={'id': first['id'], 'show': True}).get_json()['success']
+    out = slabs.get('/api/scorebug').get_json()['scores']
+    assert [(c['status'], c['away']['runs'], c['home']['runs']) for c in out['games']] == [('Final/10', 5, 6)] and out['seconds'] == sb.FINAL_SECONDS
+    assert asked() is None
+    # Skipped, or left for ten minutes
+    for answer in (True, False):
+        sb._finals.clear()
+        tonight[0] = game('Barrie Baycats', 'Guelph Royals', 5, 3, 'Bot 9th')
+        assert asked() is None
+        tonight[0] = game('Barrie Baycats', 'Guelph Royals', 5, 3, 'Final')
+        found = asked()
+        if answer:
+            slabs.post('/api/scorebug/final', json={'id': found['id'], 'show': False})
+        else:
+            sb._finals[found['id']] -= sb.ASK_SECONDS + 1
+        assert asked() is None
 
 
 def test_defensive_lineup_goes_off_by_itself(slabs, monkeypatch):

@@ -419,7 +419,7 @@ class Presets:
     @staticmethod
     def _clean_bug(bug):
         bug = bug if isinstance(bug, dict) else {}
-        return {'on': bug.get('on') is not False, **{k: bug.get(k) is not False for k in ('homeruns', 'strikeouts', 'milestones', 'breaks', 'extras')},
+        return {'on': bug.get('on') is not False, **{k: bug.get(k) is not False for k in ('homeruns', 'strikeouts', 'milestones', 'finals', 'breaks', 'extras')},
                 'corner': bug.get('corner') if bug.get('corner') in ('solid', 'off') else 'faded', 'every_foul': bug.get('every_foul') is True, 'f_sponsor': _text(bug.get('f_sponsor', FOUL_ID)),
                 **{k: _text(bug.get(k)) for k in ('sponsor', 'hr_sponsor', 'k_sponsor')}}
 

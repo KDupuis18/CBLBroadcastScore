@@ -134,9 +134,9 @@
     </section>
 
     <section id="playoffs" role="tabpanel" aria-labelledby="t-playoffs" hidden>
-        <div class="plate row"><label><span class="lab">Tonight's game</span><select id="tonight"><option value="auto">Playoff game if the CBL says so</option><option value="yes">Is a playoff game</option><option value="no">Is not a playoff game</option></select></label><p id="now" style="flex:1;"></p></div>
+        <div class="plate row"><label><span class="lab">Tonight's game</span><select id="tonight"><option value="auto">Playoff game if the CBL says so</option><option value="yes">Is a playoff game</option><option value="no">Is not a playoff game</option></select></label><label><span class="lab">Teams that make it</span><select id="berths"></select></label><p id="now" style="flex:1;"></p></div>
         <div class="plate scroll" id="rounds"></div>
-        <p class="note">In a playoff game, the Matchup and Series matchup graphics show the round and the series, and the scorebug has a Playoff series button. Playoff bracket is on the Graphics page.</p>
+        <p class="note">In a playoff game, the Matchup and Series matchup graphics show the round and the series, and the scorebug has a Playoff series button. Playoff bracket is on the Graphics page. CBL standings has a line under the last team in once teams have played 30 games, and an x beside each one that has clinched.</p>
     </section>
 
     <section id="backup" role="tabpanel" aria-labelledby="t-backup" hidden>
@@ -270,6 +270,7 @@
         async playoffs() {
             const d = await get('/api/playoffs');
             if (document.activeElement !== byId('tonight')) byId('tonight').value = d.choice;
+            if (document.activeElement !== byId('berths')) { byId('berths').innerHTML = `<option value="">${d.usual_spots}, like last season</option>` + [4, 5, 6, 7, 8].map(n => `<option>${n}</option>`).join('') + '<option value="0">No line in the standings</option>'; byId('berths').value = d.spots; }
             byId('now').innerHTML = d.tonight ? `<b>${esc(d.tonight.label)}</b><br>${esc(d.tonight.words || `Best of ${d.tonight.best}`)}` : 'Tonight is not a playoff game.';
             put('rounds', d.rounds.map((r, i) => `<div class="round"><div class="row"><label><span class="lab">Round ${i + 1}</span><input data-round="${i + 1}" maxlength="40" value="${esc(r.name)}"></label>
                 <label><span class="lab">Best of</span><select data-best="${i + 1}">${d.best_of.map(n => `<option${n === r.best ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>
@@ -383,6 +384,7 @@
     byId('year').onchange = () => { byId('year').blur(); look(); };
     byId('spots').onchange = async e => { if (e.target.dataset.logos) { const r = await post('/api/sponsor-report/name', {logos: e.target.dataset.logos.split(','), name: e.target.value}); if (r.success) { e.target.blur(); look(); } } };
     byId('tonight').onchange = async e => { await post('/api/playoffs', {tonight: e.target.value}); e.target.blur(); look(); };
+    byId('berths').onchange = async e => { await post('/api/playoffs', {spots: e.target.value}); e.target.blur(); look(); };
     byId('rounds').onchange = async e => {
         const {round, best} = e.target.dataset;
         await post('/api/playoffs', round ? {round, name: e.target.value} : {round: best, best: Number(e.target.value)});

@@ -293,9 +293,9 @@
                 reveal(1100, '', 30, 846, 1532, 36, say(g.note, 0, 2, 1532, 30, 'up mid')), !!g.league);
         },
         standings(g) {
-            const rows = g.rows || [], tall = Math.min(74, 656 / Math.max(1, rows.length)), cols = [['record', 'W-L', 850, 150], ['pct', 'PCT', 1000, 140], ['back', 'GB', 1140, 120], ['last10', 'L10', 1260, 140], ['streak', 'STRK', 1400, 150]], size = Math.min(44, tall * .62);
+            const rows = g.rows || [], cut = rows.findIndex(r => r.cut), gap = cut < 0 ? 0 : 20, tall = Math.min(74, (656 - gap) / Math.max(1, rows.length)), cols = [['record', 'W-L', 850, 150], ['pct', 'PCT', 1000, 140], ['back', 'GB', 1140, 120], ['last10', 'L10', 1260, 140], ['streak', 'STRK', 1400, 150]], size = Math.min(44, tall * .62);
             return full(g, g.title, g.heading, cols.map(([, n, x, w]) => say(n, x, 176, w, 28, 'wide mid')).join('') +
-                rows.map((r, i) => reveal(500 + i * 90, `team ${light(r.colour) ? 'light' : ''}`, 14, 214 + i * tall, 1564, tall - 4, say(r.rank, 14, (tall - 4 - size) / 2, 60, size, 'mid') + img(r.icon, 84, 4, 92, tall - 12, '', 'shadow') + say(r.name, 196, (tall - 4 - size) / 2, 620, size, 'up') + cols.map(([k, , x, w]) => say(r[k], x - 14, (tall - 4 - size) / 2, w, size, 'mid')).join('') + (r.away || r.home ? box('', 0, 0, 12, tall - 4, '', 'background:#fff;') : ''), paint(r.colour) + (r.away || r.home ? 'outline:3px solid #fff;' : ''))).join(''), true);
+                rows.map((r, i) => reveal(500 + i * 90, `team ${light(r.colour) ? 'light' : ''}`, 14, 214 + i * tall + (gap && i > cut ? gap : 0), 1564, tall - 4, say(r.rank, 14, (tall - 4 - size) / 2, 60, size, 'mid') + img(r.icon, 84, 4, 92, tall - 12, '', 'shadow') + say(r.name, 196, (tall - 4 - size) / 2, 620, size, 'up') + cols.map(([k, , x, w]) => say(r[k], x - 14, (tall - 4 - size) / 2, w, size, 'mid')).join('') + (r.away || r.home ? box('', 0, 0, 12, tall - 4, '', 'background:#fff;') : ''), paint(r.colour) + (r.away || r.home ? 'outline:3px solid #fff;' : ''))).join('') + rows.map((r, i) => r.cut ? reveal(900 + i * 90, '', 14, 214 + (i + 1) * tall + 5, 1564, 6, box('', 0, 0, 1564, 6, '', 'background:#fff;')) : '').join(''), true);
         },
         bracket(g) {
             const rounds = [];

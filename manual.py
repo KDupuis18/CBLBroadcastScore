@@ -147,7 +147,7 @@ FIELDS = {
     'bar': [_group('Words', ('headline', 'Headline')), LOOK],
     'standings': [_group('Words', ('title', 'Title'), ('heading', 'Small heading')),
                   _group('Colours', ('colour', 'Background', COLOUR), ('away_colour', 'First highlight', COLOUR), ('home_colour', 'Second highlight', COLOUR)),
-                  *_rows(12, 'Place', ('rank', 'Place'), ('name', 'Team'), ('record', 'W-L'), ('pct', 'PCT'), ('back', 'GB'), ('last10', 'Last 10'), ('streak', 'Streak'),
+                  *_rows(12, 'Place', ('rank', 'Place'), ('name', 'Team'), ('record', 'W-L'), ('pct', 'PCT'), ('back', 'GB'), ('last10', 'Last 10'), ('streak', 'Streak'), ('cut', 'Playoff line under this team', TICK),
                          ('away', 'First highlight', TICK), ('home', 'Second highlight', TICK), ('icon', 'Logo', PICTURE))],
     'lineup': [_group('Words', ('title', 'Title'), ('head1', 'Side title, first line'), ('head2', 'Side title, second line')), LOOK,
                *_rows(9, 'Batter', ('number', 'Number'), ('name', 'Name'), ('position', 'Position')),

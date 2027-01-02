@@ -1063,6 +1063,7 @@
         <g class="in" style="--i:7.6" data-if="name11">
         <g data-if="away11"><rect class="away band" x="259.9" y="-30" width="1394.8" height="60"/><path d="M273.0 -11v22l13-11z" class="line"/></g>
         <g data-if="home11"><rect class="home band" x="259.9" y="-30" width="1394.8" height="60"/><path d="M273.0 -11v22l13-11z" class="line"/></g><text data-t="rank11" x="320.9" y="14" font-size="40" data-w="56" class="line" text-anchor="middle" data-mid="0"></text><image data-i="icon11" x="355.7" y="-24" width="48" height="48"/><text data-t="name11" x="417.7" y="15" font-size="43" data-w="500" class="line up" data-mid="0"></text><text data-t="record11" x="1019.4" y="15" font-size="42" data-w="118" class="line" text-anchor="middle" data-mid="0"></text><text data-t="pct11" x="1166.2" y="15" font-size="42" data-w="118" class="line" text-anchor="middle" data-mid="0"></text><text data-t="back11" x="1293.5" y="15" font-size="42" data-w="118" class="line" text-anchor="middle" data-mid="0"></text><text data-t="last1011" x="1423" y="15" font-size="42" data-w="118" class="line" text-anchor="middle" data-mid="0"></text><text data-t="streak11" x="1565.5" y="15" font-size="42" data-w="118" class="line" text-anchor="middle" data-mid="0"></text></g></g>
+    <g class="in cut-line" style="--i:6"><rect x="272" y="-3.5" width="1370.6" height="7" rx="2" class="c"/></g>
     </svg>
     <svg class="caps" viewBox="0 0 1920 1080">
         <g class="cap left"><rect x="199" y="118" width="31" height="844" rx="3" fill="url(#g-end)"/><rect x="199" y="118" width="31" height="844" rx="3" fill="url(#g-grain)" opacity="1"/><rect x="226" y="118" width="4" height="844" fill="url(#g-gold)"/></g><g class="cap right"><rect x="1685" y="118" width="31" height="844" rx="3" fill="url(#g-end)"/><rect x="1685" y="118" width="31" height="844" rx="3" fill="url(#g-grain)" opacity="1"/><rect x="1685" y="118" width="4" height="844" fill="url(#g-gold)"/></g>
@@ -1984,7 +1985,8 @@
     }
     /* The rows share the height, and tonight's two teams are picked out in their own colours */
     function standings(el, g) {
-        const step = Math.min(65, 576 / g.rows.length);
+        const step = Math.min(65, 576 / g.rows.length), cut = g.rows.findIndex(r => r.cut), line = el.querySelector('.cut-line');
+        line.style.display = cut < 0 ? 'none' : ''; line.firstChild.setAttribute('y', 369.5 + step * (cut + .5));         // under the last team in the playoffs
         el.querySelectorAll('.line-row').forEach((x, i) => {
             const r = g.rows[i] || {};
             x.setAttribute('transform', `translate(0 ${373 + step * i})`);
