@@ -4195,24 +4195,18 @@ def test_standings_graphic(slabs, monkeypatch):
 def test_the_standings_show_who_is_in(slabs, monkeypatch):
     setup_game(slabs)
     monkeypatch.setattr(sb.league, 'refresh', lambda season: None)
-    monkeypatch.setattr(sb, 'PLAYOFFS_PATH', os.devnull)
     names = [n for n, _ in sb.CBL_TEAM_NAMES.values()]
     table = lambda each, clinched: [{'rank': i + 1, 'teamId': sb._norm_team_id(n), 'teamName': n, 'wins': each - i, 'losses': i, 'clinchedPlayoffBerth': i < clinched} for i, n in enumerate(names)]
-    monkeypatch.setattr(sb.league, '_teams', {sb.LAST_SEASON: {t['teamId']: t for t in table(48, 6)}})
+    monkeypatch.setattr(sb.league, '_teams', {sb.LAST_SEASON: {t['teamId']: t for t in table(48, 5)}})
     ask = lambda **over: (lambda g: ([r['name'] for r in g['rows'] if r['cut']], [r['name'] for r in g['rows'] if r['name'].startswith('x-')], g['heading']))(preview(slabs, 'standings', **over)['graphic'])
     now = lambda each, clinched: monkeypatch.setattr(sb.league, '_standings', (sb.SUPABASE_SEASON, table(each, clinched)))
     now(29, 0)
     assert ask()[:2] == ([], []) and 'x-' not in ask()[2]                    # too early to say
     now(30, 0)
-    assert ask()[:2] == ([names[5]], [])                                     # as many as made it last season
+    assert ask()[:2] == ([names[5]], [])                                     # six from 2027
     now(40, 2)
     assert ask()[1] == ['x-' + n for n in names[:2]] and ask()[2].endswith('x-Clinched playoffs')
-    choose = lambda n: json.loads(slabs.post('/api/playoffs', json={'spots': n}).data)
-    assert choose('8')['spots'] == '8' and ask()[0] == [names[7]]
-    assert choose('0')['success'] and ask()[0] == [] and len(ask()[1]) == 2
-    assert slabs.post('/api/playoffs', json={'spots': '40'}).status_code == 400
-    assert ask(source='last_season')[0] == ['x-' + names[5]]                 # what really happened, whatever was chosen for this year
-    choose('')
+    assert ask(source='last_season')[0] == ['x-' + names[4]]                 # five made it in 2026
 
 
 def test_another_game_going_final(slabs, monkeypatch):

@@ -5,7 +5,7 @@ The newest version comes first, and its number is the one the scoreboard shows. 
 ## 2.0.2 (January 2, 2027)
 
 - When another CBL game goes final, the iPad and the Graphics page say so with the score. Show it slides that one game out of the scorebug, and Skip leaves it. It can be turned off under Graphics > Scorebug and wipes. Practice games have finals to try it with
-- CBL standings shows the playoff race. Once teams have played 30 games there is a line under the last team in, and an x beside each team that has clinched. How many teams make it follows last season, and can be changed under Game day > Playoffs
+- CBL standings shows the playoff race. Once teams have played 30 games there is a line under sixth, the last playoff place in 2027, and an x beside each team that has clinched
 
 ## 2.0.1 (January 2, 2027)
 

@@ -6816,14 +6816,10 @@ def photo_graphic(slab):
             'crop': slab['source'] == 'fill', 'colour': on_air_colour(us), 'key': [slab['image']]}
 
 PLAYOFF_LINE_FROM = 30          # games a team, on average, before the standings show who is in
-PLAYOFF_TEAMS = 5               # how many made it in 2026
 
-def playoff_spots(last=False):
-    """How many teams make the playoffs: what was chosen on the Game day page, or as many as last season. 0 for no line."""
-    chosen = setting(load_config(), 'playoff_spots')
-    if not last and chosen.isdigit():
-        return int(chosen)
-    return sum(t.get('clinchedPlayoffBerth') is True for t in league.table(LAST_SEASON, finished=True)) or (0 if last else PLAYOFF_TEAMS)
+def playoff_spots(season, table):
+    """How many teams make the playoffs. Before 2027 it is however many the CBL says did. 0 when that isn't known."""
+    return 6 if int(season_year(season)) >= playoffs.SIX_TEAMS else sum(t.get('clinchedPlayoffBerth') is True for t in table)
 
 def standings_graphic(slab):
     names, last = both_teams(), slab['source'] == 'last_season'
@@ -6840,7 +6836,7 @@ def standings_graphic(slab):
         raise NothingToShow(f'The CBL has no {season_year(season)} standings yet')
     table = league.table(season, finished=last)[:len(rows)]
     played = sum((t.get('wins') or 0) + (t.get('losses') or 0) for t in table) / len(rows)
-    spots, clinched = playoff_spots(last) if last or played >= PLAYOFF_LINE_FROM else 0, [t.get('clinchedPlayoffBerth') is True for t in table]
+    spots, clinched = playoff_spots(season, table) if last or played >= PLAYOFF_LINE_FROM else 0, [t.get('clinchedPlayoffBerth') is True for t in table]
     for i, r in enumerate(rows):
         r['cut'] = i + 1 == spots < len(rows)
         if clinched[i]:
@@ -10224,11 +10220,6 @@ def playoffs_state():
             if data.get('tonight') in ('auto', 'yes', 'no'):
                 for state in (game_state, *undo_history):
                     state.setdefault('setup', {})['playoff'] = data['tonight']
-            if 'spots' in data:
-                spots = str(data['spots'])
-                if spots not in ('', *map(str, range(0, LEAGUE_TEAMS))):
-                    raise ValueError('Choose how many teams make the playoffs')
-                save_config({**load_config(), 'playoff_spots': spots})
             if str(data.get('round')) in ('1', '2', '3', '4'):
                 saved = playoff_settings()
                 chosen = saved.setdefault(year, {}).setdefault(str(data['round']), {})
@@ -10242,7 +10233,7 @@ def playoffs_state():
             return reply
     found, _ = playoff_games(int(year))
     now = playoff_now()
-    return jsonify({'success': True, 'year': year, 'spots': setting(load_config(), 'playoff_spots'), 'usual_spots': playoff_spots(True) or PLAYOFF_TEAMS, 'answered': playoffs.games(int(year)) is not None, 'choice': setup_state()['playoff'], 'best_of': playoffs.BEST_OF,
+    return jsonify({'success': True, 'year': year, 'answered': playoffs.games(int(year)) is not None, 'choice': setup_state()['playoff'], 'best_of': playoffs.BEST_OF,
                     'tonight': {k: now[k] for k in ('label', 'words', 'best')} if now else None,
                     'rounds': [{'name': r['name'], 'best': r['best'], 'series': [{'teams': [nickname(t) if t else 'TBD' for t in s['teams']], 'wins': [s['wins'][t] for t in s['teams']],
                                                                                  'words': playoffs.words(s, r['best'], nickname)} for s in r['series']]}
