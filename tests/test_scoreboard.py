@@ -3291,6 +3291,41 @@ def test_schedule_knows_tonights_result_and_the_theme_nights(slabs, monkeypatch)
     assert (rows()[3]['tag'], rows()[3]['time']) == ('W', '5-3')
 
 
+def test_the_top_five_light_up_tonights_teams(slabs, monkeypatch):
+    setup_game(slabs)
+    home, away = sb.game_state['home'], sb.game_state['away']
+    up, arm, sub = away['lineup'][2]['name'], sb.active_pitcher()['name'], 'Sam Benched'           # one has moved, one is on the bench
+    monkeypatch.setattr(sb, 'team_standing', lambda team: {'mo traded': {'name': 'Mo Traded', 'status': 'active'}} if 'Guelph' in team else
+                        {'kit gone': {'name': 'Kit Gone', 'status': 'gone'}} if 'London' in team else {})
+    ranked = [(24, '24', 'Ray Elsewhere', 'Guelph Royals'), (16, '16', up, 'Barrie Baycats'), (15, '15', arm, home['name']), (15, '15', sub, home['name']),
+              (14, '14', 'Lee Another', 'London Majors'), (14, '14', 'Kit Sixth', 'London Majors'), (9, '9', 'Jo Seventh', 'London Majors')]
+    monkeypatch.setattr(sb, 'leaders', lambda pick, source, team: ranked if not team else [r for r in ranked if r[3] == team])
+    ask = lambda **over: shown(slabs, design='topfive', stat='HR', **over)
+    g = ask()['graphic']
+    assert g['title'] == 'Home Run Leaders' and g['league'] and g['heading'].startswith('CBL, ')
+    assert [(r['rank'], r['value'], r['playing']) for r in g['rows']] == [('1', '24', False), ('2', '16', True), ('T3', '15', True), ('T3', '15', True), ('T5', '14', True)]
+    assert g['note'] == '1 more tied with 14' and [r['team'] for r in g['rows']] == ['Royals', 'Now with Majors', 'Barnstormers', 'Barnstormers', 'Majors']
+    ranked[:] = [(9, '9', 'Mo Traded', home['name']), (8, '8', 'Kit Gone', 'London Majors')]                    # neither is with them any more
+    assert [(r['team'], r['playing']) for r in ask()['graphic']['rows']] == [('Now with Royals', False), ('Majors', False)]
+    ours = ask(of='home', text={'title': 'Team bests'})['graphic']
+    assert ours['title'] == 'Team bests' and not ours['league'] and [r['last'] for r in ours['rows']] == ['Traded'] and ours['note'] == ''
+    monkeypatch.setattr(sb, 'leaders', lambda *a: [])
+    assert ask()['graphic'] is None and ask()['why']
+
+
+def test_the_top_fives_photos_are_ready_beforehand(slabs, monkeypatch):
+    setup_game(slabs)
+    monkeypatch.setattr(sb, 'leaders', lambda pick, source, team: [(5, '5', f'{pick} Leader', 'Guelph Royals')])
+    asked = []
+    monkeypatch.setattr(sb, 'player_photo', lambda team, name: asked.append(name) or '')
+    monkeypatch.setattr(sb, '_leaders_next', 0)
+    sb.prepare_leaders()
+    assert {'HR Leader', 'AVG Leader', 'ERA Leader', 'K Leader'} <= set(asked)
+    asked.clear()
+    sb.prepare_leaders()
+    assert not asked                                    # not again for a while
+
+
 def test_around_the_cbl(slabs, monkeypatch):
     import league
     monkeypatch.setattr(league, 'game_day', lambda: '2027-06-09')
@@ -4536,6 +4571,36 @@ def test_practice_makes_up_what_each_batter_did(rehearsal):
     play(client, 'team-score', team='home', stat='R', delta=2), play(client, 'next-batter'), sb.live_sync()
     adds_up()
     assert sb.live_status['error'] == ''
+
+
+def test_practice_has_other_games_around_it(rehearsal, monkeypatch):
+    import league, practice
+    slabs, start = rehearsal
+    real = {'away': 'Barrie Baycats', 'home': 'Guelph Royals', 'away_score': 1, 'home_score': 0, 'status': 'Top 2nd', 'start': '7:05 PM'}
+    monkeypatch.setattr(league, 'games', lambda: [real])
+    assert start()['success']
+    others = sb.game_state['practice']['others']
+    clock = lambda minutes: monkeypatch.setattr(sb.time, 'time', lambda: others['began'] + minutes * 60)
+    clock(0)
+    first = sb.other_games()
+    teams = [g[s] for g in first for s in ('away', 'home')]
+    assert len(first) == 3 and len(set(teams)) == 6 and not {'London Majors', 'Chatham-Kent Barnstormers'} & set(teams)
+    assert [g['status'].split()[-1] for g in first[:2]] == ['8th', '3rd'] and first[2]['away_score'] == '' and first[2]['status'].endswith('M')
+    assert len(sb.other_scores()) == 2 and [r['status'] for r in sb.around_the_league()][:3] == [g['status'] for g in first]
+    # Runs only ever go up, and every game ends with a winner
+    before = [(0, 0)] * 3
+    for minute in range(0, 60):
+        clock(minute)
+        now = [(g['away_score'] or 0, g['home_score'] or 0) for g in sb.other_games()]
+        assert all(a >= c and b >= d for (a, b), (c, d) in zip(now, before))
+        before = now
+    clock(200)
+    assert all(g['status'].startswith('Final') and g['away_score'] != g['home_score'] for g in sb.other_games())
+    last = shown(slabs, design='around', source='last')['graphic']
+    assert len(last['rows']) == 4 and all(r['status'].startswith('Final') and r['away_won'] != r['home_won'] for r in last['rows'])
+    assert all(practice.other_game(seed)[-1][-1][0] >= 9 for seed in range(40))
+    sb.end_practice()
+    assert sb.todays_games() == [real]                  # and the CBL's own are back
 
 
 def test_practice_leaves_the_real_game_alone(rehearsal, tmp_path):

@@ -24,6 +24,7 @@ IN_GAME = (('Batter', (('batter', 'Batter'), ('at-bats', 'At-bats so far'), ('ba
 AFTER = ('player-of-the-game', 'interview', 'game-summary', 'scoring-summary', 'schedule', 'event', 'tickets', 'sign-off')
 MORE = (('Between innings', (('crew', 'Commentary'), ('defense-home', 'Home defence'), ('defense-away', 'Away defence'), ('sponsor-bumper', 'Sponsor bumper'), ('to-break', 'Going to break'), ('from-break', 'Back from break'))),
         ('Around the league', (('around', ''), ('around-last', ''), ('series', ''), ('tape', ''), ('bracket', ''), ('compared', ''))),
+        ('Leaders', (('top-hr', 'Home runs'), ('top-avg', 'Average'), ('top-era', 'ERA'), ('top-k', 'Strikeouts'))),
         ('Delays', (('rain-delay', ''), ('ticker', ''), ('forecast', ''), ('be-right-back', ''))),
         ('Other', ()))
 # The scoring row: what the iPad's own buttons press, so Undo works on either

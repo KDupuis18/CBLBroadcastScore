@@ -5198,10 +5198,17 @@ def team_columns(prefix, name):
         values.update(abbr=team_abbr(name), colour=get_team_assets(name)['primary'], logo=vmix_logo(name))
     return {f'{prefix}{k}': v for k, v in values.items()}
 
+def todays_games():
+    """Every CBL game today. A practice game has made-up ones around it, so the out of town scores can be rehearsed too."""
+    others = game_state['practice'].get('others') if is_practice() else None
+    if not others:
+        return league.games()
+    return practice.other_games(others['teams'], others['seed'], others['began'], time.time())
+
 def around_the_league():
     """Today's games apart from this one, by start time."""
     ours = {_norm_team_id(game_state[s]['name']) for s in ('away', 'home')}
-    games = [g for g in league.games() if {_norm_team_id(g['away']), _norm_team_id(g['home'])} != ours]
+    games = [g for g in todays_games() if {_norm_team_id(g['away']), _norm_team_id(g['home'])} != ours]
     rows = []
     for g in (games + [{}] * LEAGUE_GAMES)[:LEAGUE_GAMES]:
         rows.append({**team_columns('away_', g.get('away', '')), 'away_score': g.get('away_score', ''),
@@ -6004,7 +6011,7 @@ def use_last_season(slab):
     names = both_teams()
     if design == 'standings':                       # real from the first game on
         return too_early(.01)
-    if design == 'leaders':
+    if design in ('leaders', 'topfive'):
         return too_early(ENOUGH_GAMES, *([names[slab['of']]] if slab['of'] in names else []))
     if design == 'teamleaders':
         return too_early(ENOUGH_GAMES, names[slab['side']])
@@ -6058,7 +6065,7 @@ def draw_graphic(slab):
                'matchup': matchup_graphic, 'lineup': lineup_graphic, 'defense': defense_graphic, 'coach': coach_graphic, 'bar': bar_graphic, 'bumper': bumper_graphic, 'standings': standings_graphic,
                'soon': soon_graphic, 'guest': guest_graphic, 'name': name_graphic, 'count_corner': count_graphic, 'count_bar': count_graphic, 'versus': versus_graphic, 'keys': keys_graphic, 'series': series_graphic, 'week': week_graphic, 'schedule': schedule_graphic, 'event': event_graphic, 'crew': crew_graphic,
                'due': due_graphic, 'change': change_graphic, 'star': star_graphic, 'linescore': linescore_graphic, 'warming': warming_graphic, 'weather': weather_graphic,
-               'umpires': umpires_graphic, 'leaders': leaders_graphic, 'average': average_graphic, 'teamleaders': team_leaders_graphic, 'summary': summary_graphic, 'scoring': scoring_graphic, 'around': around_graphic, 'tape': tape_graphic, 'signoff': signoff_graphic, 'brb': brb_graphic, 'tickets': tickets_graphic, 'photo': photo_graphic, 'bracket': bracket_graphic}[design](slab)
+               'umpires': umpires_graphic, 'leaders': leaders_graphic, 'topfive': topfive_graphic, 'average': average_graphic, 'teamleaders': team_leaders_graphic, 'summary': summary_graphic, 'scoring': scoring_graphic, 'around': around_graphic, 'tape': tape_graphic, 'signoff': signoff_graphic, 'brb': brb_graphic, 'tickets': tickets_graphic, 'photo': photo_graphic, 'bracket': bracket_graphic}[design](slab)
     graphic.update(design=design, sponsor=sponsor_picture(slab))
     return graphic
 
@@ -6648,9 +6655,11 @@ def around_graphic(slab):
     league.refresh_schedule()
     day, known = league.game_day(), lambda name: get_team_assets(name)['teamName'] or name
     if slab['source'] == 'last':
-        done = [g for g in league.schedule() if g['day'] < day and g['away_score'] is not None and g['home_score'] is not None]
+        made_up = game_state['practice'].get('others') if is_practice() else None
+        done = (practice.last_results([name for name, _ in CBL_TEAM_NAMES.values()], made_up['seed'], day) if made_up else
+                [g for g in league.schedule() if g['day'] < day and g['away_score'] is not None and g['home_score'] is not None])
         day = max((g['day'] for g in done), default='')
-        games = [{**g, 'status': 'Final'} for g in done if g['day'] == day]
+        games = [{'status': 'Final', **g} for g in done if g['day'] == day]
         if not games:
             raise NothingToShow('The CBL has no results from the last week')
     else:
@@ -7304,6 +7313,58 @@ def leaders_graphic(slab):
             'rows': [{'icon': web_picture(vmix_logo(team_name)), 'name': name, 'value': wording} for _, wording, name, team_name in top],
             'key': [pick, slab['source'], team]}
 
+def team_now(name):
+    """The id of the team someone is on this season, '' if they have left the one they were with, or None if nobody has said. Never waits."""
+    for side in ('away', 'home'):
+        if any(player_in_game(game_state[side]['name'], name, role)[1] for role in ('bat', 'pitch')):
+            return _match_team(game_state[side]['name'], CBL_TEAM_NAMES)
+    gone = None
+    for team_id, (team_name, _) in CBL_TEAM_NAMES.items():
+        mine = typed_about(team_name)
+        typed = (mine.get(cbl_feed.match_name(name, mine)) or {}).get('status')
+        listed = rosters.status(team_standing(team_name), name)
+        if typed == roster_edits.OFF or not typed and listed == rosters.GONE:
+            gone = ''
+        elif typed or listed:
+            return team_id
+    return gone
+
+def topfive_graphic(slab):
+    """The same five across the whole screen with their photos. Anyone on either of tonight's teams has their number lit up. T2 is a tie for second."""
+    names, pick = both_teams(), slab['stat']
+    team = names.get(slab['of'], '')
+    found = leaders(pick, slab['source'], team)
+    if not found:
+        raise NothingToShow(no_numbers(slab))
+    numbers, rows = [f[1] for f in found], []
+    tonight = {_match_team(n, CBL_TEAM_NAMES) or _norm_team_id(n) for n in names.values()}
+    for _, wording, name, team_name in found[:5]:
+        first, last = split_name(name)
+        then, now = _match_team(team_name, CBL_TEAM_NAMES) or _norm_team_id(team_name), team_now(name)
+        nick = lambda n: split_team(n)[1] or n
+        rows.append({'rank': ('T' if numbers.count(wording) > 1 else '') + str(numbers.index(wording) + 1), 'first': first, 'last': last, 'value': wording, 'team': f'Now with {nick(CBL_TEAM_NAMES[now][0])}' if now and now != then else nick(team_name),
+                     'icon': circle_logo(team_name), 'colour': on_air_colour(team_name), 'shot': player_photo(team_name, name),
+                     'playing': (then if now is None else now) in tonight})
+    tied = numbers[5:].count(numbers[len(rows) - 1])
+    return {'colour': on_air_colour(team or names['home']), 'league': not team, 'logo': circle_logo(team) if team else '', 'title': slab['text']['title'] or f'{graphics.LEADERS[pick][0]} Leaders', 'heading': f"{split_team(team)[1] or 'CBL'}, {source_titles()[slab['source']]}",
+            'note': f'{tied} more tied with {rows[-1]["value"]}' if tied else '', 'rows': rows, 'key': [pick, slab['source'], team]}
+
+_leaders_next = 0               # when to look again
+
+def prepare_leaders():
+    """Cut out the photos of everyone on the saved leaders full screens, who can be on any team, before one goes up."""
+    global _leaders_next
+    if time.time() < _leaders_next:
+        return
+    _leaders_next = time.time() + 30
+    for p in slabs.all()['presets']:
+        if p['slab']['design'] == 'topfive' and not p['slab'].get('manual'):
+            try:
+                topfive_graphic(right_season(p['slab']))
+                _leaders_next = time.time() + 600
+            except NothingToShow:
+                pass
+
 def coming_up():
     """The side coming to bat and its next three batters."""
     both_teams()
@@ -7646,6 +7707,7 @@ def defense_done(screen, graphic):
 def get_ready():
     """Start loading what the graphics are going to want."""
     prepare_bullpens()
+    prepare_leaders()
     people.details(''), people.stadium('')
     league.refresh(SUPABASE_SEASON), league.team(LAST_SEASON, '', finished=True), last_season_stats(''), last_season_pitching('')
     if setup_state()['complete']:
@@ -8109,7 +8171,7 @@ def other_games():
     def ours(g):
         teams = {_norm_team_id(g[s]) for s in ('away', 'home')}
         return {_match_team(game_state[s]['name'], teams) for s in ('away', 'home')} == teams       # "Barnstormers" is enough
-    return [g for g in league.games() if not ours(g)]
+    return [g for g in todays_games() if not ours(g)]
 
 def other_scores():
     """Today's other games that have a score: the ones being played, then the finals."""
@@ -9442,6 +9504,8 @@ def start_practice():
     practice.play_innings(game_state, inning, relieve, note_lead)
     practice.mark(game_state)
     game_state['practice']['bench'] = {side: {'arm': dict(zip(('name', 'number'), bullpens[side][0])) if bullpens[side] else None, 'bat': bats[side]} for side in bullpens}
+    playing = {_norm_team_id(game[side]['name']) for side in ('away', 'home')}
+    game_state['practice']['others'] = {'seed': random.randrange(10 ** 6), 'began': time.time(), 'teams': [n for n, _ in CBL_TEAM_NAMES.values() if _norm_team_id(n) not in playing]}
     start_live(practice.FEED, 'a practice game')
     live_status['team_hits'] = True
     return jsonify({'success': True})

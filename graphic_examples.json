@@ -1479,5 +1479,70 @@
    }
   ],
   "tab": ""
+ },
+ "topfive": {
+  "colour": "#890000",
+  "heading": "CBL, 2026 Season",
+  "league": true,
+  "logo": "",
+  "note": "",
+  "rows": [
+   {
+    "colour": "#890000",
+    "first": "First",
+    "icon": "@home",
+    "last": "Last",
+    "playing": true,
+    "rank": "1",
+    "shot": "",
+    "team": "Barnstormers",
+    "value": "24"
+   },
+   {
+    "colour": "#0f0f3c",
+    "first": "First",
+    "icon": "@away",
+    "last": "Last",
+    "playing": false,
+    "rank": "T2",
+    "shot": "",
+    "team": "Baycats",
+    "value": "16"
+   },
+   {
+    "colour": "#890000",
+    "first": "First",
+    "icon": "@home",
+    "last": "Last",
+    "playing": false,
+    "rank": "T2",
+    "shot": "",
+    "team": "Barnstormers",
+    "value": "16"
+   },
+   {
+    "colour": "#0f0f3c",
+    "first": "First",
+    "icon": "@away",
+    "last": "Last",
+    "playing": true,
+    "rank": "4",
+    "shot": "",
+    "team": "Baycats",
+    "value": "15"
+   },
+   {
+    "colour": "#890000",
+    "first": "First",
+    "icon": "@home",
+    "last": "Last",
+    "playing": false,
+    "rank": "5",
+    "shot": "",
+    "team": "Barnstormers",
+    "value": "14"
+   }
+  ],
+  "title": "Home Run Leaders"
  }
 }

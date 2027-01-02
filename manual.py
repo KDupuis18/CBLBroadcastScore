@@ -84,6 +84,9 @@ FIELDS = {
                 *_rows(4, 'Umpire', ('pill', 'Base'), ('name', 'Name'))],
     'leaders': [_group('Words', ('head1', 'Title, first line'), ('head2', 'Title, second line'), ('heading', 'Small heading'), ('tab', 'Small tab')), LOOK,
                 *_rows(5, 'Player', ('name', 'Name'), ('value', 'Number'), ('icon', 'Logo', PICTURE))],
+    'topfive': [_group('Words', ('title', 'Title'), ('heading', 'Small heading'), ('note', 'Line at the bottom')), _group('Behind it', ('colour', 'Colour', COLOUR)),
+                *_rows(5, 'Player', ('rank', 'Place'), ('first', 'First name'), ('last', 'Last name'), ('value', 'Number'), ('team', 'Team'), ('playing', 'Highlight', TICK), ('shot', 'Photo', PICTURE), ('icon', 'Logo', PICTURE),
+                       ('colour', 'Team colour', COLOUR))],
     **{k: [_group('Words', ('head1', 'Title, first line'), ('head2', 'Title, second line'), ('heading', 'Small heading'), ('tab', 'Small tab')), LOOK,
            *_rows(5, 'Row', ('cat', 'Stat'), ('name', middle), ('num', 'Number'), ('best', 'Picked out', TICK))] for k, middle in (('average', 'Beside it, such as CBL .265'), ('teamleaders', 'Name'))},
     'schedule': [_group('Words', ('title', 'Title'), ('heading', 'Dates'), ('city', 'City'), ('nick', 'Team')), LOOK,
@@ -152,7 +155,7 @@ FIELDS = {
                  for spot, title in (('p', 'P'), ('c', 'C'), ('1b', '1B'), ('2b', '2B'), ('3b', '3B'), ('ss', 'SS'), ('lf', 'LF'), ('cf', 'CF'), ('rf', 'RF'), ('dh', 'DH')))],
 }
 # Set on the page and never typed
-FIXED = {'umpires': {'league': True}, 'linescore': {'now': -1, 'batting': 'away'}, 'slab': {'type': 'player'}, 'text_slab': {'type': 'player'}}
+FIXED = {'topfive': {'league': True}, 'umpires': {'league': True}, 'linescore': {'now': -1, 'batting': 'away'}, 'slab': {'type': 'player'}, 'text_slab': {'type': 'player'}}
 # A row in these always keeps its place, even when it is blank
 SET_ROWS = ('versus', 'lineup', 'pitchers', 'schedule', 'around', 'tape', 'bracket')
 # Titles and labels, which a blank graphic still starts with. The rest is for the operator to type
@@ -221,7 +224,7 @@ def build(design, typed):
         used = max((n + 1 for n in range(INNINGS) if out['innings'][n]), default=1)
         out.update({k: out[k][:used] for k in ('innings', 'away_runs', 'home_runs')})
     elif 'rows' in out and design not in SET_ROWS:
-        main = 'name' if design in ('umpires', 'leaders', 'standings', 'scoring', 'teamleaders') else 'num' if design == 'average' else 'value'
+        main = 'name' if design in ('umpires', 'leaders', 'standings', 'scoring', 'teamleaders') else 'num' if design == 'average' else 'last' if design == 'topfive' else 'value'
         out['rows'] = [{'text': r['text']} if r.get('text') else {k: v for k, v in r.items() if k != 'text'} for r in out['rows'] if r[main] or r.get('text')]
     if design == 'schedule':
         for r in out['rows']:

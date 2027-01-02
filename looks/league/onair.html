@@ -340,6 +340,15 @@
                 who.map((s, i) => { const row = Math.floor(i / n), inRow = row ? who.length - n : n, p = k => g[`f${s}_${k}`], cw = step - 18, x = 655 + (1120 - inRow * step) / 2 + (i % n) * step + 9, y = 160 + row * 420; return reveal(600 + i * 70, 'bot', x, y, cw, 392, box('cloth leaf', 0, 22, cw, 370, '', 'border-radius:20px;') + mask(0, 22, cw, 228, '20px 20px 0 0', p('shot') ? img(p('shot'), 0, 10, cw, 218, 'object-position:bottom;', 'shadow') : img(g.logo, cw / 2 - 75, 50, 150, 150, '', 'shadow')) +
                     box('cloth red', 0, 250, cw, 40, say(label[s] || s.toUpperCase(), 18, 5, 70, 30, 'big') + say(p('number') && '#' + p('number'), cw - 100, 6, 82, 28, 'end')) + say(p('first'), 8, 300, cw - 16, 28, 'thin mid') + say(p('last'), 8, 328, cw - 16, 44, 'name mid')); }).join(''), g.colour);
         },
+        /* Five players with their photos. Anyone on a team that is playing has their number lit up */
+        topfive(g) {
+            const rows = g.rows || [], step = 336, cw = 320, h = g.note ? 722 : 772, top = h - 246;
+            return wide(g, g.title, g.heading, w => rows.map((r, i) => { const x = (w - step * rows.length) / 2 + i * step + 8; return reveal(450 + i * 90, 'bot', x, 20, cw, h, box('cloth leaf', 0, 0, cw, h, '', 'border-radius:20px;') +
+                box('cloth row', 0, 0, cw, top - 116, ghost(r.icon, -30, -20, cw + 60), 'border-radius:20px 20px 0 0;' + paint(r.colour)) + mask(0, 0, cw, top - 116, '20px 20px 0 0', reveal(650 + i * 90, 'rise', 0, 26, cw, top - 142, r.shot ? img(r.shot, 0, 0, cw, top - 142, 'object-position:bottom;', 'shadow') : img(r.icon, 50, 30, cw - 100, top - 220, '', 'shadow'))) +
+                say(r.rank, 18, 14, 90, 54, 'name') + (r.shot ? badge(r.icon, cw - 90, 12, 74, 78) : '') + say(r.first, 12, top - 104, cw - 24, 32, 'thin mid') + say(r.last, 12, top - 70, cw - 24, 52, 'name mid') +
+                box(r.playing ? 'cloth red' : '', 0, top, cw, 246, say(r.value, 14, 30, cw - 28, 136, 'name mid'), (r.playing ? '' : 'background:rgba(0,0,0,.3);') + 'border-radius:0 0 20px 20px;overflow:hidden;') + box('', 0, top + 190, cw, 56, say(r.team, 14, 10, cw - 28, 32, r.playing ? 'mid' : 'mid thin soft'), (r.playing ? 'background:rgba(0,0,0,.32);border-radius:0 0 20px 20px;' : '')) ); }).join('') +
+                reveal(1000, '', 30, 750, w - 60, 44, say(g.note, 0, 4, w - 60, 34, 'mid thin')), {logo: g.league ? '/brand/art/cbl.webp' : g.logo});
+        },
         standings(g) {
             const cols = [['record', 'W-L', 590, 130], ['pct', 'PCT', 720, 115], ['back', 'GB', 835, 85], ['last10', 'L10', 920, 95], ['streak', 'STRK', 1015, 100]], rows = g.rows || [];
             return side(g, g.title, g.heading, (w, h) => { const tall = Math.min(96, (h - 96) / Math.max(1, rows.length)), size = Math.min(44, tall * .5); return cols.map(([, n, x, cw]) => say(n, x, 34, cw, 30, 'mid thin soft')).join('') +

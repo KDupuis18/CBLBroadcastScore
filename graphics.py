@@ -88,6 +88,7 @@ DESIGNS = {
     'player': ('Player full screen', (), 'player-lower-third'),
     'umpires': ('Umpires slab', ('heading',), 'player-lower-third'),
     'leaders': ('Leaders slab', (), 'player-lower-third'),
+    'topfive': ('Stats leaders full screen', ('title',), 'player-lower-third'),
     'average': ('Compared to the CBL average slab', (), 'player-lower-third'),
     'teamleaders': ('Team leaders slab', (), 'player-lower-third'),
     'schedule': ('Upcoming schedule full screen', ('title',), 'player-lower-third'),
@@ -102,27 +103,27 @@ VIEWS = {
     'matchup': (180, 585, 1560, 491), 'lineup': (0, 30, 1920, 1023), 'pitchers': (180, 60, 1560, 955), 'week': (180, 60, 1560, 955),
     'star': (200, 800, 1540, 278), 'change': (200, 760, 1540, 318), 'due': (50, 790, 1820, 288), 'linescore': (200, 780, 1540, 298),
     'warming': (200, 800, 1540, 278), 'player': (160, 90, 1600, 940), 'summary': (160, 90, 1600, 900), 'scoring': (160, 90, 1600, 900), 'schedule': (90, 100, 1740, 880),
-    'defense': (110, 665, 1700, 406), 'coach': (160, 850, 1600, 226), 'bar': (195, 850, 1530, 226), 'standings': (160, 90, 1600, 900),
+    'defense': (110, 665, 1700, 406), 'coach': (160, 850, 1600, 226), 'bar': (195, 850, 1530, 226), 'standings': (160, 90, 1600, 900), 'topfive': (160, 90, 1600, 900),
     'record': (200, 670, 1540, 398), 'replay': (1190, 16, 710, 160), 'ticker': (0, 900, 1920, 180),
     'name': (540, 865, 840, 208), 'count_corner': (1190, 16, 710, 160), 'count_bar': (0, 900, 1920, 180), 'bumper': (0, 580, 900, 500), 'soon': (0, 0, 1920, 1080), 'guest': (160, 850, 1600, 226), 'versus': (160, 90, 1600, 900), 'keys': (160, 90, 1600, 900), 'around': (160, 90, 1600, 900), 'tape': (160, 90, 1600, 900), 'signoff': (160, 90, 1600, 900), 'brb': (160, 90, 1600, 900), 'tickets': (160, 90, 1600, 900), 'photo': (160, 90, 1600, 900), 'bracket': (160, 90, 1600, 900), 'umpires': (83, 508, 510, 554), 'leaders': (83, 508, 510, 554), 'average': (83, 508, 510, 554), 'teamleaders': (83, 508, 510, 554),
 }
 # These can have the looping background video behind them, in place of the camera
-FULL_SCREEN = ('soon', 'standings', 'versus', 'keys', 'player', 'schedule', 'summary', 'scoring', 'lineup', 'pitchers', 'week', 'around', 'tape', 'signoff', 'bracket', 'tickets', 'photo', 'brb', 'opener', 'sting')
+FULL_SCREEN = ('soon', 'standings', 'topfive', 'versus', 'keys', 'player', 'schedule', 'summary', 'scoring', 'lineup', 'pitchers', 'week', 'around', 'tape', 'signoff', 'bracket', 'tickets', 'photo', 'brb', 'opener', 'sting')
 MOVING = ('opener', 'sting')      # always over the background video, which brings them on and off, so no wipes
 # New Game leaves these up. Anything else is about the game that just ended, and would turn into 0-0 on air
-NOT_THE_GAME = ('soon', 'schedule', 'standings', 'around', 'bracket', 'week', 'event', 'weather', 'leaders', 'guest', 'name', 'bar', 'tickets', 'photo')
+NOT_THE_GAME = ('soon', 'schedule', 'standings', 'around', 'bracket', 'week', 'event', 'weather', 'leaders', 'topfive', 'guest', 'name', 'bar', 'tickets', 'photo')
 AROUND_GAMES = 6            # the most that fit
 STANDINGS_ROWS = 12         # the CBL has nine teams; this leaves room for more
 SCREENS = (1, 2)            # each is its own page and its own vMix input, so two graphics can be up together
 # 'season' on these is last season's numbers until there are enough, and 'this_season' is always this one
-EITHER_SEASON = ('pitchers', 'standings', 'versus', 'teamleaders', 'leaders')
+EITHER_SEASON = ('pitchers', 'standings', 'versus', 'teamleaders', 'leaders', 'topfive')
 ONE_SUBJECT = ('slab', 'text_slab', 'stats', 'info', 'player', 'record', 'atbats', 'average')
 MOST_STATS = {'stats': 4, 'player': 4, 'record': 1, 'average': 5}
 # What has a CBL average to be held against. The first five are used if none are picked
 AVERAGES = {'bat': ('AVG', 'OPS', 'HR', 'RBI', 'SB', 'OBP', 'SLG', 'H', '2B', '3B', 'R', 'BB'), 'pitch': ('ERA', 'WHIP', 'K', 'BB', 'IP'),
             'team': ('AVG', 'HR', 'SB', 'ERA', 'WHIP', 'OPS', 'Runs', 'Runs allowed', 'Pitching K', 'Errors', 'Fielding %')}
 COMPARE = ('both', 'average', 'home', 'away', 'batter', 'pitcher', 'players')       # who is on the comparison full screen
-# What the leaders slab can rank: {pick: (title, 'bat' or 'pitch')}
+# What the leaders slab and full screen can rank: {pick: (title, 'bat' or 'pitch')}
 LEADERS = {'HR': ('Home Run', 'bat'), 'RBI': ('RBI', 'bat'), 'AVG': ('Batting Average', 'bat'), 'H': ('Hit', 'bat'), 'R': ('Run', 'bat'),
            '2B': ('Double', 'bat'), '3B': ('Triple', 'bat'), 'SB': ('Stolen Base', 'bat'), 'BB': ('Walk', 'bat'), 'OBP': ('On-Base', 'bat'),
            'SLG': ('Slugging', 'bat'), 'OPS': ('OPS', 'bat'), 'W': ('Win', 'pitch'), 'ERA': ('ERA', 'pitch'), 'K': ('Strikeout', 'pitch'),
@@ -165,6 +166,10 @@ READY_MADE = [
     {'id': 'leaders-sb', 'name': 'Stolen base leaders', 'slab': {'design': 'leaders', 'stat': 'SB'}},
     {'id': 'leaders-k', 'name': 'Strikeout leaders', 'slab': {'design': 'leaders', 'stat': 'K'}},
     {'id': 'leaders-era', 'name': 'ERA leaders', 'slab': {'design': 'leaders', 'stat': 'ERA'}},
+    {'id': 'top-hr', 'name': 'Home run leaders full screen', 'slab': {'design': 'topfive', 'stat': 'HR'}},
+    {'id': 'top-avg', 'name': 'Batting average leaders full screen', 'slab': {'design': 'topfive', 'stat': 'AVG'}},
+    {'id': 'top-era', 'name': 'ERA leaders full screen', 'slab': {'design': 'topfive', 'stat': 'ERA'}},
+    {'id': 'top-k', 'name': 'Strikeout leaders full screen', 'slab': {'design': 'topfive', 'stat': 'K'}},
     {'id': 'game-summary', 'name': 'Game summary', 'slab': {'design': 'summary'}},
     {'id': 'scoring-summary', 'name': 'Scoring summary', 'slab': {'design': 'scoring'}},
     {'id': 'standings', 'name': 'CBL standings', 'slab': {'design': 'standings'}},
@@ -276,7 +281,7 @@ def _clean(spec):
         if design == 'schedule':
             out['source'] = 'days' if spec.get('source') == 'days' else 'week'
             out['club'] = _text(spec.get('club'))
-        if design == 'leaders':
+        if design in ('leaders', 'topfive'):
             out['stat'] = spec.get('stat') if spec.get('stat') in LEADERS else 'HR'
             out['of'] = spec.get('of') if spec.get('of') in LEADERS_OF else 'league'
         if design in ('lineup', 'defense', 'coach', 'bar', 'guest'):

@@ -141,6 +141,8 @@ The email goes once per game, after the PDF hasn't changed for five minutes, so 
 
 Score it like any night: balls, strikes, outs and runners. Tap **In play, out** or **In play, safe** for a ball in play and the batter's line is made up to match, arriving the way the CBL's would. The result buttons (1B, K, HR) still count exactly as pressed. Everything on air and in vMix works as usual, so don't practise on a live stream.
 
+The rest of the league plays too. Three made-up games between the other teams go on while you practise: one in the late innings, one in the early innings and one that starts five minutes in. They run at a minute for each half inning, so you can see scores change and games go final on the scorebug, the ticker, **Around the CBL** and in vMix. **Last CBL results** has made-up finals as well. The CBL's own scores are back when you end practice.
+
 Nothing is saved. **End practice** throws it away and puts back the game that was set up before. It can't be started while a real game is under way.
 
 ## Headshots
@@ -217,6 +219,7 @@ These two replace the old `linescore.html` and `warming-up.html` pages, and the 
 | Photo full screen | Nothing: upload any picture and type a caption. **Show the whole photo** puts a soft copy behind one that is a different shape, and **Fill the frame** trims the edges. Save each photo as its own preset |
 | Sign-off full screen | Thanks for Watching, the score, your next home game with its theme night, and the ticket address. Type your social handle once and save it with the preset |
 | CBL standings full screen | Every team with logo, record, percentage, games back, last 10 and streak. Tonight's two teams are highlighted. This season or last |
+| Stats leaders full screen | The top five in any stat with their photos, for the CBL or one team. Anyone on either of tonight's teams has their number lit up. Someone who has moved since last season says **Now with** their new team. This season or last |
 | Matchup | Teams, records, stadium, city and date |
 | Series matchup | Teams, records, the season series, the all-time series, the last meeting and each team's last 10. Both series count regular season games only. All-time is our record up to 2026 (`ALL_TIME` in `baseball_scoreboard.py`) plus the CBL's results since |
 | Players of the week | Nothing: choose the two players |
@@ -524,7 +527,7 @@ Relievers and substitutes need to be in your lineup before their stats can be fi
 |---|---|
 | Team comparison, and teams against the CBL average | Both teams have played 5 games, and they have met this season |
 | One team against the CBL average, team leaders | That team has played 5 games |
-| CBL leaders | Teams have played 5 games on average |
+| CBL leaders, stats leaders full screen | Teams have played 5 games on average |
 | CBL standings | The first game of the season is over |
 | Starting pitchers, and any pitcher against the CBL average | 5 innings each |
 | A batter against the CBL average | 15 at-bats |

@@ -4,7 +4,10 @@ The scorer keeps the count, outs, runs and runners as on any night. This makes u
 batter did to fit that, and hands it over as a box score, the way the CBL's arrives.
 """
 import random
+from datetime import datetime, timedelta
+from functools import lru_cache
 
+import league
 import scoring
 from live_stats import HIT_RESULTS, NON_AB_RESULTS
 
@@ -12,6 +15,74 @@ FEED = 'practice'               # takes the place of a CBL game id
 FIELD = ('C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF')
 BASES = ('first', 'second', 'third')
 RELIEF_FROM = 7                 # the inning each side goes to the bullpen in the made-up innings
+
+
+HALF_SECONDS = 60               # the other games go quickly, so a short rehearsal sees scores change and a game end
+OTHERS = (15, 4, -5)            # half innings already played in each of the other games when practice starts. The last hasn't begun
+
+
+@lru_cache(maxsize=64)
+def other_game(seed):
+    """A made-up game between two other teams: (inning, top, outs, away runs, home runs) after every batter."""
+    dice, runs, steps, inning = random.Random(seed), [0, 0], [], 1
+    while True:
+        for side in (0, 1):
+            if side and inning >= 9 and runs[1] > runs[0]:
+                break
+            outs, on = 0, 0
+            steps.append([(inning, not side, 0, *runs)])
+            while outs < 3:
+                roll = dice.random()
+                if roll < .68:
+                    outs += 1
+                elif roll < .71:
+                    runs[side], on = runs[side] + on + 1, 0
+                else:
+                    on += 1
+                    if on > 2:
+                        runs[side], on = runs[side] + 1, 2
+                steps[-1].append((inning, not side, outs, *runs))
+                if side and inning >= 9 and runs[1] > runs[0]:
+                    break                   # walked off
+        if inning >= 9 and runs[0] != runs[1]:
+            return steps
+        inning += 1
+
+
+def _pairs(teams, seed):
+    teams = sorted(teams)
+    random.Random(seed).shuffle(teams)
+    return list(zip(teams[::2], teams[1::2]))
+
+
+def _final(away, home, seed, start=''):
+    inning, _, _, a, h = other_game(seed)[-1][-1]
+    return {'away': away, 'home': home, 'away_score': a, 'home_score': h, 'status': league._final('', inning), 'start': start}
+
+
+def other_games(teams, seed, began, now):
+    """Games between the teams that aren't in the practice game, the way league.games() has them, as they stand now."""
+    out = []
+    for n, ((away, home), ahead) in enumerate(zip(_pairs(teams, seed), OTHERS)):
+        first = datetime.fromtimestamp(began - ahead * HALF_SECONDS)
+        start = first.strftime('%I:%M %p').lstrip('0')
+        gone, steps = (now - began) / HALF_SECONDS + ahead, other_game(f'{seed}-{n}')
+        if gone < 0:
+            out.append({'away': away, 'home': home, 'away_score': '', 'home_score': '', 'status': start, 'start': start})
+        elif gone >= len(steps):
+            out.append(_final(away, home, f'{seed}-{n}', start))
+        else:
+            half = steps[int(gone)]
+            inning, top, outs, a, h = half[int(gone % 1 * len(half))]
+            out.append({'away': away, 'home': home, 'away_score': a, 'home_score': h, 'start': start,
+                        'status': league._inning({'inning': inning, 'halfInning': 'top' if top else 'bottom', 'outs': outs})})
+    return out
+
+
+def last_results(teams, seed, day):
+    """Made-up results from the day before, the way league.schedule() has them."""
+    before = (datetime.strptime(day, '%Y-%m-%d') - timedelta(days=1)).date().isoformat()
+    return [{**_final(away, home, f'{seed}-last-{n}'), 'day': before} for n, (away, home) in enumerate(_pairs(teams, f'{seed}-last'))]
 
 
 def pick_lineup(batters):

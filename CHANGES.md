@@ -2,6 +2,11 @@
 
 The newest version comes first, and its number is the one the scoreboard shows. Fixes and small additions, such as one new button, change the third number (1.11.2). Major changes change the second (1.12), and the biggest the first (2.0).
 
+## 2.0.1 (January 2, 2027)
+
+- New graphic: Stats leaders full screen. The top five in any stat with their photos, for the whole CBL or one team, in every look. Anyone on either team in your game has their number lit up, and someone who has changed teams since says who they are with now. Home runs, batting average, ERA and strikeouts are ready under More graphics and on the DashBoard panel
+- Practice games have the rest of the CBL playing around them. Three made-up games go from first pitch to final in the out of town scores, and Last CBL results has made-up finals, so all of it can be tried in the off-season
+
 ## 2.0 (January 1, 2027)
 
 - New look: CBL Look 2. A modern scorebug for the top left corner, with each team on its own jersey cloth and the bases, inning, count and outs in a round metal dial, and every other graphic to match. Any team can pick it in Game setup

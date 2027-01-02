@@ -397,6 +397,7 @@
         umpires: 'Names come from Game setup. Leave a base blank there if nobody is working it, so three or four umpires both fit.',
         average: 'Each number with the CBL average beside it, and the ones better than average picked out. With no stats picked it shows five. For players, AVG, OBP, SLG, OPS, ERA and WHIP are everyone in the CBL together. The rest are the average of players with enough plate appearances or innings.',
         teamleaders: 'One team\'s best in five stats. A +1 after a name means one more player is tied. AVG and ERA need enough plate appearances or innings.',
+        topfive: 'The top five with their photos. Anyone on either of tonight\'s teams has their number lit up. AVG, OBP, SLG and OPS need 3.1 plate appearances for each team game, and ERA and WHIP one inning.',
         leaders: 'The top five. AVG, OBP, SLG and OPS need 3.1 plate appearances for each team game, and ERA and WHIP one inning.',
         schedule: 'Games and results come from the CBL, and theme nights from your schedule sheet. Once a week has no games left, it moves to the next one.',
         summary: 'For the post-game show: the final score, the pitchers of record and each team\'s best bats. Change a pitcher on the On air tab, under Tonight.',
@@ -530,7 +531,7 @@
         if (draft.design === 'versus') html += `<label><span class="lab">Compare</span><select data-pick="show">${[['both', 'Both teams'], ['average', 'Both teams, with the CBL average'], ['home', 'Home team and the CBL average'], ['away', 'Away team and the CBL average'], ['batter', 'Current batter and the CBL average'], ['pitcher', 'Current pitcher and the CBL average'], ['players', 'One or two players and the CBL average']].map(([k, v]) => opt(k, v, draft.show || 'both')).join('')}</select></label>`;
         if (draft.design === 'teamleaders') html += `<label><span class="lab">Team</span><select data-pick="side">${opt('away', 'Away team', draft.side)}${opt('home', 'Home team', draft.side)}</select></label>
             <label><span class="lab">Leaders in</span><select data-pick="stat">${opt('bat', 'Batting: AVG, HR, RBI, runs, steals', draft.stat)}${opt('pitch', 'Pitching: ERA, wins, strikeouts, saves, innings', draft.stat)}</select></label>`;
-        if (draft.design === 'leaders') html += `<label><span class="lab">Leaders in</span><select data-pick="stat">${Object.entries(options.leaders).map(([k, v]) => opt(k, v === k ? k : `${v} (${k})`, draft.stat)).join('')}</select></label>
+        if (['leaders', 'topfive'].includes(draft.design)) html += `<label><span class="lab">Leaders in</span><select data-pick="stat">${Object.entries(options.leaders).map(([k, v]) => opt(k, v === k ? k : `${v} (${k})`, draft.stat)).join('')}</select></label>
             <label><span class="lab">From</span><select data-pick="of">${opt('league', 'The whole CBL', draft.of)}${opt('home', 'Home team', draft.of)}${opt('away', 'Away team', draft.of)}</select></label>
             <label><span class="lab">Season</span><select data-pick="source">${seasons()}</select></label>`;
         if (draft.design === 'player') html += `<label><span class="lab">Words beside the arrow, if any stat has one</span><input id="mark-note" maxlength="40" autocomplete="off" placeholder="Career Highs" value="${esc(draft.mark_note)}"></label>`;
@@ -681,7 +682,7 @@
     const subject = s => s.people ? s.people.map(p => p.name).filter(Boolean).join(' and ') : !s.type ? design(s) : (s.type === 'team' ? FOLLOW[s.team] || s.team : FOLLOW[s.name] || s.name);
     /* Where each button goes on the On air tab, in the order they are used. Anything else is with the during the game ones */
     const WHEN = [['Pre-show', ['soon', 'opener', 'count_corner', 'count_bar', 'matchup', 'crew', 'umpires', 'name', 'lineup', 'pitchers']],
-        ['During the game', ['stats', 'atbats', 'slab', 'due', 'linescore', 'change', 'warming', 'defense', 'replay', 'bumper', 'sting', 'brb', 'schedule', 'versus', 'average', 'teamleaders', 'leaders']],
+        ['During the game', ['stats', 'atbats', 'slab', 'due', 'linescore', 'change', 'warming', 'defense', 'replay', 'bumper', 'sting', 'brb', 'schedule', 'versus', 'average', 'teamleaders', 'leaders', 'topfive']],
         ['After the game', ['star', 'guest', 'summary', 'scoring', 'signoff']]];
     function paintState() {
         const loaded = {};
