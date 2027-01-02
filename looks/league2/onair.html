@@ -12,12 +12,13 @@
     @font-face { font-family:Wide; src:url(/brand/art/bugsans-900.woff2) format('woff2'); font-weight:900; } @font-face { font-family:Wide; src:url(/brand/art/bugsans-ext-900.woff2) format('woff2'); font-weight:900; unicode-range:U+100-24F,U+1E00-1EFF,U+2C7,U+2D8-2DD,U+20A0-20CF; }
     * { margin:0; box-sizing:border-box; }
     html, body { background:transparent; overflow:hidden; height:100%; }
-    #stage { position:absolute; left:0; top:0; width:1920px; height:1080px; transform-origin:0 0; color:#f7f5ef; font:680 30px/1 Bug,Arial,sans-serif; white-space:nowrap; -webkit-font-smoothing:antialiased; }
+    @font-face { font-family:Star; src:url(/fonts/star.woff2) format('woff2'); unicode-range:U+2605; }        /* the star beside a team that has clinched */
+    #stage { position:absolute; left:0; top:0; width:1920px; height:1080px; transform-origin:0 0; color:#f7f5ef; font:680 30px/1 Bug,Star,Arial,sans-serif; white-space:nowrap; -webkit-font-smoothing:antialiased; }
     #air { text-transform:uppercase; } .as-is { text-transform:none; }
     #air, #air div, #air img, #air i, #air b { position:absolute; }
     #air .flow { position:relative; }
     .mid { text-align:center; } .end { text-align:right; } .soft { opacity:.72; } .thin { opacity:.92; } .thin.soft { opacity:.68; }
-    .big, .name { font-weight:800; } .wd { font-family:Wide,Bug,Arial,sans-serif; font-weight:900; }
+    .big, .name { font-weight:800; } .wd { font-family:Wide,Bug,Star,Arial,sans-serif; font-weight:900; }
     .f { text-shadow:0 1px 1.5px rgba(0,0,0,.55), 0 0 5px rgba(0,0,0,.25); } .chalk .f { text-shadow:none; }
     img { object-fit:contain; } .shadow { filter:drop-shadow(0 3px 4px rgba(0,0,0,.5)); }
 
@@ -342,7 +343,7 @@
         standings(g) {
             const cols = [['record', 'W-L', 590, 130], ['pct', 'PCT', 720, 115], ['back', 'GB', 835, 85], ['last10', 'L10', 920, 95], ['streak', 'STRK', 1015, 100]], rows = g.rows || [];
             return side(g, g.title, g.heading, (w, h) => { const tall = Math.min(96, (h - 96) / Math.max(1, rows.length)), size = Math.min(44, tall * .5); return cols.map(([, n, x, cw]) => say(n, x, 34, cw, 30, 'mid thin soft')).join('') +
-                rows.map((r, i) => { const ours = r.away || r.home, y = 76 + i * tall, m = (tall - size) / 2; return reveal(400 + i * 70, '', 0, y, w, tall, (i && !rows[i - 1].cut ? box('rule', 40, 0, w - 80, 2) : '') + (ours ? box('cloth row', 12, 3, w - 24, tall - 4, '', paint(r.colour)) : '') + say(String(r.rank).replace('.', ''), 30, m, 50, size, 'mid') + badge(r.icon, 92, 6, tall - 12) + say(r.name, 200, m, 374, size, ours ? '' : 'thin') + cols.map(([k, , x, cw]) => say(r[k], x, m, cw, size, 'mid' + (k === 'record' ? '' : ' thin'))).join('')); }).join('') +
+                rows.map((r, i) => { const ours = r.away || r.home, y = 76 + i * tall, m = (tall - size) / 2; return reveal(400 + i * 70, '', 0, y, w, tall, (i && !rows[i - 1].cut ? box('rule', 40, 0, w - 80, 2) : '') + (ours ? box('cloth row', 12, 3, w - 24, tall - 4, '', paint(r.colour)) : '') + say(String(r.rank).replace('.', ''), 30, m, 50, size, 'mid') + badge(r.icon, 92, 6, tall - 12) + say(r.name, 186, m + size * .08, 388, size * .84, ours ? '' : 'thin') + cols.map(([k, , x, cw]) => say(r[k], x, m, cw, size, 'mid' + (k === 'record' ? '' : ' thin'))).join('')); }).join('') +
                 rows.map((r, i) => r.cut ? reveal(700 + i * 70, '', 12, 76 + (i + 1) * tall - 3, w - 24, 6, box('', 0, 0, w - 24, 6, '', 'background:#ffb52e;border-radius:3px;')) : '').join(''); });
         },
         player(g) {
@@ -457,6 +458,7 @@
     function fit() {
         const all = [...air.querySelectorAll('.f')];
         all.forEach(t => { t.dataset.size ??= t.style.fontSize; t.style.fontSize = t.dataset.size; });
+        all.forEach(t => { if (/Chatham-Kent Barnstormers/i.test(t.textContent) && !t.children.length && t.scrollWidth > t.clientWidth + 1) t.textContent = t.textContent.replace(/Chatham-Kent/i, 'CK'); });          // a shorter name before smaller words
         const wide = all.map(t => [t.clientWidth, t.scrollWidth, parseFloat(getComputedStyle(t).fontSize), t]);
         for (const [room, need, now, t] of wide) if (need > room + 1 && room) {
             t.style.fontSize = now * room / need + 'px';

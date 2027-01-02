@@ -26,7 +26,7 @@ for f in os.listdir(ROOT):
         shutil.copy(os.path.join(ROOT, f), _work)
 for f in ('manual.pdf', 'no-photo.svg', 'CHANGES.md'):
     shutil.copy(os.path.join(ROOT, f), _work)
-for f in ('weather_icons', 'wordmarks', 'looks', 'fonts', 'wipes', 'league_sponsors', 'jerseys', 'panel_pictures'):
+for f in ('weather_icons', 'wordmarks', 'logos', 'looks', 'fonts', 'wipes', 'league_sponsors', 'jerseys', 'panel_pictures'):
     shutil.copytree(os.path.join(ROOT, f), os.path.join(_work, f))
 sys.path.insert(0, _work)
 os.chdir(_work)
@@ -4198,15 +4198,36 @@ def test_the_standings_show_who_is_in(slabs, monkeypatch):
     names = [n for n, _ in sb.CBL_TEAM_NAMES.values()]
     table = lambda each, clinched: [{'rank': i + 1, 'teamId': sb._norm_team_id(n), 'teamName': n, 'wins': each - i, 'losses': i, 'clinchedPlayoffBerth': i < clinched} for i, n in enumerate(names)]
     monkeypatch.setattr(sb.league, '_teams', {sb.LAST_SEASON: {t['teamId']: t for t in table(48, 5)}})
-    ask = lambda **over: (lambda g: ([r['name'] for r in g['rows'] if r['cut']], [r['name'] for r in g['rows'] if r['name'].startswith('x-')], g['heading']))(preview(slabs, 'standings', **over)['graphic'])
+    ask = lambda **over: (lambda g: ([r['name'] for r in g['rows'] if r['cut']], [r['name'] for r in g['rows'] if r['name'].endswith(' ★')], g['heading']))(preview(slabs, 'standings', **over)['graphic'])
     now = lambda each, clinched: monkeypatch.setattr(sb.league, '_standings', (sb.SUPABASE_SEASON, table(each, clinched)))
     now(29, 0)
-    assert ask()[:2] == ([], []) and 'x-' not in ask()[2]                    # too early to say
+    assert ask()[:2] == ([], []) and '★' not in ask()[2]                    # too early to say
     now(30, 0)
     assert ask()[:2] == ([names[5]], [])                                     # six from 2027
     now(40, 2)
-    assert ask()[1] == ['x-' + n for n in names[:2]] and ask()[2].endswith('x-Clinched playoffs')
-    assert ask(source='last_season')[0] == ['x-' + names[4]]                 # five made it in 2026
+    assert ask()[1] == [n + ' ★' for n in names[:2]] and ask()[2].endswith('★ Clinched playoffs')
+    assert ask(source='last_season')[0] == [names[4] + ' ★']                 # five made it in 2026
+
+
+def test_torontos_logo_for_dark_backgrounds(slabs, monkeypatch):
+    usual, ours = 'https://x.test/leaf.png', os.path.join(sb.LOGOS, 'TORONTOMAPLELEAFS.png')
+    cbl = {'teamName': 'Toronto Maple Leafs', 'logo': usual, 'logoDark': usual, 'coverImage': '', 'primary': '#003e6d', 'secondary': '#000838'}
+    monkeypatch.setattr(sb, '_team_assets', {'TORONTOMAPLELEAFS': cbl})
+    monkeypatch.setattr(sb, 'circle_logo', lambda team, source='': source or 'usual')
+    assert os.path.isfile(ours) and sb.bug_logo('Toronto Maple Leafs') == ours             # the CBL has the same one for both
+    shown = next(f for f in sb.supplied_files({'name': 'Toronto Maple Leafs', 'assets': []}) if f['kind'] == 'logo_alt')
+    assert slabs.get(shown['url']).mimetype == 'image/png'
+    cbl['logoDark'] = 'https://x.test/white.png'
+    assert sb.bug_logo('Toronto Maple Leafs') == 'https://x.test/white.png'                # until it has its own
+
+
+def test_every_look_has_the_star(slabs):
+    """The looks' own letters have no star, and a computer without one would show an empty box."""
+    assert slabs.get('/fonts/star.woff2').status_code == 200
+    for page in ('onair.html', *(f'looks/{look}/onair.html' for look in ('league', 'league2', 'majors', 'cable14'))):
+        with open(os.path.join(os.path.dirname(sb.__file__), page), encoding='utf-8') as f:
+            text = f.read()
+        assert '/fonts/star.woff2' in text and 'Star,' in text and "'CK'" in text, page
 
 
 def test_another_game_going_final(slabs, monkeypatch):

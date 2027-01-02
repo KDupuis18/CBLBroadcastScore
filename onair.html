@@ -16,7 +16,8 @@
     #stage { position:absolute; left:0; top:0; width:1920px; height:1080px; transform-origin:0 0; --c:#890000; --on:#fff; --drop:0px; }
     #stage svg { position:absolute; inset:0; width:1920px; height:1080px; overflow:visible; }
     #slab { position:absolute; inset:0; transform:translateY(var(--drop)); }
-    text { font-family:Impact,SlabSpare,sans-serif; font-weight:400; }
+    @font-face { font-family:Star; src:url(/fonts/star.woff2) format('woff2'); unicode-range:U+2605; }        /* the star beside a team that has clinched */
+    text { font-family:Impact,SlabSpare,Star,sans-serif; font-weight:400; }
     .ink { fill:#242432; } .c { fill:var(--c); } .on-c { fill:var(--on); }
 
     /* The bumpers meet in the middle, then pull apart and open the slab between them. --part is 1 with them together and 0 when it is open. Both the
@@ -1755,7 +1756,8 @@
         t.setAttribute('font-size', full);
         text = text == null ? '' : String(text);
         t.textContent = t.classList.contains('up') ? text.toUpperCase() : text;
-        const w = t.getComputedTextLength();
+        let w = t.getComputedTextLength();
+        if (w > width && /Chatham-Kent Barnstormers/i.test(t.textContent)) { t.textContent = t.textContent.replace(/Chatham-Kent/i, 'CK'); w = t.getComputedTextLength(); }          // a shorter name before smaller words
         if (w > width) t.setAttribute('font-size', full * width / w);
         if (t.dataset.mid) t.setAttribute('y', +t.dataset.mid + tall(t) / 2);
         return Math.min(w, width);

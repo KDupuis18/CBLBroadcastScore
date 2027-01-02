@@ -4564,9 +4564,10 @@ def supplied_files(team):
     broadcast, light = brand.usual_logo(team_id), brand.usual_logo(team_id, light=True)
     wipe = next((w for w in wipes.all() if w['team'] == team_id), None)
     art = lambda kind: f'/assets/art/{kind}-{team_id}' if league_art(f'{kind}-{team_id}') else ''
-    dark = cbl.get('logoDark', '')
+    dark = dark_logo(team_id, cbl)
+    made_here = dark.startswith(LOGOS)
     found = [('Logo', 'logo', cbl.get('logo', ''), 'light', 'From the CBL'),
-             ('Logo for dark backgrounds', 'logo_alt', dark if dark != cbl.get('logo') else '', 'dark', 'From the CBL. The scorebug uses it'),
+             ('Logo for dark backgrounds', 'logo_alt', web_picture(dark) if made_here else dark if dark != cbl.get('logo') else '', 'dark', ('The usual one with its colours swapped' if made_here else 'From the CBL') + '. The scorebug uses it'),
              ('Wordmark', 'wordmark', art('wordmark'), 'dark', 'Home runs use it'),
              ('Background', 'background', cbl.get('coverImage', ''), 'dark', 'From the CBL'),
              ('Broadcast logo', '', art('broadcast') if broadcast else '', 'dark', 'Change it under Settings'),
@@ -6832,6 +6833,8 @@ def standings_graphic(slab):
         rows.append({'rank': f"{t['rank']}." if t.get('rank') else '', 'colour': on_air_colour(name), 'icon': circle_logo(name), 'name': name, 'record': f"{t.get('wins') or 0}-{t.get('losses') or 0}",
                      'pct': strip_leading_zero(f"{t.get('pct') or 0:.3f}"), 'back': f'{back:g}' if back else '-', 'last10': t.get('last10') or '-', 'streak': t.get('streak') or '-',
                      **{side: _norm_team_id(name) == _norm_team_id(names[side]) for side in ('away', 'home')}})
+        if rows[-1]['away'] or rows[-1]['home']:
+            rows[-1]['icon'] = bug_logo(name)           # their rows are in the team's colour
     if not rows:
         raise NothingToShow(f'The CBL has no {season_year(season)} standings yet')
     table = league.table(season, finished=last)[:len(rows)]
@@ -6840,9 +6843,9 @@ def standings_graphic(slab):
     for i, r in enumerate(rows):
         r['cut'] = i + 1 == spots < len(rows)
         if clinched[i]:
-            r['name'] = f"x-{r['name']}"
+            r['name'] += ' ★'
     return {'colour': on_air_colour(names['home']), 'away_colour': on_air_colour(names['away']), 'home_colour': on_air_colour(names['home']),
-            'title': slab['text']['title'] or 'CBL Standings', 'heading': f'{season_year(season)} Season' + (', x-Clinched playoffs' if any(clinched) else ''), 'rows': rows, 'key': [season, *names.values()]}
+            'title': slab['text']['title'] or 'CBL Standings', 'heading': f'{season_year(season)} Season' + (', ★ Clinched playoffs' if any(clinched) else ''), 'rows': rows, 'key': [season, *names.values()]}
 
 def lineup_graphic(slab):
     """The batting order, and whoever starts at each position on the field. A position nobody is listed at has no card."""
@@ -7356,7 +7359,7 @@ def topfive_graphic(slab):
         then, now = _match_team(team_name, CBL_TEAM_NAMES) or _norm_team_id(team_name), team_now(name)
         nick = lambda n: split_team(n)[1] or n
         rows.append({'rank': ('T' if numbers.count(wording) > 1 else '') + str(numbers.index(wording) + 1), 'first': first, 'last': last, 'value': wording, 'team': f'Now with {nick(CBL_TEAM_NAMES[now][0])}' if now and now != then else nick(team_name),
-                     'icon': circle_logo(team_name), 'colour': on_air_colour(team_name), 'shot': player_photo(team_name, name),
+                     'icon': bug_logo(team_name), 'colour': on_air_colour(team_name), 'shot': player_photo(team_name, name),
                      'playing': (then if now is None else now) in tonight})
     tied = numbers[5:].count(numbers[len(rows) - 1])
     return {'colour': on_air_colour(team or names['home']), 'league': not team, 'logo': circle_logo(team) if team else '', 'title': slab['text']['title'] or f'{graphics.LEADERS[pick][0]} Leaders', 'heading': f"{split_team(team)[1] or 'CBL'}, {source_titles()[slab['source']]}",
@@ -8052,12 +8055,19 @@ def scorebug_page():
     """The see-through scorebug, for its own vMix Web Browser input."""
     return look_page('scorebug.html')
 
+LOGOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'logos')
+
+def dark_logo(team_id, cbl):
+    """The CBL's logo for dark backgrounds, or the one that comes with the scoreboard when the CBL only has the usual one."""
+    usual, dark, ours = cbl.get('logo', ''), cbl.get('logoDark', ''), os.path.join(LOGOS, f'{team_id}.png')
+    return ours if dark in ('', usual) and team_id and os.path.isfile(ours) else dark
+
 def bug_logo(team_name):
     """The logo for the team's own colour: the alternate from the Teams tab, or the CBL's version for dark backgrounds."""
     saved = first_asset(team_library.find(team_name), 'logo_alt')
     if not saved and first_asset(team_library.find(team_name), 'logo'):
         return circle_logo(team_name)
-    return circle_logo(team_name, saved['path'] if saved else get_team_assets(team_name)['logoDark'])
+    return circle_logo(team_name, saved['path'] if saved else dark_logo(_match_team(team_name, CBL_TEAM_NAMES), get_team_assets(team_name)))
 
 WORDMARKS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'wordmarks')
 
@@ -8641,7 +8651,7 @@ def social_state():
 def graphics_picture():
     """A logo or headshot from this PC for the preview. Only from the scoreboard's own picture folders."""
     path = os.path.realpath(request.args.get('path', ''))
-    folders = [os.path.realpath(f) for f in (team_library.root, JERSEYS, headshots.root, sponsors.root, GRAPHIC_IMAGES, *weather.ICON_FOLDERS)]
+    folders = [os.path.realpath(f) for f in (team_library.root, JERSEYS, LOGOS, headshots.root, sponsors.root, GRAPHIC_IMAGES, *weather.ICON_FOLDERS)]
     if not any(path.startswith(f + os.sep) for f in folders) or not path.lower().endswith(('.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg')):
         return jsonify({'error': 'Not found'}), 404
     return send_file(path) if os.path.isfile(path) else (jsonify({'error': 'Not found'}), 404)

@@ -2,6 +2,12 @@
 
 The newest version comes first, and its number is the one the scoreboard shows. Fixes and small additions, such as one new button, change the third number (1.11.2). Major changes change the second (1.12), and the biggest the first (2.0).
 
+## 2.0.3 (January 2, 2027)
+
+- Toronto's logo has a white version for dark backgrounds, so it no longer disappears into its own blue on the scorebug and graphics. It is used until the CBL has one, or you add your own under More > Teams
+- CBL standings marks a team that has clinched with a star in place of the x
+- Chatham-Kent Barnstormers becomes CK Barnstormers wherever the full name doesn't fit, so it is the same size as the other teams
+
 ## 2.0.2 (January 2, 2027)
 
 - When another CBL game goes final, the iPad and the Graphics page say so with the score. Show it slides that one game out of the scorebug, and Skip leaves it. It can be turned off under Graphics > Scorebug and wipes. Practice games have finals to try it with

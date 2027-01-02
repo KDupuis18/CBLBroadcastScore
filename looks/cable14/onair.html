@@ -9,7 +9,8 @@
 <style>
     * { margin:0; box-sizing:border-box; }
     html, body { background:transparent; overflow:hidden; height:100%; }
-    #stage { position:absolute; left:0; top:0; width:1920px; height:1080px; transform-origin:0 0; color:#fff; font:700 30px/1 Cable,'Segoe UI',sans-serif; white-space:nowrap; }
+    @font-face { font-family:Star; src:url(/fonts/star.woff2) format('woff2'); unicode-range:U+2605; }        /* the star beside a team that has clinched */
+    #stage { position:absolute; left:0; top:0; width:1920px; height:1080px; transform-origin:0 0; color:#fff; font:700 30px/1 Cable,Star,'Segoe UI',sans-serif; white-space:nowrap; }
     #air { text-transform:uppercase; } #air div, #air img { position:absolute; } #air .flow { position:relative; } #air span { display:inline-block; }
     .mid { text-align:center; } .end { text-align:right; } .thin { font-weight:600; } .big { font-weight:800; } .soft { color:#a9cdf5; } .gold { color:#efc053; }
     .chrome .soft, .white .soft { color:#26364e; }
@@ -425,6 +426,7 @@
     function fit() {
         const all = [...air.querySelectorAll('.f')];
         all.forEach(t => { t.dataset.size ??= t.style.fontSize; t.style.fontSize = t.dataset.size; });
+        all.forEach(t => { if (/Chatham-Kent Barnstormers/i.test(t.textContent) && !t.children.length && t.scrollWidth > t.clientWidth + 1) t.textContent = t.textContent.replace(/Chatham-Kent/i, 'CK'); });          // a shorter name before smaller words
         const wide = all.map(t => [t.clientWidth, t.scrollWidth, parseFloat(getComputedStyle(t).fontSize), t]);
         for (const [room, need, now, t] of wide) if (need > room + 1 && room) {
             t.style.fontSize = now * room / need + 'px';
